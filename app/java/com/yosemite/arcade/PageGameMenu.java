@@ -48,6 +48,7 @@ final class PageGameMenu {
     private final FrameLayout root;
     private final PadBridge pads;
     private final Host host;
+    private final PlayersKit kit;
 
     private PlayMenu menu;           // the menu (sidebar + panels) while it is open
     private PlayMenu.Row phonesRow;  // its "Players & invites" row
@@ -62,6 +63,12 @@ final class PageGameMenu {
         this.root = root;
         this.pads = pads;
         this.host = host;
+        kit = new PlayersKit(a, new PlayersKit.Host() {
+            @Override public PlayMenu menu() { return menu; }
+            @Override public void backToGame() { host.closeAll(); }
+            @Override public void notice(String text) { host.notice(text); }
+            @Override public boolean leavingEndsGame() { return false; } // the game runs in the page: it stays
+        });
     }
 
     boolean isOpen() { return menu != null; }
@@ -78,12 +85,12 @@ final class PageGameMenu {
         savedAt = 0;
     }
 
-    /** A controller joined: when the menu waits in "Add player" for one, it's in, back to the game. True when it closed. */
-    boolean closeIfAdding() {
-        PlayMenu.Panel top = menu == null ? null : menu.top();
-        if (top == null || top.title == null || !top.title.startsWith("Add ")) return false;
-        host.closeAll();
-        return true;
+    /**
+     * Someone took seat `seat` (1-based): said over the game; when the menu waits in Add player for one, they're in,
+     * back to the game (an open Players & invites panel shows them instead). True when it closed.
+     */
+    boolean joined(int seat, String name, boolean rejoined) {
+        return kit.joined(seat, name, rejoined, PlayMenu.Kind.ADD_PLAYER);
     }
 
     /** EmulatorJS's own settings button in its menu bar (shown ones only), or null. By textContent: while its menu
@@ -228,8 +235,7 @@ final class PageGameMenu {
         if (m == null) return;
         faces(m);
         if (phonesRow != null && phonesRow.value != null) phonesRow.value.setText(phonesWord(onPhones().size()));
-        PlayMenu.Panel top = m.top();
-        if (top != null && "Players & invites".equals(top.title)) { m.back(); showPhonePlayers(); }
+        if (m.topIs(PlayMenu.Kind.PLAYERS)) { m.back(); showPhonePlayers(); }
     }
 
     private void header(PlayMenu m, boolean player, int game) {
@@ -306,13 +312,13 @@ final class PageGameMenu {
         if (m == null) return;
         final PagePhones phones = host.phones();
         final String url = phones.start();
-        PlayMenu.Panel p = m.panel("Players & invites",
+        PlayMenu.Panel p = kit.players(m,
                 Device.tv(a) ? "Phones on the same Wi-Fi as the TV join here. People elsewhere can't join a game on this TV."
                         : "Phones on the same Wi-Fi as " + Device.here(a) + " join here. People elsewhere can't join a game in the browser.");
         if (url == null) p.note(Device.hereCap(a) + " isn't on a network phones can reach right now.");
         else p.add(m.qrCentred(Ui.qr(url, 520), (Device.tv(a) ? "Same Wi-Fi as the TV." : "Same Wi-Fi as " + Device.here(a) + ".")
                         + " Each phone gets a touch pad for this console and the next free seat.",
-                () -> PlayMenu.bigQr(a, "Scan to join on a phone", url)));
+                () -> PlayMenu.bigQr(a, PlayersKit.SCAN, url)));
         p.head("Who's here");
         Map<Integer, String> onPhones = phones.players();
         String pad = phones.padName();
@@ -326,25 +332,17 @@ final class PageGameMenu {
         }
         // the TV remote is never a player: with nobody here at all, no controller yet (and player 1 is free to add)
         if (!youShown && onPhones.isEmpty()) p.person("You", Look.face(Hangout.me() == null ? "You" : Hangout.me()), "no controller yet");
-        PlayMenu.Row firstSeat = null;
+        List<Integer> free = new ArrayList<>();
         for (int s = 0; s < PadBridge.SLOTS; s++) {
-            if (onPhones.get(s) != null || pads.present(s) || s == 0 && !Device.tv(a)) continue;
-            final int seat = s + 1;
-            PlayMenu.Row r = p.row(Icons.I.PLUS, "Add player " + seat, "controller or phone", true, LibraryUi.ROW_PLAIN,
-                    () -> addPlayer(seat, url));
-            if (firstSeat == null) firstSeat = r;
+            if (onPhones.get(s) == null && !pads.present(s) && (s > 0 || Device.tv(a))) free.add(s + 1);
         }
+        PlayMenu.Row firstSeat = kit.seats(p, free, "controller or phone", seat -> addPlayer(seat, url));
         PlayMenu.Row done = p.row(Icons.I.PLAY, "Done, back to the game", null, false, LibraryUi.ROW_PLAIN, host::closeAll);
-        if (!onPhones.isEmpty()) {
-            p.row(Icons.I.PHONE, "Remove a phone player", "new code", false, LibraryUi.ROW_DANGER, () ->
-                    Dlg.confirm(a, "Remove a phone player?",
-                            "Every phone is dropped and gets a new code to scan. Controllers keep their seats.",
-                            "Cancel", "Remove and make a new code", true, () -> {
-                                phones.restart(); // (its playersChanged() draws this panel again with the new code)
-                                host.notice("Phones removed · scan the new code to come back");
-                                DebugLog.add(a, DebugLog.EVENT, "Phone players removed (in-browser game)");
-                            }));
-        }
+        if (!onPhones.isEmpty()) kit.removePhones(p, () -> {
+            phones.restart(); // (its playersChanged() draws this panel again with the new code)
+            DebugLog.add(a, DebugLog.EVENT, "Phone players removed (in-browser game)");
+            return true;
+        });
         p.row(Icons.I.PAD, "Players & controllers", null, true, LibraryUi.ROW_PLAIN, this::playersScreen);
         p.first = firstSeat != null ? firstSeat.view : done.view; // the first empty seat, else Done
         m.push(p);
@@ -354,20 +352,12 @@ final class PageGameMenu {
     private void addPlayer(int seat, final String url) {
         final PlayMenu m = menu;
         if (m == null) return;
-        PlayMenu.Panel p = m.panel("Add player " + seat, "Turn a controller on and press any button: it takes the first "
+        PlayMenu.Panel p = kit.adding(m, "Add player " + seat, "Turn a controller on and press any button: it takes the first "
                 + "free seat and this menu closes. Or scan with a phone on " + (Device.tv(a) ? "the TV's Wi-Fi." : "the same Wi-Fi."));
         p.hints("Back", "Players & invites");
         if (url != null) p.add(m.qrCentred(Ui.qr(url, 520), "A phone on the same Wi-Fi gets a touch pad for this console.",
-                () -> PlayMenu.bigQr(a, "Scan to join on a phone", url)));
-        final boolean here = Pairing.here(a);
-        p.note(here ? "A controller " + Device.here(a) + " hasn't met yet needs pairing first. You stay in the game."
-                : "A controller " + Device.here(a) + " hasn't met yet needs pairing first, in "
-                + (Device.tv(a) ? "the TV's" : "its") + " Bluetooth settings.");
-        // (as in a stream's menu, StreamParty.waitForController; an in-browser game is not closed by leaving the screen)
-        p.row(Icons.I.PAD, "Pair a new controller", here ? null : "opens settings", false, LibraryUi.ROW_PLAIN, () ->
-                Pairing.start(a, () -> {
-                    if (!Pairing.systemScreen(a)) host.notice(Device.hereCap(a) + " has no Bluetooth settings screen");
-                }));
+                () -> PlayMenu.bigQr(a, PlayersKit.SCAN, url)));
+        kit.pairing(p); // (an in-browser game is not closed by leaving the screen)
         // the first focus, not Pair: a new controller's first press must not start a search
         p.first = p.row(Icons.I.PLAY, "Back to the game", null, false, LibraryUi.ROW_PLAIN, host::closeAll).view;
         m.push(p);

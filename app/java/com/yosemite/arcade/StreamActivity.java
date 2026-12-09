@@ -4330,11 +4330,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     public void onPlayerJoined(int slot, String name, boolean rejoined) {
         main.post(() -> {
             playersChanged();
-            Overlays.notice(this, root, "Player " + seatOf(slot) + (rejoined ? " is back" : " joined") + "  ·  " + name);
-            // waiting in "Add player" for a controller: it's in, back to the game
-            PlayMenu m = panel;
-            PlayMenu.Panel top = m == null ? null : m.top();
-            if (top != null && top.title != null && (top.title.startsWith("Add ") || "Players & invites".equals(top.title))) closeMenu();
+            // waiting in Add player or Players & invites for someone: they're in, back to the game
+            party.kit().joined(seatOf(slot), name, rejoined, PlayMenu.Kind.ADD_PLAYER, PlayMenu.Kind.PLAYERS);
         });
     }
 
