@@ -26,8 +26,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * Not here, on purpose: the stream's real-time threads (video, sound, the camera, frame acks, the websocket readers
  * and writers), a game's session thread, the hangout's thread, the room media's decoders, a phone's key presses
- * (Phones: input, its own thread), the LAN server's sender, the event log's writer, and one-shot threads that wait
- * on the main thread or outlive a screen.
+ * (Phones: input, its own thread), the LAN server's sender, the event log's writer (DebugLog: delayed, low priority,
+ * also written from a crash), the LAN search's own pool (Discovery, shut down with it), a manual's page drawer (one
+ * per screen, shut down with it), and one-shot threads that wait on the main thread or outlive a screen.
  */
 final class Work {
     private Work() { }
@@ -39,7 +40,7 @@ final class Work {
     static final ExecutorService FEED = pool("arcade-feed", 4);
     static final ExecutorService PICS = pool("arcade-pics", 4);
     static final ExecutorService SOON = pool("arcade-soon", 6);
-    static final ExecutorService SLOW = pool("arcade-slow", 8);
+    static final ExecutorService SLOW = pool("arcade-slow", 12); // (roomy: a slow RomM can hold several library loads' rows for minutes)
     static final ExecutorService DISK = pool("arcade-disk", 2);
 
     /** A pool of at most most threads named name-1, name-2, ...; the work past that waits in order. */
