@@ -51,6 +51,12 @@ final class StreamTouchPad implements TouchFace.Sink {
     private int faceH; // the upright face's height in design px
     private volatile int slot = -1;
     private boolean shown, started;
+    /**
+     * The controller should be on the screen: it came up at the start or was asked back, and neither Hide nor a real
+     * controller sent it away. While it waits for a seat (a guest the host hasn't seated yet) it comes up by itself once
+     * one is there (seatsChanged).
+     */
+    private boolean wanted;
     private String name = "Phone";
     /** The keyboard's height on this device in px (Store.padKeyboard, a usual one before it was seen): the chat's quick pad is as tall. */
     private int kb;
@@ -98,8 +104,15 @@ final class StreamTouchPad implements TouchFace.Sink {
         if (a.inFront) resume();
         boolean pad = false;
         for (int s = 0; s < PadBridge.SLOTS && a.pads != null; s++) pad |= a.pads.present(s);
-        if (pad) refresh(); else show();
+        if (pad) { refresh(); return; }
+        wanted = true;
+        int got = claim();
+        if (got >= 0) onScreen();
+        else if (got == StreamInput.FULL) Overlays.notice(a, a.root, FULL);
+        // (WAIT: a guest's seat comes from the host's app within seconds, and the seat's own notice says if it doesn't)
     }
+
+    static final String FULL = "Every player seat is in use";
 
     boolean shown() { return shown; }
 
@@ -135,19 +148,37 @@ final class StreamTouchPad implements TouchFace.Sink {
     /** The seat the finger controller holds (0-based), or -1: for WHO'S HERE. */
     int slot() { return slot; }
 
-    /** A tap on the picture, or the game menu's "Show controller": the controller back, on a seat of its own. */
+    /**
+     * A tap on the picture, or the game menu's "Show controller": the controller back, on a seat of its own. Without
+     * one the player hears why: every seat is in use, or (a guest the host hasn't given a seat) they only watch; then
+     * it comes up as soon as a seat is given.
+     */
     void show() {
         if (shown || !started) return;
-        if (!claim()) {
-            Overlays.notice(a, a.root, "Every player seat is in use");
-            return;
-        }
+        wanted = true;
+        int got = claim();
+        if (got >= 0) onScreen();
+        else Overlays.notice(a, a.root, got == StreamInput.WAIT ? StreamActivity.WATCHING_NOTE : FULL);
+    }
+
+    /**
+     * The stream server changed our seats (AUTH_SUCCESS / ROLE_UPDATE): a controller that waited for a seat comes up
+     * on it now. Main thread.
+     */
+    void seatsChanged() {
+        if (!started || shown || !wanted || claim() < 0) return;
+        shown = true;
+        a.placePicture(); // (as at the start: the tiles and the message strip keep off the controller that came)
+    }
+
+    private void onScreen() {
         shown = true;
         refresh();
     }
 
     /** Hide controller, or a real controller was pressed: gone, and its seat is free again. */
     @Override public void hide() {
+        wanted = false;
         if (!shown) return;
         shown = false;
         if (face.chatOpen()) face.closeChat();
@@ -372,23 +403,22 @@ final class StreamTouchPad implements TouchFace.Sink {
         }
     };
 
-    /** A seat of our own: player 1 when no controller has it, else the first free one (as a phone gets). */
-    private boolean claim() {
+    /**
+     * A seat of our own: player 1 when no controller has it, else the first free one (as a phone gets). Our local slot,
+     * or StreamInput.WAIT (a guest only watching until the host gives it a seat) or FULL.
+     */
+    private int claim() {
         StreamInput in = a.input;
-        if (in == null) return false;
-        if (slot >= 0) return true;
+        if (in == null) return StreamInput.FULL;
+        if (slot >= 0) return slot;
         String me = Hangout.me();
         name = me == null || me.isEmpty() ? "Phone" : me;
-        int seats = in.roomForOne() ? in.seats() : 0;
-        for (int s = 0; s < seats; s++) {
-            if ((a.pads == null || !a.pads.present(s)) && !in.isExternal(s) && !a.party.guestHeld.contains(s + 1)) {
-                slot = s;
-                in.externalConnect(s, name);
-                DebugLog.add(a, DebugLog.EVENT, "Touch controller: player " + a.seatOf(s) + " (" + fam + ")");
-                return true; // (the bar says the player number: bar(), with the next refresh)
-            }
-        }
-        return false;
+        int s = in.slotFor(x -> (a.pads != null && a.pads.present(x)) || a.party.guestHeld.contains(x + 1));
+        if (s < 0) return s;
+        slot = s;
+        in.externalConnect(s, name);
+        DebugLog.add(a, DebugLog.EVENT, "Touch controller: player " + a.seatOf(s) + " (" + fam + ")");
+        return s; // (the bar says the player number: bar(), with the next refresh)
     }
 
     private void release() {

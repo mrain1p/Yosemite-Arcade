@@ -1661,8 +1661,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 if (a != null) {
                     String which = a.length == 0 ? "watching (no player seat yet)" : "player " + (a[0] + 1);
                     DebugLog.add(this, DebugLog.EVENT, "Native stream: our seat: " + which);
-                    if (role.byInvite()) seatNotice(a.length == 0 ? 0 : a[0] + 1);
+                    if (guest()) seatNotice(a.length == 0 ? 0 : a[0] + 1);
                 }
+                // a phone's controller that waited for a seat (a guest the host hadn't seated yet) comes up on it
+                if (touchPad != null) touchPad.seatsChanged();
             });
         } catch (Exception e) {
             main.post(() -> unrestricted("its seat message couldn't be read"));
@@ -1672,11 +1674,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     static final String WATCHING_NOTE = "You're watching. The host can give you a player seat.";
     /** How long a guest without a seat waits before it is told it watches: the host's app seats it within seconds. */
     static final long SEAT_WAIT_MS = 12_000;
-    private String saidSeat;         // the seat an invite guest was last told
+    private String saidSeat;         // the seat a guest was last told
     private final Runnable sayWatching = () -> { if (!game.ending()) sayNotice(WATCHING_NOTE); };
 
     /**
-     * An invite guest's seat in words (seat 0: none). Every connect and reconnect starts without one and the host's app
+     * A guest's seat in words (seat 0: none). Every connect and reconnect starts without one and the host's app
      * seats the guest a few seconds later, so "watching" waits SEAT_WAIT_MS for that seat (at once for a watcher's
      * link, where none comes), and a seat already said isn't said again. Main thread.
      */
