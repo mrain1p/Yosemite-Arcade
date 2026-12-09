@@ -67,7 +67,7 @@ Logic worth testing that can't be reached from the PC today.
 | Controller side of `StreamInput`'s seat mapping | `InputDevice` (phones cover the same `seatMap`; the remote goes through `remoteKey`) | the pad's source passed as ints |
 | `PadBridge` option bits, dead zone | inside `InputDevice` handling | static helpers |
 | `HomeFeed.calendarDaysAgo` (used by `HomeFeed`, `BrowseUi.addedTag`, `StreamScreens.when`), `TogetherData.ago` | read the clock themselves (tests set the zone and count back from now) | pass `now` and the zone in |
-| `MainActivity` address helpers, `Updates.plain`, `SettingsAbout.splitNotes`, `SearchActivity.plain / rank` | private (tested by reflection) | make package-private |
-| `StreamSession.station`, `MainActivity.romIdOf` and friends | `android.net.Uri` (tested through the stand-in) | `java.net.URI` would drop the stand-in |
+| `Updates.plain`, `SettingsAbout.splitNotes`, `SearchActivity.plain / rank` | private (tested by reflection) | make package-private |
+| `StreamSession.station`, `PageRoutes` | `android.net.Uri` (tested through the stand-in) | `java.net.URI` would drop the stand-in |
 
 Not a unit-test matter: the same `versionCode` on two branches. That needs a check against the tags.
