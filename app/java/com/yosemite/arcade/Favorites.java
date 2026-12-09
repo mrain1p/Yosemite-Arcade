@@ -96,7 +96,7 @@ final class Favorites {
 
     /** then (may be null): on the main thread once RomM saved it (the quick menu refreshes a list with it). */
     static void toggle(final Activity a, final Store store, final Library.Game g, final View box, final Runnable then) {
-        if (g == null || a.isFinishing()) return;
+        if (g == null || !Ui.alive(a)) return;
         final Store.Server s = store.active();
         final boolean was = is(g);
         mark(box, !was);
@@ -118,7 +118,7 @@ final class Favorites {
                 QuickActions.stale(); // its copy of the collections is old now
             }
             a.runOnUiThread(() -> {
-                if (a.isFinishing()) return;
+                if (!Ui.alive(a)) return;
                 mark(box, is(g));
                 if (ok) {
                     Toasts.show(a, g.favorite ? "Added to favorites" : "Removed from favorites", Toasts.OK);

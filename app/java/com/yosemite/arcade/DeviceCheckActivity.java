@@ -186,7 +186,7 @@ public class DeviceCheckActivity extends TvActivity {
         // the decoder list takes a moment on TVs: looked up off the main thread, the card fills in when it's known
         if (h264 == null) Work.NET.execute(() -> {
             hardwareH264();
-            runOnUiThread(() -> { if (!isFinishing()) showWeb(); });
+            runOnUiThread(() -> { if (alive()) showWeb(); });
         });
     }
 
@@ -232,7 +232,7 @@ public class DeviceCheckActivity extends TvActivity {
             String base = Library.base(s);
             final double ms = ConnectionTestActivity.quickDelay(base);
             runOnUiThread(() -> {
-                if (isFinishing()) return;
+                if (!alive()) return;
                 int tone = net.tone;
                 String sub;
                 if (ms < 0) sub = net.detail + " · your server didn't answer";

@@ -634,7 +634,7 @@ final class Party {
     /** Into the party's running game (from the party screen, or by itself when the host starts it). */
     static void follow(Activity a) {
         LibraryActivity.Playing p = playing();
-        if (p == null || a == null || a.isFinishing() || inGame) return;
+        if (p == null || !Ui.alive(a) || inGame) return;
         Store.Server s = new Store(a).active();
         String base = s == null ? null : Library.known(s);
         if (base == null) return;

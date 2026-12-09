@@ -266,7 +266,7 @@ final class HomeRows {
             HomeFeed.Detail r = HomeFeed.random(d.base, null);
             a.runOnUiThread(() -> {
                 rolling = false;
-                if (a.isFinishing() || r == null || d.side == null) return;
+                if (!Ui.alive(a) || r == null || d.side == null) return;
                 d.side.random = r;
                 d.extras.put(r.game.id, r.extra);
                 if (a.data == d && a.tab == 0) a.renderLater();

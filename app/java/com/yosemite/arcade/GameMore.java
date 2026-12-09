@@ -215,7 +215,7 @@ final class GameMore {
             Work.NET.execute(() -> {
                 final GameData.Shelf got = GameData.shelf(b, tab[1], rid);
                 a.runOnUiThread(() -> {
-                    if (a.isFinishing() || rid != a.romId) return; // another game's page by now
+                    if (!Ui.alive(a) || rid != a.romId) return; // another game's page by now
                     a.shelves.put(tab[1], got);
                     if (a.moreTab == want) a.keepFocus(this::fillMore);
                 });

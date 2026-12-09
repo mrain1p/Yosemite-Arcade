@@ -37,7 +37,7 @@ final class QuickActions {
 
     /** hearts (may be null): the cover's frame for its heart, which the menu's Favorite changes as Y does. */
     static void show(final Activity a, final Store store, final Library.Game g, final Runnable changed, final android.view.View hearts) {
-        if (g == null || a.isFinishing() || opening) return;
+        if (g == null || !Ui.alive(a) || opening) return;
         final Store.Server s = store.active();
         final String key = s == null ? "" : s.id;
         final JSONArray have = key.equals(knownFor) ? known : null;
@@ -78,7 +78,7 @@ final class QuickActions {
             final int fFav = favId;
             final boolean isFav = fav;
             {
-                if (a.isFinishing()) return;
+                if (!Ui.alive(a)) return;
                 final List<String> labels = new ArrayList<>();
                 final List<Runnable> runs = new ArrayList<>();
                 final List<Icons.Icon> icons = new ArrayList<>();
@@ -164,7 +164,7 @@ final class QuickActions {
                 boolean ok = r != null && r.ok();
                 Toasts.show(a, ok ? done : "RomM didn't save that. Try again.", ok ? Toasts.OK : Toasts.WARN);
                 if (ok) refresh(s);
-                if (ok && then != null && !a.isFinishing()) then.run();
+                if (ok && then != null && Ui.alive(a)) then.run();
             });
         });
     }
@@ -197,7 +197,7 @@ final class QuickActions {
                             else Toasts.show(a, ok ? "Made " + name + ". " + Device.say(a, "Add games with Hold OK on any game.", "Add games by holding any game.")
                                     : why, ok ? Toasts.OK : Toasts.WARN, 4000);
                             if (ok) refresh(s);
-                            if (ok && then != null && !a.isFinishing()) then.run();
+                            if (ok && then != null && Ui.alive(a)) then.run();
                         });
                     });
                 })

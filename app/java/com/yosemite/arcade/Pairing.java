@@ -213,7 +213,7 @@ final class Pairing {
         if (old != null) old.dismiss();
         try { BluetoothAdapter.getDefaultAdapter().cancelDiscovery(); } catch (Exception ignored) { }
         stopLeScan(); // (the low-latency scan ran on through the picker and the bonding, CL-D6)
-        if (a.isFinishing()) { end(); return; }
+        if (!Ui.alive(a)) { end(); return; }
         if (got.isEmpty()) {
             end();
             Dlg.confirm(a, "No controller found", "Put it in pairing mode first: hold its pair button until the light blinks fast. "

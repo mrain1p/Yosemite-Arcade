@@ -563,11 +563,6 @@ public class GamesActivity extends TvActivity {
                 .putExtra(X_PLATFORM, platformId));
     }
 
-    /** The screen was left: long jobs stop asking RomM (they share the app's few worker threads). */
-    private boolean gone() {
-        return isFinishing() || isDestroyed();
-    }
-
     private boolean consoleLoaded;
     private String playedKey;
     private Library.Game resumeGame;
@@ -580,7 +575,7 @@ public class GamesActivity extends TvActivity {
             final String known = baseOrNull();
             Work.NET.execute(() -> {
                 String b = known != null ? known : Library.base(store.active());
-                if (b != null && !gone()) loadPlayed(b);
+                if (b != null && alive()) loadPlayed(b);
             });
         }
     }
@@ -602,7 +597,7 @@ public class GamesActivity extends TvActivity {
         final int kept = GameCounts.known(this, sid, platformId, n);
         if (kept > 0) page(() -> { if (kept != count) { setCount(kept); fillStrip(); descV.setText(describe()); } });
         GameCounts.askAside(getApplicationContext(), sid, b, platformId, n, games -> {
-            if (!gone()) page(() -> { if (games != count) { setCount(games); fillStrip(); descV.setText(describe()); } });
+            if (alive()) page(() -> { if (games != count) { setCount(games); fillStrip(); descV.setText(describe()); } });
         });
     }
 
@@ -616,7 +611,7 @@ public class GamesActivity extends TvActivity {
             final String q = platformQuery(), r = b + "/api/roms?" + q;
             final int nPlayed = loadPlayed(b);
             ui(() -> consoleLoaded = true);
-            if (gone()) return;
+            if (!alive()) return;
             final JSONObject plat = BrowseData.platform(b, platformId);
             final JSONObject cont = Library.isStreamed(slug) ? GameData.container(b, slug) : null;
             page(() -> {
@@ -629,28 +624,28 @@ public class GamesActivity extends TvActivity {
                 fillStrip();
                 descV.setText(describe());
             });
-            if (gone()) return;
+            if (!alive()) return;
             if (plat != null) askCount(b, plat.optInt("rom_count", -1)); // (asks again only when the number of files changed)
-            if (gone()) return;
+            if (!alive()) return;
 
             // RomM's filter values (genres, player counts) once for the rows that need them
             final JSONObject fv = BrowseData.filterValues(b, q);
             final int genreTotal = BrowseData.values(fv, "genres").size();
-            final List<String[]> genres = genreTotal > 0 ? BrowseData.genres(b, q, fv, 12, this::gone) : new ArrayList<>();
+            final List<String[]> genres = genreTotal > 0 ? BrowseData.genres(b, q, fv, 12, () -> !alive()) : new ArrayList<>();
             page(() -> genreRow(genres, genreTotal));
-            if (gone()) return;
+            if (!alive()) return;
 
             BrowseData.Page top = BrowseData.page(r + "&order_by=" + SORT_RATING + "&order_dir=desc&limit=7");
             final boolean rated = top.ok;
             page(() -> coverRow(slotTop, Icons.I.STAR, Look.AMBER, "Top rated", "best score first", top.hits, "score", top.total,
                     () -> openGrid("top rated", "", SORT_RATING, -1)));
-            if (gone()) return;
+            if (!alive()) return;
 
             String mq = BrowseData.playersQuery(fv, true);
             BrowseData.Page multi = ranked(r + mq, rated, 7);
             page(() -> coverRow(slotMulti, Icons.I.PEOPLE, Look.GREEN, "Multiplayer", "on the couch, or with people on your server",
                     multi.hits, "players", multi.total, () -> openGrid("multiplayer", "", "name", UiPrefs.GFILTER_MULTI)));
-            if (gone()) return;
+            if (!alive()) return;
 
             BrowseData.Page fav = BrowseData.page(r + "&favorite=true&order_by=name&order_dir=asc&limit=7");
             page(() -> {
@@ -658,19 +653,19 @@ public class GamesActivity extends TvActivity {
                 coverRow(slotFav, Icons.I.HEART, Look.PINK, "Favorites", LibraryUi.games(fav.total), fav.hits, null,
                         fav.total > fav.hits.size() ? fav.total : -1, () -> openGrid("favorites", "&favorite=true", "name", -1));
             });
-            if (gone()) return;
+            if (!alive()) return;
 
             BrowseData.Page added = BrowseData.page(r + "&order_by=created_at&order_dir=desc&limit=7");
             page(() -> coverRow(slotRecent, Icons.I.SPARKLE, Look.BLUE, "Recently added", null, added.hits, "added", added.total,
                     () -> openGrid("recently added", "", "created_at", -1)));
-            if (gone()) return;
+            if (!alive()) return;
 
             BrowseData.Page never = ranked(r + "&last_played=false", rated, 7);
             for (Iterator<BrowseData.Hit> it = never.hits.iterator(); it.hasNext(); ) if (it.next().g.lastPlayed != 0) it.remove();
             page(() -> coverRow(slotNever, Icons.I.DICE, Look.AMBER, "Never played",
                     never.total > 0 ? String.format(Locale.US, "%,d game%s you haven't started", never.total, never.total == 1 ? "" : "s") : null,
                     never.hits, null, never.total, () -> openGrid("never played", "&last_played=false", "name", -1)));
-            if (gone()) return;
+            if (!alive()) return;
 
             if (nPlayed != 0) {
                 long ms = PlaySessions.ofGames(b, BrowseData.playedIds(b, q));
@@ -739,7 +734,7 @@ public class GamesActivity extends TvActivity {
     }
 
     private void ui(Runnable r) {
-        runOnUiThread(() -> { if (!isFinishing()) r.run(); });
+        runOnUiThread(() -> { if (alive()) r.run(); });
     }
 
     /**
@@ -750,7 +745,7 @@ public class GamesActivity extends TvActivity {
      */
     private void page(Runnable r) {
         runOnUiThread(() -> afterHandsOff(null, () -> {
-            if (isFinishing()) return;
+            if (!alive()) return;
             Look.Anchor at = Device.touch(this) && sv != null && sv.getScrollY() > 0 ? Look.anchor(sv) : null;
             r.run();
             Look.restore(sv, at);
@@ -797,11 +792,11 @@ public class GamesActivity extends TvActivity {
         final String was = HomeFeed.startWord(g.id);
         Work.FEED.execute(() -> {
             String b = known != null ? known : Library.base(store.active());
-            if (b == null || gone()) return;
+            if (b == null || !alive()) return;
             HomeFeed.resumes(b, g.id);
             if (was.equals(HomeFeed.startWord(g.id))) return;
             runOnUiThread(() -> afterHandsOff(null, () -> {
-                if (gone() || resumeGame != g || resumeBtn == null) return;
+                if (!alive() || resumeGame != g || resumeBtn == null) return;
                 resumeLabel();
             }));
         });

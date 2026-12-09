@@ -194,7 +194,7 @@ final class LibraryConsoles {
         Work.SOON.execute(() -> {
             HomeFeed.Detail d = HomeFeed.random(base, query);
             a.runOnUiThread(() -> {
-                if (a.isFinishing() || PlayingWatch.front() != a) return; // (late: never over something started meanwhile)
+                if (!Ui.alive(a) || PlayingWatch.front() != a) return; // (late: never over something started meanwhile)
                 if (d == null) Toasts.show(a, "RomM didn't pick a game. Try again.", Toasts.WARN);
                 else Library.openPage(a, d.game.id);
             });

@@ -187,7 +187,7 @@ final class GameStart {
                 a.store.setPlayWithOthers(on);
                 Toasts.show(a, on ? "Others on your server can join the games you start" : "Closed: others can't join the games you start",
                         on ? Toasts.OK : Toasts.INFO);
-                a.hero.joinLine.postDelayed(() -> { if (!a.isFinishing()) a.keepFocus(this::fillJoin); }, 260); // after the switch's slide
+                a.hero.joinLine.postDelayed(() -> { if (Ui.alive(a)) a.keepFocus(this::fillJoin); }, 260); // after the switch's slide
             });
             a.name(r, "others");
             LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -272,7 +272,7 @@ final class GameStart {
             sw.show(on, true);
             Toasts.show(a, on ? "Others on your server can join the games you start" : "Closed: others can't join the games you start",
                     on ? Toasts.OK : Toasts.INFO);
-            c.postDelayed(() -> { if (!a.isFinishing()) a.keepFocus(this::fillJoin); }, 260); // after the switch's slide
+            c.postDelayed(() -> { if (Ui.alive(a)) a.keepFocus(this::fillJoin); }, 260); // after the switch's slide
         });
         a.ui.lift(c);
         a.holdForMore(c);

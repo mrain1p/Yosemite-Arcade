@@ -70,7 +70,7 @@ final class LibraryFetch {
         // whatever arrived meanwhile from GameCounts.known when it is put on screen (keptCounts).
         final String sid = s.id;
         GameCounts.fill(a, sid, base, all, got -> {
-            if (a.isFinishing() || a.isDestroyed() || a.data == null || !sid.equals(a.data.serverId)) return; // (made again: the new one has them)
+            if (!Ui.alive(a) || a.data == null || !sid.equals(a.data.serverId)) return; // (made again: the new one has them)
             for (LibraryActivity.Console c : a.data.byCount) { Integer n = got.get(c.id); if (n != null) c.count = n; }
             a.renderLater();
         });

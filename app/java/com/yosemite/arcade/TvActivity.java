@@ -10,6 +10,9 @@ import android.view.View;
  * (Android does that natively).
  */
 public class TvActivity extends Activity implements Device.Turning {
+    /** Whether this screen is still alive (Ui.alive): the check before late work touches it. */
+    boolean alive() { return Ui.alive(this); }
+
     @Override
     protected void onCreate(android.os.Bundle b) {
         Device.enter(this); // TV: kept sideways. In the hand: its way up, the whole display, measured before any view is sized
@@ -431,7 +434,7 @@ public class TvActivity extends Activity implements Device.Turning {
     private void runHeld() {
         handsOff.removeCallbacks(runHeld);
         if (held.isEmpty()) return;
-        if (isFinishing() || isDestroyed()) { held.clear(); return; }
+        if (!alive()) { held.clear(); return; }
         long now = android.os.SystemClock.uptimeMillis();
         long wait = Hands.quietIn(fingerDown, fingerDownAt, fingerUpAt, now);
         if (wait != 0) { // a finger down: the lift runs them (a look now and then, in case the lift never comes)

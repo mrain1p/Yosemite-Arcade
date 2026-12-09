@@ -62,7 +62,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
         String found = own ? store.updateFound() : "";
         boolean knownNewer = upd == null && Updates.newer(found);
         if (knownNewer && !checking && updError == null)
-            a.getWindow().getDecorView().post(() -> { if (a.section == SettingsActivity.ABOUT && !a.isFinishing()) checkUpdates(); });
+            a.getWindow().getDecorView().post(() -> { if (a.section == SettingsActivity.ABOUT && Ui.alive(a)) checkUpdates(); });
         if (!own) {
             LinearLayout c = kit.card(28, 30, null);
             c.addView(kit.title("Yosemite Arcade " + BuildInfo.VERSION, 26));
@@ -235,7 +235,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
             Work.SOON.execute(() -> {
                 ImageCache.shared(a);
                 CoreCache.shared(a); // Off keeps no emulator files either
-                a.runOnUiThread(() -> { if (!a.isFinishing()) showCacheUse(); });
+                a.runOnUiThread(() -> { if (Ui.alive(a)) showCacheUse(); });
             });
         });
         kit.keySeg("cache", sizes);

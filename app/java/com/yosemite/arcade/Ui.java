@@ -28,6 +28,14 @@ final class Ui {
 
     private Ui() { }
 
+    /**
+     * Whether a screen is still alive: there, not finishing and not destroyed. The one check for "is this screen still
+     * there" before work that comes back late touches it (isFinishing alone misses a screen Android destroyed without
+     * finishing it). A screen deciding about itself in its own lifecycle (finishing or only stopping, in onStop or
+     * onDestroy) asks isFinishing, which is a different question.
+     */
+    static boolean alive(android.app.Activity a) { return a != null && !a.isFinishing() && !a.isDestroyed(); }
+
     /** How long a thread waits for the main thread's answer before it answers without it (callAndWait). */
     static final long CALL_WAIT_MS = 2000;
 

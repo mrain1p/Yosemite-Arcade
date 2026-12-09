@@ -49,7 +49,7 @@ final class Dlg extends Dialog {
     static Dlg topFor(Activity a) {
         for (int i = SHOWING.size() - 1; i >= 0; i--) {
             Dlg d = SHOWING.get(i);
-            if (d.owner != null && (d.owner.isFinishing() || d.owner.isDestroyed())) { SHOWING.remove(i); continue; }
+            if (d.owner != null && !Ui.alive(d.owner)) { SHOWING.remove(i); continue; }
             if (d.isShowing() && (a == null || d.owner == null || d.owner == a)) return d;
         }
         return null;
@@ -347,7 +347,7 @@ final class Dlg extends Dialog {
         Dlg show() {
             Dlg d = create();
             // (asked for from a background answer after the screen closed: a window can't be shown on it any more)
-            if (c instanceof Activity && (((Activity) c).isFinishing() || ((Activity) c).isDestroyed())) return d;
+            if (c instanceof Activity && !Ui.alive((Activity) c)) return d;
             d.show();
             return d;
         }

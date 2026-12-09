@@ -243,7 +243,7 @@ final class GameSaves {
                         JSONObject fresh = Library.json(b + "/api/roms/" + want);
                         JSONArray us = fresh == null || fresh.optInt("id") != want ? null : fresh.optJSONArray("user_saves");
                         if (us == null) {
-                            a.runOnUiThread(() -> { if (!a.isFinishing()) Toasts.show(a, "Couldn't check your saves with RomM just now. Nothing was removed."); });
+                            a.runOnUiThread(() -> { if (Ui.alive(a)) Toasts.show(a, "Couldn't check your saves with RomM just now. Nothing was removed."); });
                             return;
                         }
                         java.util.Set<Integer> spareNow = new java.util.HashSet<>();
@@ -254,7 +254,7 @@ final class GameSaves {
                         int done = SaveArchives.delete(b, list);
                         DebugLog.add(a, DebugLog.EVENT, "Game page: tidied in-game saves of " + a.romId + ": " + done + " of " + list.size() + " removed");
                         a.runOnUiThread(() -> {
-                            if (a.isFinishing()) return;
+                            if (!Ui.alive(a)) return;
                             if (done < 0) Dlg.confirm(a, "Sign in again to tidy up", "RomM didn't let your sign-in here remove "
                                     + "saves. Sign in again, then try again.", "Not now", "Sign in again", false,
                                     () -> Party.askFirst(a, "Signing in again", "sign in", () -> a.startActivity(

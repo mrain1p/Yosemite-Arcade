@@ -288,7 +288,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     }
 
     // (only while this screen is in front: coming back to it asks again anyway)
-    private final Runnable retryLoad = () -> { if (data == null && !loading && !this.needSignIn && !isFinishing() && PlayingWatch.front() == this) load(); };
+    private final Runnable retryLoad = () -> { if (data == null && !loading && !this.needSignIn && alive() && PlayingWatch.front() == this) load(); };
     private long retryMs = 8000;       // doubles up to 2 minutes while the server stays away
     private boolean keepRetry;         // the page drawn again as it was (onResize): the waiting retry is left alone
     private static long dumpedAt;      // the "still loading" thread dump: once in 10 minutes
@@ -296,7 +296,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
 
     /** After a change from a tile's quick menu (favorite, collection): ask RomM again. */
     void refreshSoon() {
-        if (isFinishing()) return;
+        if (!alive()) return;
         loadedAt = 0;
         if (loading) { loadAgain = true; return; } // the answer on its way may predate the change: one more after it
         load();
@@ -403,12 +403,12 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
      * several answers that came meanwhile. A TV draws it now, as it always did.
      */
     void renderLater() {
-        afterHandsOff("page", () -> { if (!isFinishing()) render(true); });
+        afterHandsOff("page", () -> { if (alive()) render(true); });
     }
 
     /** Late news for the whole screen (an update found, a face for the top bar): built again, on the same tab, the same way. */
     private void rebuildLater() {
-        afterHandsOff("build", () -> { if (!isFinishing()) { int t = Math.max(0, tab); build(); tab = -1; showTab(t); } });
+        afterHandsOff("build", () -> { if (alive()) { int t = Math.max(0, tab); build(); tab = -1; showTab(t); } });
     }
 
     /** Builds the current tab's content. keepFocus: a refresh, so don't move the selection to the top. */
@@ -573,7 +573,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     @Override
     public void playing(List<Playing> now) {
         final Data d = data;
-        if (d == null || isFinishing()) return;
+        if (d == null || !alive()) return;
         Set<String> was = new HashSet<>();
         Map<String, Long> since = new HashMap<>();
         for (Playing p : d.playing) { was.add(p.key()); if (p.since > 0) since.put(p.host + '|' + p.romId, p.since); }
@@ -598,7 +598,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         Work.FEED.execute(() -> {
             HomeFeed.since(base, who);
             for (Playing p : who) HomeFeed.detail(base, p.romId);
-            runOnUiThread(() -> { if (data == d && tab == 0 && !isFinishing() && !loading) renderLater(); });
+            runOnUiThread(() -> { if (data == d && tab == 0 && alive() && !loading) renderLater(); });
         });
     }
 
@@ -684,7 +684,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         Updates.autoCheck(this, this::rebuildLater); // once a day
         // A load that takes over 10 s: note where every worker is waiting (it showed "Loading" for ever once)
         body.postDelayed(() -> {
-            if (!loading || isFinishing() || android.os.SystemClock.elapsedRealtime() - dumpedAt < 600_000 && dumpedAt != 0) return;
+            if (!loading || !alive() || android.os.SystemClock.elapsedRealtime() - dumpedAt < 600_000 && dumpedAt != 0) return;
             dumpedAt = android.os.SystemClock.elapsedRealtime();
             final android.content.Context app = getApplicationContext();
             new Thread(() -> stillLoading(app), "arcade-load-dump").start(); // (every thread's stack: not on the main thread)
@@ -703,15 +703,15 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             if (d != null) retryMs = 8000;
             runOnUiThread(() -> {
                 loading = false;
-                if (isFinishing()) return;
+                if (!alive()) return;
                 if (loadAgain) { // a change was made while this answer was on its way: ask once more after showing it
                     loadAgain = false;
-                    body.post(() -> { if (!isFinishing()) { loadedAt = 0; load(); } });
+                    body.post(() -> { if (alive()) { loadedAt = 0; load(); } });
                 }
                 if (d == null) { if (data == null) render(false); return; }
                 Store.Server act = store.active();
                 if (act != null && !act.id.equals(d.serverId)) { // an answer from the server that was left meanwhile
-                    body.post(() -> { if (!isFinishing() && !loading) { loadedAt = 0; load(); } });
+                    body.post(() -> { if (alive() && !loading) { loadedAt = 0; load(); } });
                     return;
                 }
                 if (d.needsSignIn) { signInNeeded(); return; }
@@ -739,7 +739,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                         try { rows = later.get(5, java.util.concurrent.TimeUnit.MINUTES); } catch (Exception ignored) { }
                         final Data late = rows;
                         runOnUiThread(() -> {
-                            if (late == null || data != d || isFinishing()) return;
+                            if (late == null || data != d || !alive()) return;
                             for (Library.Game g : late.played) HomeFeed.seen(g);
                             LibraryFetch.merge(d, late);
                             renderLater(); // where you are stays where you are
@@ -837,7 +837,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             if (s.random != null && s.random.extra != null) s.extras.put(s.random.game.id, s.random.extra);
             runOnUiThread(() -> {
                 sideAsking = false;
-                if (isFinishing()) return;
+                if (!alive()) return;
                 String keep = playedKeyNow(d.serverId, d.profile, Profiles.activeId(this, d.serverId));
                 if (s.playedBy != null && s.playedBy.ok && keep != null) { // for the next start's first picture
                     consolePart.playedPrefs().edit().putString(keep, playedLine(s.playedBy.count)).apply();

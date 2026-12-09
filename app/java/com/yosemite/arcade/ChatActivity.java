@@ -428,7 +428,7 @@ public class ChatActivity extends TvActivity {
 
     /** The keyboard came up or went down (the window doesn't move for it): the page ends on top of it. */
     private void keyboardMoved() {
-        if (!resumed || isFinishing()) return;
+        if (!resumed || !alive()) return;
         int k = Math.round(Device.keyboardHeight(getWindow().getDecorView()) / Device.scale(this));
         if (k == keyboard) return;
         boolean up = k > keyboard;
@@ -441,7 +441,7 @@ public class ChatActivity extends TvActivity {
 
     /** Everything again from the store: the list, the open conversation and its head. Main thread. */
     private void refresh() {
-        if (ui == null || isFinishing()) return;
+        if (ui == null || !alive()) return;
         if (resumed && key != null) {
             ChatStore.read(this, key); // (a line that came while it is open is read)
             Notify.cancel(this, party() ? "party:" + name : "msg:" + name.toLowerCase(Locale.ROOT), party() ? Notify.ID_PARTY : Notify.ID_MSG);
@@ -725,7 +725,7 @@ public class ChatActivity extends TvActivity {
             for (String n : ChatStore.people(this)) add(names, labels, n, me, "away, it waits for them");
             if (base != null && Presence.canSend(base)) for (String[] u : Presence.users(base)) add(names, labels, u[1], me, "away, it waits for them");
             runOnUiThread(() -> {
-                if (isFinishing()) return;
+                if (!alive()) return;
                 if (names.isEmpty()) {
                     Toasts.show(this, "Nobody else has Yosemite Arcade open on your server right now.", Toasts.INFO, 3500);
                     return;

@@ -105,7 +105,7 @@ public class SignInActivity extends TvActivity {
             String base = s == null ? null : Library.base(s);
             Romm.Probe p = base == null ? null : Romm.probe(base, 4000);
             runOnUiThread(() -> {
-                if (isFinishing()) return;
+                if (!alive()) return;
                 if (p != null && p.isRomm) { passwords = p.passwordLogin; oidc = p.oidc; }
                 if (!wantCode && passwords && Device.touch(this)) { showTyping(); return; } // typing first on a phone
                 if (!wantCode && passwords && showPhone()) return;
@@ -295,7 +295,7 @@ public class SignInActivity extends TvActivity {
             }
             @Override public void onExpired(boolean timedOut) {
                 main.post(() -> {
-                    if (phone != self[0] || isFinishing() || done) return;
+                    if (phone != self[0] || !alive() || done) return;
                     showPhone(); // a fresh link, never a dead QR on screen
                     if (!timedOut) setStatus("Too many tries with the wrong password. Scan the new code to try again.", Look.RED);
                 });
@@ -414,7 +414,7 @@ public class SignInActivity extends TvActivity {
         Work.NET.execute(() -> {
             final String r = PasswordSignIn.signIn(this, s, user, pass);
             runOnUiThread(() -> {
-                if (isFinishing() || done) return;
+                if (!alive() || done) return;
                 if ("ok".equals(r)) { stopPhone(); signedIn(s, null); return; }
                 String why = "denied".equals(r) ? "Wrong username or password." : "Couldn't sign in (" + r.substring(r.indexOf(':') + 1) + ").";
                 setStatus(why, Look.RED);
@@ -476,7 +476,7 @@ public class SignInActivity extends TvActivity {
             final RommApi.Reply got = r;
             final String base = b;
             runOnUiThread(() -> {
-                if (isFinishing() || !"code".equals(mode) || code == null) return;
+                if (!alive() || !"code".equals(mode) || code == null) return;
                 boolean say = announce;
                 announce = false;
                 if (got == null || !got.ok()) {
@@ -518,7 +518,7 @@ public class SignInActivity extends TvActivity {
     }
 
     private void poll() {
-        if (done || deviceCode == null || isFinishing()) return;
+        if (done || deviceCode == null || !alive()) return;
         if (System.currentTimeMillis() > expiresAt) { newCode(); return; }
         final String dc = deviceCode;
         final Store.Server s = store.active();
@@ -527,7 +527,7 @@ public class SignInActivity extends TvActivity {
             RommApi.Reply r = b == null ? null
                     : RommApi.call("POST", b + "/api/auth/device/token", "{\"device_code\":\"" + dc + "\"}");
             runOnUiThread(() -> {
-                if (isFinishing() || done || !dc.equals(deviceCode)) return;
+                if (!alive() || done || !dc.equals(deviceCode)) return;
                 if (r != null && r.ok() && !r.json().optString("access_token").isEmpty()) {
                     signedIn(s, r.json().optString("access_token"));
                     return;

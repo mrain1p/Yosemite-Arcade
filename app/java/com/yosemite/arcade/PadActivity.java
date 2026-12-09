@@ -424,7 +424,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
      * scanner, a seat that ended) near the screen's foot. None while a dialog (the menu) is up. Main thread.
      */
     private int[] noteSlot() {
-        if (root == null || isFinishing() || Dlg.topFor(this) != null) return null;
+        if (root == null || !Ui.alive(this) || Dlg.topFor(this) != null) return null;
         int w = root.getWidth(), h = root.getHeight();
         if (w <= 0 || h <= 0) return null;
         int gap = Ui.dp(this, 8);

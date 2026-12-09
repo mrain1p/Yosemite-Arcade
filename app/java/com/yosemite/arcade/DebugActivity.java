@@ -118,7 +118,7 @@ public class DebugActivity extends TvActivity {
     private int generation;
 
     private void addRows(final LinearLayout list, final List<String> show, final int from, final int gen) {
-        if (gen != generation || isFinishing()) return; // re-rendered meanwhile (toggle, Clear)
+        if (gen != generation || !alive()) return; // re-rendered meanwhile (toggle, Clear)
         int in = t.ui.inset();
         int to = Math.min(show.size(), from + BATCH);
         for (int i = from; i < to; i++) {

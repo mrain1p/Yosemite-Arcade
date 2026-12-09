@@ -87,7 +87,7 @@ final class ServerCheck {
             java.lang.ref.WeakReference<Activity> ref = doneAt;
             final Activity to = ref == null ? null : ref.get();
             final Runnable run = doneRun;
-            if (to != null && run != null) to.runOnUiThread(() -> { if (!to.isFinishing()) run.run(); });
+            if (to != null && run != null) to.runOnUiThread(() -> { if (Ui.alive(to)) run.run(); });
         });
     }
 

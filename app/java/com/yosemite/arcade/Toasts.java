@@ -58,7 +58,7 @@ final class Toasts {
 
     /** On a given layer of a screen (Overlays.notice: the website and stream screens). */
     static void show(Activity a, FrameLayout root, CharSequence text, long ms, int kind) {
-        if (a == null || a.isFinishing()) { system(a, text, ms); return; }
+        if (!Ui.alive(a)) { system(a, text, ms); return; }
         UiSounds.popup(a, false);
         place(a, root, text, kind, null, 0, ms);
     }
@@ -69,7 +69,7 @@ final class Toasts {
         long left = endsAt - System.currentTimeMillis();
         if (left <= 500) { hide(); return; }
         if (a == null) a = PlayingWatch.front();
-        if (a == null || a.isFinishing()) return;
+        if (!Ui.alive(a)) return;
         if (carriedFrom != null && carriedFrom.get() == a) return; // (still in that screen's own strip)
         place(a, null, text, kind, person, personColor, left);
     }
@@ -86,10 +86,10 @@ final class Toasts {
      */
     private static Activity activity(Context c) {
         Activity f = PlayingWatch.front();
-        if (f != null && f.isFinishing()) f = null;
+        if (f != null && !Ui.alive(f)) f = null;
         if (c instanceof Activity) {
             Activity a = (Activity) c;
-            if (!a.isFinishing() && (a == f || a.hasWindowFocus() || Dlg.topFor(a) != null)) return a;
+            if (Ui.alive(a) && (a == f || a.hasWindowFocus() || Dlg.topFor(a) != null)) return a;
         }
         return f;
     }

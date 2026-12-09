@@ -87,9 +87,9 @@ final class Notify {
      */
     static Activity game() {
         Activity g = game == null ? null : game.get();
-        if (g != null && !g.isFinishing() && !g.isDestroyed()) return g;
+        if (Ui.alive(g)) return g;
         PadActivity p = pad == null ? null : pad.get();
-        return p == null || p.isFinishing() || p.isDestroyed() || !p.inSeat() ? null : p;
+        return !Ui.alive(p) || !p.inSeat() ? null : p;
     }
 
     /** The controller screen took a seat: Join buttons go from what is up, as for a game screen. Main thread. */

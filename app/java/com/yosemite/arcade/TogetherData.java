@@ -68,7 +68,7 @@ final class TogetherData {
                 players(o);
                 news = true;
             }
-            if (news && done != null) a.runOnUiThread(() -> { if (!a.isFinishing()) done.run(); });
+            if (news && done != null) a.runOnUiThread(() -> { if (Ui.alive(a)) done.run(); });
         });
     }
 

@@ -66,7 +66,7 @@ final class Messages {
                 }
             }
             a.runOnUiThread(() -> {
-                if (a.isFinishing()) return;
+                if (!Ui.alive(a)) return;
                 if (users.isEmpty()) {
                     Toasts.show(a, "Nobody else has Yosemite Arcade open on your server right now.", Toasts.INFO, 3500);
                     return;
@@ -100,7 +100,7 @@ final class Messages {
     static void message(final Activity a, final String base, final String name) { one(a, base, name, "Message to "); }
 
     private static void one(final Activity a, final String base, final String name, String how) {
-        if (a.isFinishing() || name == null || name.isEmpty()) return;
+        if (!Ui.alive(a) || name == null || name.isEmpty()) return;
         final List<Object[]> to = new ArrayList<>();
         to.add(new Object[]{name, null, true});
         pickText(a, how + name, t -> send(a, base, to, t, null, null, null, null));
@@ -108,7 +108,7 @@ final class Messages {
 
     /** One message to several people at once (the end of a game: "Message the group"); each gets it as their own. */
     static void group(final Activity a, final String base, final List<String> names) {
-        if (a.isFinishing() || names == null || names.isEmpty()) return;
+        if (!Ui.alive(a) || names == null || names.isEmpty()) return;
         final List<Object[]> to = new ArrayList<>();
         for (String n : names) to.add(new Object[]{n, null, true});
         pickText(a, "Message " + PlayedWith.names(names), t -> send(a, base, to, t, null, null, null, null));
@@ -116,7 +116,7 @@ final class Messages {
 
     /** Straight to one person, no dialog (a reaction from the game menu). */
     static void sendTo(Activity a, String base, String name, String text) {
-        if (a.isFinishing() || name == null || name.isEmpty() || text == null || text.isEmpty()) return;
+        if (!Ui.alive(a) || name == null || name.isEmpty() || text == null || text.isEmpty()) return;
         List<Object[]> to = new ArrayList<>();
         to.add(new Object[]{name, null, true});
         send(a, base, to, text, null, null, null, null);

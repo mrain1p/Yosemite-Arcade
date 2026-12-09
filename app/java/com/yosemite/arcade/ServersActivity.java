@@ -484,7 +484,7 @@ public class ServersActivity extends TvActivity {
             final ServerForm.Result hr = ServerForm.check(h, null); // (h and a carry their scheme: the switch's)
             final ServerForm.Result ar = ServerForm.check(a, null);
             runOnUiThread(() -> {
-                if (my != gen || isFinishing()) return;
+                if (my != gen || !alive()) return;
                 last = new ServerForm.Result[]{hr, ar};
                 showChecks();
                 if (then != null) then.done(hr, ar);

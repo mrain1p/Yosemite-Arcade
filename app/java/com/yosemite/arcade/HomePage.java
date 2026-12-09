@@ -304,7 +304,7 @@ final class HomePage {
             a.runOnUiThread(() -> {
                 if (got) heroMissed.remove(g.id); else heroMissed.put(g.id, android.os.SystemClock.uptimeMillis());
                 Library.Game now = heroGame();
-                if (a.isFinishing() || now == null || now.id != g.id || heroInfo == null) return;
+                if (!Ui.alive(a) || now == null || now.id != g.id || heroInfo == null) return;
                 if (!had || wordChanged || HomeFeed.cachedPlayMs(g.id) > 0) fillHero();
             });
         });

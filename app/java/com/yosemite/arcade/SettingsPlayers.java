@@ -86,7 +86,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
     @Override public void onInputDeviceChanged(int id) { }
 
     private void changed() {
-        a.runOnUiThread(() -> { if (a.section == SettingsActivity.PLAYERS && !a.isFinishing()) a.renderBody(a.focusedKey(), false); });
+        a.runOnUiThread(() -> { if (a.section == SettingsActivity.PLAYERS && Ui.alive(a)) a.renderBody(a.focusedKey(), false); });
     }
 
     /** A on a phone's pad (between games): takes the seat that waits. True = used (also the press going down). */

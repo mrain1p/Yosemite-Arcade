@@ -127,7 +127,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
                 sinceAt = System.currentTimeMillis();
             }
             runOnUiThread(() -> {
-                if (isFinishing()) return;
+                if (!alive()) return;
                 asked = true;
                 if (b0 != null) base = b0;
                 if (now != null) { playing.clear(); playing.addAll(now); }
@@ -140,7 +140,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         if (LibraryActivity.lastData() == null) TogetherData.RECENT.want(s, base, this::slowArrived);
     }
 
-    private void slowArrived() { if (!isFinishing()) fillHost(false); }
+    private void slowArrived() { if (alive()) fillHost(false); }
 
     /** On a phone Play together turns: upright, the short top row, the tabs along the bottom and one column of cards. */
     @Override
@@ -299,7 +299,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
      */
     private void renderLater() {
         afterHandsOff("page", () -> {
-            if (isFinishing()) return;
+            if (!alive()) return;
             boolean hand = Device.touch(this) && sc.isInTouchMode() && sc.getScrollY() > 0;
             Look.Anchor at = hand ? Look.anchor(sc) : null;
             render(false);
@@ -359,7 +359,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         }
         // a refresh can arrive before the first layout: make sure something has the focus once it's laid out
         col.post(() -> {
-            if (isFinishing()) return;
+            if (!alive()) return;
             View f = getCurrentFocus();
             if (f != null && isAttached(f)) return;
             View g = firstItem(col);
