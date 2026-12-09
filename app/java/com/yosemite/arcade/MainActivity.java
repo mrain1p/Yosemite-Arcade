@@ -68,7 +68,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     private int libraryGame;
     private boolean inFront;
     private final Runnable leaveStack = this::leaveStackNow;
-    private void leaveStackNow() { if (!inFront && !isFinishing() && !PageRoutes.isGame(currentUrl)) finish(); }
+    private void leaveStackNow() { if (!inFront && Ui.alive(this) && !PageRoutes.isGame(currentUrl)) finish(); }
 
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -359,7 +359,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             final String chosen = pick;
             final Romm.Probe result = p;
             runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return; // (Android may destroy a screen without finishing it)
+                if (!Ui.alive(this)) return; // (Android may destroy a screen without finishing it)
                 PageSite now = new PageSite(s, chosen, result);
                 site = now;
                 // signed in only on the other address (say, last time was away): bring that sign-in along
@@ -1096,7 +1096,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     private void startMusic() {
         music.start(store.musicUrl(), () -> {
             DebugLog.add(this, DebugLog.EVENT, "Background music: its address couldn't be played");
-            if (inFront && !isFinishing()) Overlays.notice(this, root, "Background music couldn't play its address (Settings › RomM website).");
+            if (inFront && Ui.alive(this)) Overlays.notice(this, root, "Background music couldn't play its address (Settings › RomM website).");
         });
     }
 
@@ -1189,7 +1189,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         if (asked == null) return;
         final boolean[] answered = {false};
         main.postDelayed(() -> {
-            if (!answered[0] && asked == web && !isFinishing() && inFront) pageHung();
+            if (!answered[0] && asked == web && Ui.alive(this) && inFront) pageHung();
         }, HUNG_MS);
         asked.evaluateJavascript(js, r -> {
             answered[0] = true;

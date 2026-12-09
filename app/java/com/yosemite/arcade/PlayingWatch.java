@@ -101,7 +101,7 @@ final class PlayingWatch {
     /** Messages from other Yosemite Arcade devices (the hangout), shown as the corner card on our screens. */
     private static boolean hangout(String type, final String from, org.json.JSONObject m) {
         final Activity a = front;
-        if (a == null || a.isFinishing()) return false; // waits for the next of our screens
+        if (!Ui.alive(a)) return false; // waits for the next of our screens
         Store.Server s = new Store(a).active();
         final String base = s == null ? null : Library.known(s);
         String who = from.isEmpty() ? "Someone" : from;
@@ -182,7 +182,7 @@ final class PlayingWatch {
     /** A party chat line (or "Sam joined the party") while one of our screens other than the party is in front. */
     static void partyLine(final String from, String text) {
         final Activity a = front;
-        if (a == null || a.isFinishing() || a instanceof PartyActivity) return; // (away: the party screen's log keeps it)
+        if (!Ui.alive(a) || a instanceof PartyActivity) return; // (away: the party screen's log keeps it)
         if (cardUp() && cardAction != null && !partyCardUp) return; // an offer (invite, join) is on screen: not over it
         boolean said = !from.isEmpty();
         show(a, "PARTY", said ? from : null, null, 0, null, said ? from : text, said ? text : null, said ? "Hold OK to answer the party" : "Hold OK to open the party",
@@ -233,7 +233,7 @@ final class PlayingWatch {
 
     private static void ask() {
         final Activity a = front;
-        if (a == null || a.isFinishing()) return;
+        if (!Ui.alive(a)) return;
         MAIN.removeCallbacks(tick);
         MAIN.postDelayed(tick, every());
         final Store.Server s = new Store(a).active();
@@ -245,7 +245,7 @@ final class PlayingWatch {
             final List<LibraryActivity.Playing> now = Presence.everyone(base);
             final org.json.JSONArray notes = Presence.notifications(base); // messages and invites (RomM 5.5+), else null
             MAIN.post(() -> {
-                if (front != a || a.isFinishing()) return;
+                if (front != a || !Ui.alive(a)) return;
                 StringBuilder keys = new StringBuilder();
                 for (LibraryActivity.Playing p : now) keys.append(p.key()).append(';');
                 if (!keys.toString().equals(lastKeys)) {
@@ -462,7 +462,7 @@ final class PlayingWatch {
         if (f == null || cardUp() || covered(f)) return false;
         for (int i = 0; i < waiting.size(); i++) {
             Waiting w = waiting.get(i);
-            if (w.a.isFinishing() || w.a.isDestroyed()) { waiting.remove(i--); continue; }
+            if (!Ui.alive(w.a)) { waiting.remove(i--); continue; }
             if (w.a != f) continue; // (it waits for its own screen)
             waiting.remove(i);
             w.show.run();
@@ -519,7 +519,7 @@ final class PlayingWatch {
      * says where to answer. Same corner, same sound as everywhere else.
      */
     static void gameCard(Activity a, String eyebrow, String who, String title, String sub, String hint, long ms) {
-        if (a == null || a.isFinishing()) return;
+        if (!Ui.alive(a)) return;
         card(a, eyebrow, who, title, sub, hint, null, ms, null);
     }
 

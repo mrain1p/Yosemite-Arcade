@@ -175,7 +175,7 @@ public class GameActivity extends TvActivity {
         Work.NET.execute(() -> {
             final GameData d = GameData.load(s, want, first);
             runOnUiThread(() -> {
-                if (isFinishing() || want != romId) return;
+                if (!alive() || want != romId) return;
                 if (!first && rom == null) return; // a refresh that overtook the first load: that one draws the page
                 if (d == null) { if (first) fail(); return; } // (a refresh that got no answer keeps the page)
                 if (d.gone) { removed(); return; }
@@ -206,7 +206,7 @@ public class GameActivity extends TvActivity {
                     // and once the in-game saves are read again (at most BELOW_SAVES_MS), so it is drawn once, with
                     // them: a section of saves that came in after it would push what is under it down
                     final Runnable draw = () -> afterHandsOff("page", () -> {
-                        if (isFinishing() || want != romId || rom == null) return;
+                        if (!alive() || want != romId || rom == null) return;
                         if (trailer != null && trailer.showing()) pendingRender = true;
                         else render(false);
                     });
@@ -242,7 +242,7 @@ public class GameActivity extends TvActivity {
             }
             final SaveArchives.Overview so = read;
             runOnUiThread(() -> {
-                if (isFinishing() || want != romId || rom == null || ask != savesAsked) return; // (a newer read is coming)
+                if (!alive() || want != romId || rom == null || ask != savesAsked) return; // (a newer read is coming)
                 saveRows.saveInfo = so;
                 saveRows.saveInfoOf = GameSaves.savesKey(us);
                 savesReading = false;
@@ -250,7 +250,7 @@ public class GameActivity extends TvActivity {
                 if (r != null) { refreshDraw = null; r.run(); return; } // the refresh waited for them: drawn whole now
                 // (by finger once no hand is on the page: the saves come in above Screenshots and More like this)
                 afterHandsOff(null, () -> {
-                    if (isFinishing() || want != romId || rom == null) return;
+                    if (!alive() || want != romId || rom == null) return;
                     keepFocus(() -> { saveRows.fillSaves(); showBelow(); start.playWordsAgain(); });
                 });
             });
@@ -260,12 +260,12 @@ public class GameActivity extends TvActivity {
             final LibraryActivity.Playing p = st ? GameData.playing(b, want) : null;
             final long ms = PlaySessions.ofGame(b, want);
             runOnUiThread(() -> {
-                if (isFinishing() || want != romId || rom == null) return;
+                if (!alive() || want != romId || rom == null) return;
                 if (v != null) versionDetails = v;
                 playing = p;
                 playedMs = ms;
                 afterHandsOff(null, () -> { // (each in turn: the first one brings the versions)
-                    if (isFinishing() || want != romId || rom == null) return;
+                    if (!alive() || want != romId || rom == null) return;
                     keepFocus(() -> {
                         if (v != null) more.fillVersions(); // (not yet there while the sections under the saves wait: versions() uses them)
                         start.fillJoin();
@@ -395,7 +395,7 @@ public class GameActivity extends TvActivity {
         if (first) {
             // the page opens on its banner; the sections below are built once the first frame is up
             final ScrollView mine = scroll;
-            page.post(() -> { if (scroll == mine && !isFinishing()) lower(true); });
+            page.post(() -> { if (scroll == mine && alive()) lower(true); });
         } else lower(false);
 
         if (first || hadKey == null) {
@@ -433,7 +433,7 @@ public class GameActivity extends TvActivity {
         // a slow read: the saves' place is kept (keepSavesPlace) and the rest shows under it, never pushed down later;
         // read but held for a finger: the saves go in first (all of it at the page's end, so nothing moves)
         page.postDelayed(() -> {
-            if (page != mine || isFinishing() || !belowHeld) return;
+            if (page != mine || !alive() || !belowHeld) return;
             keepFocus(() -> {
                 if (savesReading) saveRows.keepSavesPlace(); else saveRows.fillSaves();
                 showBelow();
@@ -478,7 +478,7 @@ public class GameActivity extends TvActivity {
     }
 
     void openMore() {
-        if (rom == null || isFinishing()) return;
+        if (rom == null || !alive()) return;
         final List<String> labels = new ArrayList<>();
         final List<Icons.Icon> icons = new ArrayList<>();
         final List<String> notes = new ArrayList<>();
@@ -590,7 +590,7 @@ public class GameActivity extends TvActivity {
         tp.setOnClose(() -> {
             if (trailer != tp) return; // dropped by the page itself (it's being rebuilt)
             trailer = null;
-            if (pendingRender && rom != null && !isFinishing()) render(false); // a reload that came in while it played
+            if (pendingRender && rom != null && alive()) render(false); // a reload that came in while it played
         });
         trailer = tp;
         tp.show();
@@ -805,7 +805,7 @@ public class GameActivity extends TvActivity {
      * seconds after you came back here, or the save got the game's last picture): the page reads them again.
      */
     private final SavePictureUpload.Listener savesChanged = id -> runOnUiThread(() -> {
-        if (id == romId && loadedOnce && !isFinishing()) load(false);
+        if (id == romId && loadedOnce && alive()) load(false);
     });
 
     /** Keeps what has focus in view: the banner scrolls the page to the top, a section shows whole when it fits. */

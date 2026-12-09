@@ -497,7 +497,7 @@ final class GameAbout {
             DebugLog.add(a, ok ? DebugLog.EVENT : DebugLog.ERROR, "Game page: " + what + " -> " + (r == null ? "no server" : r.code));
             a.runOnUiThread(() -> {
                 pendingWrites--;
-                if (a.isFinishing() || a.isDestroyed()) { // the page is gone: only a failure is worth saying (on the screen in front)
+                if (!Ui.alive(a)) { // the page is gone: only a failure is worth saying (on the screen in front)
                     if (!ok) Toasts.show(a, "Couldn't save that to your server", Toasts.WARN);
                     return;
                 }

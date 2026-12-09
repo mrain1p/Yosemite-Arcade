@@ -121,7 +121,7 @@ public class ManualActivity extends TvActivity {
         final String url = getIntent().getStringExtra(EXTRA_URL);
         Work.NET.execute(() -> {
             File f = url == null ? null : fetch(url);
-            if (f == null) { runOnUiThread(() -> { if (!isFinishing()) status.setText("Couldn't get the manual from your server"); }); return; }
+            if (f == null) { runOnUiThread(() -> { if (alive()) status.setText("Couldn't get the manual from your server"); }); return; }
             try {
                 drawer.execute(() -> {
                     int n;
@@ -136,7 +136,7 @@ public class ManualActivity extends TvActivity {
                     }
                     final int pages = n;
                     runOnUiThread(() -> {
-                        if (isFinishing() || isDestroyed()) return;
+                        if (!alive()) return;
                         if (pages < 0) {
                             status.setText(Device.tv(ManualActivity.this) ? "This manual can't be shown on the TV" : "This manual can't be shown here");
                             return;

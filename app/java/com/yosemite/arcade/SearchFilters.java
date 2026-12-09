@@ -251,7 +251,7 @@ final class SearchFilters {
             Work.NET.execute(() -> {
                 loadValues(Library.base(s));
                 a.runOnUiThread(() -> {
-                    if (a.isFinishing()) return;
+                    if (!Ui.alive(a)) return;
                     if ((isGenre ? genres : regions).isEmpty()) {
                         Toasts.show(a, "Your server has no " + (isGenre ? "genres" : "regions") + " to filter by", Toasts.WARN);
                         show(a, row, true, changed);

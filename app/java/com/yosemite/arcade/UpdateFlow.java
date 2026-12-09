@@ -48,7 +48,7 @@ final class UpdateFlow {
     private static Screen screen() {
         Screen s = screen.get();
         Activity a = s == null ? null : s.activity();
-        return a == null || a.isFinishing() || a.isDestroyed() ? null : s;
+        return !Ui.alive(a) ? null : s;
     }
 
     private static void say(String s) {

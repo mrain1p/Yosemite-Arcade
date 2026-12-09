@@ -348,7 +348,7 @@ public class ConnectionTestActivity extends TvActivity {
     }
 
     private void ui(Runnable r) {
-        runOnUiThread(() -> { if (!isFinishing()) r.run(); });
+        runOnUiThread(() -> { if (alive()) r.run(); });
     }
 
     // ---- network type ------------------------------------------------------------

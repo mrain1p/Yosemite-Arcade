@@ -121,7 +121,7 @@ public class SearchActivity extends TvActivity {
             SearchFilters.platforms(base);
             SearchFilters.loadValues(base);
             if (base != null) Library.streamed(base);
-            runOnUiThread(() -> { if (!isFinishing() && query.length() == 0) showEmpty(); });
+            runOnUiThread(() -> { if (alive() && query.length() == 0) showEmpty(); });
         });
     }
 
@@ -823,7 +823,7 @@ public class SearchActivity extends TvActivity {
                 // drawn again either way: More was marked as the choice when pressed, and a picked console now
                 // shows in the control and takes the focus; closed with nothing new picked, More keeps it
                 .setOnDismissListener(d -> {
-                    if (isFinishing()) return;
+                    if (!alive()) return;
                     if (consoleId == before) { buildConsoles(true); return; }
                     segIds.clear();
                     buildConsoles();
@@ -1122,7 +1122,7 @@ public class SearchActivity extends TvActivity {
             final List<Library.Game> fb = fallback ? new ArrayList<>(all.games) : null;
             final Page first = all;
             runOnUiThread(() -> {
-                if (tg != textGen || isFinishing()) return;
+                if (tg != textGen || !alive()) return;
                 shownQuery = q;
                 fallbackAll = fb;
                 allTotal = first.total;
@@ -1191,7 +1191,7 @@ public class SearchActivity extends TvActivity {
             }
             Collections.sort(counted, SearchActivity::countedFirst);
             runOnUiThread(() -> {
-                if (tg != textGen || isFinishing()) return;
+                if (tg != textGen || !alive()) return;
                 // the console picked meanwhile stays in the control even when it wasn't counted
                 for (ConsoleCount old : consoles) {
                     boolean in = false;
@@ -1256,7 +1256,7 @@ public class SearchActivity extends TvActivity {
             final Page p = fetch(b, q, f, console, ids, PAGE, 0);
             rank(p.games);
             runOnUiThread(() -> {
-                if (rg != resGen || isFinishing()) return;
+                if (rg != resGen || !alive()) return;
                 if (p.failed) { showUnreachable(q); return; }
                 showResults(p, p.raw >= p.total, true);
             });
@@ -1278,7 +1278,7 @@ public class SearchActivity extends TvActivity {
             if (p != null) rank(p.games);
             final Page got = p;
             runOnUiThread(() -> {
-                if (rg != resGen || isFinishing()) return;
+                if (rg != resGen || !alive()) return;
                 loading = false;
                 if (got == null || got.failed) return; // the next scroll asks again
                 showResults(got, false, false);

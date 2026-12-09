@@ -132,7 +132,7 @@ final class LibraryCollections {
             final Map<String, HomeFeed.Kind> got = new HashMap<>();
             for (String k : new String[]{"collection", "developer", "publisher", "company"}) got.put(k, HomeFeed.kind(base, k));
             a.runOnUiThread(() -> {
-                if (a.isFinishing()) return;
+                if (!Ui.alive(a)) return;
                 d.kinds.putAll(got);
                 if (a.data == d && a.tab == 2) a.renderLater();
             });

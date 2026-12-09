@@ -169,7 +169,7 @@ public class HomeActivity extends TvActivity {
     @Override
     protected void onActivityResult(int req, int result, Intent data) {
         super.onActivityResult(req, result, data);
-        if (req != REQ_SIGNIN || isFinishing()) return;
+        if (req != REQ_SIGNIN || !alive()) return;
         if (result == RESULT_OK) { go(); return; }
         if (result == SignInActivity.RESULT_WEB) {
             // RomM's own web sign-in (password or its phone QR) in the website view
@@ -254,7 +254,7 @@ public class HomeActivity extends TvActivity {
     private static void debugParty(final android.os.Handler h, final int tries) {
         h.postDelayed(() -> {
             android.app.Activity f = PlayingWatch.front();
-            if (f != null && !f.isFinishing()) f.startActivity(Party.screen(f));
+            if (Ui.alive(f)) f.startActivity(Party.screen(f));
             else if (tries < 16) debugParty(h, tries + 1);
             else android.util.Log.w("ArcadeTV", "Debug: --ez party found none of our screens in front");
         }, tries == 0 ? 8000 : 2000);
@@ -576,7 +576,7 @@ public class HomeActivity extends TvActivity {
             String host = hostName(p.base);
             int consoles = consoleCount(p.base);
             runOnUiThread(() -> {
-                if (isFinishing() || c.titleView == null) return;
+                if (!alive() || c.titleView == null) return;
                 if (host != null && c.title.equals("RomM")) {
                     c.title = "RomM on " + host;
                     c.titleView.setText(c.title);
@@ -720,7 +720,7 @@ public class HomeActivity extends TvActivity {
         new Thread(() -> {
             final ServerForm.Result hr = check(home), ar = check(away);
             runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
+                if (!alive()) return;
                 try { wait.dismiss(); } catch (Exception ignored) { }
                 ServerForm.Decision d = ServerForm.decide(hr, ar, store.servers(), true);
                 if (d.kind == ServerForm.CLASH || d.kind == ServerForm.NONE) {

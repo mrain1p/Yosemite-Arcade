@@ -143,7 +143,7 @@ final class PageNotes {
      * plays. Asked again whenever one of those may have changed.
      */
     void nobody() {
-        if (a.isFinishing()) return;
+        if (!Ui.alive(a)) return;
         boolean show = Device.tv(a) && PageRoutes.isPlayer(h.url()) && !h.menuOpen() && !h.cardUp()
                 && !hasController() // (a phone in an in-browser game is a pad here too: PadBridge.addPhone)
                 && !PlayingWatch.cardsOn(a);

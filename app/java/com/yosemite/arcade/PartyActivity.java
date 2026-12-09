@@ -44,7 +44,7 @@ public class PartyActivity extends TvActivity {
     private Map<View, String> ids = new HashMap<>();
     private boolean resumed;                  // in front: only then is the page built (onResume builds it anyway)
     private boolean askingMedia;              // Android's mic / camera question is up: not a leaving of this screen
-    private final Runnable refresh = () -> { if (!isFinishing() && resumed) render(); };
+    private final Runnable refresh = () -> { if (alive() && resumed) render(); };
     private int pickTab = -1;                 // 0 suggested, 1 good for N, 2 your recent, 3 search; -1: not chosen yet
     private List<Library.Game> found;         // the last search (null: none yet)
     private String query = "";
@@ -95,7 +95,7 @@ public class PartyActivity extends TvActivity {
         if (LibraryActivity.lastData() == null) TogetherData.RECENT.want(s, base(), this::slowArrived);
     }
 
-    private void slowArrived() { if (!isFinishing()) fillPicks(false); }
+    private void slowArrived() { if (alive()) fillPicks(false); }
 
     @Override
     public void finish() {
@@ -352,7 +352,7 @@ public class PartyActivity extends TvActivity {
      * rides on it; when it comes up or goes down the people's tiles change size, so the page is laid out again.
      */
     private void keyboardMoved() {
-        if (!resumed || isFinishing() || !Look.narrow(this) || sayBar == null || sayBar.getParent() == null) return;
+        if (!resumed || !alive() || !Look.narrow(this) || sayBar == null || sayBar.getParent() == null) return;
         int k = Device.keyboardHeight(root);
         if (k == keyboard) return;
         boolean change = (k > 0) != (keyboard > 0);
@@ -824,14 +824,14 @@ public class PartyActivity extends TvActivity {
     }
 
     private final Runnable people = () -> {
-        if (isFinishing()) return;
+        if (!alive()) return;
         for (Tile t : tiles.values()) showTile(t);
         sendCards();
     };
 
     /** The camera pictures go into the tiles' top part (only resent when something they show changed). */
     private void sendCards() {
-        if (!resumed || isFinishing()) return; // (PartyCall keeps the screen it lays into: only the one in front)
+        if (!resumed || !alive()) return; // (PartyCall keeps the screen it lays into: only the one in front)
         JSONObject l = new JSONObject();
         try {
             for (Map.Entry<String, Tile> e : tiles.entrySet()) {
@@ -1560,7 +1560,7 @@ public class PartyActivity extends TvActivity {
                     Work.NET.execute(() -> {
                         final List<Library.Game> got = TogetherData.search(base, q);
                         runOnUiThread(() -> {
-                            if (isFinishing()) return;
+                            if (!alive()) return;
                             found = got;
                             if (pickTab == 3) fillPicks(false);
                         });

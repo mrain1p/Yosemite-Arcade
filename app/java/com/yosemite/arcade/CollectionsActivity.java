@@ -185,7 +185,7 @@ public class CollectionsActivity extends TvActivity {
             String b = Library.base(s);
             List<JSONObject> got = b == null ? null : HomeFeed.virtual(b, type);
             runOnUiThread(() -> {
-                if (isFinishing()) return;
+                if (!alive()) return;
                 if (got == null) {
                     lg.note("Couldn't load these from your server");
                     return;
