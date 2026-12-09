@@ -16,7 +16,6 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AbsListView;
-import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
 import android.widget.GridView;
@@ -134,10 +133,7 @@ public class GamesActivity extends TvActivity {
             Look.restore(sv, at);
             return;
         }
-        if (gridView == null) return;
-        final int pos = gridView.getFirstVisiblePosition();
-        if (newForm) arrangeGrid(form == Device.NARROW);
-        gridView.post(() -> { if (pos > 0 && pos < adapter.getCount()) gridView.setSelection(pos); });
+        if (lg != null) lg.turned(newForm, () -> arrangeGrid(form == Device.NARROW));
     }
 
     private void setCount(int c) {
@@ -248,9 +244,9 @@ public class GamesActivity extends TvActivity {
         if (narrow) descV.setMaxLines(3);
         // the facts: one pill sideways; upright two plain lines beside the art
         int at = heroInfo.indexOfChild(strip);
-        if (narrow != strip instanceof LibraryUi.FlowRow && at >= 0) {
+        if (narrow != strip instanceof FlowRow && at >= 0) {
             heroInfo.removeViewAt(at);
-            strip = narrow ? new LibraryUi.FlowRow(this, ui.px(10), ui.px(8)) : stripPill();
+            strip = narrow ? new FlowRow(this, ui.px(10), ui.px(8)) : stripPill();
             LinearLayout.LayoutParams nl = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                     : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(40));
             nl.topMargin = ui.px(narrow ? 10 : 16);
@@ -468,7 +464,7 @@ public class GamesActivity extends TvActivity {
     /** "2,266 games | 31 played | 146 h playing time | Streams from your server with Dolphin". */
     private void fillStrip() {
         strip.removeAllViews();
-        if (strip instanceof LibraryUi.FlowRow) { // upright on a phone: the numbers on a line, how it plays under it
+        if (strip instanceof FlowRow) { // upright on a phone: the numbers on a line, how it plays under it
             StringBuilder n = new StringBuilder(String.format(Locale.US, "%,d %s", count, count == 1 ? "game" : "games"));
             if (playedCount >= 0) n.append(" \u00B7 ").append(String.format(Locale.US, "%,d", playedCount)).append(" played");
             if (hoursPlayed > 0) n.append(" \u00B7 ").append(hoursPlayed < 1 ? "<1 h" : Math.round(hoursPlayed) + " h");
@@ -503,7 +499,7 @@ public class GamesActivity extends TvActivity {
 
     private void stripPart(Icons.Icon icon, int color, String bold, String label) {
         ViewGroup strip = this.strip;
-        if (strip instanceof LibraryUi.FlowRow) { // upright on a phone: each part its own chip, kept whole when the line wraps
+        if (strip instanceof FlowRow) { // upright on a phone: each part its own chip, kept whole when the line wraps
             LinearLayout piece = stripPill();
             strip.addView(piece, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(40)));
             strip = piece;
@@ -623,7 +619,7 @@ public class GamesActivity extends TvActivity {
             ui(() -> consoleLoaded = true);
             if (gone()) return;
             final JSONObject plat = BrowseData.platform(b, platformId);
-            final JSONObject cont = Library.isStreamed(slug) ? BrowseData.container(b, slug) : null;
+            final JSONObject cont = Library.isStreamed(slug) ? GameData.container(b, slug) : null;
             page(() -> {
                 container = cont;
                 if (plat != null) {
@@ -678,7 +674,8 @@ public class GamesActivity extends TvActivity {
             if (gone()) return;
 
             if (nPlayed != 0) {
-                double hrs = BrowseData.hours(b, BrowseData.playedIds(b, q));
+                long ms = PlaySessions.ofGames(b, BrowseData.playedIds(b, q));
+                double hrs = ms < 0 ? -1 : ms / 3600_000.0;
                 page(() -> { hoursPlayed = hrs; fillStrip(); });
             }
         });
@@ -921,19 +918,16 @@ public class GamesActivity extends TvActivity {
 
     // ==== the grid ====================================================================================
 
-    private FrameLayout content;
-    private View header;
-    private TextView titleV, empty;
+    private LetterGrid lg; // the header, the grid, the letter slider and the empty note
     private LinearLayout sortSeg, filterSeg;
     private boolean ranked; // a hand-picked list in RomM's own order (Recommended for you): no Sort
-    private GridView gridView;
+    private GridView gridView; // (lg's)
     private int coverW, coverH; // the grid's art size in pixels
     private int wideCoverW;     // its width sideways (and on a TV): the board's 194, or as wide as the console's box at 272 high
     private float gridShape;    // its covers' shape (width / height): the console's own box, or the board's 194 x 272
     private String shapeSlug; // the one console this grid shows (its covers share a shape), or null
     private static final String X_SHAPE = "shape";
     private GameAdapter adapter;
-    private BrowseUi.Slider slider;
     private int sortIdx, filterIdx;
     // RomM's player counts for the Multiplayer / 1 player filters (one each: a quick switch can't mix them up)
     private volatile String playersMulti, playersSolo;
@@ -958,96 +952,28 @@ public class GamesActivity extends TvActivity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(LibraryUi.BG);
         setContentView(root);
-        content = new FrameLayout(this);
+        FrameLayout content = new FrameLayout(this);
         content.setClipChildren(false);
         int in = ui.inset();
 
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.VERTICAL);
-        head.setGravity(Gravity.BOTTOM);
-        head.setBackgroundColor(LibraryUi.BG);
-        head.setClipChildren(false);
-        head.setClipToPadding(false);
-        head.setPadding(ui.px(96), 0, ui.px(96), ui.px(30) - in);
-        gridEyebrow = ui.eyebrow("Games");
-        head.addView(gridEyebrow);
-        titleV = ui.line("", 56, LibraryUi.TEXT, true);
-        LinearLayout.LayoutParams tl = LibraryUi.wrap();
-        tl.topMargin = ui.px(10);
-        head.addView(titleV, tl);
         // a hand-picked list (Recommended for you): RomM keeps its own order there and ignores any sort
         ranked = filter != null && filter.startsWith("rom_ids=");
         LinearLayout controls = wideControls(in);
-        TextView random = randomChip;
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cl.topMargin = ui.px(24) - in;
-        head.addView(controls, cl);
-        header = head;
-        gridHead = head;
-        controlsV = controls;
-        content.addView(head, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(300), Gravity.TOP));
-
         // a console's own grid, with "Box's own shape": columns as wide as that console's box art
         boolean own = shapeSlug != null && Covers.natural(this);
         gridShape = own ? Covers.clamp(Covers.console(shapeSlug)) : BrowseUi.CW / BrowseUi.CH;
         coverW = wideCoverW = own ? Covers.width(ui.px(BrowseUi.CH), gridShape) : ui.px(BrowseUi.CW);
         coverH = ui.px(BrowseUi.CH);
-        // by finger the grid counts its columns from its width (a turn re-counts them); the TV's is fixed
-        gridView = Device.touch(this) ? new BrowseUi.AutoGrid(this, coverW + 2 * in, 0) : new GridView(this);
-        gridView.setId(View.generateViewId());
         int cols = coverW == ui.px(BrowseUi.CW) ? COLS : Math.max(3, Math.min(12, ui.px(1728) / (coverW + 2 * in))); // 1728: the grid's width on the board
-        gridView.setNumColumns(cols);
-        gridView.setColumnWidth(coverW + 2 * in);
-        gridView.setStretchMode(GridView.STRETCH_SPACING);
-        gridView.setVerticalSpacing(ui.px(360 - BrowseUi.CELL_H));
-        gridView.setVerticalScrollBarEnabled(false);
-        gridView.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        gridView.setClipToPadding(false);
-        gridView.setClipChildren(false);
-        gridView.setPadding(0, ui.px(300) - in, 0, ui.px(40)); // the art's top at 300 (cells carry the ring's room)
-        gridView.setSelector(new android.graphics.drawable.ColorDrawable(0));
-        gridView.setDrawSelectorOnTop(false);
-        gridView.setFocusable(true);
         adapter = new GameAdapter();
+        lg = new LetterGrid(this, ui, bu, content, "Games", controls, coverW + 2 * in, cols, ui.px(360 - BrowseUi.CELL_H),
+                (v, on) -> adapter.mark(v, on));
+        lg.jumping = pos -> loadPage(pos / PAGE, false);
+        gridView = lg.grid;
         gridView.setAdapter(adapter);
         gridView.setOnItemClickListener((p, v, pos, id) -> { Library.Game g = adapter.at(pos); if (g != null) Library.openPage(this, g.id); });
         gridView.setOnItemLongClickListener((p, v, pos, id) -> { Library.Game g = adapter.at(pos); if (g != null) QuickActions.show(this, store, g, null, hearts(v)); return true; });
-        gridView.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            View lastSel;
-            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                if (lastSel != null) adapter.mark(lastSel, false);
-                if (gridView.hasFocus()) adapter.mark(v, true);
-                lastSel = v;
-                markLetter(pos);
-            }
-            @Override public void onNothingSelected(AdapterView<?> p) { }
-        });
-        gridView.setOnFocusChangeListener((v, has) -> { View s = gridView.getSelectedView(); if (s != null) adapter.mark(s, has); });
-        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(ui.px(1728) + 2 * in, ViewGroup.LayoutParams.MATCH_PARENT);
-        gl.leftMargin = ui.px(96) - in;
-        content.addView(gridView, gl);
-
-        slider = bu.new Slider();
-        FrameLayout.LayoutParams sl = slider.params();
-        sl.topMargin = ui.px(300) - in;
-        slider.pick = this::jumpToLetter;
-        slider.done = () -> gridView.requestFocus();
-        slider.setVisibility(View.GONE);
-        content.addView(slider, sl);
-
-        empty = ui.text("", 22, LibraryUi.MUTED, 400);
-        empty.setVisibility(View.GONE);
-        FrameLayout.LayoutParams el = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
-        el.leftMargin = ui.px(96);
-        el.topMargin = ui.px(330);
-        content.addView(empty, el);
-
-        BrowseUi.follow(gridView, header, slider, Device.touch(this) ? 0 : ui.px(300), null); // (by finger: the header's own height)
-        // Down from the header lands in the grid (it lies under the header, so Android's own search misses it)
-        for (LinearLayout seg : new LinearLayout[]{sortSeg, filterSeg}) {
-            for (int i = 0; i < seg.getChildCount(); i++) seg.getChildAt(i).setNextFocusDownId(gridView.getId());
-        }
-        random.setNextFocusDownId(gridView.getId());
+        lg.downInto(sortSeg, filterSeg, randomChip);
         upFromGrid();
 
         ui.mountHints(root, content, "OK", "Game page", "Hold OK", "More", "Y", "Favorite", "Back", "Up one level");
@@ -1055,15 +981,10 @@ public class GamesActivity extends TvActivity {
         // the board starts on the chosen sort
         View start = sortIdx >= 0 && !ranked ? sortSeg.getChildAt(sortIdx) : filterSeg.getChildAt(Math.max(0, filterIdx));
         if (start != null) start.requestFocus();
-        if (Device.touch(this)) { // the header's height decides where the grid starts (upright it wraps)
-            head.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (b - t != ob - ot) placeUnderHeader(b - t); });
-            if (Look.narrow(this)) arrangeGrid(true);
-        }
+        if (Device.touch(this) && Look.narrow(this)) arrangeGrid(true);
         loadPage(0, true);
     }
 
-    private LinearLayout gridHead;
-    private View controlsV, gridEyebrow;
     private TextView randomChip;
 
     /** Sort and Filter with every option showing, and Random game (on a TV, and a phone held sideways). */
@@ -1094,7 +1015,7 @@ public class GamesActivity extends TvActivity {
     private View narrowControls(int in) {
         sortSeg = null;
         filterSeg = null;
-        LibraryUi.FlowRow row = new LibraryUi.FlowRow(this, ui.px(12) - 2 * in, ui.px(12) - 2 * in);
+        FlowRow row = new FlowRow(this, ui.px(12) - 2 * in, ui.px(12) - 2 * in);
         if (!ranked) row.addView(ui.choice(Icons.I.SORT, "Sort", sortNames, sortIdx, LibraryUi.SEG_BOX, this::sortPicked));
         row.addView(ui.choice(Icons.I.FILTER, "Filter", UiPrefs.GFILTER_NAMES, filterIdx, LibraryUi.SEG_BOX, this::filterPicked));
         TextView random = ui.chipI(Icons.I.DICE, "", LibraryUi.C_52, () -> randomGame(null));
@@ -1128,32 +1049,12 @@ public class GamesActivity extends TvActivity {
      * letter slider. Sideways, the TV's header and grid.
      */
     private void arrangeGrid(boolean narrow) {
-        int in = ui.inset(), e = ui.px(ui.edge());
-        // upright the list's name is on the Back bar: the header keeps only how many there are; sideways the TV's title
-        gridEyebrow.setVisibility(narrow ? View.GONE : View.VISIBLE);
-        titleV.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(narrow ? 26 : 56));
-        titleV.setTextColor(narrow ? LibraryUi.MUTED : LibraryUi.TEXT);
-        titleV.setTypeface(narrow ? Look.font(400) : android.graphics.Typeface.DEFAULT_BOLD);
-        ((LinearLayout.LayoutParams) titleV.getLayoutParams()).topMargin = narrow ? 0 : ui.px(10);
-        titleV.setSingleLine(!narrow);
-        if (narrow) titleV.setMaxLines(2);
-        titleV.setEllipsize(TextUtils.TruncateAt.END);
+        int in = ui.inset();
+        lg.arrange(narrow, narrow ? narrowControls(in) : wideControls(in));
+        lg.title.setSingleLine(!narrow); // (upright a long count and Filter note take two lines)
+        if (narrow) lg.title.setMaxLines(2);
+        lg.title.setEllipsize(TextUtils.TruncateAt.END);
         showTitle(titleCount);
-        int at = gridHead.indexOfChild(controlsV);
-        ViewGroup.LayoutParams cl = controlsV.getLayoutParams();
-        gridHead.removeView(controlsV);
-        controlsV = narrow ? narrowControls(in) : wideControls(in);
-        gridHead.addView(controlsV, at, cl);
-        gridHead.setPadding(e, narrow ? ui.px(8) : 0, e, ui.px(30) - in);
-        FrameLayout.LayoutParams hl = (FrameLayout.LayoutParams) gridHead.getLayoutParams();
-        hl.height = narrow ? ViewGroup.LayoutParams.WRAP_CONTENT : ui.px(300);
-        gridHead.setLayoutParams(hl);
-        FrameLayout.LayoutParams gl = (FrameLayout.LayoutParams) gridView.getLayoutParams();
-        gl.width = narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ui.px(1728) + 2 * in;
-        gl.leftMargin = e - in;
-        gl.rightMargin = narrow ? ui.px(36 + 52 + 12) : 0; // upright: room for the letter slider at the right
-        gridView.setLayoutParams(gl);
-        slider.hand(narrow);
         if (gridView instanceof BrowseUi.AutoGrid) {
             BrowseUi.AutoGrid ag = (BrowseUi.AutoGrid) gridView;
             if (narrow) ag.fill(Device.coverFamily(gridShape), in, this::gridTile); // (wide boxes: two to a line)
@@ -1165,27 +1066,8 @@ public class GamesActivity extends TvActivity {
                 adapter.notifyDataSetChanged();
             }
         }
-        if (!narrow) {
-            for (LinearLayout seg : new LinearLayout[]{sortSeg, filterSeg}) {
-                for (int i = 0; i < seg.getChildCount(); i++) seg.getChildAt(i).setNextFocusDownId(gridView.getId());
-            }
-            randomChip.setNextFocusDownId(gridView.getId());
-        }
+        if (!narrow) lg.downInto(sortSeg, filterSeg, randomChip);
         upFromGrid();
-    }
-
-    /** By finger: the grid's first row, the letter slider and the empty note start under the header, however tall it is. */
-    private void placeUnderHeader(int headH) {
-        int in = ui.inset();
-        boolean moved = gridView.getPaddingTop() != headH - in;
-        gridView.setPadding(0, headH - in, 0, ui.px(40));
-        // a grid keeps its first row where it was drawn: at the top of the list it starts under the new header again
-        // (a turn, a header that grew), or the header would sit shifted over it
-        if (moved && gridView.getFirstVisiblePosition() == 0 && gridView.getChildCount() > 0) gridView.post(() -> gridView.setSelection(0));
-        FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) slider.getLayoutParams();
-        if (sl.topMargin != headH - in) { sl.topMargin = headH - in; slider.setLayoutParams(sl); }
-        FrameLayout.LayoutParams el = (FrameLayout.LayoutParams) empty.getLayoutParams();
-        if (el.topMargin != headH + ui.px(30)) { el.topMargin = headH + ui.px(30); el.leftMargin = ui.px(ui.edge()); empty.setLayoutParams(el); }
     }
 
     /**
@@ -1226,13 +1108,13 @@ public class GamesActivity extends TvActivity {
                 : filterIdx == UiPrefs.GFILTER_SOLO ? "  · showing 1-player games" : null;
         if (Look.narrow(this)) { // upright on a phone: the name on the Back bar, the count (and what the Filter shows) here
             String line = (countText == null ? "" : countText) + (note == null ? "" : countText == null ? note.replace("  · ", "") : note);
-            titleV.setText(line);
-            titleV.setVisibility(View.VISIBLE); // the line keeps its room while loading, so the header never grows over the first row
+            lg.title.setText(line);
+            lg.title.setVisibility(View.VISIBLE); // the line keeps its room while loading, so the header never grows over the first row
             backBar();
             return;
         }
-        titleV.setVisibility(View.VISIBLE);
-        titleV.setText(bu.titleLine(shownTitle(), countText, note));
+        lg.title.setVisibility(View.VISIBLE);
+        lg.title.setText(bu.titleLine(shownTitle(), countText, note));
     }
 
     /** The count the title shows now ("1,964 games"), so a turn can lay the title out again. */
@@ -1275,8 +1157,8 @@ public class GamesActivity extends TvActivity {
         adapter.games.clear();
         adapter.total = 0;
         adapter.notifyDataSetChanged();
-        slider.setVisibility(View.GONE);
-        empty.setVisibility(View.GONE);
+        lg.letters(null);
+        lg.note(null);
         showTitle(null);
         loadPage(0, true);
     }
@@ -1302,7 +1184,7 @@ public class GamesActivity extends TvActivity {
                 ui(() -> {
                     if (gen != sortGen) return;
                     pagesAsked.remove(page);
-                    if (first) { empty.setText("Can't reach your server right now"); empty.setVisibility(View.VISIBLE); }
+                    if (first) lg.note("Can't reach your server right now");
                 });
                 return;
             }
@@ -1321,7 +1203,7 @@ public class GamesActivity extends TvActivity {
                 ui(() -> {
                     if (gen != sortGen) return;
                     pagesAsked.remove(page);
-                    if (first) { empty.setText("Couldn't load these games from your server"); empty.setVisibility(View.VISIBLE); }
+                    if (first) lg.note("Couldn't load these games from your server");
                 });
                 return;
             }
@@ -1342,7 +1224,7 @@ public class GamesActivity extends TvActivity {
                     else {
                         sortIdx = 0;
                         sort = "name";
-                        if (sortSeg == null && controlsV != null && Look.narrow(this)) arrangeGrid(true); // the Sort chip says so
+                        if (sortSeg == null && lg != null && Look.narrow(this)) arrangeGrid(true); // the Sort chip says so
                     }
                     quietSort = false;
                 }
@@ -1350,10 +1232,10 @@ public class GamesActivity extends TvActivity {
                     adapter.total = total;
                     showTitle(LibraryUi.games(total));
                     buildLetters(idx);
-                    empty.setText(filterIdx == UiPrefs.GFILTER_FAVORITES ? "No favorites here yet. Open a game and pick the heart."
+                    lg.empty.setText(filterIdx == UiPrefs.GFILTER_FAVORITES ? "No favorites here yet. Open a game and pick the heart."
                             : filterIdx == UiPrefs.GFILTER_MULTI ? "RomM doesn't list any multiplayer games here."
                             : "No games here.");
-                    empty.setVisibility(total == 0 ? View.VISIBLE : View.GONE);
+                    lg.empty.setVisibility(total == 0 ? View.VISIBLE : View.GONE);
                 }
                 for (int i = 0; i < got.size(); i++) adapter.games.put(page * PAGE + i, got.get(i));
                 if (!first) { // games went from the server since the first page: no blank cells past the real end
@@ -1362,7 +1244,7 @@ public class GamesActivity extends TvActivity {
                         for (int i = adapter.games.size() - 1; i >= 0; i--) if (adapter.games.keyAt(i) >= end) adapter.games.removeAt(i);
                         adapter.total = end;
                         showTitle(LibraryUi.games(end));
-                        empty.setVisibility(end == 0 ? View.VISIBLE : View.GONE);
+                        lg.empty.setVisibility(end == 0 ? View.VISIBLE : View.GONE);
                     }
                 }
                 adapter.notifyDataSetChanged();
@@ -1382,41 +1264,13 @@ public class GamesActivity extends TvActivity {
 
     // ---- letters -------------------------------------------------------------------------------------
 
-    private final int[] letterAt = new int[BrowseUi.LETTERS.length()];
-
+    /** Sorted by name, RomM's char_index says where each letter starts (a jump loads that page first). */
     private void buildLetters(JSONObject idx) {
-        java.util.Arrays.fill(letterAt, -1);
-        if (idx == null || !"name".equals(sort)) { slider.setVisibility(View.GONE); return; }
+        if (idx == null || !"name".equals(sort)) { lg.letters(null); return; }
+        java.util.Map<String, Integer> at = new java.util.HashMap<>();
         Iterator<String> keys = idx.keys();
-        while (keys.hasNext()) {
-            String k = keys.next();
-            int at = idx.optInt(k, -1);
-            if (at < 0 || k.isEmpty()) continue;
-            char c = Character.toUpperCase(k.charAt(0));
-            int letter = c >= 'A' && c <= 'Z' ? c - 'A' + 1 : 0;
-            if (letterAt[letter] < 0 || at < letterAt[letter]) letterAt[letter] = at;
-        }
-        boolean[] have = new boolean[letterAt.length];
-        boolean any = false;
-        for (int i = 0; i < have.length; i++) { have[i] = letterAt[i] >= 0; any |= have[i]; }
-        slider.setHave(have);
-        slider.setVisibility(any ? View.VISIBLE : View.GONE);
-        markLetter(Math.max(0, gridView.getSelectedItemPosition()));
-    }
-
-    private void jumpToLetter(int letter) {
-        int pos = letterAt[letter];
-        if (pos < 0 || gridView == null) return;
-        loadPage(pos / PAGE, false);
-        gridView.setSelection(pos);
-    }
-
-    /** The slider shows the letter of the selected game (sorted by name). */
-    private void markLetter(int pos) {
-        if (slider == null || slider.getVisibility() != View.VISIBLE) return;
-        int cur = -1;
-        for (int i = 0; i < letterAt.length; i++) if (letterAt[i] >= 0 && letterAt[i] <= pos && (cur < 0 || letterAt[i] >= letterAt[cur])) cur = i;
-        slider.show(cur);
+        while (keys.hasNext()) { String k = keys.next(); at.put(k, idx.optInt(k, -1)); }
+        lg.letters(LetterGrid.fromIndex(at));
     }
 
     private final class GameAdapter extends BaseAdapter {

@@ -96,7 +96,7 @@ final class SettingsKit {
      */
     ViewGroup buttons(float gap, View... views) {
         if (!Look.narrow(a)) return controls(gap, views);
-        LibraryUi.FlowRow r = new LibraryUi.FlowRow(a, px(gap) - 2 * in, px(gap) - 2 * in);
+        FlowRow r = new FlowRow(a, px(gap) - 2 * in, px(gap) - 2 * in);
         for (View v : views) {
             if (v == null) continue;
             ViewGroup.LayoutParams p = v.getLayoutParams();

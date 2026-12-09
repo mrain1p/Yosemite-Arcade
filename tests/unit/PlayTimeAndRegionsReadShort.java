@@ -1,8 +1,8 @@
 package com.yosemite.arcade;
 
 /**
- * HomeFeed's small words: play time as hours and minutes, big numbers with commas, a region as its flag and a
- * language as two capitals (the line under a cover).
+ * HomeFeed's small words: play time as hours and minutes, big numbers with commas. (A region's flag and a language's
+ * two capitals are Marks': RegionsAndLanguagesReadTheSameOnEveryScreen.)
  */
 public final class PlayTimeAndRegionsReadShort {
 
@@ -20,23 +20,5 @@ public final class PlayTimeAndRegionsReadShort {
         T.eq("592", HomeFeed.num(592), "small");
         T.eq("6,124", HomeFeed.num(6124), "thousands");
         T.eq("1,234,567", HomeFeed.num(1234567), "millions");
-    }
-
-    public static void testLanguages() {
-        T.eq("EN", HomeFeed.langCode("English"), "a full name");
-        T.eq("EN", HomeFeed.langCode("en"), "a code");
-        T.eq("JA", HomeFeed.langCode(" Ja "), "spaces around");
-        T.eq("", HomeFeed.langCode("null"), "JSON null as text");
-        T.eq("", HomeFeed.langCode(null), "nothing");
-    }
-
-    public static void testRegions() {
-        T.eq("\uD83C\uDDFA\uD83C\uDDF8", HomeFeed.flag("USA"), "USA is the US flag (regional letters U + S)");
-        T.eq(HomeFeed.flag("usa"), HomeFeed.flag(" US "), "either spelling");
-        T.eq("\uD83C\uDDEF\uD83C\uDDF5", HomeFeed.flag("Japan"), "Japan");
-        T.eq("\uD83C\uDDEC\uD83C\uDDE7", HomeFeed.flag("UK"), "the UK's flag is GB");
-        T.eq("\uD83C\uDF0D", HomeFeed.flag("World"), "a globe for World");
-        T.eq("", HomeFeed.flag("Atlantis"), "an unknown region has none");
-        T.eq("", HomeFeed.flag(null), "nothing");
     }
 }

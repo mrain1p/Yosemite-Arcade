@@ -19,7 +19,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextClock;
@@ -157,9 +156,67 @@ final class LibraryUi {
         return new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
     }
 
-    // ---- cover card: box art, name, a line under it ---------------------------------------------
+    // ---- a game's cover: its marks, and a game nothing here can run ------------------------------
 
     static final float COVER_W = 180, COVER_H = 252;
+
+    /** Nothing here can run it (no stream, no in-browser emulator), once the server's streamed consoles are known. */
+    static boolean unplayable(Library.Game g) {
+        return g != null && Library.streamsKnown() && !Library.isStreamed(g.platform) && !Library.worksOnThisTv(g.platform);
+    }
+
+    /** An unplayable game's art: dimmed and greyed (still listed, but out of the way); off: as it is. */
+    static void veil(ImageView art, boolean on) {
+        art.setAlpha(on ? .38f : 1f);
+        if (on) {
+            ColorMatrix m = new ColorMatrix();
+            m.setSaturation(.4f);
+            art.setColorFilter(new ColorMatrixColorFilter(m));
+        } else {
+            art.clearColorFilter();
+        }
+    }
+
+    /**
+     * A neutral info tag over a tile's corner ("97", "4P", "Today", "Newest", "3 versions"): 14/700 on the dark
+     * badge with a hairline; green is for things you act on. The caller places it (28 high).
+     */
+    TextView infoTag(String s) {
+        TextView t = text(s, 14, TEXT, 700);
+        t.setSingleLine(true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(px(9), 0, px(9), 0);
+        GradientDrawable g = round(Look.BADGE_BG, 8);
+        g.setStroke(Math.max(1, px(1)), Look.WHITE_14);
+        t.setBackground(g);
+        return t;
+    }
+
+    /** The room "Can't play here yet" takes at a cover's bottom (a mark above it starts this high). */
+    static final float VEIL_ROOM = 8 + 28 + 6;
+
+    /**
+     * Over an unplayable game's cover (the grids', the rows', the game page's): a thin edge round it and
+     * "Can't play here yet" with a lock along the bottom. (Home's covers have their own, a size up: HomeTiles.cover.)
+     */
+    void veilMarks(FrameLayout over) {
+        GradientDrawable edge = new GradientDrawable();
+        edge.setColor(0);
+        edge.setCornerRadius(px(14));
+        edge.setStroke(Math.max(1, px(1)), KEY);
+        over.setBackground(edge);
+        TextView label = text("Can't play here yet", 12.5f, Look.AMBER, true);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        label.setGravity(Gravity.CENTER);
+        label.setCompoundDrawables(Icons.draw(Icons.I.LOCK, Look.AMBER, px(14)), null, null, null);
+        label.setCompoundDrawablePadding(px(5));
+        label.setPadding(px(6), 0, px(6), 0);
+        label.setBackground(round(Look.VEIL_LABEL, 8));
+        FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(28), Gravity.BOTTOM);
+        ll.setMargins(px(8), px(8), px(8), px(8));
+        over.addView(label, ll);
+    }
 
     /** Lists that mix consoles (search, collections, the home rows) show each game's console on its cover. */
     boolean showConsole = true;
@@ -172,42 +229,15 @@ final class LibraryUi {
     void badges(FrameLayout over, Library.Game g) {
         over.removeAllViews();
         ImageView art = artOf(over);
-        boolean veil = g != null && !Library.isStreamed(g.platform) && !Library.worksOnThisTv(g.platform) && Library.streamsKnown();
-        if (art != null) {
-            art.setAlpha(veil ? .38f : 1f);
-            if (veil) {
-                ColorMatrix m = new ColorMatrix();
-                m.setSaturation(.4f);
-                art.setColorFilter(new ColorMatrixColorFilter(m));
-            } else {
-                art.clearColorFilter();
-            }
-        }
+        boolean veil = unplayable(g);
+        if (art != null) veil(art, veil);
         over.setBackground(null);
         if (g == null) return;
         if (g.versions > 1) over.addView(badge(g.versions + (g.disks ? " disks" : " versions")), badgeAt(Gravity.TOP | Gravity.START));
-        if (veil) {
-            // nothing here can run it (no stream, no in-browser emulator): still listed, but out of the way
-            GradientDrawable edge = new GradientDrawable();
-            edge.setColor(0);
-            edge.setCornerRadius(px(14));
-            edge.setStroke(Math.max(1, px(1)), KEY);
-            over.setBackground(edge);
-            TextView label = text("Can't play here yet", 12.5f, Look.AMBER, true);
-            label.setSingleLine(true);
-            label.setEllipsize(TextUtils.TruncateAt.END);
-            label.setGravity(Gravity.CENTER);
-            label.setCompoundDrawables(Icons.draw(Icons.I.LOCK, Look.AMBER, px(14)), null, null, null);
-            label.setCompoundDrawablePadding(px(5));
-            label.setPadding(px(6), 0, px(6), 0);
-            label.setBackground(round(Look.VEIL_LABEL, 8));
-            FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(28), Gravity.BOTTOM);
-            ll.setMargins(px(8), px(8), px(8), px(8));
-            over.addView(label, ll);
-        }
+        if (veil) veilMarks(over);
         if (!g.marks.isEmpty()) {
             FrameLayout.LayoutParams ml = badgeAt(Gravity.BOTTOM | Gravity.START);
-            if (veil) ml.bottomMargin = px(8 + 28 + 6);
+            if (veil) ml.bottomMargin = px(VEIL_ROOM);
             over.addView(badge(g.marks), ml);
         }
         if (showConsole && !g.platform.isEmpty()) {
@@ -248,40 +278,6 @@ final class LibraryUi {
         return l;
     }
 
-    View cover(Library.Game g, String sub, Runnable open, Runnable quickPlay) {
-        LinearLayout col = new LinearLayout(a);
-        col.setOrientation(LinearLayout.VERTICAL);
-        FrameLayout box = new FrameLayout(a);
-        box.setBackground(round(CHIP, 14));
-        box.setForeground(ring(14));
-        ImageView iv = new ImageView(a);
-        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        iv.setClipToOutline(true);
-        iv.setOutlineProvider(outline(14));
-        box.addView(iv, new FrameLayout.LayoutParams(px(COVER_W), px(COVER_H)));
-        Covers.same(a, iv, g, px(COVER_W), px(COVER_H));
-        FrameLayout marks = new FrameLayout(a);
-        box.addView(marks, new FrameLayout.LayoutParams(px(COVER_W), px(COVER_H)));
-        badges(marks, g);
-        clickable(box, open);
-        // hold OK (or X on a controller): the quick menu. Y still starts the game straight away.
-        box.setOnLongClickListener(x -> { QuickActions.show(a, new Store(a), g, null); return true; });
-        box.setTag(quickPlay); // Y on a controller: quick play (LibraryActivity reads it)
-        lift(box);
-        col.addView(box, new LinearLayout.LayoutParams(px(COVER_W), px(COVER_H)));
-        TextView n = line(g.name, 17, TEXT, false);
-        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(px(COVER_W), ViewGroup.LayoutParams.WRAP_CONTENT);
-        nl.topMargin = px(12);
-        col.addView(n, nl);
-        if (sub != null && !sub.isEmpty()) {
-            TextView s = line(sub, 14, DIM, false);
-            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(px(COVER_W), ViewGroup.LayoutParams.WRAP_CONTENT);
-            sl.topMargin = px(6);
-            col.addView(s, sl);
-        }
-        return col;
-    }
-
     android.view.ViewOutlineProvider outline(final float radius) {
         return new android.view.ViewOutlineProvider() {
             @Override public void getOutline(View v, android.graphics.Outline o) {
@@ -290,51 +286,9 @@ final class LibraryUi {
         };
     }
 
-    // ---- console tile: RomM's console art, name, games, streamed / on this TV ---------------------
-
-    View console(String slug, String name, int count, boolean streamed, float w, Runnable open) {
-        FrameLayout t = new FrameLayout(a);
-        t.setBackground(round(CARD, 24));
-        t.setForeground(ring(24));
-        ImageView art = new ImageView(a);
-        art.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        art.setElevation(px(6));
-        Library.picture(a, art, Library.consoleArt(slug), px(172), px(150));
-        FrameLayout.LayoutParams al = new FrameLayout.LayoutParams(px(172), px(150), Gravity.CENTER_HORIZONTAL);
-        al.topMargin = px(18);
-        t.addView(art, al);
-        LinearLayout lines = new LinearLayout(a);
-        lines.setOrientation(LinearLayout.VERTICAL);
-        lines.setGravity(Gravity.CENTER_HORIZONTAL);
-        TextView n = line(name, 20, TEXT, true);
-        n.setGravity(Gravity.CENTER);
-        lines.addView(n, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(games(count) + " · ");
-        int st = sb.length();
-        sb.append(streamed ? "Streamed" : "On " + Device.here(a));
-        sb.setSpan(new android.text.style.ForegroundColorSpan(streamed ? EYEBROW : GREEN), st, sb.length(), 0);
-        TextView c = text("", 15, MUTED, false);
-        c.setText(sb);
-        LinearLayout.LayoutParams cl = wrap();
-        cl.topMargin = px(6);
-        lines.addView(c, cl);
-        FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-        ll.leftMargin = px(16);
-        ll.rightMargin = px(16);
-        ll.bottomMargin = px(18);
-        t.addView(lines, ll);
-        clickable(t, open);
-        lift(t);
-        t.setLayoutParams(new ViewGroup.MarginLayoutParams(px(w), px(250)));
-        return t;
-    }
-
     static String games(int n) {
         return String.format(java.util.Locale.US, "%,d game%s", n, n == 1 ? "" : "s");
     }
-
-    // ---- collection tile: a fan of three covers, name, games ------------------------------------
 
     // ---- View all tile ---------------------------------------------------------------------------
 
@@ -365,52 +319,6 @@ final class LibraryUi {
         lift(t);
         t.setLayoutParams(new ViewGroup.MarginLayoutParams(px(w), px(h)));
         return t;
-    }
-
-    // ---- a titled row that scrolls sideways -----------------------------------------------------
-
-    static final class Row {
-        LinearLayout section, items;
-        TextView title, hint;
-    }
-
-    Row row(String title, String hint, float gap) {
-        Row r = new Row();
-        r.section = new LinearLayout(a);
-        r.section.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout head = new LinearLayout(a);
-        head.setGravity(Gravity.BOTTOM);
-        r.title = text(title, 26, TEXT, true);
-        head.addView(r.title);
-        r.hint = text(hint == null ? "" : hint, 18, DIM, false);
-        LinearLayout.LayoutParams hl = wrap();
-        hl.leftMargin = px(14);
-        head.addView(r.hint, hl);
-        r.section.addView(head);
-        HorizontalScrollView sc = new HorizontalScrollView(a);
-        sc.setHorizontalScrollBarEnabled(false);
-        sc.setClipChildren(false);
-        sc.setClipToPadding(false);
-        sc.setFadingEdgeLength(0);
-        sc.setPadding(px(12), px(16), px(12), px(16)); // room for the focus ring and the lift
-        r.items = new LinearLayout(a);
-        r.items.setClipChildren(false);
-        r.items.setTag(gap);
-        sc.addView(r.items);
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sl.topMargin = px(4);
-        sl.leftMargin = -px(12);
-        sl.rightMargin = -px(12);
-        r.section.addView(sc, sl);
-        return r;
-    }
-
-    void add(Row r, View v) {
-        float gap = (Float) r.items.getTag();
-        ViewGroup.LayoutParams p = v.getLayoutParams();
-        LinearLayout.LayoutParams lp = p != null ? new LinearLayout.LayoutParams(p.width, p.height) : wrap();
-        if (r.items.getChildCount() > 0) lp.leftMargin = px(gap);
-        r.items.addView(v, lp);
     }
 
     // ---- key glyph -------------------------------------------------------------------------------
@@ -867,6 +775,21 @@ final class LibraryUi {
         return iv;
     }
 
+    /**
+     * An icon in a rounded tinted square (design px): a row's title (44, icon 24, 14 round, Look.tint of the
+     * colour; Home, the library's rows, the game page's sections), mode / genre tiles, browse cards.
+     */
+    ImageView iconTile(Icons.Icon icon, int color, float size, float iconSize, float radius, int fill) {
+        ImageView v = new ImageView(a);
+        v.setImageDrawable(Icons.draw(icon, color));
+        v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int pad = px((size - iconSize) / 2f);
+        v.setPadding(pad, pad, pad, pad);
+        v.setBackground(round(fill, radius));
+        v.setLayoutParams(new LinearLayout.LayoutParams(px(size), px(size)));
+        return v;
+    }
+
     /** gap between a row's children (design px). */
     private void gaps(LinearLayout r, float gap) {
         for (int i = 1; i < r.getChildCount(); i++) {
@@ -1155,87 +1078,6 @@ final class LibraryUi {
             if (l != null) l.onChoice(i);
         }).show());
         return chip;
-    }
-
-    /**
-     * Children left to right, a new line when the next one doesn't fit (upright on a phone: a game's facts, a
-     * line of buttons). A turn re-wraps it by itself. hGap / vGap in px, between the children's boxes (which keep
-     * their focus-ring room: a negative gap overlaps the rooms, as elsewhere).
-     */
-    static final class FlowRow extends ViewGroup {
-        private final int hGap, vGap;
-
-        FlowRow(android.content.Context c, int hGap, int vGap) {
-            super(c);
-            this.hGap = hGap;
-            this.vGap = vGap;
-            setClipChildren(false);
-            setClipToPadding(false);
-        }
-
-        @Override protected void onMeasure(int wSpec, int hSpec) {
-            int mode = MeasureSpec.getMode(wSpec);
-            int most = mode == MeasureSpec.UNSPECIFIED ? Integer.MAX_VALUE : MeasureSpec.getSize(wSpec) - getPaddingLeft() - getPaddingRight();
-            int x = 0, y = 0, lineH = 0, used = 0;
-            boolean any = false;
-            for (int i = 0; i < getChildCount(); i++) {
-                View v = getChildAt(i);
-                if (v.getVisibility() == GONE) continue;
-                measureChildWithMargins(v, wSpec, 0, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), 0);
-                MarginLayoutParams lp = (MarginLayoutParams) v.getLayoutParams();
-                int cw = v.getMeasuredWidth() + lp.leftMargin + lp.rightMargin, ch = v.getMeasuredHeight() + lp.topMargin + lp.bottomMargin;
-                if (any && x + hGap + cw > most) { y += lineH + vGap; x = 0; lineH = 0; }
-                else if (any) x += hGap;
-                x += cw;
-                lineH = Math.max(lineH, ch);
-                used = Math.max(used, x);
-                any = true;
-            }
-            int w = used + getPaddingLeft() + getPaddingRight(), h = (any ? y + lineH : 0) + getPaddingTop() + getPaddingBottom();
-            setMeasuredDimension(resolveSize(w, wSpec), resolveSize(h, hSpec));
-        }
-
-        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            int most = r - l - getPaddingLeft() - getPaddingRight();
-            int x = 0, y = 0, lineH = 0;
-            boolean any = false;
-            // a line's children are centred on the line: its children are gathered, then placed
-            java.util.ArrayList<View> line = new java.util.ArrayList<>();
-            java.util.ArrayList<Integer> xs = new java.util.ArrayList<>();
-            for (int i = 0; i < getChildCount(); i++) {
-                View v = getChildAt(i);
-                if (v.getVisibility() == GONE) continue;
-                MarginLayoutParams lp = (MarginLayoutParams) v.getLayoutParams();
-                int cw = v.getMeasuredWidth() + lp.leftMargin + lp.rightMargin, ch = v.getMeasuredHeight() + lp.topMargin + lp.bottomMargin;
-                if (any && x + hGap + cw > most) {
-                    place(line, xs, y, lineH);
-                    line.clear();
-                    xs.clear();
-                    y += lineH + vGap; x = 0; lineH = 0;
-                } else if (any) x += hGap;
-                xs.add(x);
-                x += cw;
-                lineH = Math.max(lineH, ch);
-                line.add(v);
-                any = true;
-            }
-            place(line, xs, y, lineH);
-        }
-
-        private void place(java.util.List<View> line, java.util.List<Integer> xs, int y, int lineH) {
-            for (int i = 0; i < line.size(); i++) {
-                View v = line.get(i);
-                MarginLayoutParams lp = (MarginLayoutParams) v.getLayoutParams();
-                int left = getPaddingLeft() + xs.get(i) + lp.leftMargin;
-                int top = getPaddingTop() + y + (lineH - v.getMeasuredHeight() - lp.topMargin - lp.bottomMargin) / 2 + lp.topMargin;
-                v.layout(left, top, left + v.getMeasuredWidth(), top + v.getMeasuredHeight());
-            }
-        }
-
-        @Override protected boolean checkLayoutParams(ViewGroup.LayoutParams p) { return p instanceof MarginLayoutParams; }
-        @Override protected ViewGroup.LayoutParams generateDefaultLayoutParams() { return new MarginLayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); }
-        @Override public ViewGroup.LayoutParams generateLayoutParams(android.util.AttributeSet attrs) { return new MarginLayoutParams(getContext(), attrs); }
-        @Override protected ViewGroup.LayoutParams generateLayoutParams(ViewGroup.LayoutParams p) { return new MarginLayoutParams(p); }
     }
 
     // ---- small shared pieces -----------------------------------------------------------------------

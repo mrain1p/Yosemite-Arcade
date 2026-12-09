@@ -169,7 +169,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   in the page's top left corner, in the TV layout's own margin (`sideBackWanted`); on a TV none of this exists. In a list the header is in front of its
   grid by finger (`BrowseUi.follow`): a grid takes every touch on it, so the chips of a header behind it never
   heard a tap; and the first row is seated under the header again when the header's height changes
-  (`placeUnderHeader`).
+  (`LetterGrid.placeUnderHeader`).
 - `Hands`: by finger nothing moves under a hand: the quiet time after a lift (`quietIn`) and the start guard
   (`guard`: a control that starts a game ignores a touch until it has stood still `GRACE_MS`).
 - `RestartActivity`: runs in its own process to kill and restart the app after a profile switch.
@@ -178,10 +178,20 @@ These are the invariants. A change that breaks one is wrong even when it works.
 
 ### Library (native screens on RomM's API)
 - `LibraryActivity` (Home / Consoles / Collections tabs; shows without the slow game rows and merges them
-  later), `HomeFeed`, `HomeTiles`, `LibraryUi` (shared tiles, rows, top bar), `Library` (server address,
-  streamed consoles, play and stream intents, picture memory cache).
-- `GamesActivity` (a console, a collection or any filter as rows or a grid), `BrowseUi`, `BrowseData`,
-  `CollectionsActivity`, `GameCounts` (games per console, not files; a console's page asks first, on threads of its
+  later), `HomeFeed`, `HomeTiles`, `LibraryUi` (shared look: text, buttons, chips, controls, a cover's marks and
+  the "Can't play here yet" veil, info tags, icon tiles, top bar), `FlowRow` (children that wrap), `Library` (server
+  address, streamed consoles, play and stream intents, picture memory cache). A list of RomM's virtual collections
+  (franchises, genres, ...) is asked in one place, `HomeFeed.virtual`; a new collection is made by one dialog,
+  `QuickActions.newCollection`. Each screen keeps its own tile shapes (Home's, the rows', the grids', the game
+  page's are deliberate); what they share is the decision and the marks, not the tile.
+- What RomM's data says, read once for every screen (plain Java beside the JSON readers): `Marks` (a region's flag,
+  a language's capitals, the line under a cover and the game page's place: one flag table), `GameFacts` (released,
+  players, ages, files, size, where from, times to beat, "tonight, 8:40 PM"), `PlaySessions` (one session's
+  length, a day or more counts nothing, a game's or a console's total: the game page, Home and a console's page).
+- `GamesActivity` (a console, a collection or any filter as rows or a grid), `BrowseUi` (also the consoles' short
+  names: the cover tag, Search's chips), `BrowseData`, `CollectionsActivity`, `LetterGrid` (the frame both list
+  pages own: header, grid, letter slider, empty note, the turn on a phone; each keeps its adapter, cells and
+  controls), `GameCounts` (games per console, not files; a console's page asks first, on threads of its
   own, and once with the library's round: `OneAsk`, plain Java).
 - `Versions` (which copy of a grouped game a tile opens: Settings, "Preferred version". Only lists asked with
   `Library.GROUPED` go through it, by `Library.Game.listed` with the list's own address; a favorites or collection

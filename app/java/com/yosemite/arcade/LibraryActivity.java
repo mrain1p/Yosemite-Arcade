@@ -953,7 +953,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         heroInfo.addView(title, tl);
         // facts (upright: they wrap onto more lines)
         ViewGroup chips;
-        if (heroNarrow) chips = new LibraryUi.FlowRow(this, ui.px(10), ui.px(10));
+        if (heroNarrow) chips = new FlowRow(this, ui.px(10), ui.px(10));
         else {
             LinearLayout one = new LinearLayout(this);
             one.setGravity(Gravity.CENTER_VERTICAL);
@@ -964,7 +964,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (x != null && !x.genre.isEmpty()) addChip(chips, tiles.heroChip(x.genre, null, 0));
         if (x != null && !x.players.isEmpty()) addChip(chips, tiles.heroChip(x.players, null, 0));
         if (x != null && (!x.region.isEmpty() || !x.langs.isEmpty())) {
-            String flag = HomeFeed.flag(x.region);
+            String flag = Marks.flag(x.region);
             addChip(chips, tiles.heroChip((flag.isEmpty() ? "" : flag + " ") + HomeTiles.join(" · ", x.region, x.langs), null, 0));
         }
         if (x != null && x.rating > 0) addChip(chips, tiles.heroChip(String.valueOf(x.rating), Icons.I.STAR, Look.AMBER));
@@ -1050,7 +1050,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
 
     private void addChip(ViewGroup chips, View c) {
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(38));
-        if (chips.getChildCount() > 0 && !(chips instanceof LibraryUi.FlowRow)) l.leftMargin = ui.px(10);
+        if (chips.getChildCount() > 0 && !(chips instanceof FlowRow)) l.leftMargin = ui.px(10);
         chips.addView(c, l);
     }
 
@@ -1485,7 +1485,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         block.setClipChildren(false);
         block.setClipToPadding(false);
         block.setPadding(e - in, ui.px(16), e - in, ui.px(24));
-        LibraryUi.FlowRow choices = new LibraryUi.FlowRow(this, ui.px(12) - 2 * in, ui.px(12) - 2 * in);
+        FlowRow choices = new FlowRow(this, ui.px(12) - 2 * in, ui.px(12) - 2 * in);
         View sort = ui.choice(Icons.I.SORT, "Sort", UiPrefs.CSORT_NAMES, UiPrefs.consoleSort(this), LibraryUi.SEG_BOX, i -> { UiPrefs.setConsoleSort(this, i); fillConsoles(); });
         View show = ui.choice(Icons.I.FILTER, "Filter", UiPrefs.cshowNames(this), UiPrefs.consoleFilter(this), LibraryUi.SEG_BOX, i -> { UiPrefs.setConsoleFilter(this, i); fillConsoles(); });
         choices.addView(sort);
@@ -1807,31 +1807,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 .show();
     }
 
-    /** New collection from the TV: a name, then RomM makes it (empty: add games with Hold OK on any game). */
+    /** New collection from the TV: a name, then RomM makes it, empty (add games with Hold OK on any game). */
     private void newCollection() {
-        final Store.Server s = store.active();
-        if (s == null) return;
-        final android.widget.EditText in = Ui.input(this, "Name, like Couch co-op", "");
-        LinearLayout box = Ui.dialogBox(this);
-        box.addView(in);
-        Ui.showForm(Ui.dialog(this, "New collection").setView(box)
-                .setPositiveButton("Make it", (d, w) -> {
-                    final String name = in.getText().toString().trim();
-                    if (name.isEmpty()) { Toasts.show(this, "Give it a name first.", Toasts.WARN); return; }
-                    Library.WORK.execute(() -> {
-                        String b = Library.base(s);
-                        RommApi.Reply r = b == null ? null : HomeFeed.makeCollection(b, name);
-                        final boolean ok = r != null && r.ok();
-                        final String why = r == null ? "Can't reach your server" : r.code == 409 ? "You already have a collection called " + name
-                                : "RomM didn't make it (" + r.code + ")";
-                        runOnUiThread(() -> {
-                            Toasts.show(this, ok ? "Made " + name + ". " + Device.say(this, "Add games with Hold OK on any game.", "Add games by holding any game.")
-                                    : why, ok ? Toasts.OK : Toasts.WARN, 4000);
-                            if (ok) refreshSoon();
-                        });
-                    });
-                })
-                .setNegativeButton("Cancel", null)); // the keyboard waits for OK on the field
+        QuickActions.newCollection(this, store.active(), 0, this::refreshSoon);
     }
 
     /** Counts and the biggest few for "More ways to browse" (big lists: asked once, when Collections first opens). */
@@ -2210,21 +2188,15 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
 
     /** The biggest automatic collections of one kind into the list; returns how many there are in all. */
     private static int virtual(String base, String type, int max, List<Coll> into) {
-        JSONArray a = Library.array(base + "/api/collections/virtual?type=" + type + "&limit=10000");
-        if (a == null) return -1;
-        int total = 0;
-        List<JSONObject> list = new ArrayList<>();
-        for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i) != null) list.add(a.optJSONObject(i));
+        List<JSONObject> list = HomeFeed.virtual(base, type);
+        if (list == null) return -1;
         Collections.sort(list, (x, y) -> y.optInt("rom_count") - x.optInt("rom_count"));
         for (JSONObject o : list) {
-            if ("mode".equals(type) && o.optString("name").toLowerCase(java.util.Locale.US).startsWith("single")) continue;
-            if (o.optInt("rom_count") <= 0) continue;
-            total++;
-            if (into.size() >= max) continue;
+            if (into.size() >= max) break;
             Coll c = coll(o, "virtual_collection_id=");
             if (c != null) into.add(c);
         }
-        return total;
+        return list.size();
     }
 
     private static Coll coll(JSONObject o, String key) {
