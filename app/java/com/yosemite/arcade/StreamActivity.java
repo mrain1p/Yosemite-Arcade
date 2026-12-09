@@ -1319,51 +1319,47 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         RommApi.Reply first;
         do {
             first = session.claim(stateId, saveId, cardImport, openToOthers);
-            if (first.code == 400 && session.startDisc > 0 && first.body != null && first.body.contains("disc")) {
+            if (ClaimAnswer.withoutDisc(first.code, session.startDisc, first.body)) {
                 // "File is not a disc of this ROM": the game's files changed since the disc was picked or remembered
                 DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM refused disc file " + session.startDisc + ", starting without one");
                 session.startDisc = 0;
                 first = session.claim(stateId, saveId, cardImport, openToOthers);
             }
-            if (first.code == 400 && saveId != null && stateId != null) {
+            if (ClaimAnswer.withoutSave(first.code, saveId != null, stateId != null)) {
                 // "This emulator always restores the newest save": start from the state alone, as before 0.24.4
                 DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM refused the in-game save with the state (" + first.code + "), starting from the state alone");
                 first = session.claim(stateId, null, cardImport, openToOthers);
             }
         } while (first.code == 409 && waitFreeing(first)); // the console still letting a game go: claimed again
         final RommApi.Reply r = first;
-        if (r.code == 409) {
+        final int answer = ClaimAnswer.of(r);
+        if (answer == ClaimAnswer.BUSY) {
             if (ending) return; // Back while it waited: nothing was claimed
             JSONObject b = r.json();
             JSONObject d = b.optJSONObject("detail") != null ? b.optJSONObject("detail") : b;
             String other = str(d, "rom_name"), heldAt = str(d, "claimed_at"), why = str(d, "message");
+            final boolean draining = d.optBoolean("draining");
             // (said once: while waiting for a free spot the same answer comes every few seconds)
             if (!spotWaiting) DebugLog.add(this, DebugLog.EVENT, "Native stream: console busy (409): " + why + (other.isEmpty() ? "" : " (" + other + ")"));
-            if (!d.optBoolean("draining") && !heldAt.isEmpty()) {
-                if (Lockout.isEnding(heldAt)) { stillSaving(); return; } // a game of ours being saved and quit right now: not one to offer back
-                // only a game RomM's status calls ours is offered back (never another player's, admin or not).
-                // (Known limit: your own game of another console holding the only free seat isn't recognised.)
-                StreamSession.Own own = session.ownSession(session.platform, heldAt);
-                if (own.state == Lockout.MINE) {
-                    JSONObject note = noteWho == null || noteWho.isEmpty() ? null : store.streamClaim(serverId(), noteWho);
-                    showRunningSoon(running(heldAt, other, note));
-                    return;
-                }
-                if (own.state == Lockout.STARTING) { stillStarting(); return; } // ours, its room not ready yet
-            }
-            if (!d.optBoolean("draining") && heldAt.isEmpty() && why.startsWith("You already have")) { // two of our claims at once
-                stillStarting();
+            int busy = ClaimAnswer.busy(draining, heldAt, why, !draining && !heldAt.isEmpty() && Lockout.isEnding(heldAt));
+            // only a game RomM's status calls ours is offered back (never another player's, admin or not).
+            // (Known limit: your own game of another console holding the only free seat isn't recognised.)
+            if (busy == ClaimAnswer.ASK_WHOSE) busy = ClaimAnswer.busyHeldBy(session.ownSession(session.platform, heldAt).state);
+            if (busy == ClaimAnswer.STILL_SAVING) { stillSaving(); return; } // a game of ours being saved and quit right now: not one to offer back
+            if (busy == ClaimAnswer.OFFER_BACK) {
+                JSONObject note = noteWho == null || noteWho.isEmpty() ? null : store.streamClaim(serverId(), noteWho);
+                showRunningSoon(running(heldAt, other, note));
                 return;
             }
+            if (busy == ClaimAnswer.STILL_STARTING) { stillStarting(); return; } // ours, its room not ready yet (or two of our claims at once)
             // someone else's game holds every console that runs this one: said without who or what (their business)
-            final boolean draining = d.optBoolean("draining");
             // (no memory-card answer carried along: the spot that frees up may hold another card, asked about then.
             // Each look is a claim of its own: its own wait for a console that is still letting a game go)
             final Runnable again = () -> { freeingSince = 0; claim(stateId, saveId, null); };
             main.post(() -> noSpot(draining, again));
             return;
         }
-        if (r.code == 428) { // RomM found a memory card on the console: keep it or start with a fresh one
+        if (answer == ClaimAnswer.MEMORY_CARD) { // RomM found a memory card on the console: keep it or start with a fresh one
             main.post(() -> {
                 if (isFinishing() || ending) return;
                 launch.asking();
@@ -1381,24 +1377,24 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             });
             return;
         }
-        if (r.csrf()) { // refused at RomM's CSRF check: no token went, and the website sign-in's CSRF cookie here
+        if (answer == ClaimAnswer.CSRF) { // refused at RomM's CSRF check: no token went, and the website sign-in's CSRF cookie here
             // didn't do even after RommApi mended it and asked again once
             main.post(() -> fail("RomM didn't accept the start", "The sign-in on " + Device.here(this)
                     + " is incomplete. Sign in again (Settings › Server & sign-in), then try again."));
             return;
         }
-        if (r.forbidden()) { // signed in, but this account (or this sign-in's scopes) may not stream
+        if (answer == ClaimAnswer.FORBIDDEN) { // signed in, but this account (or this sign-in's scopes) may not stream
             final String said = shortBody(RommApi.str(r.json(), "detail", r.body)).replaceAll("[.\\s]+$", "");
             main.post(() -> fail("RomM didn't let you start this game", (said.isEmpty() ? "" : "RomM said \"" + said + "\". ")
                     + "Sign in again (Settings › Server & sign-in), or ask whoever runs your RomM."));
             return;
         }
-        if (r.signedOut()) {
+        if (answer == ClaimAnswer.SIGNED_OUT) {
             main.post(() -> fail("Signed out of RomM", "Sign in again (Settings › Server & sign-in), then try again."));
             return;
         }
-        if (r.code == 0) { main.post(this::unreachable); return; } // no answer at all: this device is offline, or the server is
-        if (!r.ok()) {
+        if (answer == ClaimAnswer.NO_ANSWER) { main.post(this::unreachable); return; } // no answer at all: this device is offline, or the server is
+        if (answer == ClaimAnswer.FAILED) {
             main.post(() -> fail("The game didn't start", "RomM couldn't start the game (" + r.code + " " + shortBody(r.body) + ")."));
             return;
         }
@@ -1445,22 +1441,23 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (ending) break;
             }
             RommApi.Reply sr = session.statusReply();
-            if (sr.code == 404) { if (!claimOnceMore("404", stateId, saveId, cardImport)) notStarted("404"); return; } // no game of ours with this claim any more: it's over
             JSONObject s = sr.ok() ? sr.json() : null; // no answer or a server error: keep waiting
-            if (s != null) {
-                String host = str(s, "host"); // JSON null while the room is still starting
-                String t = StreamSession.token(host);
-                if (t != null && "active".equals(str(s, "status"))) { token = t; station = StreamSession.station(host); break; }
-                if (s.has("termination") && !s.isNull("termination")) {
-                    main.post(() -> fail("The game didn't start", endedText(s.optJSONObject("termination"),
-                            "The server stopped the game before it started.")));
-                    return;
-                }
-                if ("ended".equals(str(s, "status"))) { if (!claimOnceMore("ended", stateId, saveId, cardImport)) notStarted("ended"); return; }
-                String phase = str(s, "extraction_phase").toLowerCase(java.util.Locale.ROOT);
-                step(1, phase.isEmpty() ? "Usually about 20 seconds"
-                        : phase.contains("pkg") || phase.contains("install") ? "Installing the game files…" : "Unpacking the game…");
+            String host = s == null ? "" : str(s, "host"); // JSON null while the room is still starting
+            String t = StreamSession.token(host);
+            int now = ClaimAnswer.starting(sr.code, s != null, t != null, s == null ? "" : str(s, "status"),
+                    s != null && s.has("termination") && !s.isNull("termination"));
+            if (now == ClaimAnswer.GAVE_UP) { // no game of ours with this claim any more (404), or "ended": it's over
+                String how = sr.code == 404 ? "404" : "ended";
+                if (!claimOnceMore(how, stateId, saveId, cardImport)) notStarted(how);
+                return;
             }
+            if (now == ClaimAnswer.READY) { token = t; station = StreamSession.station(host); break; }
+            if (now == ClaimAnswer.STOPPED) {
+                main.post(() -> fail("The game didn't start", endedText(s.optJSONObject("termination"),
+                        "The server stopped the game before it started.")));
+                return;
+            }
+            if (s != null) step(1, ClaimAnswer.startingNote(str(s, "extraction_phase")));
             try { Thread.sleep(500); } catch (InterruptedException e) { return; }
         }
         if (ending) return;
