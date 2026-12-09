@@ -22,7 +22,6 @@ final class TogetherUi {
     /** A focusable card: outer carries the ring (7 px around), inner is the visible card (clipped to its corners). */
     static final class Card {
         FrameLayout outer, inner;
-        float radius;
     }
 
     /**
@@ -31,7 +30,6 @@ final class TogetherUi {
      */
     static Card card(LibraryUi ui, float w, float h, float radius, Drawable face, Runnable click) {
         Card c = new Card();
-        c.radius = radius;
         int in = ui.inset();
         c.outer = new FrameLayout(ui.a);
         c.outer.setClipChildren(false);

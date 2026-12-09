@@ -36,7 +36,7 @@ final class PadLan implements PadConn {
     private volatile int seat = -1; // the TV's index of our seat, asked for again on a reconnect ("hello,<name>,<seat>")
     private volatile boolean between; // the TV said "wait": no game whose menu Home could open
 
-    PadLan(android.content.Context c, PadLink link, String name, PadSeat.Listener l) {
+    PadLan(PadLink link, String name, PadSeat.Listener l) {
         this.link = link;
         String n = name == null ? "" : name.replace(',', ' ').trim();
         this.name = n.isEmpty() ? "Phone" : n.length() > 24 ? n.substring(0, 24) : n;

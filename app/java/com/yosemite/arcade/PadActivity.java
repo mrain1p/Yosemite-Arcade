@@ -191,7 +191,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         String name = Hangout.me();
         name = name == null || name.isEmpty() ? "Phone" : name;
         if (l.kind == PadLink.LAN) { // the TV's own page: no room, so no cameras or voices
-            seat = new PadLan(this, l, name, this);
+            seat = new PadLan(l, name, this);
             DebugLog.add(this, DebugLog.EVENT, "Controller only: joining through the " + l.devWord() + "'s Wi-Fi page");
         } else {
             roomMedia = new RoomMedia(this, mediaLayer, Look.k(this), RoomMedia.CAMERAS

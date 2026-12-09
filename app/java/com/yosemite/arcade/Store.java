@@ -203,8 +203,6 @@ final class Store {
     boolean rumble() { return p.getBoolean("rumble", true); }
     void setRumble(boolean on) { p.edit().putBoolean("rumble", on).apply(); }
 
-    /** Streams play in Yosemite Arcade's own player (StreamActivity); off = RomM's web player. */
-    /** In-browser games' sound through Yosemite Arcade's own low-delay output (instead of the web view's). */
     /**
      * Visibility: hidden = this TV appears offline to the other Yosemite Arcade devices (not in "On Yosemite Arcade now"; they leave our
      * games out, streams included) and RomM's page doesn't announce in-browser games. RomM's own website still lists
@@ -220,6 +218,7 @@ final class Store {
     Set<String> hiddenPeople() { return new java.util.HashSet<>(p.getStringSet("hiddenPeople." + p.getString("active", ""), new java.util.HashSet<String>())); }
     void setHiddenPeople(Set<String> names) { p.edit().putStringSet("hiddenPeople." + p.getString("active", ""), new java.util.HashSet<>(names)).apply(); }
 
+    /** In-browser games' sound through Yosemite Arcade's own low-delay output (instead of the web view's). */
     boolean nativeGameSound() { return p.getBoolean("nativeGameSound", true); }
     void setNativeGameSound(boolean on) { p.edit().putBoolean("nativeGameSound", on).apply(); touch(); }
 
@@ -228,7 +227,6 @@ final class Store {
     void setUpdateFound(String v) { p.edit().putString("updateFound", v == null ? "" : v).apply(); }
 
 
-    /** Stream picture pacing: smooth (one frame per screen refresh) or lowest latency (newest frame at once). */
     /** Names of the stream server's settings seen last time on the server in use (to notice when it gains features). */
     String streamServerSettings() { return p.getString("streamServerSettings." + p.getString("active", ""), ""); }
     void setStreamServerSettings(String names) { p.edit().putString("streamServerSettings." + p.getString("active", ""), names).apply(); }
@@ -309,7 +307,6 @@ final class Store {
     int statsLevel() { int l = p.getInt("statsLevel", 0); return l >= 0 && l <= 2 ? l : 0; }
     void setStatsLevel(int l) { p.edit().putInt("statsLevel", l).apply(); }
 
-    /** Stream frame rate: Auto (30 fps games shown evenly, each frame two refreshes) or a steady 60. */
     /** Friends' voices (1) and cameras (2) from the stream room, played on the TV (bits; default both). */
     int roomMedia() { return p.getInt("roomMedia", 3); }
     void setRoomMedia(int m) { p.edit().putInt("roomMedia", m).apply(); }
@@ -365,9 +362,11 @@ final class Store {
     /** A phone's start that failed this run: off until the person switches it again (not remembered). */
     private static volatile boolean micFailed, camFailed;
 
+    /** Stream frame rate: Auto (30 fps games shown evenly, each frame two refreshes) or a steady 60. */
     boolean frameRateAuto() { return p.getBoolean("frameRateAuto", true); }
     void setFrameRateAuto(boolean on) { p.edit().putBoolean("frameRateAuto", on).apply(); }
 
+    /** Stream picture pacing: smooth (one frame per screen refresh) or lowest latency (newest frame at once). */
     boolean smoothPacing() { return p.getBoolean("smoothPacing", true); }
     void setSmoothPacing(boolean on) { p.edit().putBoolean("smoothPacing", on).apply(); }
 
@@ -458,7 +457,6 @@ final class Store {
     int pictureCacheMb() { return p.getInt("picCacheMb", 1000); }
     void setPictureCacheMb(int mb) { p.edit().putInt("picCacheMb", mb).apply(); }
 
-    /** Skip the Yosemite Arcade home screen and open RomM straight away on launch. */
     /** This TV's own RomM token for a server (from "sign in with a code"), or null. */
     String token(String serverId) { return p.getString("token_" + serverId, null); }
     /** Only Auth.replace writes it (rule 2). commit: a profile switch or sign-out ends this process soon after. */

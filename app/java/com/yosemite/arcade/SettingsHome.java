@@ -44,10 +44,8 @@ final class SettingsHome extends SettingsPage {
         List<String> order = UiPrefs.homeRows(a);
         for (int i = 0; i < order.size(); i++) {
             final String id = order.get(i);
-            final int at = i;
-            final int count = order.size();
             kit.add(list, key("hr_" + id, kit.switchLink(Icons.I.MENU, UiPrefs.homeRowName(id), null, UiPrefs.homeRowShown(a, id), 62,
-                    () -> homeRow(id, at, count))), true);
+                    () -> homeRow(id))), true);
             if (i == 0) start = "hr_" + id;
         }
         LinearLayout.LayoutParams ll = LibraryUi.wrap();
@@ -142,7 +140,7 @@ final class SettingsHome extends SettingsPage {
         }
     }
 
-    private void homeRow(final String id, final int at, final int count) {
+    private void homeRow(final String id) {
         final boolean shown = UiPrefs.homeRowShown(a, id);
         final String name = UiPrefs.homeRowName(id);
         Ui.dialog(a, name).setMessage("Rows show on Home in the order of this list.")

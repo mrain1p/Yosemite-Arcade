@@ -104,7 +104,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     /** RomM's focused element is a text field (tv.js tells us): a controller's A opens the keyboard. */
     private volatile boolean pageEditing;
     private String lastPlayers = "";
-    private Sounds sounds;
     private ImageCache pictures;
     private CoreCache cores;
     private final BackgroundMusic music = new BackgroundMusic(() -> PageRoutes.isGame(currentUrl));
@@ -162,7 +161,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             @Override public void back() { onBackPressed(); }
         });
         bridge = bridgeTable();
-        sounds = new Sounds(this);
+        UiSounds.warm(this); // the website's own focus and press sounds (tv.js) play through these too
         pictures = ImageCache.shared(this);
         cores = CoreCache.shared(this);
         tvJsTemplate = readAsset("tv.js");
@@ -284,7 +283,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         if (signIn != null) signIn.stop();
         if (phones != null) phones.stop();
         music.stop();
-        sounds.release();
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).unregisterInputDeviceListener(deviceListener);
         destroyWebView();
         super.onDestroy();
@@ -673,7 +671,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 // RomM's focus is on a text field: a controller's A opens the keyboard
                 .on("edit", PageBridge.From.SERVER_MAIN_FRAME, m -> pageEditing = m.text.endsWith("1"))
                 // navigation sound cues
-                .on("sound", PageBridge.From.SERVER_MAIN_FRAME, m -> { if (store.sounds()) sounds.play(m.text.endsWith("select")); });
+                .on("sound", PageBridge.From.SERVER_MAIN_FRAME, m -> { if (m.text.endsWith("select")) UiSounds.select(this); else UiSounds.move(this); });
     }
 
     /** Controller shim in every frame + the message channel it listens on. */

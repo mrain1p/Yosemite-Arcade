@@ -348,10 +348,10 @@ final class LibraryUi {
 
     static final int PRIMARY = 0, SECONDARY = 1, TERTIARY = 2, DANGER = 3, JOIN = 4, ASK = 5;
     /** Size presets: height / text / side padding / icon gap / icon. */
-    static final int S_76 = 0, S_64 = 1, S_60P = 2, S_60S = 3, S_56 = 4, S_50 = 5, S_48 = 6, S_46 = 7, S_DIALOG = 8;
+    static final int S_76 = 0, S_64 = 1, S_60P = 2, S_60S = 3, S_56 = 4, S_50 = 5, S_46 = 6;
     private static final float[][] SIZES = {
             {76, 24, 36, 14, 26}, {64, 21, 36, 14, 24}, {60, 20, 26, 10, 22}, {60, 19, 22, 10, 22},
-            {56, 19, 36, 10, 20}, {50, 19, 22, 10, 20}, {48, 19, 20, 8, 20}, {46, 18, 20, 8, 18}, {60, 20, 20, 10, 20}};
+            {56, 19, 36, 10, 20}, {50, 19, 22, 10, 20}, {46, 18, 20, 8, 18}};
 
     TextView button(int role, String label, Icons.Icon icon, Runnable click) { return button(role, label, icon, S_76, click); }
 
@@ -473,10 +473,10 @@ final class LibraryUi {
     // ---- chips -----------------------------------------------------------------------------------
 
     /** Chip presets: height / text / left padding / right padding / gap / icon. */
-    static final int C_52 = 0, C_56 = 1, C_46 = 2, C_44 = 3, C_46S = 4, C_TAB = 5;
+    static final int C_52 = 0, C_56 = 1, C_46 = 2, C_44 = 3, C_TAB = 4;
     private static final float[][] CHIPS = {
             {52, 20, 22, 22, 10, 22}, {56, 20, 22, 22, 10, 22}, {46, 18, 18, 18, 8, 20}, {44, 18, 18, 18, 8, 20},
-            {46, 18, 16, 10, 10, 20}, {48, 19, 18, 18, 8, 20}};
+            {48, 19, 18, 18, 8, 20}};
 
     TextView chipI(Icons.Icon icon, String label, Runnable click) { return chipI(icon, label, C_52, click); }
 
@@ -536,17 +536,6 @@ final class LibraryUi {
         t.setTextColor(color);
         t.setTypeface(Look.font(weight));
         for (Drawable d : t.getCompoundDrawables()) if (d != null) d.setColorFilter(tintFilter(color));
-    }
-
-    /** Sort / filter chip: white when chosen. */
-    TextView option(String label, boolean on, Runnable click) {
-        TextView t = text(label, 18, on ? DARK_TEXT : MUTED, true);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(px(14) + inset(), 0, px(14) + inset(), 0); // (text 14 from the pill's edge, as before the 7 px inset)
-        t.setBackground(pill(on ? TEXT : CHIP, on ? TEXT : KEY, 22));
-        clickable(t, click);
-        lift(t);
-        return t;
     }
 
     // ---- icon button -----------------------------------------------------------------------------
@@ -688,37 +677,6 @@ final class LibraryUi {
     }
 
     static final int ROW_PLAIN = 0, ROW_ON = 1, ROW_DANGER = 2, ROW_DIM = 3;
-
-    /** A game-menu row (.mrow): 62 high, icon 26, label 500/22, value 18 at the right (chev optional). */
-    View menuRow(Icons.Icon icon, String label, String value, boolean chev, int state, Runnable click) {
-        int color = state == ROW_ON ? Look.WHITE : state == ROW_DANGER ? Look.RED : TEXT;
-        int iconColor = state == ROW_ON ? Look.WHITE : state == ROW_DANGER ? Look.RED : DIM;
-        int valueColor = state == ROW_ON ? 0xD9FFFFFF : state == ROW_DANGER ? Look.RED : MUTED;
-        LinearLayout r = new LinearLayout(a);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        int in = inset();
-        r.setPadding(px(18) + in, 0, px(18) + in, 0);
-        Drawable face = state == ROW_ON ? new Look.PrimaryDrawable(a, px(14)) : new GradientDrawable();
-        r.setBackground(Look.control(a, face, 14));
-        Look.noShadow(r);
-        r.setMinimumHeight(px(hand(62)) + 2 * in);
-        if (icon != null) r.addView(iconView(icon, iconColor, 26), new LinearLayout.LayoutParams(px(26), px(26)));
-        TextView l = text(label, 22, color, 500);
-        l.setSingleLine(true);
-        l.setEllipsize(TextUtils.TruncateAt.END);
-        r.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        if (value != null) r.addView(text(value, 18, valueColor, 400));
-        if (chev) r.addView(iconView(Icons.I.CHEV, valueColor, 20), new LinearLayout.LayoutParams(px(20), px(20)));
-        gaps(r, 16);
-        if (state == ROW_DIM) {
-            r.setAlpha(Look.DIM_ROW);
-            r.setFocusable(false); // dimmed = not focusable
-        } else {
-            clickable(r, click);
-            lift(r);
-        }
-        return r;
-    }
 
     private LinearLayout rowBase(float h, float pad, float radius, int fill, int gapColor) {
         LinearLayout r = new LinearLayout(a);

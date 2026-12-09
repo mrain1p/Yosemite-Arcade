@@ -749,9 +749,10 @@ public class GameActivity extends TvActivity {
 
     /**
      * A game's cover (194 x 272, the ring's room around it) with RomM's marks on it and two lines under it.
-     * Hold OK: the quick menu; Y on a controller: play at once. quickMenu false: hold OK opens this page's ··· menu.
+     * Hold OK: the quick menu; the quick button (Y on a controller): favourite. quickMenu false: hold OK opens this
+     * page's ··· menu.
      */
-    View gameCover(final Library.Game g, String first, String second, String tagText, Runnable open, Runnable quickPlay,
+    View gameCover(final Library.Game g, String first, String second, String tagText, Runnable open,
                            boolean quickMenu, String row) {
         FrameLayout box = new FrameLayout(this);
         box.setBackground(Look.control(this, ui.round(LibraryUi.CHIP, 14), 14));

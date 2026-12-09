@@ -15,7 +15,7 @@ import java.util.Locale;
  * A short, readable record of what went wrong (and, in debug mode, what
  * happened) inside RomM's pages, so problems can be diagnosed on the TV
  * itself. Errors are always kept; page changes and presses only in debug
- * mode. Persisted so it survives the app being closed; capped at 150 lines.
+ * mode. Persisted so it survives the app being closed; capped at MAX lines.
  */
 final class DebugLog {
 

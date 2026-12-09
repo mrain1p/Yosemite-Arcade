@@ -253,8 +253,6 @@ final class PadSeat implements PadConn {
         return r != null && r.up();
     }
 
-    int index() { return idx; }
-
     @Override public boolean media() { return true; }
 
     @Override public String game() { return gameName; }

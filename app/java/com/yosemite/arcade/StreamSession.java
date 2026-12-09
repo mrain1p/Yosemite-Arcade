@@ -3,12 +3,7 @@ package com.yosemite.arcade;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * A RomM stream session through RomM's own API (what RomM's stream page does, without the page):
@@ -21,7 +16,7 @@ final class StreamSession {
     /** Result of an HTTP call. */
     volatile String api;     // RomM origin for API calls (home or away; moves when the other one answers, StreamActivity)
     final int romId;
-    String platform, label, romName;
+    String platform, label;
     volatile String container; // null: not known (RomM finds your game by its claim); dropped when it found nothing (control)
     volatile String claimedAt; // set on the work thread, read when the screen ends
     volatile int startSave;    // the in-game save the claim named (save_id), 0 none, SavePicture.START_UNKNOWN not known: SavePictureUpload
@@ -77,14 +72,10 @@ final class StreamSession {
         return a == null ? new JSONArray() : a;
     }
 
-    /** Running games of this rom that others host with "play with others" on (RomM's Join). */
-    JSONArray joinable() {
-        RommApi.Reply r = joinableReply();
-        JSONArray a = r.ok() ? r.json().optJSONArray("sessions") : null;
-        return a == null ? new JSONArray() : a;
-    }
-
-    /** That list's whole answer ({sessions: [...]}): no answer tells apart from an empty list (a guest's HostCheck). */
+    /**
+     * Running games of this rom that others host with "play with others" on (RomM's Join), as the whole answer
+     * ({sessions: [...]}): no answer tells apart from an empty list (a guest's HostCheck).
+     */
     RommApi.Reply joinableReply() { return call("GET", "/api/streaming/sessions/joinable?rom_id=" + romId, null); }
 
     /** A console slug as RomM writes them: letters, digits, dash, underscore. */
@@ -134,7 +125,6 @@ final class StreamSession {
                 startSave = saveId == null ? 0 : saveId;
                 SavePictureUpload.claimed(romId, claimedAt);
                 label = RommApi.str(o, "label");
-                romName = RommApi.str(o, "rom_name");
                 loadCapabilities();
             }
             return r;

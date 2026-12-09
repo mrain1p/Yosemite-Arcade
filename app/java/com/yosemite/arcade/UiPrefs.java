@@ -155,7 +155,6 @@ final class UiPrefs {
         return v == REGION_OFF ? null : REGION_NAMES[v];
     }
 
-    /** Names under covers (name, language, how it plays). Default on. */
     /** Cover shape: each cover as wide as its box art (same height), or equal tiles with the art whole inside. */
     static final int SHAPE_OWN = 0, SHAPE_SAME = 1;
     static final String[] SHAPE_NAMES = {"Box's own shape", "Same size"};

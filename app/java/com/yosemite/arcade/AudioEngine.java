@@ -60,7 +60,7 @@ final class AudioEngine {
     private long lastUnderruns, calmSince = System.currentTimeMillis();
     private Long lastTs;           // redundancy: newest timestamp already decoded
     // counters (read by stats)
-    volatile long packetsIn, framesDecoded, queueDrops, quietGates, decodeErrors;
+    volatile long packetsIn, quietGates, decodeErrors;
     volatile long gaps25, gapMaxMs, gaps25Total, gapMaxTotal; // network: messages more than 25 ms apart
     private long lastArrival;
     private boolean lastWasQuiet;
@@ -166,7 +166,7 @@ final class AudioEngine {
         byte[] p = new byte[len];
         System.arraycopy(data, off, p, 0, len);
         packetsIn++;
-        if (!packets.offer(p)) { packets.poll(); packets.offer(p); queueDrops++; }
+        if (!packets.offer(p)) { packets.poll(); packets.offer(p); }
     }
 
     // ---- decode + output thread ---------------------------------------------------------
@@ -224,7 +224,6 @@ final class AudioEngine {
     }
 
     private void play(short[] pcm, int frames) {
-        framesDecoded += frames;
         synchronized (outLock) {
             if (out != 0) { NativeAudio.write(out, pcm, frames); return; }
         }
@@ -383,12 +382,12 @@ final class AudioEngine {
                 calmSince = System.currentTimeMillis();
                 fast = true;
                 nextFastTry = 0;
-                fastSwitches++;
                 output = describe() + " (slow output first)";
                 targetNote = "the fast sound output is free: moved to it";
                 NativeAudio.close(old);
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable e) { // (one after the switch leaves the old output open: it shows here at least)
+            android.util.Log.w("ArcadeTV", "Stream sound: moving to the fast output failed: " + e);
         } finally {
             fastTrying = false;
         }
@@ -401,8 +400,6 @@ final class AudioEngine {
     static boolean late(int deviceMs) { return deviceMs > LATE_MS; }
     /** AAudio gave the slow output: not the exclusive one, and late by its own measure. */
     boolean slow() { return out != 0 && !fast && late(deviceMs()); }
-    /** Times this game moved from the slow output to the fast one. */
-    volatile int fastSwitches;
     /** What the output itself adds, in ms (-1 unknown): AAudio's own figure, or the system's for an AudioTrack. */
     int deviceMs() { return out != 0 ? (st[3] < 0 ? -1 : (int) (st[3] / 1000)) : outputMs; }
 
@@ -456,7 +453,7 @@ final class AudioEngine {
         flowing = packets != packetsAtTick;
         packetsAtTick = packets;
         gaps25Total += gaps25; gapMaxTotal = Math.max(gapMaxTotal, gapMaxMs);
-        lastGaps25 = gaps25; lastGapMaxMs = gapMaxMs; gaps25 = 0; gapMaxMs = 0;
+        lastGaps25 = gaps25; gaps25 = 0; gapMaxMs = 0;
         AudioTrack t = track;
         if (t != null) { // AudioTrack path: the same rule as below, with more room (Wi-Fi sticks have bursty arrival)
             long now = System.currentTimeMillis();
@@ -510,7 +507,7 @@ final class AudioEngine {
         return heardMs(st[0], st[3]);
     }
 
-    long lastGaps25, lastGapMaxMs;
+    long lastGaps25;
     /** Sound arrived since the tick before (a silent game sends none: its queue stands empty). */
     volatile boolean flowing;
     private long packetsAtTick;

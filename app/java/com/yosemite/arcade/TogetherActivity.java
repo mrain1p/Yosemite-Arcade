@@ -23,7 +23,6 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -863,7 +862,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         for (TogetherData.Entry e : all) if (TogetherData.isNew(this, e)) fresh++;
         title(Icons.I.BOOKMARKS, Look.PINK, "Inbox", "invites and messages" + (fresh > 0 ? "  ·  " + fresh + " new" : ""), 28);
         List<View> cards = new ArrayList<>();
-        for (int i = 0; i < all.size() && i < 3; i++) cards.add(entry(all.get(i), i));
+        for (int i = 0; i < all.size() && i < 3; i++) cards.add(entry(all.get(i)));
         grid(cards);
         if (all.size() > 3) { // the rest of the day's invites and messages: a list
             final List<Inb> rows = new ArrayList<>();
@@ -935,7 +934,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     }
 
     /** An invite or message that reached this TV: Join while the game / party is still on, else Reply / Message. */
-    private View entry(final TogetherData.Entry e, int i) {
+    private View entry(final TogetherData.Entry e) {
         Inb d = describe(e);
         final String who = d.who, act = d.act;
         final Runnable go = d.go;
