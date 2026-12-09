@@ -77,6 +77,15 @@ how far each hand moves, the same for the phone page, `touchpad.html` (both ways
   screen's side (Close 34 mm), never closer than 10 design px to another hand's piece (`room`). Close may also draw
   the face down to 85 % to get there. Millimetres are css px / (160 / 25.4).
 - Upright on a wider screen the spare width goes between the hands; Wide leaves them at the edges as before.
+- **Sideways in the app, over the game** (`touchpad.html` not solid; the app gives the picture's shape as `pic`,
+  `StreamTouchPad.sideways`), `place` hands off to `offPicture`: each hand moves on its own, in by Spread only up to
+  the picture's edge, out toward the screen's edge until clear of the picture but no closer than 15 mm (Wide) or
+  20 mm (Auto) from a main control's centre to the edge, and the face drawn smaller (Wide 85 %, Auto 90 %, never a main
+  control under 7.5 mm) when that is still not enough. Close keeps the thumbs first and ignores the picture. A hand
+  drawn closer to the edge than the floor comes in to it. The phone page (no picture) and upright are unchanged.
+  Measured 2026-12-08 over a 4:3 picture: Auto covers 12 % of the picture on average (was 17 %), Wide 10 % (was 16 %).
+  Two-stick faces (PlayStation, N64, Xbox, Switch, PS4) gain least: their sticks are drawn toward the middle, so the
+  hand as a whole can't clear the picture; Start / Select stay over its middle.
 - A check that compares the json's places with the page must add each hand's move: read `--tl` / `--tc` / `--tr` off
   `#stage` (faces.mjs and padcams.mjs do; a raw-json check fails as soon as Auto moves anything).
 - **To change how controllers sit, change the numbers or the rule in `place`, not a face.** Then run `reach.mjs`
@@ -87,15 +96,18 @@ how far each hand moves, the same for the phone page, `touchpad.html` (both ways
 
 ## The pad lab and the reach score
 
-- `node tests/pads/reach.mjs [assets] [--family F] [--set wide|tall|both] [--spread 0|1|2|all] [--json out]`: every
+- `node tests/pads/reach.mjs [assets] [--family F] [--set wide|tall|both] [--spread 0|1|2|all] [--pic 4:3|16:9|0] [--json out]`: every
   face on six screen sizes (16:9 phone, phone, long phone, Fold closed and open, tablet) with the real `place` rule,
   in mm: reach (main controls' centres in from the side), span, smallest main control, the move and the scale;
   flags `edge` (< 15 mm), `small` (< 7 mm), `shrunk`. A few seconds, no browser. The last line counts the flags per
-  Spread: a change should not add any. It measures geometry; it does not judge comfort.
+  Spread: a change should not add any. Sideways it also gives `cover`, the % of a picture of shape `--pic` (default
+  4:3, as the app over the game) under the face's pieces, with a summary line per Spread: a change should not raise it.
+  It measures geometry; it does not judge comfort.
 - `tests/pads/lab.html`: the same faces drawn on those screens (phone page, app over a picture, upright under a
   picture), Spread picker, a purple band 15 to 40 mm in from each side where thumbs work easily, a dot on each main
   control, the numbers under each screen. Serve the project root (`python -m http.server 8791 --bind 127.0.0.1`)
-  and open `/tests/pads/lab.html#family=GBA&set=app&spread=1&devices=phone-long,fold-open` (`devices` optional).
+  and open `/tests/pads/lab.html#family=GBA&set=app&spread=1&pic=4:3&devices=phone-long,fold-open` (`devices`
+  optional; `pic` the game picture's shape under "app over the picture").
   The address names what shows; a change of address alone does not reload the page.
   Its upright view keeps the face at its phone size, and the app's own fitting (`TouchFace.stackedScale`) can draw it
   a little smaller. A person looking at the faces should start here.
@@ -195,6 +207,9 @@ argument starts with `/`). A review of a few families runs each tool once per fa
   the page keeps saying the bar's own right edge (`A.bar`) and does not lay out again. Paid for: reporting the line's
   edge moved the app's message strip (`StreamActivity.noteSlot`) left over the L shoulder, which then lost every
   touch, and re-laying out at the fold dropped a press under way (fingers.mjs, GBA L, 2026-12-08).
+  On Git Bash pass `MSYS_NO_PATHCONV=1`, or `--seats /streaming=...` turns into a Windows path ("the game is on
+  /streaming, which --seats does not name"). Many presses "got nothing" with "Stream room: the connection dropped" in
+  the log is the emulator's stream, not the face: run plain main the same way before blaming a change.
   `fingers.mjs` waits `FINGERS_SETTLE` ms (default 3500) after turning the screen: 9000 presses after the fold. Pictures of the `app` set taken
   in the first 4 s show the bar.
 

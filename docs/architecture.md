@@ -515,7 +515,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   (`StreamTouchPad.under`: it keeps the controller's room under it; with the controller hidden, none, and the menu
   lies over the picture's foot where that reaches so far). Hide keeps it at the top, larger where the controller was
   at `TouchFace.MIN` and the picture had given way (a DS shows both screens). Sideways on a phone the
-  picture is in the middle (`StreamTouchPad.middle`) and the face lies see-through over it. Half folded on its side
+  picture is in the middle (`StreamTouchPad.middle`) and the face lies see-through over it; the page hears the
+  picture's shape (`pic`, `StreamTouchPad.sideways`) and keeps each hand to the bar beside it as far as Spread allows
+  (`pad_touch.js` `offPicture`). Half folded on its side
   like a laptop (`Hinge`: Android 11+'s hinge-angle sensor and the rotation, listened to only while the game screen is
   in front), the controller takes the half below the fold, its face at the bottom, the picture at the top above it.
   DS and 3DS, as host: the bar's Touch (off by default, `Store.gameTouch` per family) shows both screens upright too

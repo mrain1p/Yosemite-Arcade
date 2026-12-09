@@ -2,6 +2,10 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.34 (2026-12-08)
+
+**The controller covers less of the game when you hold your phone sideways.** In the app, the buttons now move into the black bars beside the game where they fit, so less of the picture sits under your thumbs. Your Spread setting decides how far: Wide keeps the picture clearest, Auto meets it halfway, and Close keeps the buttons where they were, for comfort.
+
 ## 0.27.33 (2026-12-08)
 
 Fixes for streaming, sign-in, settings, the library, the website, and voice and camera, from the same review.
