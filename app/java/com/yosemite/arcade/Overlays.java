@@ -33,7 +33,7 @@ final class Overlays {
      * What a TV's game says while nobody plays here (the remote is no player): a quiet card in the bottom right with the
      * phone code itself, "Scan to play" and "or connect a controller", so a phone scans it without opening the menu.
      * link null (no code yet, or none reachable): the words alone. Never focused. Built once and redrawn only when the
-     * link changes. The code is drawn large (a quarter of the screen's height, on a wide white edge) and made at the
+     * link changes. The code is drawn large (a quarter of the screen's height; the white square hugs it, Ui.qrFit) and made at the
      * very size it is shown, so every square is whole pixels with sharp edges: its link is long (about 260 letters),
      * and it is scanned from the sofa, across the room. The caller shows, hides and keeps it, and hides it while a
      * corner card (a message, an invite) is up in the same corner (PlayingWatch.cardsOn). It sits on the line toasts and those cards share (Look.noticeBottom).
@@ -59,8 +59,9 @@ final class Overlays {
         c.removeAllViews();
         c.setTag(link);
         LibraryUi ui = new LibraryUi(a);
-        int side = Look.px(a, 270), pad = Look.px(a, 12);
-        android.graphics.Bitmap code = link == null ? null : Ui.qr(link, side - 2 * pad); // (never scaled: sharp squares)
+        int pad = Look.px(a, 6); // the code's own 2-square white edge is most of its quiet zone
+        android.graphics.Bitmap code = link == null ? null : Ui.qrFit(link, Look.px(a, 270) - 2 * pad); // (never scaled: sharp squares)
+        int side = code == null ? 0 : code.getWidth() + 2 * pad; // the white square hugs the code
         if (code != null) {
             c.setPadding(Look.px(a, 16), Look.px(a, 16), Look.px(a, 32), Look.px(a, 16));
             android.widget.ImageView q = new android.widget.ImageView(a);

@@ -378,6 +378,35 @@ final class Ui {
         return held;
     }
 
+    /**
+     * A QR code as close to about pixels across as whole-pixel squares allow, with no white beyond its own 2-square
+     * edge: qr() pads the rest of its size with white (a long link at 3.6 px a square loses a sixth of the space),
+     * so a card that hugs the code uses this one (Overlays.nobodyCard). Never smaller than 1 px a square.
+     */
+    static android.graphics.Bitmap qrFit(String text, int about) {
+        try {
+            java.util.Map<com.google.zxing.EncodeHintType, Object> hints =
+                    new java.util.EnumMap<>(com.google.zxing.EncodeHintType.class);
+            hints.put(com.google.zxing.EncodeHintType.MARGIN, 2);
+            com.google.zxing.common.BitMatrix m = new com.google.zxing.qrcode.QRCodeWriter()
+                    .encode(text, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0, hints); // one pixel a square
+            int n = m.getWidth(), k = QrSize.scale(n, about), w = n * k;
+            int[] px = new int[w * w];
+            for (int y = 0; y < w; y++)
+                for (int x = 0; x < w; x++)
+                    px[y * w + x] = m.get(x / k, y / k) ? 0xFF000000 : 0xFFFFFFFF;
+            return android.graphics.Bitmap.createBitmap(px, w, w, android.graphics.Bitmap.Config.ARGB_8888);
+        } catch (Exception e) {
+            return qr(text, about);
+        }
+    }
+
+    /** Plain Java (no Android: tests load it without Ui). */
+    static final class QrSize {
+        /** Pixels a square for a code n squares across shown about px wide: the nearest whole number, at least 1. */
+        static int scale(int n, int about) { return n <= 0 ? 1 : Math.max(1, Math.round(about / (float) n)); }
+    }
+
     /** QR code bitmap for a link (phone sign-in, update downloads). */
     static android.graphics.Bitmap qr(String text, int size) {
         try {
