@@ -480,7 +480,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
 
         final boolean visible = !store.hidden();
         p.addView(toggle("show", Icons.I.WEB, "Visibility",
-                "People on your server see what you play, when you’re online, and can message you. Streamed games always show.",
+                "People on your server see what you play, when you’re online, and can message you. Hidden keeps all of it from other Yosemite Arcade apps; RomM’s own website still shows your streamed games.",
                 "Visible", "Hidden", visible, on -> {
                     store.setHidden(!on);
                     Hangout.visibilityChanged();
