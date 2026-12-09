@@ -43,7 +43,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 10. **Guests send guest messages only.** A joined player, or one in from a friend's invite link, never sends the host-only stream messages
     (`CLIENT_FRAME_ACK`, `LOST_FRAME`, `DECODE_PACE`, the picture size: SETTINGS' `initialClientWidth` / `Height` and
     `r,`, the absolute mouse `m,`) and only uses the gamepad index of
-    the seat it was given. In `StreamActivity` that is one question, `guest()` (joined, or in by invite).
+    the seat it was given. In `StreamActivity` that is one question, `guest()` (joined, or in by invite), which asks `StreamRole`.
 11. **Private things are sent privately.** Every hangout kind has one row in `Kinds`: whether it may come
     through the room, whether it waits for a screen, who may send it, and whether its `host` is its sender.
     Only a newcomer's first `here` is broadcast; beacons, `party-open`, `party-closed` and `game-over` go to
@@ -136,7 +136,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
     the last lift, and a redraw keeps the place (`Look.anchor` / `restore`; at the very top it stays at the top),
     never jumping to the first item. A section that comes in late above others makes what goes under it wait for it
     rather than push it down (a game page's in-game saves: `GameData.belowSavesWait`, at most `BELOW_SAVES_MS`; a slower
-    read gets its place kept, `GameActivity.keepSavesPlace`, and a refresh is drawn once its new read is in,
+    read gets its place kept, `GameSaves.keepSavesPlace`, and a refresh is drawn once its new read is in,
     `GameData.savesSettled`).
     A control that starts a game or joins one by a plain tap (Resume, Play, a
     save state or in-game save, Join, a game to host) gets `Hands.guard`: it ignores a touch that came down before it
@@ -180,7 +180,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
 
 ### Library (native screens on RomM's API)
 - `LibraryActivity` (Home / Consoles / Collections tabs; shows without the slow game rows and merges them
-  later), `HomeFeed`, `HomeTiles`, `LibraryUi` (shared look: text, buttons, chips, controls, a cover's marks and
+  later; it owns the frame, tabs, redraw and load round, its parts are `HomePage`, `HomeRows`, `HomeBackdrop`,
+  `LibraryConsoles`, `LibraryCollections`, `LibraryFocus`, `LibraryFetch`). How a game plays here is decided in one
+  place, `Library.how` (streamed, here, nowhere, unknown), its words in `How` (one column per kind of place). `HomeFeed`, `HomeTiles`, `LibraryUi` (shared look: text, buttons, chips, controls, a cover's marks and
   the "Can't play here yet" veil, info tags, icon tiles, top bar), `FlowRow` (children that wrap), `Library` (server
   address, streamed consoles, play and stream intents, picture memory cache). A list of RomM's virtual collections
   (franchises, genres, ...) is asked in one place, `HomeFeed.virtual`; a new collection is made by one dialog,
@@ -201,7 +203,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   shown copy's region and languages, never the group head's, `HomeFeed.extraOf`; `Game.from` shows a file as it is).
   The game page tells a game removed from the server (404) apart from no answer (`GameData` `gone`).
 - `SearchActivity`, `SearchFilters`.
-- `GameActivity`, `GameData` (the game page; `GameData.shots` decides its Screenshots: RomM's, the title screen,
+- `GameActivity` (data, refresh, drawing order and focus; its sections are `GameHero`, `GameStart`, `GameSaves`,
+  `GameShots`, `GameAbout`, `GameMore`), `GameData` (the game page; `GameData.shots` decides its Screenshots: RomM's, the title screen,
   then your own gallery ones, never a save-state thumbnail; a save or state tile with no picture of its own, here and on
   the start screen, shows the game's first of those that is not yours, else the cover whole, darkened with its
   section's icon and colour in a corner, `GameData.standIn` / `LibraryUi.standIn`; also when its own can't be loaded; the game page reads it
@@ -251,7 +254,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   frame is the server not sending its picture (waited out to 20 s); only nothing at all blames the network.
   It wires its parts together, each keeping its own state at its top: `StreamParty`, `StreamAway` (a phone's
   5-minute wait), `StreamMenuPanels`, `StreamIdle` ("Are you still playing?"), `StreamStats` (overlay, start log,
-  summary), `StreamSavePicture`. How a start reads RomM's answers is `ClaimAnswer` (plain Java). Your mic and camera
+  summary), `StreamSavePicture`, `StreamEndCard` (the card after a game others were in), `StreamSpotWait` (the
+  free-spot page and its wait). Where the game is, is `GamePhase` (plain Java, written only by its moves); whose game
+  it is, is `StreamRole`. The game's own connection is a `WsSlot` (`StreamActivity.link`), as in `SeatLink`. How a
+  start reads RomM's answers is `ClaimAnswer` (plain Java). Your mic and camera
   in a game are `MineControl`'s (the controller screen uses the same one).
 - `StreamSession`: RomM's streaming API (claim, status, heartbeat, save-and-exit, release, states).
 - `Lockout`: your own game still running on a console (the app closed during it, or another device started
@@ -260,7 +266,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   A device that goes back into a game, or saves and quits it from the busy screen, tells my other devices privately
   (`game-moved`, `game-ended`); only the screen holding that very claim, never a guest, heeds it (`aboutMyGame`).
   On `game-ended` it lets go with no call to RomM and the party hears the game ended (the host's card too, below).
-- A start RomM answers with "busy" for a game that isn't ours is "No free spot right now" (`StreamActivity.noSpot`):
+- A start RomM answers with "busy" for a game that isn't ours is "No free spot right now" (`StreamSpotWait.none`):
   nobody and no game is named. "Wait for a free spot" asks the same start again every 10 s for up to 30 minutes while
   the page is in front (`claim` on the work thread; nothing is claimed meanwhile, so Back leaves nothing behind).
   A look that gets a spot after the waiting was stopped gives it straight back (`spotStopped`). The waiting never
@@ -361,7 +367,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   stops by itself (its output won't open again, 50 decoder errors in a row) says so (`died`); the screen's 1 s tick
   logs it and starts a new one, up to 5 times a game.
 - `StreamInput`: controllers and phones to stream gamepad messages; packs local players onto free seats; a player keeps its seat while it plays (someone joining or leaving moves nobody). The TV remote is never a player (no seat, never listed); it moves the TV's own seat only until someone here drives player 1 (`remoteKey`, `p1Taken`, `dropFallback`).
-- `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream; an open Party tab is drawn again when who is here changes, `StreamActivity.peopleChanged`, `StreamParty.shownAs`, the focus put back on the same row by its label, never by its place, `PlayMenu.focusSpot` / `placeAgain`).
+- `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream; an open Party tab is drawn again when who is here changes, `StreamActivity.peopleChanged`, `StreamParty.shownAs`, the focus put back on the same row by its label, never by its place, `PlayMenu.focusSpot` / `placeAgain`). The Players panels of both game menus (stream and in-browser) are `PlayersKit`'s
+  (its host says whether leaving the screen ends the game); which panel is open is its `PlayMenu.Kind`, never its title.
 - `StreamParty` (phones, room, invites, adding players; on a phone a tap on a Friends-elsewhere code sends it with
   Android's share sheet, `Ui.share`, while the game waits its 5 minutes), `RoomLink` (the stream room: who is here,
   chat, seating guests; never itself among the others, `isMe`; someone back within `BACK_MS` never left nor joined, and a
@@ -477,7 +484,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - **The TV remote is never a player.** It works menus (the app's screens, the game menu, RetroArch's menu) and holds
   no seat; no screen lists it as a player or counts it. The first controller or phone here is player 1, so "Add player
   N" is the seat the joiner gets. With nobody here a TV's game screen says so with the phone code in the bottom right
-  (`StreamActivity.nobodyNote`, `MainActivity.nobodyNote`, `Overlays.nobodyCard`; it steps aside while a corner card is
+  (`StreamActivity.nobodyNote`, `PageNotes.nobody`, `Overlays.nobodyCard`; it steps aside while a corner card is
   up in that corner, `PlayingWatch.cardsOn` / `Corner`) and the
   remote's D-pad and OK quietly move the TV's own seat until anyone plays. A phone or tablet's own touch controls are
   a player ("You · this phone"); they are not the remote.
@@ -629,7 +636,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 
 ### RomM in a WebView (in-browser games and the full website)
 - `MainActivity`: the WebView host (the view, keys, notes), with `PageLife` (the page's state), `PageChange` (what a
-  page move meant), `PageRoutes`, `PageSite`, `PageBridge`, `PageGameMenu`, `PagePhoneSignIn`, `PageBanner`. RomM's
+  page move meant), `PageRoutes`, `PageSite`, `PageBridge`, `PageGameMenu`, `PagePhoneSignIn`, `PageBanner`, `PageKeys` (the remote's OK held, Back held or
+  pressed, Menu, a controller's A/B in its menus), `PageNotes` (hint, badge, nobody card). RomM's
   router is found in one place (tv.js `__arcadeRoute`); tv.js and padshim.js log "Page layer: ..." when something they
   rely on in RomM is missing.
 - `assets/tv.js` (page layer on the server's origins) and `assets/padshim.js` (virtual gamepads in every frame;

@@ -701,7 +701,7 @@ final class StreamScreens {
 
         /**
          * Only the game: its art, console and name, nothing to press. What a card sits on once a game others were in
-         * has ended (the end card, StreamActivity.showEndCard). Nothing runs or steps any more.
+         * has ended (the end card, StreamEndCard). Nothing runs or steps any more.
          */
         void backdrop() {
             problem = true;
