@@ -42,8 +42,14 @@ final class AudioEngine {
     private int errorRun; // decoder errors in a row (a good packet clears it): sporadic ones over a long game are fine
     private volatile Thread thread; // started on the network thread (onOpen), stopped from the main one
     private MediaCodec decoder;
-    private long out;              // NativeAudio handle, 0 when using AudioTrack. Guarded by outLock:
-    private final Object outLock = new Object(); // closing it while another thread uses it is a native crash
+    /**
+     * The AAudio output's handle, 0 when using AudioTrack. Guarded by outLock: closing it while another thread uses it
+     * is a native crash. Every call on it is made holding outLock, and an output is closed only after it was taken out
+     * of here under the lock, so the close (up to 200 ms: arcadeaudio.c waits for the output to stop) runs with the lock
+     * let go, and the sound thread, the stats and the network thread never wait for it (review SP-K9).
+     */
+    private long out;
+    private final Object outLock = new Object();
     private volatile boolean reopen;             // the output device went away: the audio thread opens a new one
     private volatile boolean fast;               // the open output is AAudio's fast (exclusive) one
     private long nextFastTry;                    // when the fast output is asked for again (0: not looking). Under outLock
@@ -87,6 +93,31 @@ final class AudioEngine {
     private volatile Thread writer;
     private volatile long trackWritten, trackUnderruns, trackDropped, trackOpenedAt;
 
+    /** The calls on an AAudio output: NativeAudio on a device; a stand-in in the unit tests (any of them can fail). */
+    interface Outputs {
+        long open(int rate, int channels, int targetFrames, int highFrames, boolean fastOnly);
+        int write(long h, short[] pcm, int frames);
+        void stats(long h, long[] out);
+        void setLevels(long h, int targetFrames, int highFrames);
+        void setGain(long h, int gainQ8);
+        void setQuiet(long h);
+        void close(long h);
+    }
+
+    private static final Outputs AAUDIO = new Outputs() {
+        public long open(int rate, int channels, int target, int high, boolean fastOnly) { return NativeAudio.open(rate, channels, target, high, fastOnly); }
+        public int write(long h, short[] pcm, int frames) { return NativeAudio.write(h, pcm, frames); }
+        public void stats(long h, long[] out) { NativeAudio.stats(h, out); }
+        public void setLevels(long h, int target, int high) { NativeAudio.setLevels(h, target, high); }
+        public void setGain(long h, int gainQ8) { NativeAudio.setGain(h, gainQ8); }
+        public void setQuiet(long h) { NativeAudio.setQuiet(h); }
+        public void close(long h) { NativeAudio.close(h); }
+    };
+    private final Outputs aaudio;
+
+    AudioEngine() { this(AAUDIO); }
+    AudioEngine(Outputs aaudio) { this.aaudio = aaudio; }
+
     void start() {
         running = true;
         thread = new Thread(this::run, "arcade-audio");
@@ -103,7 +134,7 @@ final class AudioEngine {
     /** 0..100 % (the game's own volume stays as it is on the server). */
     void setVolume(int percent) {
         gainQ8 = Math.max(0, Math.min(256, percent * 256 / 100));
-        synchronized (outLock) { if (out != 0) NativeAudio.setGain(out, gainQ8); }
+        synchronized (outLock) { if (out != 0) aaudio.setGain(out, gainQ8); }
         AudioTrack t = track;
         if (t != null) t.setVolume(gainQ8 / 256f);
     }
@@ -122,7 +153,7 @@ final class AudioEngine {
             if (len == 2 && (data[1] & 0x80) != 0) { // server's silence gate: nothing to play until sound returns
                 quietGates++;
                 lastWasQuiet = true;
-                synchronized (outLock) { if (out != 0) NativeAudio.setQuiet(out); }
+                synchronized (outLock) { if (out != 0) aaudio.setQuiet(out); }
                 synchronized (ringLock) { ringQuiet = true; }
             }
             return;
@@ -225,7 +256,7 @@ final class AudioEngine {
 
     private void play(short[] pcm, int frames) {
         synchronized (outLock) {
-            if (out != 0) { NativeAudio.write(out, pcm, frames); return; }
+            if (out != 0) { aaudio.write(out, pcm, frames); return; }
         }
         if (track != null) ringPut(pcm, frames);
     }
@@ -305,18 +336,17 @@ final class AudioEngine {
     private void openOutput() {
         int target = RATE * targetMs / 1000, high = highFor(targetMs);
         if (NativeAudio.AVAILABLE) {
-            synchronized (outLock) {
-                out = NativeAudio.open(RATE, CH, target, high, false);
-                if (out != 0) {
-                    NativeAudio.setGain(out, gainQ8);
-                    NativeAudio.stats(out, st);
-                    lastUnderruns = 0;
-                    fast = st[4] == 1;
-                    fastTries = 0;
-                    nextFastTry = fast ? 0 : System.currentTimeMillis() + fastRetryMs(0);
-                    output = describe();
-                    return;
-                }
+            long h = aaudio.open(RATE, CH, target, high, false); // (tens of ms: not under the lock; out is 0 until then)
+            if (h != 0) synchronized (outLock) {
+                out = h;
+                aaudio.setGain(h, gainQ8);
+                aaudio.stats(h, st);
+                lastUnderruns = 0;
+                fast = st[4] == 1;
+                fastTries = 0;
+                nextFastTry = fast ? 0 : System.currentTimeMillis() + fastRetryMs(0);
+                output = describe();
+                return;
             }
         }
         AudioAttributes.Builder attrs = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
@@ -365,30 +395,40 @@ final class AudioEngine {
      * Its own short thread (opening an output takes tens of ms, and the sound thread must keep feeding the one that
      * plays): asks for the fast output; when it is free the game moves to it. What the slow output still held is not
      * played (it was that far behind the picture), and the new one starts once its queue is at the target.
+     * All or nothing: whatever fails, one output is left playing and the other is closed, outside the lock.
      */
     private void tryFast() {
+        long drop = 0;          // the output to close once the lock is let go: the fast one, or the slow one after a move
+        boolean moved = false;
         try {
-            long h = NativeAudio.open(RATE, CH, RATE * targetMs / 1000, highFor(targetMs), true);
+            long h = aaudio.open(RATE, CH, RATE * targetMs / 1000, highFor(targetMs), true);
             if (h == 0) return;
+            drop = h;
             synchronized (outLock) {
-                if (!running || out == 0 || fast) { NativeAudio.close(h); return; } // the game ended or its output changed meanwhile
-                long old = out;
-                NativeAudio.stats(old, st);
-                underrunsBefore += st[1];
+                if (!running || out == 0 || fast) return; // the game ended or its output changed meanwhile (h is closed below)
+                long[] was = new long[st.length], now = new long[st.length];
+                aaudio.stats(out, was);
+                aaudio.setGain(h, gainQ8);
+                aaudio.stats(h, now);
+                // nothing from here on calls out of Java: the move happens whole, or not at all
+                drop = out;
                 out = h;
-                NativeAudio.setGain(h, gainQ8);
-                NativeAudio.stats(h, st);
+                moved = true;
+                System.arraycopy(now, 0, st, 0, st.length);
+                underrunsBefore += was[1];
                 lastUnderruns = 0;
                 calmSince = System.currentTimeMillis();
                 fast = true;
                 nextFastTry = 0;
                 output = describe() + " (slow output first)";
-                targetNote = "the fast sound output is free: moved to it";
-                NativeAudio.close(old);
             }
-        } catch (Throwable t) { // (the game stays on the slow output; the event log says why in debug mode)
-            targetNote = "asking for the fast sound output failed: " + t;
+            targetNote = "the fast sound output is free: moved to it";
+        } catch (Throwable t) { // (the event log says what happened in debug mode)
+            targetNote = "moving to the fast sound output failed (" + t + "): "
+                    + (moved ? "playing on the fast one, the slow one closed" : "stayed on the slow one, the fast one closed");
         } finally {
+            try { if (drop != 0) aaudio.close(drop); }
+            catch (Throwable t) { targetNote = "closing the " + (moved ? "slow" : "fast") + " sound output failed: " + t; }
             fastTrying = false;
         }
     }
@@ -431,10 +471,9 @@ final class AudioEngine {
     }
 
     private void closeOutput() {
-        synchronized (outLock) {
-            long h = out; out = 0;
-            if (h != 0) NativeAudio.close(h);
-        }
+        long h;
+        synchronized (outLock) { h = out; out = 0; }
+        if (h != 0) aaudio.close(h); // outside the lock: nothing can reach h any more
         AudioTrack t = track; track = null;
         Thread w = writer; writer = null;
         if (t != null) try { t.pause(); } catch (Exception ignored) { } // wakes a write that is waiting for room
@@ -482,7 +521,7 @@ final class AudioEngine {
         }
         synchronized (outLock) {
             if (out == 0) return -1;
-            NativeAudio.stats(out, st);
+            aaudio.stats(out, st);
             if (st[11] == 1) { reopen = true; return -1; }
             long now = System.currentTimeMillis();
             long newRuns = st[1] - lastUnderruns;
@@ -512,7 +551,7 @@ final class AudioEngine {
     volatile boolean flowing;
     private long packetsAtTick;
 
-    private void applyTarget(long h) { NativeAudio.setLevels(h, RATE * targetMs / 1000, highFor(targetMs)); }
+    private void applyTarget(long h) { aaudio.setLevels(h, RATE * targetMs / 1000, highFor(targetMs)); }
 
     long underruns() { return out != 0 ? underrunsBefore + st[1] : trackUnderruns; }
     int queueMs() { return out != 0 ? (int) (st[0] * 1000 / RATE) : track != null ? ringLevel * 1000 / RATE : -1; }
