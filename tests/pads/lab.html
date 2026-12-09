@@ -7,7 +7,8 @@
      PadTouch.place), the thumbs' comfortable band drawn over it and the reach numbers beside it. For a person to look
      at, and for the review's pictures (skill arcade-pads). Serve the project root over http and open
      /tests/pads/lab.html (node tests/pads/labshots.mjs does both and takes the pictures).
-     The hash picks what shows: #family=PlayStation&set=wide|tall|app&spread=1&devices=all|phone,fold-open&band=1 -->
+     The hash picks what shows: #family=PlayStation&set=wide|tall|app&spread=1&pic=4:3|16:9|3:2&devices=all|phone,fold-open&band=1
+     (pic: the game picture's shape under "app over the picture": the hands keep to the bars beside it, offPicture) -->
 <style>
 body { margin: 0; background: #1B1724; color: #EDE9F3; font: 13px Roboto, system-ui, sans-serif; }
 header { display: flex; gap: 10px; align-items: center; padding: 10px 14px; background: #120F18; position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
@@ -36,6 +37,7 @@ figcaption b { color: #EDE9F3; font-weight: 600; }
   <select id="family"></select>
   <select id="set"><option value="wide">Sideways: phone page</option><option value="app">Sideways: app over the picture</option><option value="tall">Upright: app</option></select>
   <select id="spread"><option value="0">Wide</option><option value="1" selected>Auto</option><option value="2">Close</option></select>
+  <select id="pic" title="The game picture's shape (app over the picture)"><option>4:3</option><option>3:2</option><option>16:9</option><option>10:9</option></select>
   <label><input type="checkbox" id="band" checked> thumb band (15 to 40 mm in)</label>
   <label><input type="checkbox" id="marks" checked> main controls</label>
   <span id="note" style="color:#ADA5BB"></span>
@@ -59,7 +61,7 @@ figcaption b { color: #EDE9F3; font-weight: 600; }
   function get(url) { return cache[url] || (cache[url] = fetch(url).then(function (r) { if (!r.ok) throw new Error(url); return url.slice(-5) === '.json' ? r.json() : r.text(); })); }
   function main(c) { return c.t === 'dpad' || c.t === 'stick' || c.t === 'kidney' || (c.t === 'btn' && c.idx !== 16); }
 
-  function one(d, html, map0, set, spread) {
+  function one(d, html, map0, set, spread, shape) {
     var map = JSON.parse(JSON.stringify(map0)), tall = set === 'tall';
     var W = tall ? d.w : d.h, H = tall ? d.h : d.w;
     var fw = tall ? (map.w || 390) : 844, fh = tall ? (map.h || 300) : 390;
@@ -78,11 +80,11 @@ figcaption b { color: #EDE9F3; font-weight: 600; }
       top = H - fhPx;
     } else {
       s0 = Math.min(W / 844, H / 390);
-      p = PadTouch.place(map, W, { w: 844, h: 390, scale: s0, spread: spread });
+      p = PadTouch.place(map, W, { w: 844, h: 390, scale: s0, spread: spread, pic: set === 'app' ? shape : 0, H: H });
       top = set === 'wide' ? Math.max(0, (H - 390 * p.s) / 2) : H - 390 * p.s;
       if (set === 'app') {
-        var pw2 = Math.min(W, H * 4 / 3), pic2 = document.createElement('div'); pic2.className = 'pic';
-        pic2.style.cssText = 'left:' + (W - pw2) / 2 * PX + 'px;top:0;width:' + pw2 * PX + 'px;height:' + H * PX + 'px';
+        var pw2 = Math.min(W, H * shape), ph2 = pw2 / shape, pic2 = document.createElement('div'); pic2.className = 'pic';
+        pic2.style.cssText = 'left:' + (W - pw2) / 2 * PX + 'px;top:' + (H - ph2) / 2 * PX + 'px;width:' + pw2 * PX + 'px;height:' + ph2 * PX + 'px';
         dev.appendChild(pic2);
         var g = document.createElement('div'); g.className = 'grip'; g.style.left = 20 * PX + 'px'; g.style.width = 44 * PX + 'px'; dev.appendChild(g);
       }
@@ -116,13 +118,16 @@ figcaption b { color: #EDE9F3; font-weight: 600; }
   }
 
   function draw() {
-    var fam = $('family').value, set = $('set').value, spread = +$('spread').value;
+    var fam = $('family').value, set = $('set').value, spread = +$('spread').value, picName = $('pic').value;
+    var shape = picName.split(':').reduce(function (a, b) { return a / b; });
     var file = ASSETS + 'pad_' + fam + (set === 'tall' ? '_tall' : '');
-    location.hash = 'family=' + fam + '&set=' + set + '&spread=' + spread + '&band=' + ($('band').checked ? 1 : 0) + (hp.devices ? '&devices=' + hp.devices : '');
+    location.hash = 'family=' + fam + '&set=' + set + '&spread=' + spread + '&pic=' + picName + '&band=' + ($('band').checked ? 1 : 0) + (hp.devices ? '&devices=' + hp.devices : '');
     Promise.all([get(file + '.html'), get(file + '.json')]).then(function (r) {
       var grid = $('grid'); grid.innerHTML = '';
       var ids = hp.devices && hp.devices !== 'all' ? hp.devices.split(',') : null;
-      DEVICES.filter(function (d) { return (!ids || ids.indexOf(d.id) >= 0) && !(set === 'app' && Math.max(d.w, d.h) / Math.min(d.w, d.h) < 1.3); }) // (the app puts the upright face under the picture on a near-square screen).forEach(function (d) { grid.appendChild(one(d, r[0], r[1], set, spread)); });
+      // (the app puts the upright face under the picture on a near-square screen)
+      DEVICES.filter(function (d) { return (!ids || ids.indexOf(d.id) >= 0) && !(set === 'app' && Math.max(d.w, d.h) / Math.min(d.w, d.h) < 1.3); })
+        .forEach(function (d) { grid.appendChild(one(d, r[0], r[1], set, spread, shape)); });
       $('note').textContent = 'Spread ' + PadTouch.SPREAD_NAMES[spread] + ': the purple bands are 15 to 40 mm in from the sides, where thumbs work easily';
       document.body.setAttribute('data-ready', fam + '/' + set + '/' + spread);
     }).catch(function (e) { $('grid').textContent = 'Could not load ' + e.message; document.body.setAttribute('data-ready', 'error'); });
@@ -134,8 +139,9 @@ figcaption b { color: #EDE9F3; font-weight: 600; }
     if (hp.family) $('family').value = hp.family;
     if (hp.set) $('set').value = hp.set;
     if (hp.spread) $('spread').value = hp.spread;
+    if (hp.pic) $('pic').value = hp.pic;
     if (hp.band === '0') $('band').checked = false;
-    ['family', 'set', 'spread', 'band', 'marks'].forEach(function (i) { $(i).onchange = draw; });
+    ['family', 'set', 'spread', 'pic', 'band', 'marks'].forEach(function (i) { $(i).onchange = draw; });
     draw();
   });
 })();

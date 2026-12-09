@@ -268,6 +268,11 @@ try {
       writeFileSync(clean, adbBin('exec-out', 'screencap', '-p'));
       console.log('\npicture alone (controller hidden): ' + clean);
       report.clean = clean;
+      // and back: a tap on the picture shows the controller again (StreamTouchPad.show), so the next run finds it
+      // (a run after one that left it hidden pressed an empty screen: every press "got nothing")
+      const [sw, shh] = adb('shell', 'wm', 'size').match(/(\d+)x(\d+)/g).pop().split('x').map(Number);
+      adb('shell', 'input', 'tap', String(Math.round(Math.max(sw, shh) / 2)), String(Math.round(Math.min(sw, shh) / 3)));
+      await sleep(1500);
     } catch (e) { console.log('\nno picture-alone shot: ' + e.message); }
   }
 } finally {

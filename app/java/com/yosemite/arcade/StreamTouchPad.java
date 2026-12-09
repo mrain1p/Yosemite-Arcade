@@ -365,7 +365,9 @@ final class StreamTouchPad implements TouchFace.Sink {
         try {
             face.load(fam, tall, new JSONObject().put("tall", tall).put("max", TouchFace.MAX)
                     .put("lift", tall && !folded() ? TouchFace.LIFT_DP[a.store.padLift()] : 0)
-                    .put("see", TouchFace.SEE[a.store.padSee()]).put("spread", a.store.padSpread()));
+                    .put("see", TouchFace.SEE[a.store.padSee()]).put("spread", a.store.padSpread())
+                    // sideways over the game: the picture's shape, so the hands keep to the bars beside it
+                    .put("pic", tall ? 0 : picShape(sideways(a.consoleSlug()))));
         } catch (Exception e) {
             DebugLog.add(a, DebugLog.ERROR, "Touch controller: couldn't load " + fam + " (" + e + ")");
         }
@@ -640,6 +642,21 @@ final class StreamTouchPad implements TouchFace.Sink {
         float pw = w, ph = w / shape;
         if (ph > h) { ph = h; pw = ph * shape; }
         return new float[]{(w - pw) / 2, (h - ph) / 2, pw, ph};
+    }
+
+    /**
+     * The picture's shape as the page hears it (its "pic" option: the face's hands keep to the bars beside a picture
+     * of this shape, drawn as middle() draws it): to three places, so a frame's rounding never loads the face again;
+     * 0 (no picture to keep off) for one not known yet.
+     */
+    static double picShape(float shape) {
+        return shape > 0.1f && shape < 10f ? Math.round(shape * 1000) / 1000.0 : 0;
+    }
+
+    /** The game picture's shape sideways (both screens of a DS, nothing cut): what middle() draws, as wide over tall. */
+    static float sideways(String slug) {
+        float[] s = shape(slug, false);
+        return s[0] / (s[2] - s[1]);
     }
 
     // ---- the picture's shape ------------------------------------------------------------------------------

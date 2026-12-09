@@ -165,9 +165,11 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
       touch.frame(s, ox, oy, p.sh);
       laid = { s: s, ox: ox, oy: oy, w: wide, h: face.h };
     } else {
-      // solid: the bar's strip on top, the face under it (nothing behind it to see through to)
+      // solid: the bar's strip on top, the face under it (nothing behind it to see through to). Over the game
+      // (opts.pic: the game picture's shape, the app draws it in the middle as large as it fits) each hand keeps to
+      // the black bar beside the picture where it can (PadTouch.place, offPicture)
       var top = opts.solid ? BAR : 0, s0 = Math.min(W / 844, (H - top) / 390);
-      var q = PadTouch.place(face, W, { w: 844, h: 390, scale: s0, spread: opts.spread }), s2 = q.s;
+      var q = PadTouch.place(face, W, { w: 844, h: 390, scale: s0, spread: opts.spread, pic: opts.solid ? 0 : opts.pic, H: H }), s2 = q.s;
       var ox2 = q.ox, oy2 = top + (H - top - 390 * s2);
       st.style.width = '844px'; st.style.height = '390px';
       sides(st, q.sh);

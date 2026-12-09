@@ -275,8 +275,64 @@
       for (var i = 0; i < 8 && f > lo; i++) { f = Math.max(lo, f - 0.025); r = at(s * f); if (r.need <= r.free + 1) break; }
     }
     k = spread ? r.k : 0;
+    if (!o.tall && o.pic > 0 && o.H > 0 && spread < 2) return offPicture(map, W, o, s, spread, at);
     var sh = o.tall ? { l: k, c: r.extra / 2, r: r.extra - k } : { l: k, c: 0, r: -k };
     return { s: r.s, ox: r.ox, sh: sh, k: k, nearMm: r.near / MM, extra: r.extra };
   };
+
+  // ---- sideways over the game: each hand keeps to the black bar beside the picture (Michael, 2026-12-08) ----
+  // The app's game screen held sideways draws the game as large as it fits, in the middle (StreamTouchPad.middle),
+  // and lays the face over the whole screen. A 4:3 game on a phone leaves a black bar each side; the hands used to
+  // reach well into the picture (and Spread pushed them further). Clearing the picture and a thumb's comfort pull
+  // against each other (a hand clear of a 4:3 picture on a phone has its D-pad some 15 mm from the edge), so Spread
+  // says which wins. offPicture() gives each hand its own move: in by Spread only as far as the picture's edge; out
+  // toward the screen's edge until it is clear of the picture, but no closer than OFF_EDGE_MM[spread] from a main
+  // control's centre to the edge; and when that is not enough the face is drawn smaller, to OFF_SHRINK[spread], until
+  // both hands are clear. Wide: the picture first. Auto: halfway. Close: the thumbs first (as on any other screen).
+  // A wide game (16:9, no bars) gets the hands as far out as their Spread lets them, and the face as small: less over it.
+  var OFF_EDGE_MM = [15, 20, Infinity], OFF_SHRINK = [0.85, 0.9, 1], MARGIN = 4, MIN_MM = 7.5; // MARGIN: a piece from the edge, css px
+  function offPicture(map, W, o, s0, spread, at) {
+    var edge = OFF_EDGE_MM[spread] * MM + 0.5, shrink = OFF_SHRINK[spread];
+    var pw = Math.min(W, o.H * o.pic), px = (W - pw) / 2, hand = { l: null, r: null }, least = Infinity;
+    map.controls.forEach(function (c) {
+      if (main(c)) least = Math.min(least, c.t === 'btn' ? Math.min(c.d, c.h || c.d) : c.t === 'dpad' ? c.s : c.t === 'stick' ? c.B : c.w);
+      var h = c.side === 'l' || c.side === 'r' ? c.side : null;
+      if (!h) return;
+      var b = box(c), e = hand[h] || (hand[h] = { l: Infinity, r: -Infinity, ml: Infinity, mr: -Infinity });
+      e.l = Math.min(e.l, b.l); e.r = Math.max(e.r, b.r);
+      if (main(c)) { e.ml = Math.min(e.ml, b.x); e.mr = Math.max(e.mr, b.x); }
+    });
+    function lay(s1) {
+      var ox = (W - o.w * s1) / 2, want = spread ? at(s1).k : 0, out = { s: s1, ox: ox, clear: true };
+      ['l', 'r'].forEach(function (h) {
+        var e = hand[h], k = 0;
+        if (e) {
+          // in design px, + toward the middle. The left hand's pieces from the left edge, the right's mirrored
+          var outer = h === 'l' ? ox + e.l * s1 : W - ox - e.r * s1,          // css px from its screen edge
+              inner = h === 'l' ? ox + e.r * s1 : W - ox - e.l * s1,          // its inner side, from the same edge
+              centre = h === 'l' ? (e.ml < Infinity ? ox + e.ml * s1 : Infinity) : (e.mr > -Infinity ? W - ox - e.mr * s1 : Infinity);
+          var most = (px - inner) / s1;                                       // the furthest in that is still clear
+          // (a hand drawn closer to the edge than that comes in to it, over the picture or not)
+          var least = Math.max((MARGIN - outer) / s1, centre < Infinity ? (edge - centre) / s1 : -Infinity);
+          k = Math.max(least, Math.min(want, most));
+          if (k > most + 0.5) out.clear = false;
+        }
+        out[h] = k;
+      });
+      return out;
+    }
+    // never smaller than a finger can hit: the smallest main control at least MIN_MM (unless drawn smaller)
+    if (least < Infinity) shrink = Math.min(1, Math.max(shrink, MIN_MM * MM / (least * s0)));
+    var r = lay(s0);
+    for (var f = 1; !r.clear && f > shrink + 1e-6;) { f = Math.max(shrink, f - 0.025); r = lay(s0 * f); }
+    var near = Infinity;
+    map.controls.forEach(function (c) {
+      if (!main(c) || (c.side !== 'l' && c.side !== 'r')) return;
+      var x = r.ox + (box(c).x + (c.side === 'l' ? r.l : -r.r)) * r.s;
+      near = Math.min(near, c.side === 'l' ? x : W - x);
+    });
+    return { s: r.s, ox: r.ox, sh: { l: r.l, c: 0, r: -r.r }, k: Math.max(r.l, r.r), nearMm: near / MM, extra: 0,
+      clear: r.clear, pic: [px, (o.H - Math.min(o.H, W / o.pic)) / 2, pw, Math.min(o.H, W / o.pic)] };
+  }
   window.PadTouch.SPREAD_NAMES = ['Wide', 'Auto', 'Close'];
 })();
