@@ -14,6 +14,14 @@ final class ChatLog {
     private ChatLog() { }
 
     static final int MAX_TALKS = 40, MAX_LINES = 200;
+    /** The most one message says, wherever it is written: the chat screen, the party's chat, the message dialog, a
+     *  notification's reply. */
+    static final int MAX_CHARS = 200;
+
+    /** What was written, cut to MAX_CHARS. */
+    static String cut(String text) {
+        return text == null || text.length() <= MAX_CHARS ? text : text.substring(0, MAX_CHARS);
+    }
     static final long KEEP_MS = 30L * 24 * 3600_000L;
 
     /** One line. from "": a line about a party ("Sam joined the party"). wid: the same message sent again has the
