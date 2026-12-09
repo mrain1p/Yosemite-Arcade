@@ -14,7 +14,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.net.HttpURLConnection;
@@ -618,10 +617,7 @@ public class HomeActivity extends TvActivity {
             c.setConnectTimeout(3000);
             c.setReadTimeout(3000);
             if (c.getResponseCode() != 200) return 0;
-            JSONObject hb = new JSONObject(Romm.read(c.getInputStream()));
-            JSONObject fs = hb.optJSONObject("FILESYSTEM");
-            JSONArray plats = fs == null ? null : fs.optJSONArray("FS_PLATFORMS");
-            return plats == null ? 0 : plats.length();
+            return Math.max(0, Romm.consoles(new JSONObject(Romm.read(c.getInputStream()))));
         } catch (Exception e) {
             return 0;
         } finally {

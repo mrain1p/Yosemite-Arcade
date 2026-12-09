@@ -294,7 +294,6 @@ final class BrowseUi {
         final ImageView img;
         final TextView title, meta;
         View ring;
-        Library.Game game;
 
         /** How big this tile's art is: a row's follows its cover (Covers); a grid's is its column, fixed. */
         final int cw, ch;
@@ -353,7 +352,6 @@ final class BrowseUi {
 
         /** tag: the info tag top left ("97", "4P", "Today"), or null. */
         void bind(Library.Game g, String tag, boolean showConsole) {
-            game = g;
             marks.removeAllViews();
             marks.setBackground(null);
             boolean titles = UiPrefs.coverTitles(a);

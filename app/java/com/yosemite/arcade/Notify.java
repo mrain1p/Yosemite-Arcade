@@ -54,7 +54,6 @@ final class Notify {
     private static int started;                      // our activities between onStart and onStop
     private static WeakReference<Activity> game;     // the game screen while it lives
     private static WeakReference<PadActivity> pad;   // the controller screen while it lives (a game only with a seat)
-    private static boolean gameFront;                // ... and is in front
 
     /** Registered by ArcadeApp on hand-held devices only. */
     static final Application.ActivityLifecycleCallbacks WATCH = new Application.ActivityLifecycleCallbacks() {
@@ -64,8 +63,8 @@ final class Notify {
             if (a instanceof PadActivity) pad = new WeakReference<>((PadActivity) a); // (Join goes when it takes a seat: gameUp)
         }
         @Override public void onActivityStarted(Activity a) { started++; }
-        @Override public void onActivityResumed(Activity a) { if (a instanceof StreamActivity) gameFront = true; }
-        @Override public void onActivityPaused(Activity a) { if (a instanceof StreamActivity) gameFront = false; }
+        @Override public void onActivityResumed(Activity a) { }
+        @Override public void onActivityPaused(Activity a) { }
         @Override public void onActivityStopped(Activity a) {
             if (started > 0) started--;
             if (started == 0) { MAIN.removeCallbacks(FLUSH); MAIN.postDelayed(FLUSH, WAIT_MS); } // what still waits
@@ -73,7 +72,7 @@ final class Notify {
         @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
         @Override public void onActivityDestroyed(Activity a) {
             Activity g = game == null ? null : game.get();
-            if (g == a) { game = null; gameFront = false; }
+            if (g == a) game = null;
             if (pad != null && pad.get() == a) pad = null;
         }
     };
@@ -406,7 +405,7 @@ final class Notify {
 
     // ---- Android 13+: may we show them? ----------------------------------------------------------------------
 
-    /** The question's request code (nothing waits for its answer). */
+    /** The request code of that question (the app's others: MineControl's 41 and 42, QrScanner 44, Pairing 45, LocalMedia 46). */
     static final int ASK = 43;
 
     /** Asked once in total, on hand-held devices (entering a party; later the chat screen's first opening). */

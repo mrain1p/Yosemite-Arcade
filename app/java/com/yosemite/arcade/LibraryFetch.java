@@ -32,7 +32,6 @@ final class LibraryFetch {
         LibraryActivity.Data d = new LibraryActivity.Data();
         d.serverId = s.id;
         d.base = base;
-        d.home = Library.atHome();
         int me = Library.status(base + "/api/users/me");
         if (me == 401 || me == 403) { d.needsSignIn = true; return d; }
         Profiles.sync(a, s, base); // whoever RomM says is signed in is this TV's current profile

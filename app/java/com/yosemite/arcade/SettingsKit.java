@@ -15,8 +15,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import org.json.JSONObject;
-
 /**
  * Building blocks of the Settings screens (boards Settings*, ServerEdit): cards, the rows a page is made of (toggle,
  * link, a choice, a switch that opens a dialog, a fixed row), a column that keeps the boards' gaps while focusable

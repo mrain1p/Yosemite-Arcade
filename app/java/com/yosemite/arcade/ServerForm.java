@@ -79,9 +79,8 @@ final class ServerForm {
             if (c.getResponseCode() == 200) {
                 org.json.JSONObject hb = new org.json.JSONObject(Romm.read(c.getInputStream()));
                 r.ms = (int) Math.max(1, android.os.SystemClock.elapsedRealtime() - t);
-                org.json.JSONObject fs = hb.optJSONObject("FILESYSTEM");
-                org.json.JSONArray plats = fs == null ? null : fs.optJSONArray("FS_PLATFORMS");
-                if (plats != null) r.consoles = plats.length();
+                int n = Romm.consoles(hb);
+                if (n >= 0) r.consoles = n;
             }
         } catch (Exception ignored) {
             // it answered the probe: the numbers are just left out

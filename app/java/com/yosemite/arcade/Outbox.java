@@ -16,8 +16,7 @@ import java.util.Map;
 
 /**
  * Messages a phone keeps until the other person is on (OutboxQueue has the rules). A message to someone whose
- * Yosemite Arcade is closed used to be dropped ("Sam closed Yosemite Arcade"); on a phone it waits instead, per
- * server, per person signed in and per recipient, and survives a restart. When the recipient comes into the hangout
+ * Yosemite Arcade is closed is not dropped: on a phone it waits, per server, per person signed in and per recipient, and survives a restart. When the recipient comes into the hangout
  * and says "here", it goes 2 s later (their screens are up by then), oldest first, as an ordinary private "msg" with
  * "wid" (the same id if it ever goes twice: the receiving phone keeps it once) and "wrote" (when it was written;
  * Hangout.send sets "at" itself). A TV and older apps simply see a message. No new broadcast (architecture rule 11).

@@ -9,7 +9,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -130,7 +129,7 @@ final class CoreCache {
      */
     static String key(URL u, boolean ours) {
         String where = u.getProtocol().toLowerCase(Locale.US) + "://" + (ours ? "" : u.getAuthority().toLowerCase(Locale.US));
-        return sha1(where + u.getPath() + (u.getQuery() == null ? "" : "?" + u.getQuery()));
+        return ImageCache.sha1(where + u.getPath() + (u.getQuery() == null ? "" : "?" + u.getQuery()));
     }
 
     long usedBytes() {
@@ -341,17 +340,6 @@ final class CoreCache {
         long v = 0;
         for (int i = 7; i >= 0; i--) v = (v << 8) | (b[at + i] & 0xFF);
         return v;
-    }
-
-    private static String sha1(String s) {
-        try {
-            byte[] d = MessageDigest.getInstance("SHA-1").digest(s.getBytes("UTF-8"));
-            StringBuilder sb = new StringBuilder();
-            for (byte b : d) sb.append(String.format("%02x", b));
-            return sb.toString();
-        } catch (Exception e) {
-            return Integer.toHexString(s.hashCode());
-        }
     }
 
     private static CoreCache shared;

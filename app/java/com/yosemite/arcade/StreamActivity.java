@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.hardware.input.InputManager;
 import android.net.Uri;
 import android.os.Build;
@@ -22,7 +21,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -1128,7 +1126,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         try {
             org.json.JSONArray tvs = new org.json.JSONArray();
             for (int n : RoomLink.numbers()) tvs.put(n);
-            JSONObject phones = party == null ? null : party.roomMarks();
+            JSONObject phones = party.roomMarks();
             if (phones == null) phones = keptMarks;
             store.setStreamClaim(serverId(), noteWho, new JSONObject().put("romId", romId).put("romName", gameName)
                     .put("platform", session.platform).put("container", session.container == null ? "" : session.container)
@@ -2817,7 +2815,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     /** A guest's one way out: in a party it asks which, the game or the party too. */
-    private void leaveAsk(String owner) {
+    private void leaveAsk() {
         final Runnable game = () -> { closeMenu(); endSession(false, "Left the session"); finish(); };
         if (!Party.in()) { game.run(); return; }
         Ui.dialog(this, "Leave?").setItems(new String[]{"Stay", "Leave this game", "Leave the party"}, (d, w) -> {
@@ -3235,7 +3233,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (menuTab == 1) { unread = false; if (notes != null) notes.read(); } // (the tab shows the lines)
         m.tabs(new String[]{"Game", "Party"}, menuTab, unread, i -> menuTab(i, true));
         m.setCover(coverArt);
-        if (menuTab == 1) { partyTab(m, host, whose, owner); return; }
+        if (menuTab == 1) { partyTab(m, host, owner); return; }
 
         // a short header: the game and two short lines (the cover and a row of faces took a fifth of the panel)
         long now = System.currentTimeMillis();
@@ -3286,7 +3284,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                     + (seat > 0 ? "Your pad is player " + seat + "." : input != null && input.seats() == 0
                     ? "You're watching until " + whose + " gives you a seat."
                     : "You have a player seat." + (Device.tv(this) ? " " + nobodyWords() + "." : "")));
-            m.whiteButton(Party.in() ? "Leave…" : "Leave " + owner + " game", () -> leaveAsk(owner));
+            m.whiteButton(Party.in() ? "Leave…" : "Leave " + owner + " game", this::leaveAsk);
             m.hints("OK", "Choose", "LB RB", "Game / Party", "Back", "Resume");
         } else {
             // in a party the host's quit takes everyone back to the party room: the button says so
@@ -3303,7 +3301,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      * The Party tab: the people side of a game in one place. Who holds which seat (the seats the stream really
      * gave), the last thing said with its answer, the party's next game, your microphone, and who may join.
      */
-    private void partyTab(final PlayMenu m, final boolean host, String whose, String owner) {
+    private void partyTab(final PlayMenu m, final boolean host, String owner) {
         java.util.List<StreamParty.Person> here = party.whoIsHere();
         java.util.List<String> others = partyOthers(here);
         partyShown = StreamParty.shownAs(here, others);
@@ -3357,7 +3355,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         final boolean group = partyTalk() || roomChat(); // the party, or everyone in this game (on a phone alone too)
         final String groupName = partyTalk() ? "the party" : "everyone in this game";
         // where it lands, said plainly: a phone alone in its game is told nobody else is here yet (GameChat.roomName)
-        final String groupTo = partyTalk() ? groupName : GameChat.roomName(party != null && party.roomHasOthers());
+        final String groupTo = partyTalk() ? groupName : GameChat.roomName(party.roomHasOthers());
         if (group || canWrite) {
             m.row(Icons.I.CHAT, "Message", group ? (canWrite ? groupName + " or one person" : groupTo) : "someone on your server", true,
                     LibraryUi.ROW_PLAIN, () -> {
@@ -3432,7 +3430,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         }
         if (start != null) m.startOn(start);
 
-        if (!host) m.whiteButton(Party.in() ? "Leave…" : "Leave " + owner + " game", () -> leaveAsk(owner));
+        if (!host) m.whiteButton(Party.in() ? "Leave…" : "Leave " + owner + " game", this::leaveAsk);
         else if (Party.in()) m.quietDanger(Party.hosting ? "End the party" : "Leave the party", () -> leaveParty(host));
         if (mic) m.hints("OK", "Choose", "Y", "Microphone", "LB RB", "Game / Party", "Back", "Resume");
         else m.hints("OK", "Choose", "LB RB", "Game / Party", "Back", "Resume");
@@ -3483,11 +3481,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private long startStateAt;     // the save state this game started from (Load state's value until you save)
     private volatile int currentDisc = 1;   // the disc in the console (the one it started on, then the last one swapped to)
     private int pickedDisc;        // "Start on another disc": the disc file this start names (RomM file id), 0 none
-
-    private String displayEmulator() {
-        String e = session.label != null && !session.label.isEmpty() ? session.label : emulator;
-        return "retroarch".equalsIgnoreCase(e) ? "RetroArch" : e;
-    }
 
     /** Others can join: a running game opens only by saving and starting again (RomM decides it at the start). */
     private void othersCanJoin() {
@@ -3703,7 +3696,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         int bar = touchPad == null ? 0 : touchPad.barRight();
         if (bar < 0) return null; // the bar is there, but not yet where (TouchFace.Sink.barMoved places it again)
         if (bar > 0) from = Math.max(from, bar + gap);
-        RoomMedia rm = party == null ? null : party.roomMedia;
+        RoomMedia rm = party.roomMedia;
         if (rm != null) to = Math.min(to, Math.round(rm.leftOfTiles(top, top + Ui.dp(this, 36))) - gap);
         int[] x = NoteQueue.across(w, from, to, want);
         return x[1] < Ui.dp(this, 120) ? null : new int[]{x[0], x[1], top, PhoneNotes.TOP};
@@ -3731,7 +3724,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     /** Someone is there to hear or see you: a party, or others in this game. Main thread. */
-    boolean peopleHere() { return Party.in() || party != null && party.roomHasOthers(); }
+    boolean peopleHere() { return Party.in() || party.roomHasOthers(); }
 
     /**
      * There is someone to talk to (a phone's controller bar shows Chat then): people here, or someone who wrote and
@@ -3749,7 +3742,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     /** The game's room takes the chat (GameChat): someone else shares this game, or a phone has nobody else to write to. */
     private boolean roomChat() {
-        return GameChat.to(partyTalk(), party != null && party.room != null, party != null && party.roomHasOthers(),
+        return GameChat.to(partyTalk(), party.room != null, party.roomHasOthers(),
                 Device.touch(this), lastFrom != null && Messages.canWrite(apiOrigin)) == GameChat.ROOM;
     }
 
@@ -3757,10 +3750,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      * The conversation in this game is the party's: in a party, and this is the party's game, or nobody else shares
      * this one (a game of my own with a guest who came by link talks in its room).
      */
-    private boolean partyTalk() { return Party.in() && (partyGame || party == null || !party.roomHasOthers()); }
+    private boolean partyTalk() { return Party.in() && (partyGame || !party.roomHasOthers()); }
 
     /** Someone else shares this game and it isn't the party's: the game's own chat is the conversation. */
-    private boolean roomTalk() { return !partyTalk() && party != null && party.roomHasOthers(); }
+    private boolean roomTalk() { return !partyTalk() && party.roomHasOthers(); }
 
     /**
      * This TV runs the party's game: it is the one link between the party's chat and the game's own (its stream
@@ -3774,7 +3767,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     /** A party line to the game's room (the host's TV in the party's game). Main thread. */
     private void toRoom(String text) {
-        RoomLink r = party == null ? null : party.room;
+        RoomLink r = party.room;
         if (r != null && party.roomHasOthers()) r.chat(text);
     }
 
@@ -3809,7 +3802,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
         Pairing.onPermission(this, code, results);
-        MineControl.answered(party == null ? null : party.mine, this, code, permissions, results);
+        MineControl.answered(party.mine, this, code, permissions, results);
     }
 
     /**
@@ -4079,7 +4072,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      */
     private int playersHere() {
         StreamInput in = input;
-        return Math.max(1, (in == null ? 0 : in.playersHere()) + (party == null ? 0 : party.seatedHere));
+        return Math.max(1, (in == null ? 0 : in.playersHere()) + party.seatedHere);
     }
 
     /**
@@ -4110,7 +4103,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      */
     void peopleChanged() {
         PlayMenu m = panel;
-        if (m == null || party == null || !m.isOpen() || m.top() != null || menuTab != 1 || game.ending()) return;
+        if (m == null || !m.isOpen() || m.top() != null || menuTab != 1 || game.ending()) return;
         java.util.List<StreamParty.Person> here = party.whoIsHere();
         if (StreamParty.shownAs(here, partyOthers(here)).equals(partyShown)) return;
         PlayMenu.Spot spot = m.focusSpot();
@@ -4132,7 +4125,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      * the right, the picture shrunk and moved left just enough. Main thread.
      */
     private void placeTv() {
-        if (Device.touch(this) || root == null || surfaceView == null || party == null) return;
+        if (Device.touch(this) || root == null || surfaceView == null) return;
         RoomMedia rm = party.roomMedia;
         int w = root.getWidth(), h = root.getHeight();
         if (rm == null || w <= 0 || h <= 0) return;

@@ -119,18 +119,18 @@ static AAudioStream *openStream(Out *o, aaudio_sharing_mode_t share, int plain) 
     return s;
 }
 
-/*
- * fastOnly: only the exclusive (MMAP) output will do. Asked for exclusive, AAudio itself falls back to a shared
- * stream when the fast output is taken and still says OK, so the stream's own sharing mode is what tells. Used to
- * look for the fast output again while a game plays on the slow one: a stream that isn't it is closed unstarted,
- * and nothing is heard of the attempt.
- */
 /* Test only (debug mode): a game's first output is the slow one, as when the fast one is taken. */
 static int slowFirst = 0;
 
 JNIEXPORT void JNICALL
 Java_com_yosemite_arcade_NativeAudio_debugSlowFirst(JNIEnv *env, jclass cls, jboolean on) { slowFirst = on ? 1 : 0; }
 
+/*
+ * fastOnly: only the exclusive (MMAP) output will do. Asked for exclusive, AAudio itself falls back to a shared
+ * stream when the fast output is taken and still says OK, so the stream's own sharing mode is what tells. Used to
+ * look for the fast output again while a game plays on the slow one: a stream that isn't it is closed unstarted,
+ * and nothing is heard of the attempt.
+ */
 JNIEXPORT jlong JNICALL
 Java_com_yosemite_arcade_NativeAudio_open(JNIEnv *env, jclass cls, jint rate, jint channels, jint targetFrames, jint highFrames, jboolean fastOnly) {
     Out *o = calloc(1, sizeof(Out));

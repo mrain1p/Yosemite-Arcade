@@ -205,7 +205,8 @@ final class ImageCache {
         used.set(Math.max(0, total));
     }
 
-    private static String sha1(String s) {
+    /** A file name for a key: its SHA-1 in hex (CoreCache's too). */
+    static String sha1(String s) {
         try {
             byte[] d = MessageDigest.getInstance("SHA-1").digest(s.getBytes("UTF-8"));
             StringBuilder sb = new StringBuilder();
