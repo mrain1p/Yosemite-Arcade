@@ -348,7 +348,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.contentHeight(), Gravity.TOP));
         // a newer Yosemite Arcade was found (the once-a-day check): say so here until it's installed
         String found = store.updateFound();
-        ui.updateLabel = found.isEmpty() || Updates.compare(found, BuildInfo.VERSION) <= 0 ? null : "Update " + found;
+        ui.updateLabel = Updates.newer(found) ? "Update " + found : null;
         ui.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about").putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
         ui.togetherCount = data == null ? 0 : data.playing.size();
         LibraryUi.Bar b = new LibraryUi.Bar();

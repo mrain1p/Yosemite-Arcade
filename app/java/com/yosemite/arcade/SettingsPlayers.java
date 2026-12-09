@@ -12,7 +12,6 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -558,12 +557,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
     }
 
     private LinearLayout panel() {
-        LinearLayout p = kit.vcol();
-        GradientDrawable g = ui.round(Look.CARD, 24);
-        g.setStroke(Math.max(1, kit.px(1)), Look.KEY);
-        p.setBackground(g);
-        p.setPadding(kit.px(24), kit.px(20), kit.px(24), kit.px(20));
-        return p;
+        return kit.lined(20, 24, Look.KEY);
     }
 
     private TextView smallChip(int slot) {
@@ -627,13 +621,13 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         final String d = s.descriptor;
         LinearLayout labels = ui.seg(new String[]{"Xbox", "Nintendo"}, (s.options & Store.OPT_SWAP_FACE) != 0 ? 1 : 0, LibraryUi.SEG_COMPACT,
                 i -> store.setPadOption(d, Store.OPT_SWAP_FACE, i == 1));
-        keySeg("labels", labels);
+        kit.keySeg("labels", labels);
         LinearLayout left = ui.seg(new String[]{"Normal", "Inverted"}, (s.options & Store.OPT_INVERT_LEFT_Y) != 0 ? 1 : 0, LibraryUi.SEG_COMPACT,
                 i -> store.setPadOption(d, Store.OPT_INVERT_LEFT_Y, i == 1));
-        keySeg("invl", left);
+        kit.keySeg("invl", left);
         LinearLayout right = ui.seg(new String[]{"Normal", "Inverted"}, (s.options & Store.OPT_INVERT_RIGHT_Y) != 0 ? 1 : 0, LibraryUi.SEG_COMPACT,
                 i -> store.setPadOption(d, Store.OPT_INVERT_RIGHT_Y, i == 1));
-        keySeg("invr", right);
+        kit.keySeg("invr", right);
 
         View rumble = rumble();
         firstBtn = move;
@@ -657,26 +651,9 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         return p;
     }
 
-    private void keySeg(String prefix, LinearLayout seg) {
-        for (int i = 0; i < seg.getChildCount(); i++) a.key(prefix + "_" + i, seg.getChildAt(i));
-    }
-
     /** The rumble switch inside its option row: focusable, OK flips it. */
     private View rumble() {
-        FrameLayout f = new FrameLayout(a);
-        f.setBackground(Look.control(a, ui.round(0, 22), 22));
-        Look.noShadow(f);
-        int in = kit.in;
-        f.setPadding(kit.px(10) + in, kit.px(6) + in, kit.px(10) + in, kit.px(6) + in);
-        final LibraryUi.OnOff sw = (LibraryUi.OnOff) ui.onOff("On", "Off", store.rumble());
-        f.addView(sw, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, kit.px(34)));
-        ui.clickable(f, () -> {
-            boolean now = !sw.isOn();
-            sw.show(now, true);
-            store.setRumble(now);
-        });
-        ui.lift(f);
-        return a.key("rumble", f);
+        return a.key("rumble", kit.switchButton(store.rumble(), store::setRumble));
     }
 
     private void changeSeat(final int from, final Seat s) {
@@ -734,13 +711,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         upToFirst = null;
         rightEnd = new View[]{cancel, free};
         bottomRow = moveTo != null ? new View[]{moveTo, free} : new View[]{cancel};
-        if (moveTo != null) {
-            LinearLayout acts = kit.controls(12, moveTo, free);
-            LinearLayout.LayoutParams al = LibraryUi.wrap();
-            al.topMargin = kit.px(16) - kit.in;
-            al.leftMargin = -kit.in;
-            p.addView(acts, al);
-        }
+        if (moveTo != null) kit.buttonsUnder(p, moveTo, free);
         return p;
     }
 
@@ -776,11 +747,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                             Toasts.show(a, "Phones removed", Toasts.OK);
                         })));
         p.addView(head(slot, s.name, "Phone · plays in the next game. Until then its pad works these menus.", move, code));
-        LinearLayout acts = kit.controls(12, drop);
-        LinearLayout.LayoutParams al = LibraryUi.wrap();
-        al.topMargin = kit.px(16) - kit.in;
-        al.leftMargin = -kit.in;
-        p.addView(acts, al);
+        kit.buttonsUnder(p, drop);
         firstBtn = move;
         secondBtn = code;
         rightEnd = new View[]{code, drop};
@@ -807,11 +774,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                 () -> a.startActivity(new Intent(a, ControllerTestActivity.class))));
         firstBtn = test;
         rightEnd = bottomRow = new View[]{test};
-        LinearLayout acts = kit.controls(12, test);
-        LinearLayout.LayoutParams al = LibraryUi.wrap();
-        al.topMargin = kit.px(16) - kit.in;
-        al.leftMargin = -kit.in;
-        p.addView(acts, al);
+        kit.buttonsUnder(p, test);
         return p;
     }
 

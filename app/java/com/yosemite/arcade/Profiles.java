@@ -410,6 +410,23 @@ final class Profiles {
         }
     }
 
+    /**
+     * Reset (Settings › Server & sign-in): out of the party and the hangout, every store emptied (Prefs.wipeAll), then
+     * a new process, as a profile switch does: nothing kept in memory outlives the reset. With no server left the
+     * library opens the first-run setup. Asked first by the caller (Party.askFirst, then a confirm).
+     */
+    static void reset(final Activity a) {
+        if (Party.in()) Party.leave();
+        Who.person(true); // (out of the hangout, which carries the last person's name)
+        Toasts.show(a, "Resetting…", Toasts.INFO, 4000);
+        // everything is erased on a worker (thousands of cached pictures on a slow TV used to freeze the screen
+        // here, CL-D1)
+        SettingsKit.BG.execute(() -> {
+            Prefs.wipeAll(a);
+            a.runOnUiThread(() -> restart(a));
+        });
+    }
+
     /** A fresh start of the app in the library, in a new process (RestartActivity ends this one). */
     static void restart(final Activity a) {
         // a moment for the event log's write (half a second behind) before this process ends

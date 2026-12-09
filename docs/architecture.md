@@ -70,7 +70,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
     (`Profiles.serverChanged`), and a person change closes RomM's live feed. Nothing else calls `Store.setActive` or
     `Hangout.server` / `whoChanged`. A new cache keyed by game id or by person is added to `forgetKept`; one filled
     by a request drops an answer that lands after a `forgetKept` (a generation, as `HomeFeed` does). Only a
-    profile switch and Reset start a new process (`Profiles.restart`).
+    profile switch and Reset start a new process (`Profiles.restart`; Reset itself is `Profiles.reset`).
     **Where a setting lives is in `Prefs`**: every preferences file (Reset empties each one), a person's own keys with
     their type (`Prefs.PERSON`, swapped with the profile), and the keys kept under a server's id (removing the server
     takes them). A new file, per-person setting or per-server key is added there.
@@ -621,13 +621,23 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `Look` (tokens; `form`, `edge`, `dw`, `grid`, `text` for the upright form; `anchor` / `restore` to keep a
   page's place over a turn), `Ui`, `Dlg` (pop-ups; a window of their own), `Toasts` (on a `PhoneNotes.Owner`
   screen it hands the words to that screen's strip), `Icons`, `UiSounds`, `Sounds`,
-  `IdleScreen`, `SettingsKit`, `ToolsUi`, `ImageCache`.
+  `IdleScreen`, `SettingsKit` (the Settings screens' cards and rows: `tog`, `link`, `choice` / `choiceUnder` for a
+  setting with a few choices, `switchLink` for a switch whose OK opens a dialog, `fixedRow`, `lined`, `lineUp` /
+  `follows` for a control after its words; a keyed row is remembered for the rebuild), `ToolsUi`, `ImageCache`.
 
 ### Settings and tools
 - `ArcadeApp`: the process's first class. While Debug mode is on it has Android log network calls on the main
   thread, unclosed streams and leaked screens (`adb logcat -s StrictMode`); log only, off otherwise.
-- `SettingsActivity`, `DeviceCheckActivity` (This TV), `ConnectionTestActivity`, `DebugActivity`, `DebugLog`
-  (the event log), `Updates` (GitHub releases, verified before install). A store's copy
+- `SettingsActivity` is the frame (rail, keys, focus, rebuilding a section from what is stored); each section is a
+  page of its own, a plain class made once per screen: `SettingsServer`, `SettingsHome`, `SettingsPlayers`,
+  `SettingsStreaming`, `SettingsWeb`, `SettingsAbout` (`SettingsPage`). A page builds its rows with `SettingsKit`, never
+  by hand. `ServerCheck`: the server in use's check the server card, the Connection card and the footer show.
+  `NetState`: the device's network read once, and the one ladder for a Wi-Fi signal and band (Settings, the connection
+  test, the setup tips).
+- `DeviceCheckActivity` (This TV), `ConnectionTestActivity`, `DebugActivity`, `DebugLog`
+  (the event log), `Updates` (GitHub releases, verified before install; `Updates.newer` is "an update is known"),
+  `UpdateFlow` (the one download and the hand-over to the installer: it outlives the screen that started it and tells
+  the Settings screen in front). A store's copy
   (`build.ps1 -Store`: the manifest without `REQUEST_INSTALL_PACKAGES`) never checks or installs: every update
   screen and chip asks `Updates.own` first. One source tree; the manifest line is the only difference.
 
