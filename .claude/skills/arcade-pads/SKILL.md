@@ -85,7 +85,18 @@ how far each hand moves, the same for the phone page, `touchpad.html` (both ways
   drawn closer to the edge than the floor comes in to it. The phone page (no picture) and upright are unchanged.
   Measured 2026-12-08 over a 4:3 picture: Auto covers 12 % of the picture on average (was 17 %), Wide 10 % (was 16 %).
   Two-stick faces (PlayStation, N64, Xbox, Switch, PS4) gain least: their sticks are drawn toward the middle, so the
-  hand as a whole can't clear the picture; Start / Select stay over its middle.
+  hand as a whole can't clear the picture.
+- **The pieces that move on their own** (same screen, `pad_touch.js` `tuck`, Michael 2026-12-08: "the triggers should
+  hug the top"): the shoulder buttons go up against the top edge and into the bar beside the picture, side by side
+  when they fit, else stacked (the outer one, a trigger, on top), as wide as the bar but never under 12 mm; with no
+  bar (16:9) they still hug the top, side by side. Select (left), Start (right) and Home (left, else right) go down
+  into a bar's bottom corner, only where the bar has room clear of every other piece. A way that would touch another
+  piece is not taken. `place` returns them as `sh.m[n] = [left, top, width]` design px; the page sets
+  `--m<n>x / y / w`, which `gen_pads.py` (`MOVED`) adds to those pieces' left, top and width, and `frame` moves their
+  touch areas the same. The stage is `overflow: visible` there: a moved piece may sit above the face. The bar's folded
+  purple line sits at the top's middle, the corners being the shoulders'. While the bar is open (a few seconds) it
+  lies over the left shoulder buttons. With them: Auto covers 10.4 % of a 4:3 picture on average (12.0 % before),
+  Wide 8.7 % (10.2 %); 16:9 Auto 12.6 % (13.6 %).
 - A check that compares the json's places with the page must add each hand's move: read `--tl` / `--tc` / `--tr` off
   `#stage` (faces.mjs and padcams.mjs do; a raw-json check fails as soon as Auto moves anything).
 - **To change how controllers sit, change the numbers or the rule in `place`, not a face.** Then run `reach.mjs`
@@ -103,6 +114,12 @@ how far each hand moves, the same for the phone page, `touchpad.html` (both ways
   Spread: a change should not add any. Sideways it also gives `cover`, the % of a picture of shape `--pic` (default
   4:3, as the app over the game) under the face's pieces, with a summary line per Spread: a change should not raise it.
   It measures geometry; it does not judge comfort.
+- **Tapping the app's real page in a browser** (no device, no seat): open any page of the lab's server, fetch
+  `/app/assets/touchpad.html`, put `<base href="/app/assets/">` and a stub `window.ArcadePad` (its `b(i, v)` logs
+  presses; `ready`, `keep`, `bar`, `chat` and the rest empty) at the top of its head, `document.write` it, set the
+  viewport (`resize_window`, 915 x 412 a long phone), then `TP.load(html, json, {tall: false, see: .8, pic: 4/3,
+  spread: 1})`, add `fold` to the body, and dispatch pointerdown / up at each `[data-c]`'s centre: every control
+  must send its idx. Done 2026-12-08 for all 49 faces at 915 x 412 and 732 x 412, 4:3 and 16:9.
 - `tests/pads/lab.html`: the same faces drawn on those screens (phone page, app over a picture, upright under a
   picture), Spread picker, a purple band 15 to 40 mm in from each side where thumbs work easily, a dot on each main
   control, the numbers under each screen. Serve the project root (`python -m http.server 8791 --bind 127.0.0.1`)

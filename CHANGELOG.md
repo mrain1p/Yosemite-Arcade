@@ -2,6 +2,18 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.35 (2026-12-08)
+
+**Shoulder buttons up in the corners when you hold your phone sideways.** In the app, L and R (and the triggers) now sit up against the top corners, in the black bars beside the game, one above the other when two don't fit side by side. Select, Start and Home move down into the bottom corners. The middle of the picture is left clear.
+
+**A short Wi-Fi dropout no longer ends your game.** The app waits for the network and comes back by itself.
+
+**After a dropout your own controller gets its player number back first,** before a second player's.
+
+**A TV that joined someone else's game gives its phones its own controller page straight away.** It used to try four times first.
+
+**The Visibility setting says what Hidden really hides.** Hidden keeps you out of sight everywhere in Yosemite Arcade; only RomM's own website still shows the games you stream.
+
 ## 0.27.34 (2026-12-08)
 
 **The controller covers less of the game when you hold your phone sideways.** In the app, the buttons now move into the black bars beside the game where they fit, so less of the picture sits under your thumbs. Your Spread setting decides how far: Wide keeps the picture clearest, Auto meets it halfway, and Close keeps the buttons where they were, for comfort.

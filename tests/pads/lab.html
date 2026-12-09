@@ -21,7 +21,7 @@ figcaption b { color: #EDE9F3; font-weight: 600; }
 .dev { position: relative; overflow: hidden; background: #0C0A10; border-radius: 14px; box-shadow: 0 0 0 3px #3A3348; }
 .pic { position: absolute; background: repeating-linear-gradient(135deg, #2F4A3A 0 14px, #29412F 14px 28px); }
 .pic::after { content: "game picture"; position: absolute; left: 8px; top: 6px; color: #9FC3AB; font-size: 11px; }
-.stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
+.stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: visible; } /* (shoulders moved above the face) */
 .app .stage { opacity: .5; }
 .app .stage .stagebg, .app .stage .deco { display: none; }
 .band { position: absolute; top: 0; bottom: 0; background: rgba(177, 59, 255, .16); border-left: 1px dashed rgba(201, 167, 255, .7); border-right: 1px dashed rgba(201, 167, 255, .7); pointer-events: none; }
@@ -86,13 +86,16 @@ figcaption b { color: #EDE9F3; font-weight: 600; }
         var pw2 = Math.min(W, H * shape), ph2 = pw2 / shape, pic2 = document.createElement('div'); pic2.className = 'pic';
         pic2.style.cssText = 'left:' + (W - pw2) / 2 * PX + 'px;top:' + (H - ph2) / 2 * PX + 'px;width:' + pw2 * PX + 'px;height:' + ph2 * PX + 'px';
         dev.appendChild(pic2);
-        var g = document.createElement('div'); g.className = 'grip'; g.style.left = 20 * PX + 'px'; g.style.width = 44 * PX + 'px'; dev.appendChild(g);
+        var g = document.createElement('div'); g.className = 'grip'; g.style.left = (W / 2 - 22) * PX + 'px'; g.style.width = 44 * PX + 'px'; dev.appendChild(g);
       }
     }
     var st = document.createElement('div'); st.className = 'stage';
     var sw = tall ? fw + p.extra : 844;
     st.style.width = sw + 'px'; st.style.height = fh + 'px';
     st.style.setProperty('--tl', p.sh.l + 'px'); st.style.setProperty('--tc', p.sh.c + 'px'); st.style.setProperty('--tr', p.sh.r + 'px');
+    if (p.sh.m) Object.keys(p.sh.m).forEach(function (n) { // pieces moved on their own (the shoulder buttons over the game)
+      ['x', 'y', 'w'].forEach(function (k, i) { st.style.setProperty('--m' + n + k, p.sh.m[n][i] + 'px'); });
+    });
     st.style.transform = 'translate(' + p.ox * PX + 'px,' + top * PX + 'px) scale(' + p.s * PX + ')';
     st.innerHTML = html.replace(/Space Grotesk, Inter, /g, 'Roboto, ');
     dev.appendChild(st);

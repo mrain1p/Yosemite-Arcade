@@ -74,8 +74,8 @@ function score(map, faceW, faceH, W, H, tall, spread) {
 function covered(map, p, W, H) {
   let pw = W, ph = W / pic; if (ph > H) { ph = H; pw = ph * pic; }
   const px = (W - pw) / 2, py = (H - ph) / 2, oy = H - 390 * p.s, G = 3;
-  const bx = map.controls.map(c => { const b = piece(c), d = p.sh[c.side] || 0;
-    return [p.ox + (b[0] + d) * p.s, oy + b[1] * p.s, p.ox + (b[2] + d) * p.s, oy + b[3] * p.s]; });
+  const bx = map.controls.map(c => { const b = piece(c), d = p.sh[c.side] || 0, m = (p.sh.m && p.sh.m[c.n]) || [0, 0, 0];
+    return [p.ox + (b[0] + d + m[0]) * p.s, oy + (b[1] + m[1]) * p.s, p.ox + (b[2] + d + m[0] + m[2]) * p.s, oy + (b[3] + m[1]) * p.s]; });
   let hit = 0, all = 0;
   for (let y = py + G / 2; y < py + ph; y += G) for (let x = px + G / 2; x < px + pw; x += G) {
     all++; if (bx.some(b => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3])) hit++;
