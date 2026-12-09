@@ -52,7 +52,7 @@ final class GameMore {
         Ui.dialog(a, "Other versions").setSubtitle("The same game in other regions and files. Each keeps its own saves.")
                 .setItems(labels, icons, (d, w) -> {
                     int id = all.get(w).optInt("id");
-                    if (w > 0 && id > 0) a.startActivity(new Intent(a, GameActivity.class).putExtra(a.EXTRA_ROM, id));
+                    if (w > 0 && id > 0) a.startActivity(new Intent(a, GameActivity.class).putExtra(GameActivity.EXTRA_ROM, id));
                 })
                 .setItemNotes(notes).show();
     }
@@ -91,7 +91,7 @@ final class GameMore {
             String second = Marks.page(Library.marks(o.optJSONArray("regions"), o.optJSONArray("languages")), UiPrefs.coverLanguage(a));
             boolean now = id == a.romId;
             Runnable open = now ? () -> { if (a.firstFocus != null) a.firstFocus.requestFocus(); }
-                    : () -> a.startActivity(new Intent(a, GameActivity.class).putExtra(a.EXTRA_ROM, id));
+                    : () -> a.startActivity(new Intent(a, GameActivity.class).putExtra(GameActivity.EXTRA_ROM, id));
             // hold OK: this page's ··· on "Now", the quick menu of that version on the others
             View c = a.gameCover(g, first, second, now ? "Now" : null, open, now ? null : () -> Library.play(a, a.store, g), !now, "ver");
             a.add(versionsItems, c, 24);

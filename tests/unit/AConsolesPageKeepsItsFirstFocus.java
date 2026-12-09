@@ -30,7 +30,7 @@ public final class AConsolesPageKeepsItsFirstFocus {
     }
 
     public static void testTheLibraryTellsThePageYourLastGameThere() throws Exception {
-        T.yes(method(read("LibraryActivity.java"), "private void openConsole(").contains("lastOn(c.slug)"),
+        T.yes(method(read("LibraryConsoles.java"), "void openConsole(").contains("lastOn(c.slug)"),
                 "Home and the Consoles tab pass the game you played last on that console");
     }
 }
