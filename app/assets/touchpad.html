@@ -20,7 +20,7 @@ body.tall #pad, body.solid #pad { background: #0C0A10; }
 #stage button { pointer-events: none; transition: transform .05s, filter .05s; }
 #stage [data-c].on { transform: translateY(3px) !important; filter: brightness(.82); }
 #stage svg[data-kid].on { filter: brightness(.82) drop-shadow(0 2px 3px rgba(0,0,0,.35)) !important; }
-body.wide:not(.solid) #stage { opacity: var(--see, .5); } /* (how see-through: the player's choice, opts.see) */
+body.wide:not(.solid) #stage { opacity: var(--see, .5); overflow: visible; } /* (how see-through: the player's choice, opts.see) */
 body.wide:not(.solid) #stage .stagebg, body.wide:not(.solid) #stage .deco { display: none; } /* over the game: the buttons only, not the pad's body */
 /* printed labels (N64 Start, pill captions) were inked for the shell, which is hidden over the game: light, shadowed */
 body.wide:not(.solid) #stage span[aria-hidden="true"] { color: #F5F3F8 !important; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 4px rgba(0,0,0,.6); }
@@ -58,10 +58,11 @@ body.wide:not(.solid) #menu { width: 36px; padding: 0; }
 body.wide:not(.solid) #menu .w, body.wide:not(.solid) #stat, body.wide:not(.solid) #bar .grow { display: none; }
 body.wide:not(.solid) #menu, body.wide:not(.solid) #hide, body.wide:not(.solid) #talk { background: rgba(23,19,31,.62); }
 body.wide:not(.solid) #bar .bdg { box-shadow: none; }
-/* over the game the bar folds away into a purple line (fold()): a tap or a pull on the line brings it back */
+/* over the game the bar folds away into a purple line (fold()): a tap or a pull on the line brings it back. The line
+   sits at the top's middle: the corners are the shoulder buttons' (pad_touch.js tuck) */
 body.wide:not(.solid) #bar { transition: transform .18s ease-out, opacity .18s ease-out; }
 body.wide:not(.solid).fold #bar { transform: translateY(-120%); opacity: 0; pointer-events: none; }
-#grip { display: none; position: absolute; left: 6px; top: 0; width: 72px; height: 30px; border: 0; padding: 0; margin: 0; background: transparent; }
+#grip { display: none; position: absolute; left: calc(50% - 36px); top: 0; width: 72px; height: 30px; border: 0; padding: 0; margin: 0; background: transparent; }
 body.wide:not(.solid).fold:not(.menu) #grip { display: block; }
 #grip::before { content: ""; position: absolute; left: 14px; right: 14px; top: 6px; height: 5px; border-radius: 3px; background: #B13BFF; box-shadow: 0 0 0 1px rgba(12,10,16,.55), 0 1px 6px rgba(177,59,255,.55); }
 #grip.new::after { content: ""; position: absolute; right: 6px; top: 2px; width: 10px; height: 10px; border-radius: 5px; background: #9205F2; box-shadow: 0 0 0 2px rgba(12,10,16,.7); }
@@ -180,8 +181,15 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
     placed();
   }
   window.addEventListener('resize', layout);
-  /** Each hand's move (design px) for the drawing: the face's pieces add --tl / --tc / --tr to their left. */
-  function sides(st, sh) { st.style.setProperty('--tl', sh.l + 'px'); st.style.setProperty('--tc', sh.c + 'px'); st.style.setProperty('--tr', sh.r + 'px'); }
+  /** Each hand's move (design px) for the drawing: the face's pieces add --tl / --tc / --tr to their left; a piece
+   *  moved on its own (the shoulder buttons over the game, PadTouch offPicture) adds --m<n>x / y / w. */
+  function sides(st, sh) {
+    st.style.setProperty('--tl', sh.l + 'px'); st.style.setProperty('--tc', sh.c + 'px'); st.style.setProperty('--tr', sh.r + 'px');
+    face.controls.forEach(function (c) {
+      var m = sh.m && sh.m[c.n];
+      ['x', 'y', 'w'].forEach(function (k, i) { if (m) st.style.setProperty('--m' + c.n + k, m[i] + 'px'); else st.style.removeProperty('--m' + c.n + k); });
+    });
+  }
 
   /** The face or the bar has new places: the app hears where the bar ends and where a finger works the face. */
   function placed() {
@@ -203,7 +211,7 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
   function sayKeep() {
     if (!A.keep || !face || !laid || barOnly()) return;
     var F = laid, G = 4, boxes = {}, out = [], x, y;
-    for (y = 0; y <= F.h; y += G) for (x = 0; x <= F.w; x += G) {
+    for (y = -Math.ceil(F.oy / F.s / G) * G; y <= F.h; y += G) for (x = 0; x <= F.w; x += G) { // (from the screen's top: pieces moved above the face)
       var c = touch.at(x, y);
       if (!c) continue;
       var b = boxes[c.n] || (boxes[c.n] = [x, y, x, y]);

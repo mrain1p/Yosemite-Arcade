@@ -189,19 +189,22 @@
         releaseAll();
         opts.stage.innerHTML = html;
         pad = map; pad.el = opts.stage;
-        pad.controls.forEach(function (c) { c.x0 = c.x; if (c.cx != null) c.cx0 = c.cx; });
+        pad.controls.forEach(function (c) { c.x0 = c.x; c.y0 = c.y; c.w0 = c.w; if (c.cx != null) c.cx0 = c.cx; });
         return pad;
       },
       /**
        * Where the face is on the surface: design px * scale + (offX, offY), each hand's pieces moved by sh.l / sh.c /
-       * sh.r design px (side "l" / "c" / "r"; PadTouch.place says how far; the drawing moves by --tl / --tc / --tr).
+       * sh.r design px (side "l" / "c" / "r"; PadTouch.place says how far; the drawing moves by --tl / --tc / --tr),
+       * and a piece moved on its own by sh.m[n] = [left, top, width] design px (the drawing: --m<n>x / y / w).
        */
       frame: function (sc, ox, oy, sh) {
         scale = sc; offX = ox; offY = oy; sh = sh || {};
         if (!pad) return;
         pad.controls.forEach(function (c) {
-          var d = (c.side === 'r' ? sh.r : c.side === 'c' ? sh.c : c.side === 'l' ? sh.l : 0) || 0;
-          c.x = c.x0 + d;
+          var d = (c.side === 'r' ? sh.r : c.side === 'c' ? sh.c : c.side === 'l' ? sh.l : 0) || 0, m = sh.m && sh.m[c.n];
+          c.x = c.x0 + d + (m ? m[0] + m[2] / 2 : 0);
+          c.y = c.y0 + (m ? m[1] : 0);
+          if (c.w0 != null) c.w = c.w0 + (m ? m[2] : 0);
           if (c.cx0 != null) c.cx = c.cx0 + d;
         });
       },
@@ -226,12 +229,12 @@
   var REACH_MM = [0, 24, 34];          // where a main control's centre wants to be, in from its edge (mm)
   var GAP = 10, SHRINK = 0.85;         // design px kept between pieces of different hands; Close draws at least 85 %
   function box(c) {
-    var w, h, x = c.x0 != null ? c.x0 : c.x, y = c.y;
+    var w, h, x = c.x0 != null ? c.x0 : c.x, y = c.y0 != null ? c.y0 : c.y;
     if (c.t === 'kidney') { w = h = 2 * c.r + c.w; x = c.cx0 != null ? c.cx0 : c.cx; y = c.cy; }
     else if (c.t === 'btn') { w = c.d; h = c.h || c.d; }
     else if (c.t === 'dpad') { w = h = c.s; }
     else if (c.t === 'stick') { w = h = c.B; }
-    else { w = c.w || 40; h = c.h || 40; if (c.angle) w = h = Math.max(w, h); }
+    else { w = (c.w0 != null ? c.w0 : c.w) || 40; h = c.h || 40; if (c.angle) w = h = Math.max(w, h); }
     return { l: x - w / 2, r: x + w / 2, t: y - h / 2, b: y + h / 2, x: x };
   }
   function main(c) { return c.t === 'dpad' || c.t === 'stick' || (c.t === 'btn' && c.idx !== 16) || c.t === 'kidney'; }
@@ -297,7 +300,7 @@
     map.controls.forEach(function (c) {
       if (main(c)) least = Math.min(least, c.t === 'btn' ? Math.min(c.d, c.h || c.d) : c.t === 'dpad' ? c.s : c.t === 'stick' ? c.B : c.w);
       var h = c.side === 'l' || c.side === 'r' ? c.side : null;
-      if (!h) return;
+      if (!h || c.t === 'shoulder') return; // (the shoulder buttons go their own way: tuck())
       var b = box(c), e = hand[h] || (hand[h] = { l: Infinity, r: -Infinity, ml: Infinity, mr: -Infinity });
       e.l = Math.min(e.l, b.l); e.r = Math.max(e.r, b.r);
       if (main(c)) { e.ml = Math.min(e.ml, b.x); e.mr = Math.max(e.mr, b.x); }
@@ -331,8 +334,72 @@
       var x = r.ox + (box(c).x + (c.side === 'l' ? r.l : -r.r)) * r.s;
       near = Math.min(near, c.side === 'l' ? x : W - x);
     });
-    return { s: r.s, ox: r.ox, sh: { l: r.l, c: 0, r: -r.r }, k: Math.max(r.l, r.r), nearMm: near / MM, extra: 0,
+    return { s: r.s, ox: r.ox, sh: { l: r.l, c: 0, r: -r.r, m: tuck(map, W, o, r, px) }, k: Math.max(r.l, r.r), nearMm: near / MM, extra: 0,
       clear: r.clear, pic: [px, (o.H - Math.min(o.H, W / o.pic)) / 2, pw, Math.min(o.H, W / o.pic)] };
+  }
+  // The shoulder buttons (L / R, triggers) go up against the top edge and into the bar beside the picture: side by
+  // side when they fit there, else one above the other (the outer one, a trigger, on top), each as wide as the bar
+  // (never narrower than TUCK_MIN_MM). With no bar to speak of (a wide game) they still hug the top, packed to the
+  // side. Never onto another piece: a way that would touch one is not taken (stacked, then one row, then as drawn).
+  // Select, Start and Home follow, into the bars' bottom corners (below).
+  var TUCK_TOP = 6, TUCK_SIDE = 10, TUCK_GAP = 6, TUCK_MIN_MM = 12; // css px from the top, from the side, between them
+  var TUCK_FOOT = 24, TUCK_FOOT_SIDE = 18; // the bottom corners: further in (a phone's rounded corners, its gesture
+                                           // edge, the word printed under Select / Start)
+  function tuck(map, W, o, r, px) {
+    var s = r.s, oy = o.H - (o.h || 390) * s, m = {}, others = [];
+    map.controls.forEach(function (c) {
+      if (c.t === 'shoulder') return;
+      var b = box(c), d = c.side === 'l' ? r.l : c.side === 'r' ? -r.r : 0;
+      others.push([r.ox + (b.l + d) * s, oy + b.t * s, r.ox + (b.r + d) * s, oy + b.b * s]);
+    });
+    ['l', 'r'].forEach(function (h) {
+      var list = map.controls.filter(function (c) { return c.t === 'shoulder' && c.side === h; });
+      if (!list.length) return;
+      list.sort(function (a, b) { return h === 'l' ? box(a).l - box(b).l : box(b).r - box(a).r; }); // the outer one first
+      var avail = px - TUCK_SIDE - TUCK_GAP, min = TUCK_MIN_MM * MM, ws = [], hs = [], sum = -TUCK_GAP, tall = 0;
+      list.forEach(function (c) {
+        var b = box(c), w = (b.r - b.l) * s, ht = (b.b - b.t) * s;
+        ws.push(w); hs.push(ht); sum += w + TUCK_GAP; tall = Math.max(tall, ht);
+      });
+      function row() { // each [from the side, top, width] in css px
+        var e = TUCK_SIDE, one = list.length === 1 && avail >= min;
+        return ws.map(function (w) { var q = [e, TUCK_TOP, one ? Math.min(w, avail) : w]; e += q[2] + TUCK_GAP; return q; });
+      }
+      function stack() { return ws.map(function (w, i) { return [TUCK_SIDE, TUCK_TOP + i * (tall + TUCK_GAP), Math.min(w, Math.max(avail, min))]; }); }
+      var ways = sum <= avail || avail < min ? [row()] : [stack(), row()];
+      for (var i = 0; i < ways.length; i++) {
+        var boxes = ways[i].map(function (q, j) { var x = h === 'l' ? q[0] : W - q[0] - q[2]; return [x, q[1], x + q[2], q[1] + hs[j]]; });
+        var clash = boxes.some(function (b) {
+          return others.some(function (p) { return b[0] < p[2] + 4 && p[0] < b[2] + 4 && b[1] < p[3] + 4 && p[1] < b[3] + 4; });
+        });
+        if (clash) continue;
+        list.forEach(function (c, j) { // design px: the move of its left (beyond its hand's), its top, its width
+          var b = box(c), d = h === 'l' ? r.l : -r.r, q = boxes[j];
+          m[c.n] = [(q[0] - r.ox) / s - (b.l + d), (q[1] - oy) / s - b.t, (q[2] - q[0]) / s - (b.r - b.l)];
+        });
+        break;
+      }
+      if (m[list[0].n]) list.forEach(function (c) { var b = box(c), q = m[c.n], d = h === 'l' ? r.l : -r.r;
+        others.push([r.ox + (b.l + d + q[0]) * s, oy + (b.t + q[1]) * s, r.ox + (b.r + d + q[0] + q[2]) * s, oy + (b.b + q[1]) * s]); });
+    });
+    // Select (left), Start (right) and Home (left, else right): down into a bar's bottom corner, one above the other,
+    // only where the bar has room for them clear of every other piece (else as drawn)
+    var bottom = o.H - TUCK_FOOT;
+    [[8, ['l']], [9, ['r']], [16, ['l', 'r']]].forEach(function (job) {
+      var c = map.controls.filter(function (x) { return x.idx === job[0] && x.side === 'c' && (x.t === 'pill' || x.t === 'btn'); })[0];
+      if (!c) return;
+      var b = box(c), w = (b.r - b.l) * s, ht = (b.b - b.t) * s, done = false;
+      job[1].forEach(function (h) {
+        for (var k = 0; k < 4 && !done; k++) {
+          var x = h === 'l' ? TUCK_FOOT_SIDE : W - TUCK_FOOT_SIDE - w, y = bottom - ht - k * (ht + TUCK_GAP);
+          if (w > px - TUCK_FOOT_SIDE - TUCK_GAP) return; // no bar for it
+          var q = [x, y, x + w, y + ht];
+          if (others.some(function (p) { return q[0] < p[2] + 4 && p[0] < q[2] + 4 && q[1] < p[3] + 4 && p[1] < q[3] + 4; })) continue;
+          m[c.n] = [(x - r.ox) / s - b.l, (y - oy) / s - b.t, 0]; others.push(q); done = true;
+        }
+      });
+    });
+    return m;
   }
   window.PadTouch.SPREAD_NAMES = ['Wide', 'Auto', 'Close'];
 })();
