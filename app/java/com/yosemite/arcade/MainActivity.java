@@ -125,7 +125,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
 
     private PhoneLogin phoneLogin;
     private View loginPanel;
-    private final Runnable endBackgroundStream = this::endStream;
 
     // TV menus, players, stats, extras
     private Overlays.Panel panel;
@@ -134,14 +133,10 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     private Bundle recycleState;        // set while the page process is being restarted on purpose
     private final Runnable recycle = this::recyclePageProcess;
     private TextView badge;
-    private TextView statsView;
     private boolean backLongPressed;
     /** RomM's focused element is a text field (tv.js tells us): a controller's A opens the keyboard. */
     private volatile boolean pageEditing;
-    /** A stream at home was moved to the https away address; return home when it ends. */
-    private boolean streamOnAway;
     private String lastPlayers = "";
-    private android.net.wifi.WifiManager.WifiLock wifiLock;
     private Sounds sounds;
     private ImageCache pictures;
     private CoreCache cores;
@@ -217,7 +212,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         if (web != null && !currentUrl.isEmpty()) main.postDelayed(() -> { if (hintDue) showMenuHint(); }, 600);
         pictures = ImageCache.shared(this); // picks up a changed size limit
         cores = CoreCache.shared(this);
-        if (isStreamUrl(currentUrl)) updateWifiLock(true); else if (base != null && !isGameUrl(currentUrl)) startMusic(false);
+        if (base != null && !isGameUrl(currentUrl)) startMusic(false);
         String players = store.players().toString();
         if (!players.equals(lastPlayers)) { lastPlayers = players; pads.resetSlots(); } // Players screen changed who's who
         // Settings or servers changed while we were away: rebuild with them.
@@ -238,7 +233,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     protected void onPause() {
         CookieManager.getInstance().flush(); // keep the RomM sign-in even if Android closes the app
         if (base != null) shareSignIn(base, otherAddress(base));
-        updateWifiLock(false);
         pauseMusic();
         pads.releaseAll(); // never leave a button "held" in the game
         inFront = false;
@@ -246,21 +240,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         pageAudio.pause(); // the page pauses; its sound output opens again with the first chunk after resume
         if (web != null) web.onPause();
         super.onPause();
-    }
-
-    @Override
-    protected void onStart() {
-        super.onStart();
-        main.removeCallbacks(endBackgroundStream); // back within the grace period: keep playing
-    }
-
-    @Override
-    protected void onStop() {
-        int grace = store.graceMinutes();
-        if (grace > 0 && isStreamUrl(currentUrl) && !isFinishing()) {
-            main.postDelayed(endBackgroundStream, grace * 60_000L);
-        }
-        super.onStop();
     }
 
     @Override
@@ -273,13 +252,9 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     protected void onDestroy() {
         main.removeCallbacksAndMessages(null); // nothing queued (leave, recycle, park, hints) runs on a dead screen
         pageAudio.pause();
-        if (isStreamUrl(currentUrl) && web != null) {
-            web.evaluateJavascript("window.__arcadeEndStream&&__arcadeEndStream()", null);
-        }
         stopPhoneLogin();
         stopPhoneHub();
         stopMusic();
-        updateWifiLock(false);
         sounds.release();
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).unregisterInputDeviceListener(deviceListener);
         destroyWebView();
@@ -494,7 +469,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
 
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
-        cookies.setAcceptThirdPartyCookies(web, true); // stream iframe is another origin
+        cookies.setAcceptThirdPartyCookies(web, true); // (frames RomM's page embeds from another origin)
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -695,7 +670,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                                 if (!frames.contains(reply)) frames.add(reply);
                             }
                             reply.postMessage(pads.snapshotJson());
-                            if (store.stats() && isStreamUrl(currentUrl)) reply.postMessage("{\"stats\":true}");
                         } else if (m.startsWith("rumble:")) {
                             if (!ours || !store.rumble()) return;
                             String[] f = m.split(":");
@@ -703,17 +677,9 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                                 pads.rumble(Integer.parseInt(f[1]), Integer.parseInt(f[2]),
                                         Float.parseFloat(f[3]), Float.parseFloat(f[4]), 1f);
                             } catch (Exception ignored) { }
-                        } else if (m.startsWith("stats:")) {
-                            if (ours) showStats(m.substring(6));
                         } else if (m.startsWith("toobig:")) {
                             String[] f = m.split(":", 3);
                             if (isMainFrame && f.length == 3) offerStreamInstead(f[1], f[2]);
-                        } else if (m.startsWith("streamui:")) {
-                            if (ours) onStreamUi(m.substring(9));
-                        } else if (m.startsWith("streamlink:")) {
-                            String rest = m.substring(11);
-                            int c = rest.indexOf(':');
-                            if (c > 0 && ours) showInvite(rest.substring(0, c), rest.substring(c + 1));
                         } else if (m.startsWith("edit:")) {
                             if (isMainFrame) pageEditing = m.endsWith("1");
                         } else if (m.startsWith("sound:")) {
@@ -1032,9 +998,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         if (recycleDue && !isGameUrl(currentUrl)) main.post(recycle);
         else if (pendingRebuild && !isGameUrl(currentUrl)) rebuildKeepingPage();
         else if (web != null && customView == null) web.requestFocus();
-        if (isStreamUrl(currentUrl) && web != null) {
-            web.evaluateJavascript("(function(){var f=document.querySelector('.r-v2-stage__frame');if(f)f.focus();})()", null);
-        }
         nobodyNote();
     }
 
@@ -1169,8 +1132,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 false, LibraryUi.ROW_PLAIN, () -> streamDo("load", "Loading your state…"));
         if (c.optBoolean("disc")) m.row(Icons.I.DISC, "Swap disc", null, false, LibraryUi.ROW_PLAIN, () -> streamDo("disc", null));
         if (emu) m.row(Icons.I.MENU, "Emulator menu", "RomM's own", false, LibraryUi.ROW_PLAIN, this::emulatorMenu);
-        boolean three = c.optBoolean("saveExit") && c.optBoolean("stop") && c.optBoolean("leave");
-        if (three) m.row(Icons.I.LEAVE, "Leave this game", null, false, LibraryUi.ROW_PLAIN, () -> streamDo("leave", null));
 
         m.head("People");
         menuPhonesRow = !player ? null : m.row(Icons.I.PEOPLE, "Players & invites", phonesWord(onPhones.size()), true,
@@ -1179,7 +1140,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 () -> { closeAll(); startActivity(new Intent(this, PlayersActivity.class)); });
 
         final JSONObject controls = c;
-        boolean sound = c.optBoolean("mute") || c.optBoolean("unmute") || c.has("volume") || isStreamUrl(currentUrl);
+        boolean sound = c.optBoolean("mute") || c.optBoolean("unmute");
         if (sound) {
             m.head("Picture & sound");
             m.row(Icons.I.SLIDERS, "Picture & sound", soundSummary(c), true, LibraryUi.ROW_PLAIN, () -> showGameSound(controls));
@@ -1187,9 +1148,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         if (c.length() == 0 || (c.length() == 1 && emu)) m.note("The game's controls aren't ready yet. Try again in a moment.");
 
         if (c.optBoolean("saveExit")) m.whiteButton("Save and quit", () -> streamDo("saveExit", "Saving and quitting…"));
-        else if (c.optBoolean("leave")) m.whiteButton("Leave this game", () -> streamDo("leave", null));
         if (c.optBoolean("stop")) m.quietDanger("Quit without saving", () -> streamDo("stop", null));
-        else if (c.optBoolean("leave") && c.optBoolean("saveExit")) m.quietDanger("Leave this game", () -> streamDo("leave", null));
         m.hints("OK", "Choose", "Back", "Resume", "Hold Select", "Opens this menu in a game");
         m.onClose = () -> { if (gameMenu == m) { gameMenu = null; menuPhonesRow = null; } menuClosed(); };
         menuOpening();
@@ -1255,8 +1214,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     }
 
     private String soundSummary(JSONObject c) {
-        String sound = c.optBoolean("unmute") ? "Muted" : c.has("volume") ? c.optInt("volume") + "%" : "Sound on";
-        return isStreamUrl(currentUrl) ? sound + " · stats " + (store.stats() ? "on" : "off") : sound;
+        return c.optBoolean("unmute") ? "Muted" : "Sound on";
     }
 
     /** EmulatorJS's own menu (its settings: controls, shaders, core options), over the game. */
@@ -1271,16 +1229,11 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
 
     private boolean ejsMenuOpen; // EmulatorJS's own menu was opened from the game menu: Back closes it first
 
-    /** Picture & sound for this game: sound on / off, volume (RomM's stream player), stream stats and its own settings. */
+    /** Picture & sound for this in-browser game: its sound on / off. */
     private void showGameSound(JSONObject c) {
         final PlayMenu m = gameMenu;
         if (m == null) return;
-        PlayMenu.Panel p = m.panel("Picture & sound", isPlayerUrl(currentUrl) ? "For this game." : "RomM's stream player.");
-        if (c.has("volume")) {
-            p.hints("OK", "Change", "Left Right", "Volume", "Back", "Game menu");
-            final PlayMenu.Row[] vol = new PlayMenu.Row[1];
-            vol[0] = p.slider(Icons.I.MUTE, "Volume", c.optInt("volume"), by -> pageVolume(by > 0 ? "volUp" : "volDown", vol[0]), null);
-        }
+        PlayMenu.Panel p = m.panel("Picture & sound", "For this game.");
         if (c.optBoolean("mute") || c.optBoolean("unmute")) {
             final boolean[] on = { c.optBoolean("mute") }; // a Mute button means the sound is on now
             final PlayMenu.Row[] r = new PlayMenu.Row[1];
@@ -1289,17 +1242,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 on[0] = !on[0];
                 if (r[0].sw != null) r[0].sw.show(on[0], true);
             }));
-        }
-        if (isStreamUrl(currentUrl)) {
-            p.head("Picture");
-            final PlayMenu.Row[] st = new PlayMenu.Row[1];
-            st[0] = p.switchRow(Icons.I.INFO, "Stats on screen", "On", "Off", store.stats(), () -> {
-                store.setStats(!store.stats());
-                applyStats();
-                if (st[0].sw != null) st[0].sw.show(store.stats(), true);
-            });
-            p.row(Icons.I.SLIDERS, "Stream player settings", "Gaming Mode, reload, invites", true, LibraryUi.ROW_PLAIN, this::openStreamSettings);
-            p.note("Yosemite Arcade's own stream player has more: Settings > Streaming.");
         }
         m.push(p);
     }
@@ -1311,15 +1253,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             boolean ok = r != null && !r.contains("none");
             if (!ok) Overlays.notice(this, root, "That isn't available in this game right now.");
             done.got(ok);
-        });
-    }
-
-    private void pageVolume(String dir, PlayMenu.Row row) {
-        if (web == null) return;
-        web.evaluateJavascript("window.__arcadeStreamDo?__arcadeStreamDo('" + dir + "'):'none'", r -> {
-            String v = r == null ? "" : r.replace("\"", "");
-            if (v.equals("none")) { Overlays.notice(this, root, "Volume isn't available."); return; }
-            try { PlayMenu.setLevel(row, Integer.parseInt(v.trim())); } catch (Exception ignored) { }
         });
     }
 
@@ -1417,85 +1350,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 .setNegativeButton("Back to the game", (d, w) -> go.got(game))
                 .setOnCancelListener(d -> go.got(game))
                 .show();
-    }
-
-    // ---- the stream player's own settings (volume, mute, Gaming Mode, invites...) --------------
-    // Its settings bar is made for a mouse; padshim.js in the player's frame reads and presses it.
-
-    private Overlays.Panel streamPanel;
-    private TextView streamStatus, streamMute;
-    private boolean streamUiWaiting;
-
-    private void openStreamSettings() {
-        streamUiWaiting = true;
-        broadcast("{\"streamUi\":\"get\"}");
-        main.postDelayed(() -> {
-            if (!streamUiWaiting) return;
-            streamUiWaiting = false;
-            Overlays.Panel p = newPanel("Stream settings", "B or Back resumes", Gravity.CENTER);
-            p.note("The stream player isn't showing its settings yet. Try again in a moment.");
-            p.button("Back to the game menu", this::openGameMenu);
-            p.show();
-        }, 1500);
-    }
-
-    private void onStreamUi(String json) {
-        JSONObject s;
-        try { s = new JSONObject(json); } catch (Exception e) { return; }
-        String status = "Volume " + s.optInt("volume") + "%" + (s.optBoolean("muted") ? "   ·   muted" : "");
-        if (streamUiWaiting) {
-            streamUiWaiting = false;
-            buildStreamSettings(s, status);
-        } else if (panel != null && panel == streamPanel) {
-            if (streamStatus != null) streamStatus.setText(status);
-            if (streamMute != null) streamMute.setText(s.optBoolean("muted") ? "Unmute" : "Mute");
-        }
-    }
-
-    private void buildStreamSettings(JSONObject s, String status) {
-        Overlays.Panel p = newPanel("Stream settings", "The stream player's own settings · B resumes", Gravity.CENTER);
-        p.note(status);
-        streamStatus = (TextView) p.list.getChildAt(p.list.getChildCount() - 1);
-        streamStatus.setTextSize(17);
-        streamStatus.setTextColor(Ui.TEXT);
-        p.button("Volume up", () -> broadcast("{\"streamUi\":\"volUp\"}"));
-        p.button("Volume down", () -> broadcast("{\"streamUi\":\"volDown\"}"));
-        p.button(s.optBoolean("muted") ? "Unmute" : "Mute", () -> broadcast("{\"streamUi\":\"mute\"}"));
-        streamMute = (TextView) p.list.getChildAt(p.list.getChildCount() - 1);
-        if (s.optBoolean("gaming")) p.button("Gaming Mode on / off", () -> broadcast("{\"streamUi\":\"gaming\"}"));
-        if (s.optBoolean("emulator")) p.button("Emulator menu  (closes this)", () -> {
-            closePanel();
-            broadcast("{\"streamUi\":\"emulator\"}");
-        });
-        if (s.optBoolean("reload")) p.button("Reload the stream", () -> {
-            closePanel();
-            broadcast("{\"streamUi\":\"reload\"}");
-        });
-        if (s.optBoolean("invite")) {
-            p.button("Invite a player  (QR code)", () -> broadcast("{\"streamUi\":\"invitePlayer\"}"));
-            p.button("Invite someone to watch  (QR code)", () -> broadcast("{\"streamUi\":\"inviteViewer\"}"));
-        }
-        p.button("Back to the game menu", this::openGameMenu);
-        streamPanel = p;
-        p.show();
-    }
-
-    /** An invite link from the stream player, as a QR code to scan with a phone. */
-    private void showInvite(String permission, String link) {
-        boolean player = "participant".equals(permission);
-        Overlays.Panel p = newPanel(player ? "Invite a player" : "Invite someone to watch",
-                "Scan with a phone · B resumes", Gravity.CENTER);
-        android.widget.ImageView qr = new android.widget.ImageView(this);
-        qr.setImageBitmap(Ui.qr(link, 600));
-        LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(Ui.dp(this, 220), Ui.dp(this, 220));
-        ql.gravity = Gravity.CENTER_HORIZONTAL;
-        ql.bottomMargin = Ui.dp(this, 10);
-        p.list.addView(qr, ql);
-        p.note((player ? "They join this game with their own controls (on a phone or computer)."
-                : "They can watch this game live but can't play.") + "\n" + link.replaceFirst("^https?://", ""));
-        p.button("Back to stream settings", this::openStreamSettings);
-        p.button("Resume the game", this::closePanel);
-        p.show();
     }
 
     private void streamDo(String action, String message) {
@@ -1709,14 +1563,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         return s.length() > 18 ? s.substring(0, 18) + "…" : s;
     }
 
-    // ---- stream stats, Wi-Fi lock, background music --------------------------------------
-
-    /** Tell every frame whether to collect stats (only matters on a stream page). */
-    private void applyStats() {
-        boolean on = store.stats() && isStreamUrl(currentUrl);
-        broadcast("{\"stats\":" + on + "}");
-        if (!on && statsView != null) { root.removeView(statsView); statsView = null; }
-    }
+    // ---- frames, background music --------------------------------------
 
     private void broadcast(String json) {
         synchronized (frames) {
@@ -1725,38 +1572,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             }
         }
     }
-
-    private void showStats(String json) {
-        if (!store.stats() || !isStreamUrl(currentUrl)) return;
-        try {
-            JSONObject o = new JSONObject(json);
-            StringBuilder sb = new StringBuilder();
-            sb.append(o.optInt("fps", 0)).append(" fps");
-            if (o.has("rttMs")) sb.append("   ·   ").append(o.optInt("rttMs")).append(" ms delay");
-            if (o.has("mbps")) sb.append("   ·   ").append(o.optDouble("mbps")).append(" Mbps");
-            if (o.has("jitterMs")) sb.append("   ·   jitter ").append(o.optInt("jitterMs")).append(" ms");
-            if (o.has("dropped")) sb.append("   ·   ").append(o.optInt("dropped")).append(" dropped");
-            String res = o.optString("res", "");
-            String codec = o.optString("codec", "");
-            if (!codec.isEmpty() || !res.isEmpty()) sb.append("\n").append(codec.toUpperCase()).append(codec.isEmpty() ? "" : "  ").append(res);
-            if (statsView == null) {
-                statsView = Ui.text(this, "", 13, 0xFFE8FFE8);
-                statsView.setTypeface(android.graphics.Typeface.MONOSPACE);
-                statsView.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
-                statsView.setBackgroundColor(0x99000000);
-                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-                lp.setMargins(Ui.dp(this, 16), Ui.dp(this, 16), 0, 0);
-                root.addView(statsView, lp);
-            }
-            statsView.setText(sb);
-            statsView.bringToFront();
-        } catch (Exception ignored) { }
-    }
-
-    /** Keep Wi-Fi in its low-latency mode while a game streams (as Steam Link does). */
-    @SuppressWarnings("deprecation")
-    private void updateWifiLock(boolean want) { wifiLock = Ui.wifiLowLatency(this, wifiLock, want); }
 
     /** Background music while browsing the website; never during a game or when the app is hidden. */
     private void startMusic(boolean userAsked) {
@@ -2061,17 +1876,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         rebuildWith(st, url);
     }
 
-    /** Ask RomM's stream page to save and release the session, then go home. */
-    private void endStream() {
-        if (web == null || !isStreamUrl(currentUrl)) return;
-        web.onResume();
-        web.evaluateJavascript("window.__arcadeEndStream?__arcadeEndStream():'none'", r -> {
-            if (web == null) return;
-            web.loadUrl(base);
-            web.onPause();
-        });
-    }
-
     // ---- URL tracking + phone sign-in ------------------------------------------------------
 
     private void onUrlChanged(String reported) {
@@ -2080,20 +1884,16 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         // you already signed in), which brought the phone sign-in panel back on later pages.
         String url = web != null && web.getUrl() != null ? web.getUrl() : reported;
         String previous = currentUrl;
-        boolean wasStream = isStreamUrl(currentUrl), wasGame = isGameUrl(currentUrl);
+        boolean wasGame = isGameUrl(currentUrl);
         if (store.debug() && url != null && !url.equals(currentUrl)) {
             DebugLog.add(this, DebugLog.PAGE, url.replaceFirst("^https?://[^/]+", ""));
         }
         currentUrl = url == null ? "" : url;
         nobodyNote(); // a player page opened or closed
-        boolean inStream = isStreamUrl(currentUrl), inGame = isGameUrl(currentUrl);
+        boolean inGame = isGameUrl(currentUrl);
         if (inGame && !wasGame) { menuGameAt = System.currentTimeMillis(); menuSavedAt = 0; } // the game menu's "12 min tonight"
         // phones already waiting on the app's phone page take their seats as the game starts
         if (inGame && !wasGame && Phones.running()) main.postDelayed(() -> { if (isPlayerUrl(currentUrl)) phones().start(); }, 1500);
-        if (inStream != wasStream) {
-            applyStats();
-            updateWifiLock(inStream);
-        }
         boolean backToApp = false;
         // RomM's player sent us to its sign-in page (a TV signed in with a code has no website sign-in yet): the game
         // never ran, so it hasn't ended. Stay for the sign-in; RomM goes on to the game after it (?next=).
@@ -2150,30 +1950,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         }
         if (ours && !isSignedOutPage(path)) shareSignIn(currentUrl, otherAddress(currentUrl));
         if (ours && !webglChecked && path.matches("^/rom/\\d+/?$")) checkWebGL();
-        // Streams at home: RomM's stream viewer (/streaming/…) is only served on the away address,
-        // and it only runs on an https page. On a plain-http home address it showed "page not
-        // found". So a stream opens RomM's stream page on the away address (signed in: shared
-        // above), before the stream starts; when it ends, back to the home address.
-        String awayOrigin = server.remote == null ? null : Romm.origin(server.remote);
-        String homeOrigin = server.local == null ? null : Romm.origin(server.local);
-        boolean httpHome = homeOrigin != null && homeOrigin.startsWith("http://")
-                && awayOrigin != null && awayOrigin.startsWith("https://");
-        if (httpHome && ours && sameHost(u, server.local) && STREAM_PATH.matcher(path).matches()) {
-            String q = u.getEncodedQuery();
-            streamOnAway = true;
-            DebugLog.add(this, DebugLog.EVENT, "Stream opened on the away address (it needs https)");
-            web.loadUrl(awayOrigin + u.getEncodedPath() + (q == null ? "" : "?" + q));
-            return;
-        }
-        if (streamOnAway && !inGame && ours && sameHost(u, server.remote) && homeOrigin != null && base != null
-                && Romm.origin(base).equals(homeOrigin)) {
-            streamOnAway = false;
-            String q = u.getEncodedQuery();
-            web.loadUrl(homeOrigin + u.getEncodedPath() + (q == null ? "" : "?" + q));
-            // the away pages (and the stream) mustn't be reachable with Back: it would start the stream again
-            main.postDelayed(() -> { if (web != null) web.clearHistory(); }, 1500);
-            return;
-        }
         boolean onLogin = ours && u.getPath() != null && u.getPath().startsWith("/login")
                 && (probe == null || probe.passwordLogin);
         if (onLogin) showPhoneLogin();

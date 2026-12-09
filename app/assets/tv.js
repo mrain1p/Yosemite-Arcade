@@ -17,7 +17,6 @@
  *        - first arrow press on a page with nothing focused focuses the content
  *        - __arcadeEscape():    Escape (closes menus/dialogs); 'game' in a running
  *                               in-browser game (the shell opens the game menu)
- *        - __arcadeEndStream(): fire RomM's own pagehide save-and-exit
  *        - __arcadeLogin(u, p): sign in through RomM's /api/login
  *   5. Game-card actions. Each RomM card has an action bar (play/stream,
  *      download, collections, favorite, more, status) that only appears on
@@ -360,22 +359,8 @@
   });
 
   /* ---- 6. in-game controls: the game's own buttons, for the shell's game menu ---
-     Streams: RomM's stream toolbar. In-browser games (EmulatorJS): its menu bar,
-     whose Save State RomM stores on the server. */
-  var STREAM_BTNS = {
-    mute: 'mdi-volume-high', unmute: 'mdi-volume-off',
-    save: 'mdi-content-save-outline', load: 'mdi-restore', disc: 'mdi-disc',
-    saveExit: 'mdi-content-save-move-outline', stop: 'mdi-stop', leave: 'mdi-exit-to-app'
-  };
-  function streamButton(name) {
-    var bar = document.querySelector('.r-v2-stage__bar') || document;
-    var icon = bar.querySelector('.' + STREAM_BTNS[name]);
-    var btn = icon && icon.closest('button');
-    return btn && !btn.disabled ? btn : null;
-  }
-  function volumeSlider() {
-    return document.querySelector('.r-v2-stream__volume [role="slider"]');
-  }
+     In-browser games (EmulatorJS): its menu bar, whose Save State RomM stores on the server.
+     (Streams play in the app's own player, never on this page.) */
 
   function isPlayer() { return /^\/rom\/\d+\/(ejs|jsdos)\/?$/.test(location.pathname); }
   function emulator() { var e = window.EJS_emulator; return e && e.started ? e : null; }
@@ -478,28 +463,10 @@
 
   /* What the in-game menu can offer right now, e.g. {"save":true,...,"volume":70}. */
   window.__arcadeStreamControls = function () {
-    if (isPlayer()) return JSON.stringify(playerControls());
-    var out = {};
-    Object.keys(STREAM_BTNS).forEach(function (k) { out[k] = !!streamButton(k); });
-    var sl = volumeSlider();
-    if (sl) out.volume = Number(sl.getAttribute('aria-valuenow'));
-    return JSON.stringify(out);
+    return JSON.stringify(isPlayer() ? playerControls() : {});
   };
   window.__arcadeStreamDo = function (name) {
-    if (isPlayer()) return playerDo(name);
-    if (name === 'volUp' || name === 'volDown') {
-      var sl = volumeSlider();
-      if (!sl) return 'none';
-      var key = name === 'volUp' ? 'ArrowRight' : 'ArrowLeft';
-      for (var i = 0; i < 10; i++) {
-        sl.dispatchEvent(new KeyboardEvent('keydown', { key: key, code: key, bubbles: true, cancelable: true }));
-      }
-      return String(sl.getAttribute('aria-valuenow'));
-    }
-    var btn = streamButton(name);
-    if (!btn) return 'none';
-    btn.click();
-    return 'done';
+    return isPlayer() ? playerDo(name) : 'none';
   };
 
   /* Play time: RomM sends it with a keepalive POST /api/play-sessions as you leave an in-browser game,
@@ -727,9 +694,6 @@
   }
 
   /* ---- 9. page changes ------------------------------------------------------------ */
-  var markStream = function () {
-    if (document.documentElement) document.documentElement.classList.toggle('arcade-stream', isStream());
-  };
   // Did an in-browser game actually run? The shell restarts the page process after one (memory),
   // but not when you only looked at RomM's launch screen and went back.
   // Kept in sessionStorage: RomM's own Quit reloads the page.
@@ -754,13 +718,11 @@
       noteGame();
       var before = location.href;
       var r = orig.apply(this, arguments);
-      markStream();
       if (m === 'pushState' && location.href !== before) keepFocus(false);
       return r;
     };
   });
-  window.addEventListener('popstate', function () { noteGame(); markStream(); keepFocus(true); });
-  whenParsed(function () { markStream(); return true; });
+  window.addEventListener('popstate', function () { noteGame(); keepFocus(true); });
   // a fresh load (start-up, RomM's own reloads): the browser picks a starting point by itself too
   document.addEventListener('DOMContentLoaded', function () { keepFocus(true); });
 
@@ -855,7 +817,7 @@
       // own pick can come seconds later), at most 15 s
       if (!ready && (findItem(want) || mainItem())) ready = now;
       var done = ready ? now - ready > 5000 : elapsed > 15000;
-      if (lastUserKey > started || done || emulator() || streaming()) { clearInterval(keepTimer); keepTimer = null; return; }
+      if (lastUserKey > started || done || emulator()) { clearInterval(keepTimer); keepTimer = null; return; }
       var el = findItem(want);
       if (el) {
         if (document.activeElement !== el) el.focus({ preventScroll: false });
@@ -928,8 +890,6 @@
     });
   }
 
-  // a stream actually playing (not RomM's launcher before it)
-  function streaming() { return isStream() && !!document.querySelector('.r-v2-stage__frame'); }
   function isStream() {
     return /^\/rom\/\d+\/stream/.test(location.pathname) || /^\/stream\//.test(location.pathname);
   }
@@ -944,13 +904,6 @@
     target.dispatchEvent(ev);
     target.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', code: 'Escape', bubbles: true }));
     return ev.defaultPrevented ? 'closed' : 'open';
-  };
-
-  // RomM's stream page saves and releases the session on pagehide (keepalive).
-  window.__arcadeEndStream = function () {
-    if (!isStream()) return 'none';
-    window.dispatchEvent(new Event('pagehide'));
-    return 'ended';
   };
 
   function cookie(name) {

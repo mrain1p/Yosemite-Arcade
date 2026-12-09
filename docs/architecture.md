@@ -41,7 +41,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 10. **Guests send guest messages only.** A joined player, or one in from a friend's invite link, never sends the host-only stream messages
     (`CLIENT_FRAME_ACK`, `LOST_FRAME`, `DECODE_PACE`, the picture size: SETTINGS' `initialClientWidth` / `Height` and
     `r,`, the absolute mouse `m,`) and only uses the gamepad index of
-    the seat it was given.
+    the seat it was given. In `StreamActivity` that is one question, `guest()` (joined, or in by invite).
 11. **Private things are sent privately.** Every hangout kind has one row in `Kinds`: whether it may come
     through the room, whether it waits for a screen, who may send it, and whether its `host` is its sender.
     Only a newcomer's first `here` is broadcast; beacons, `party-open`, `party-closed` and `game-over` go to
@@ -253,6 +253,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
   or the picture dropping and RomM's status asked, `StreamActivity.askGameOver`): it stops reconnecting and waits
   `OWN_WORD_MS` for the word before "Session ended" (`ownGameOver`), and the word still replaces that screen. An end
   that finds the game over already (`End.overBefore`) never warns the progress may be lost.
+- How a game came to be over is `GameEnd` (plain Java, one state: running, the host's end, my own end, saved on
+  another device of mine): whichever way comes first (the host's frame, `game-over`, `session_ended`, a 404, a drop
+  asked about, `game-ended`) moves it once, and every later way only adds what it knows (the host's word). Its
+  waits are its constants (`HOST_WORD_MS`, `OWN_WORD_MS`, `ASK_ANSWER_MS`, `ASK_EVERY_MS`); a fault that ends a
+  running game is saved and quit like any end (`problemPage`).
 - The end of a game others were in. The host tells the room before it quits (`RoomLink.sayEnding`, frame `0x54` with
   its party, heeded only from the controller's media id), as well as the hangout's `game-over` (with the same word, so
   a guest who missed the frame still knows the host's party). A restart to let someone in says so in its word
@@ -389,7 +394,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   holds the running game, "Playing <game>", so it can wait while the player steps away; or the controller screen's
   seat, whose notification brings back `PadActivity`; the screen that held last owns it, `KeeperOwner`, and only
   that screen counts away, back or lets go), `PartyCall` +
-  `assets/call.html` (voice and video between games).
+  `assets/call.html` (voice and video between games). The party's hooks into a running game have one owner, the
+  game screen that set them (`Party.gameScreenIn` / `gameScreenOut`): a screen that finishes late never clears the
+  next one's.
 - `TogetherActivity`, `TogetherData`, `TogetherUi`, `JoinActivity` (join with a link; on a phone a Paste link button
   instead of the code to scan, and the field filled from a shared link).
 - `InviteLinks` (plain Java): a friend's invite link found in any text (a player link with any station path, or the
@@ -558,7 +565,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 
 ### RomM in a WebView (in-browser games and the full website)
 - `MainActivity`: the WebView host, Back logic, menus, page recycling after a game.
-- `assets/tv.js` (page layer on the server's origins) and `assets/padshim.js` (virtual gamepads in every frame).
+- `assets/tv.js` (page layer on the server's origins) and `assets/padshim.js` (virtual gamepads in every frame;
+  nothing else: RomM's web stream player isn't used, so the app has no controls, stats or settings for it).
   The `ArcadeTV` bridge hears every frame, but only `hello` is taken from a frame that isn't on the server's own
   host; `DebugLog.add` cuts every `token=` / `code=` / `ticket=` value from a log line.
 - `PageAudio` (native sound for in-browser games), `BackgroundMusic`, `Overlays`, `HomeData`.

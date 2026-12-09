@@ -580,6 +580,27 @@ final class Party {
         touch();
     }
 
+    /**
+     * A guest's game screen holds the party's game hooks (inGame, gameOver) while it runs, and only that screen lets
+     * go of them: a "Try again" starts the next screen before the last one is destroyed, and the last one used to
+     * clear the new one's hooks and switch the party call back on beside the game (review 2026-12-08, SS-D1, SS-C2).
+     */
+    private static Object gameScreen;
+
+    static void gameScreenIn(Object screen, Runnable over) {
+        gameScreen = screen;
+        gameOver = over;
+        inGame = true;
+    }
+
+    /** That screen goes (or leaves the party): out of the game, unless another screen holds the hooks now. */
+    static void gameScreenOut(Object screen) {
+        if (gameScreen != screen) return;
+        gameScreen = null;
+        gameOver = null;
+        leftGame();
+    }
+
     /** This TV is out of the party's game (its game screen went away, which is after the next screen showed): the
      *  party call takes over again. */
     static void leftGame() {
