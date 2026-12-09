@@ -78,7 +78,7 @@ final class PlayMenu extends FrameLayout {
         int h = Device.height(a);
 
         shade = new View(a);
-        shade.setBackground(new Shade(px(640), px(900)));
+        shade.setBackground(new Shade(px(640)));
         addView(shade, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h - px(100), Gravity.TOP));
 
         side = new LinearLayout(a);
@@ -1214,12 +1214,12 @@ final class PlayMenu extends FrameLayout {
         };
     }
 
-    /** The backdrop: rgba(11,6,18,.96) to the sidebar's edge, .45 at 900 px, .25 at the right edge. */
+    /** The backdrop: Look.PANEL_SOLID to the sidebar's edge with a thin line there, then the game dimmed, .5 at the edge to .25 at the right. */
     private static final class Shade extends Drawable {
         private final Paint p = new Paint();
-        private final int edge, mid;
+        private final int edge;
 
-        Shade(int edge, int mid) { this.edge = edge; this.mid = mid; }
+        Shade(int edge) { this.edge = edge; }
 
         @Override protected void onBoundsChange(Rect b) {
             float w = Math.max(1, b.width());

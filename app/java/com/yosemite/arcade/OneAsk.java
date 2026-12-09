@@ -13,8 +13,19 @@ import java.util.Map;
 final class OneAsk<K> {
     interface Question { int ask(); }
     interface Answer { void got(int n); }
+    /** Told what the question or a listener threw (the question then answers -1, and every other listener still hears). */
+    interface Failed { void failed(String what, Throwable t); }
 
     private final Map<K, List<Answer>> waiting = new HashMap<>();
+    private final Failed failed;
+
+    OneAsk() { this(null); }
+
+    OneAsk(Failed failed) { this.failed = failed; }
+
+    private void failed(String what, Throwable t) {
+        if (failed != null) try { failed.failed(what, t); } catch (Throwable ignored) { } // (the log itself failing)
+    }
 
     /**
      * Asks q on this thread (blocking) and answers a, and everyone who came meanwhile, with what it said (-1 when it
@@ -30,11 +41,11 @@ final class OneAsk<K> {
             waiting.put(key, w);
         }
         int n = -1;
-        try { n = q.ask(); } catch (Throwable ignored) { }
+        try { n = q.ask(); } catch (Throwable t) { failed("the question for " + key, t); }
         List<Answer> w;
         synchronized (waiting) { w = waiting.remove(key); }
         for (Answer x : w) {
-            try { x.got(n); } catch (Throwable ignored) { }
+            try { x.got(n); } catch (Throwable t) { failed("a listener of " + key, t); }
         }
         return true;
     }

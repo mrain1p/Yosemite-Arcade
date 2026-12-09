@@ -24,7 +24,8 @@ final class GameCounts {
     private static final long AGAIN_MS = 30_000;
     private static final Executor ASK = Work.lane("arcade-counts", Work.SLOW, 2); // the library's round, two at a time
     private static final Executor FIRST = Work.SOON;                             // a console's page: never behind the round
-    private static final OneAsk<String> ONCE = new OneAsk<>();                     // one question per console at a time
+    private static final OneAsk<String> ONCE = new OneAsk<>((what, t) ->          // one question per console at a time
+            Auth.note(DebugLog.ERROR, "Game counts: " + what + " failed: " + t));
     private static final Object LOCK = new Object();
     /** The round running per server, with who wants its numbers (guarded by LOCK). */
     private static final Map<String, List<Changed>> rounds = new HashMap<>();

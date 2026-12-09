@@ -92,10 +92,24 @@ final class RommApi {
             }
             return answer(c, url);
         } catch (Exception e) {
+            noAnswer(method, url, e);
             return new Reply(0, e.getMessage());
         } finally {
             if (c != null) c.disconnect();
         }
+    }
+
+    /** The kinds of "no answer" the event log has had this run (each said once: an offline TV would fill it otherwise). */
+    private static final java.util.Set<String> NO_ANSWER_KINDS = java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
+    /**
+     * A call that got no answer becomes code 0 whatever went wrong (a certificate refused, a bad address, a timeout, a
+     * network call on the main thread): the event log names the kind, the first time each comes. CL-C5
+     */
+    private static void noAnswer(String method, String url, Exception e) {
+        String kind = e.getClass().getSimpleName();
+        if (NO_ANSWER_KINDS.add(kind)) Auth.note(DebugLog.EVENT, "RomM call with no answer, first " + kind + " this run ("
+                + method + " " + path(url) + "): " + e.getMessage());
     }
 
     /** POST of plain form fields as multipart/form-data (RomM endpoints that take a form, like a new collection). */

@@ -360,7 +360,7 @@ final class StreamInput implements PadBridge.Direct {
     }
 
     /** Let go of everything the remote holds (menu opened, app paused): its key-ups go elsewhere then. */
-    void releaseRemote() {
+    synchronized void releaseRemote() { // (as every sender: send reads and clears a phone's mark)
         for (int i = 0; i < remote.length; i++) {
             if (remote[i] != 0f) { remote[i] = 0f; send("js,b,0," + i + ",0"); }
         }
