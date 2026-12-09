@@ -74,8 +74,9 @@ public class PartyService extends Service {
 
     // ---- the game keeper (phones and tablets) ------------------------------------------------------------
 
-    /** A phone's game runs: hold it (its notification says "Playing <game>"). Call while the game is in front. */
-    static void holdGame(Context c, String name) { holdGame(c, name, StreamActivity.class); }
+    /** A phone's game runs: hold it (its notification says "Playing <game>"). Call while the game is in front.
+     *  swiped: what the game does when the app is swiped away from Recents while it holds the keeper. */
+    static void holdGame(Context c, String name, Runnable swiped) { holdGame(c, name, StreamActivity.class, swiped); }
 
     /** The screen the notification brings back: the game screen, or the controller screen (PadActivity). */
     private static volatile Class<? extends android.app.Activity> screen = StreamActivity.class;
@@ -85,10 +86,11 @@ public class PartyService extends Service {
      * holds last owns the keeper (c): another one in front takes it over, and only the owner's away, back and drop
      * count, so a screen left behind (its own 5-minute wait still running) never lets go of the newer one's game.
      */
-    static void holdGame(Context c, String name, Class<? extends android.app.Activity> held) {
+    static void holdGame(Context c, String name, Class<? extends android.app.Activity> held, Runnable swiped) {
         game = name == null || name.isEmpty() ? "your game" : name;
         screen = held;
         OWNER.take(c);
+        onSwiped = swiped; // (the owner's: it goes with the keeper)
         awayUntil = 0;
         update(c);
     }
@@ -123,6 +125,7 @@ public class PartyService extends Service {
     static void dropGame(Context c) {
         if (game == null || !OWNER.mayChange(c)) return;
         OWNER.clear();
+        onSwiped = null;
         game = null;
         awayUntil = 0;
         holding = false;
@@ -166,8 +169,9 @@ public class PartyService extends Service {
         if (nm != null) try { nm.cancel(SAVED_ID); } catch (Exception ignored) { } // said here: not twice
     }
 
-    /** The game screen while it holds a game: told when the app is swiped away from Recents (onTaskRemoved). */
-    static volatile Runnable onSwiped;
+    /** The screen that holds the keeper (OWNER), told when the app is swiped away from Recents (onTaskRemoved). One
+     *  owner by design: set with the keeper (holdGame) and gone with it (dropGame), never by anyone else. */
+    private static volatile Runnable onSwiped;
 
     /** Swiped away from Recents during a held game: the game saves and quits now, as closing it always did. */
     @Override

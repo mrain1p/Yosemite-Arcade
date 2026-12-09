@@ -59,7 +59,7 @@ final class PartyCall {
     static final class Person { boolean mic, cam, talk; }
     static final Map<String, Person> people = new HashMap<>();
     /** The party screen, told when people changed (main thread). */
-    static Runnable peopleChanged;
+    static final Listeners<Runnable> peopleChanged = new Listeners<>();
     private static JSONObject cards;  // name -> {x, y, w, h, c, i, m} in design px of the screen; null: tiles float top right
     private static Activity cardsFor;
 
@@ -297,7 +297,7 @@ final class PartyCall {
         if (ice != null) return;
         iceAsking = base;
         final android.content.Context app = c.getApplicationContext();
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             JSONObject cfg = RommApi.json(base + "/api/config");
             JSONArray servers = cfg == null ? null : cfg.optJSONArray("EJS_NETPLAY_ICE_SERVERS");
             MAIN.post(() -> {
@@ -455,8 +455,7 @@ final class PartyCall {
                         people.put(o.optString("n").toLowerCase(java.util.Locale.ROOT), p);
                     }
                 } catch (Exception ignored) { }
-                Runnable r = peopleChanged;
-                if (r != null) r.run();
+                Listeners.run(peopleChanged);
             });
         }
         @JavascriptInterface public void state(String s) {

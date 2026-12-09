@@ -144,7 +144,7 @@ final class Presence {
 
     private static SelkiesSocket feed;
     private static String feedBase;
-    private static Runnable onChange;
+    private static Runnable onChange; // PlayingWatch's, the feed's one owner: the feed runs only while it is set
     private static int retries;
     private static final Runnable reconnect = Presence::open;
 

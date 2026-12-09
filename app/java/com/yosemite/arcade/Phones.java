@@ -26,19 +26,16 @@ final class Phones {
     static volatile int nextSeat = -1;
 
     /** Told (on the main thread) when a phone joins, leaves or changes seat: the Players screen redraws. */
-    static volatile Runnable onChange;
+    static final Listeners<Runnable> onChange = new Listeners<>();
 
     /**
      * Told (on the main thread) when the phone page's address changes (stopped, or started with a new code: the
      * 3-hour change, Settings' new code): a screen that shows the code by itself draws it again (MainActivity's game).
      */
-    static volatile Runnable onNewCode;
+    static final Listeners<Runnable> onNewCode = new Listeners<>();
 
     private static void newCode() {
-        MAIN.post(() -> {
-            Runnable r = onNewCode;
-            if (r != null) r.run();
-        });
+        MAIN.post(() -> Listeners.run(onNewCode));
     }
 
     /** A game moved its players between seats: each phone hears the player number it has now. */
@@ -66,8 +63,7 @@ final class Phones {
     }
 
     static void changed() {
-        final Runnable r = onChange;
-        if (r != null) MAIN.post(r);
+        if (onChange.any()) MAIN.post(() -> Listeners.run(onChange));
         MAIN.post(Party::phonesChanged); // a party shows every TV's phone players
         idleSoon();
     }
@@ -81,8 +77,7 @@ final class Phones {
         if (game != null) { idleSoon(); return; } // a game is on: its menu and invite show this code, it stays till the game ends
         DebugLog.add(c, DebugLog.EVENT, "Phone page: no phone for 3 hours, new controller code");
         restart(c);
-        final Runnable r = onChange;
-        if (r != null) r.run();
+        Listeners.run(onChange);
     };
 
     private static void idleSoon() {
@@ -270,7 +265,8 @@ final class Phones {
         lobbyInput(row, button, index, value);
     }
 
-    private static final java.util.concurrent.ExecutorService KEYS = java.util.concurrent.Executors.newSingleThreadExecutor();
+    /** A phone's presses as keys, in order, on a thread of their own (input: never behind other work). */
+    private static final java.util.concurrent.ExecutorService KEYS = Work.pool("arcade-phone-keys", 1);
     private static volatile boolean noInject; // Android refused injecting: work the screen directly
     private static final java.util.Map<Integer, Long> downAt = new java.util.HashMap<>();
 

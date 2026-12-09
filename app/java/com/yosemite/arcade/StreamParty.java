@@ -240,7 +240,7 @@ final class StreamParty {
         };
         hub = Phones.attach(a, phoneHost);
         hubUrl = Phones.url();
-        Library.WORK.execute(this::findPhonePage); // not on the stream's own thread: the console claim's heartbeat runs there
+        Work.NET.execute(this::findPhonePage); // not on the stream's own thread: the console claim's heartbeat runs there
     }
 
     volatile boolean phoneProbed;
@@ -283,7 +283,7 @@ final class StreamParty {
         String path = phonePath;
         String play = inviteParam(inviteLink("participant")), watch = inviteParam(inviteLink("readonly"));
         if (play == null) {
-            if (tries < 3) a.main.postDelayed(() -> { if (!a.game.ending()) Library.WORK.execute(() -> makePhonePage(tries + 1)); }, 10_000);
+            if (tries < 3) a.main.postDelayed(() -> { if (!a.game.ending()) Work.NET.execute(() -> makePhonePage(tries + 1)); }, 10_000);
             else DebugLog.add(a, DebugLog.EVENT, "Phone page: no invite from the stream server, phones use the TV's own page");
             return;
         }
@@ -454,7 +454,7 @@ final class StreamParty {
         if (!phoneProbed) {
             // the phone-page check takes a moment: open the panel only if the menu still shows what asked for it
             final PlayMenu.Panel asked = m.top();
-            Library.WORK.execute(() -> { findPhonePage(); a.main.post(() -> { if (a.panel == m && m.top() == asked) showInvites(); }); });
+            Work.NET.execute(() -> { findPhonePage(); a.main.post(() -> { if (a.panel == m && m.top() == asked) showInvites(); }); });
             return;
         }
         int seatCount = a.input == null ? 0 : Math.min(4, a.input.seats());
@@ -584,7 +584,7 @@ final class StreamParty {
         if (asker == null) return;
         final PlayMenu.Panel from = asker.top();
         Overlays.notice(a, a.root, "Making invite links…");
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             String player = phonePage != null ? phonePage : inviteLink("participant"), viewer = inviteLink("readonly");
             a.main.post(() -> {
                 final PlayMenu m = a.panel;

@@ -117,7 +117,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         render(true);
         art();
         final Store.Server s = store.active();
-        Library.WORK.execute(() -> { // fresh, in case the library's copy is a while old
+        Work.NET.execute(() -> { // fresh, in case the library's copy is a while old
             final String b0 = s == null ? null : Library.base(s);
             final List<LibraryActivity.Playing> now = b0 == null ? null : Presence.everyone(b0);
             if (b0 != null) {
@@ -276,7 +276,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         for (LibraryActivity.Playing p : playing) missing |= TogetherData.running(p.host, p.romId).isEmpty();
         if (missing && b0 != null && System.currentTimeMillis() - sinceAt > 30_000) {
             sinceAt = System.currentTimeMillis();
-            Library.WORK.execute(() -> {
+            Work.NET.execute(() -> {
                 TogetherData.loadSince(b0);
                 runOnUiThread(this::renderLater);
             });
@@ -1397,8 +1397,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         super.onResume();
         place = 4;
         Hangout.watch(refresh);
-        Party.openChanged = refresh;
-        TogetherData.changed = refresh;
+        Party.openChanged.add(refresh);
+        TogetherData.changed.add(refresh);
         Hangout.retry(); // (back from a website sign-in: now this TV can open the hangout)
         render(false); // back from the party or a game: the party card and who's on may have changed
     }
@@ -1406,8 +1406,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     @Override
     protected void onPause() {
         Hangout.unwatch(refresh);
-        if (Party.openChanged == refresh) Party.openChanged = null;
-        if (TogetherData.changed == refresh) TogetherData.changed = null;
+        Party.openChanged.remove(refresh);
+        TogetherData.changed.remove(refresh);
         TogetherData.markSeen(this); // the inbox was looked at
         super.onPause();
     }

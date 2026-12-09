@@ -126,8 +126,7 @@ final class StreamAway {
      */
     void keepGame() {
         if (!a.inFront || !Device.touch(a) || !a.game.ran() || a.game.ending() || at != 0 || PartyService.holdsGame(a)) return;
-        PartyService.holdGame(a, a.gameName);
-        PartyService.onSwiped = swiped;
+        PartyService.holdGame(a, a.gameName, swiped);
     }
 
     /** Back in time: picture and sound on a fresh connection (the same seats), mic and camera as they were. */

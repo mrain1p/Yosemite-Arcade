@@ -19,8 +19,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * The native library screens' link to RomM (milestone 6): which address answers, JSON with the app's
@@ -31,13 +29,9 @@ final class Library {
 
     private Library() { }
 
-    static final ExecutorService WORK = Executors.newFixedThreadPool(3);
     /** Changes the player makes (favorites, collections, a game's status): one at a time, so RomM gets them in the
-     *  order they were pressed. On WORK, a quick add-then-remove could land as remove-then-add. */
-    static final ExecutorService WRITES = Executors.newSingleThreadExecutor();
-    /** For work that may take minutes (RomM's slow game rows and whoever waits for them): never one of WORK's three. */
-    static final ExecutorService SLOW = Executors.newCachedThreadPool();
-    private static final ExecutorService PICS = Executors.newFixedThreadPool(4);
+     *  order they were pressed. On a pool, a quick add-then-remove could land as remove-then-add. */
+    static final java.util.concurrent.Executor WRITES = Work.lane("arcade-writes", Work.SOON);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     // Decoded covers kept in memory. Half the size on 32-bit TVs, which run short of memory first.
     private static final LruCache<String, Bitmap> MEM = new LruCache<String, Bitmap>(
@@ -450,7 +444,7 @@ final class Library {
         if (o == null || sv == null || sv.remote != null || sv.local == null) return;
         synchronized (AWAY_TRIED) { if (!AWAY_TRIED.add(sv.id + "|" + o)) return; }
         final Context app = c.getApplicationContext();
-        SLOW.execute(() -> {
+        Work.SLOW.execute(() -> {
             Romm.Probe a = Romm.probe(o, 6000), h = Romm.probe(sv.local, 6000);
             boolean same = a.isRomm && h.isRomm && a.fingerprint != null && a.fingerprint.equals(h.fingerprint);
             DebugLog.add(app, DebugLog.EVENT, "Library: " + from + "'s app names this server's away address: "
@@ -582,7 +576,7 @@ final class Library {
         final int g = pictures;
         if (path == null || path.isEmpty() || b == null) { failLater(v, key, failed); return; }
         final Context app = c.getApplicationContext();
-        PICS.execute(() -> {
+        Work.PICS.execute(() -> {
             if (!key.equals(v.getTag())) return; // scrolled away already
             final Bitmap bm = HomeData.image(app, b, path, 1, h); // sized by its height alone
             if (bm == null || bm.getHeight() <= 0) { failLater(v, key, failed); return; }
@@ -615,7 +609,7 @@ final class Library {
         final int g = pictures;
         if (path == null || path.isEmpty() || b == null) { failLater(v, key, failed); return; }
         final Context app = c.getApplicationContext();
-        PICS.execute(() -> {
+        Work.PICS.execute(() -> {
             if (!key.equals(v.getTag())) return; // scrolled away already
             Bitmap got = HomeData.image(app, b, path, w, h);
             if (got == null) { failLater(v, key, failed); return; }
@@ -649,7 +643,7 @@ final class Library {
         final int g = pictures;
         if (path == null || path.isEmpty() || b == null) { done.got(null); return; }
         final Context app = c.getApplicationContext();
-        PICS.execute(() -> {
+        Work.PICS.execute(() -> {
             Bitmap got = HomeData.image(app, b, path, w, h);
             final Bitmap bm = got == null ? null : whole ? whole(got, w, h) : got;
             keep(g, key, bm);

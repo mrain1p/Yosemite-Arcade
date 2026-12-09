@@ -630,17 +630,8 @@ final class SettingsKit {
         return false;
     }
 
-    // ---- the Settings screens' worker, and words they share ------------------------------------------------
-
-    /**
-     * The Settings screens' own background thread pool: their checks must not wait behind the library's slow RomM
-     * queries on Library.WORK (those can take minutes).
-     */
-    static final java.util.concurrent.ExecutorService BG = java.util.concurrent.Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "arcade-settings");
-        t.setDaemon(true);
-        return t;
-    });
+    // ---- words the Settings screens share (their checks run on Work.SOON: never behind the library's slow RomM
+    // queries on Work.NET, which can take minutes) ----------------------------------------------------------------
 
     static String time(Context c, long when) {
         return android.text.format.DateFormat.getTimeFormat(c).format(new java.util.Date(when));

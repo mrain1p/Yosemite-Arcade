@@ -200,7 +200,7 @@ final class IdleScreen {
         if (loading) return;
         loading = true;
         final android.content.Context app = a.getApplicationContext();
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             List<Library.Game> got = new ArrayList<>();
             String r = base + "/api/roms?";
             try {
@@ -255,7 +255,7 @@ final class IdleScreen {
             final String base = gamesBase;
             final int w = px(a, 360), h = px(a, 480);
             final android.content.Context app = a.getApplicationContext();
-            Library.WORK.execute(() -> {
+            Work.NET.execute(() -> {
                 Bitmap bm = HomeData.image(app, base, g.cover, w, h);
                 MAIN.post(() -> {
                     if (stopped) return;

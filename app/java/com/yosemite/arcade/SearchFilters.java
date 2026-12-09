@@ -248,7 +248,7 @@ final class SearchFilters {
             // not read yet (or the server has none): ask, then come back here
             Toasts.show(a, isGenre ? "Getting the genres from your server…" : "Getting the regions from your server…");
             final Store.Server s = new Store(a).active();
-            Library.WORK.execute(() -> {
+            Work.NET.execute(() -> {
                 loadValues(Library.base(s));
                 a.runOnUiThread(() -> {
                     if (a.isFinishing()) return;

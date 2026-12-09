@@ -57,7 +57,7 @@ final class ServerCheck {
             st.meKnown = had.meKnown; st.consoles = had.consoles; st.games = had.games; st.checkedAt = had.checkedAt;
         }
         last = st;
-        SettingsKit.BG.execute(() -> {
+        Work.SOON.execute(() -> {
             try {
                 String[] version = {""};
                 int home = s.local == null ? -1 : timed(s.local, version);

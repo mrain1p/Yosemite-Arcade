@@ -213,7 +213,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         Device.turn(this); // the Fold opened or closed while another screen was in front (a TV stays sideways)
         Toasts.reattach(this); // a toast from the screen before stays up here
         inFront = true;
-        Phones.onNewCode = newCode;
+        Phones.onNewCode.add(newCode);
         nativeRom = -1; // back from a stream: pressing Stream again right away is a new press, not a repeat
         pageAudio.resume();
         main.removeCallbacks(leaveStack);
@@ -256,7 +256,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         music.pause();
         pads.releaseAll(); // never leave a button "held" in the game
         inFront = false;
-        if (Phones.onNewCode == newCode) Phones.onNewCode = null;
+        Phones.onNewCode.remove(newCode);
         pageAudio.pause(); // the page pauses; its sound output opens again with the first chunk after resume
         if (web != null) web.onPause();
         super.onPause();

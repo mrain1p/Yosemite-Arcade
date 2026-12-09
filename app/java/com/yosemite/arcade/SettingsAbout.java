@@ -232,7 +232,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
         LinearLayout sizes = ui.seg(Store.PICTURE_CACHE_NAMES, Store.indexOf(Store.PICTURE_CACHE, store.pictureCacheMb(), 3), i -> {
             store.setPictureCacheMb(Store.PICTURE_CACHE[i]);
             // a smaller size deletes the oldest pictures now: thousands of files on a slow TV, so on a worker (ST-D5)
-            SettingsKit.BG.execute(() -> {
+            Work.SOON.execute(() -> {
                 ImageCache.shared(a);
                 CoreCache.shared(a); // Off keeps no emulator files either
                 a.runOnUiThread(() -> { if (!a.isFinishing()) showCacheUse(); });
@@ -251,7 +251,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
         final TextView sub = cacheSub;
         final View bar = cacheBar;
         final int maxMb = store.pictureCacheMb();
-        SettingsKit.BG.execute(() -> {
+        Work.SOON.execute(() -> {
             final long mb = ImageCache.shared(a).usedBytes() / (1024 * 1024);
             a.runOnUiThread(() -> {
                 String max = maxMb == 0 ? "off" : Store.PICTURE_CACHE_NAMES[Store.indexOf(Store.PICTURE_CACHE, maxMb, 3)];
@@ -262,14 +262,14 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
     }
 
     private void clearCache() {
-        SettingsKit.BG.execute(() -> {
+        Work.SOON.execute(() -> {
             final long mb = ImageCache.shared(a).usedBytes() / (1024 * 1024);
             // the emulator cores in-browser games start with (CoreCache) go with it
             final long coreMb = CoreCache.shared(a).usedBytes() / (1024 * 1024);
             String what = mb + " MB of box art and screenshots" + (coreMb > 0 ? ", and " + coreMb
                     + " MB of emulator files for in-browser games" : "") + ". They load again as you browse.";
             a.runOnUiThread(() -> Dlg.confirm(a, "Clear the picture cache?", what,
-                    "Cancel", "Clear", false, () -> SettingsKit.BG.execute(() -> {
+                    "Cancel", "Clear", false, () -> Work.SOON.execute(() -> {
                         ImageCache.shared(a).clear();
                         CoreCache.shared(a).clear();
                         a.runOnUiThread(() -> { Toasts.show(a, "Picture cache cleared", Toasts.OK); showCacheUse(); });

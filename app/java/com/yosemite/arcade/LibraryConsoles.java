@@ -191,7 +191,7 @@ final class LibraryConsoles {
 
     /** RomM picks a game matching {@code query} (null: any); its page opens if this screen is still in front. */
     void pickRandom(final String base, final String query) {
-        HomeFeed.NOW.execute(() -> {
+        Work.SOON.execute(() -> {
             HomeFeed.Detail d = HomeFeed.random(base, query);
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || PlayingWatch.front() != a) return; // (late: never over something started meanwhile)

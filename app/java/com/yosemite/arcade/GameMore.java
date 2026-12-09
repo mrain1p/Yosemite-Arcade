@@ -212,7 +212,7 @@ final class GameMore {
             moreHint.setText("Asking your server…");
             final int want = a.moreTab, rid = a.romId;
             final String b = a.base;
-            Library.WORK.execute(() -> {
+            Work.NET.execute(() -> {
                 final GameData.Shelf got = GameData.shelf(b, tab[1], rid);
                 a.runOnUiThread(() -> {
                     if (a.isFinishing() || rid != a.romId) return; // another game's page by now

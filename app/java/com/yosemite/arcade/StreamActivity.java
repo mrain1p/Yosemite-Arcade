@@ -269,7 +269,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         main.removeCallbacks(statsTick);
         main.postDelayed(statsTick, 1000);
         Hangout.listen(hang);
-        Party.gameLines = partyLines;
+        Party.gameLines.add(partyLines);
         if (touchPad != null) touchPad.resume(); // (a folding phone's hinge is listened to while the game shows)
         stepAway.resumed(); // an Allow on the "can I join?" notification, or the ask card for one that came while away
     }
@@ -355,7 +355,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     @Override
     protected void onPause() {
         inFront = false;
-        if (Party.gameLines == partyLines) Party.gameLines = null;
+        Party.gameLines.remove(partyLines);
         Hangout.unlisten(hang);
         pads.releaseAll();
         StreamInput in = input;
@@ -464,8 +464,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (touchPad != null) touchPad.stop();
         if (notes != null) notes.stop();
         if (Device.touch(this)) { // the game keeper lets go (the party's notification, or none)
-            if (PartyService.onSwiped == stepAway.swiped) PartyService.onSwiped = null;
-            PartyService.dropGame(this);
+            PartyService.dropGame(this); // (the swiped hook goes with the keeper)
         }
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).unregisterInputDeviceListener(deviceListener);
         workThread.quitSafely();
@@ -3411,7 +3410,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (link != null) m.add(m.qrBlock(Ui.qr(link, 360), "Phones", talkPage ? "Scan to play or talk" : "Scan to play", "Lost the page? Scan again.",
                 () -> PlayMenu.bigQr(this, talkPage ? "Scan to play or talk from a phone" : "Scan to play from a phone", link)));
         // (drawn again when the check finds a code, or the page that can talk)
-        if (!party.phoneProbed) Library.WORK.execute(() -> { party.findPhonePage(); main.post(() -> {
+        if (!party.phoneProbed) Work.NET.execute(() -> { party.findPhonePage(); main.post(() -> {
             if (panel == m && m.top() == null && menuTab == 1 && (link == null ? party.phoneLink() != null : party.phonePage != null)) { fillMenu(m); m.ready(); } }); });
 
         m.head("More");
@@ -4423,7 +4422,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (!show) { if (nobodyNote != null) nobodyNote.setVisibility(View.GONE); return; }
         if (!party.phoneProbed && !nobodyProbing) { // the menu's code needs the phone-page check: once, off the main thread
             nobodyProbing = true;
-            Library.WORK.execute(() -> { party.findPhonePage(); main.post(() -> { nobodyProbing = false; nobodyNote(); }); });
+            Work.NET.execute(() -> { party.findPhonePage(); main.post(() -> { nobodyProbing = false; nobodyNote(); }); });
         }
         // under the loading screen and the menu: they cover it by themselves
         nobodyNote = Overlays.nobodyCard(this, root, root.indexOfChild(launch), nobodyNote, party.phoneLink());

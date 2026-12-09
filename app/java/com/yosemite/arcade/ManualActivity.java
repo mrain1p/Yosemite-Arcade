@@ -119,7 +119,7 @@ public class ManualActivity extends TvActivity {
         arrows();
 
         final String url = getIntent().getStringExtra(EXTRA_URL);
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             File f = url == null ? null : fetch(url);
             if (f == null) { runOnUiThread(() -> { if (!isFinishing()) status.setText("Couldn't get the manual from your server"); }); return; }
             try {

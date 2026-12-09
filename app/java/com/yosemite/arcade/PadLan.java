@@ -167,7 +167,7 @@ final class PadLan implements PadConn {
             case LanWords.Heard.WAIT: between = true; l.lobby(true); break;
             case LanWords.Heard.GAME:
                 between = false;
-                Library.WORK.execute(() -> {
+                Work.NET.execute(() -> {
                     Info i = info();
                     main.post(() -> {
                         if (stopped) return;
@@ -186,7 +186,7 @@ final class PadLan implements PadConn {
 
     /** Main thread, after a reconnect: the running game's face and name; between games the TV's "wait" already says so. */
     private void refresh() {
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             Info i = info();
             main.post(() -> {
                 if (stopped || i == null || i.code != 200 || i.game.isEmpty()) return;
