@@ -484,6 +484,10 @@ TVs on an older version still work in the same party; they just don't show other
 - **A long message shows whole.** The corner card grows up to five lines and stays longer. Cards that arrive together stack instead of covering each other.
 - **Fixed:** pressing Back while the controller button at the top was picked closed the app; with only the remote, a party said you were player 1 and then had you watching (the TV's built-in remote was taken for a controller); a guest with only the remote was listed twice; messages could stop arriving after two TVs opened the app at the same moment.
 
+## 0.27.7 (2026-12-04)
+
+- The game menu has Game and Party tabs, and every screen shows the same seats. Players & controllers follows the party while it is open, and says when a host with only the remote watches the party's game.
+
 ## 0.27.6 (2026-12-04)
 
 - **Favorite from anywhere.** On any cover, the quick button (Y on a controller, play / pause on a remote) adds the game to your favorites or takes it out. A heart shows on the cover. "Play now" moved to the first row of the hold-OK menu.
@@ -619,6 +623,10 @@ A top-to-bottom review of the app, and everything it found.
 ## 0.25.0 (2026-12-03)
 
 - VersionCode 64 (0.24.5 took 63)
+
+## 0.24.5 (2026-12-03)
+
+- Fire TV fixes; a GameCube save state starts the game
 
 ## 0.24.4 (2026-12-03)
 
@@ -799,3 +807,19 @@ A top-to-bottom review of the app, and everything it found.
 ## 0.8.4 (2026-11-29)
 
 - Smooth stream sound on TVs with large audio buffers
+
+## 0.8.3 (2026-11-29)
+
+- Streams on 4K TVs stay at 1080p (asking for more ran the TV out of memory within a minute)
+
+## 0.8.2 (2026-11-28)
+
+- Smoother menus on TVs; a 1080p picture on 4K TVs; an N64 game that can't start in the TV's browser offers the stream instead
+
+## 0.8.1 (2026-11-28)
+
+- Faster response to the remote; This TV under Updates & about checks the device and gives advice
+
+## 0.8.0 (2026-11-28)
+
+- First release: a home screen for RomM on the TV, the remote and controllers, streams and in-browser games with a game menu, one form for home and away addresses, phone sign-in, and checked updates from GitHub

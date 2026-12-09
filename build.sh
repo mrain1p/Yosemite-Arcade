@@ -1,100 +1,126 @@
 #!/usr/bin/env bash
-# Builds YosemiteArcade.apk without Gradle: aapt2 -> javac -> d8 -> zipalign -> apksigner
-# (same pipeline as build.ps1 and Wave TV's build.ps1).
+# Builds YosemiteArcade.apk without Gradle, step for step the same as build.ps1 (keep the two in step):
+#   aapt2 compile -> aapt2 link -> javac -> d8 -> zipalign -> apksigner
 #
-# Env:
-#   ANDROID_BT   build-tools dir   (default: newest under $ANDROID_HOME/build-tools, else /opt/android/android-15)
-#   ANDROID_JAR  platform jar      (default: $ANDROID_HOME/platforms/android-34/android.jar, else /opt/android/android-34/android.jar)
-#   LIBS_DIR     androidx libs dir (default: ./libs when tests/libs.sh filled it, else /opt/libs: webkit-1.18.0/,
-#                core-1.1.0/, zxing-core, jspecify, annotation-1.8.1.jar)
-#   ANDROID_NDK  NDK dir (optional; default: newest under $ANDROID_HOME/ndk). Builds the native sound library
-#                app/jni/arcadeaudio.c (AAudio low-latency output for streams); without an NDK it's skipped
-#                and the app uses Java's AudioTrack instead (more sound delay).
-#   ARCADETV_KEYSTORE / ARCADETV_KEYSTORE_PASS  signing key: only ever the app's own. Without it the build
-#                refuses to start; it never makes a key of its own.
+# Needs (found by tests/_env.sh, which says what is missing):
+#   - JDK 17+          (JAVA_HOME, or javac on the PATH)
+#   - Android SDK      (ANDROID_HOME / ANDROID_SDK_ROOT / ~/Android/Sdk / ~/Library/Android/sdk)
+#       build-tools 35+   (34's d8 crashes on androidx.webkit 1.18:  sdkmanager "build-tools;35.0.0")
+#       platforms;android-34
+#   - Internet on first run: the libraries in libs.txt are downloaded into ./libs and checked (tests/libs.sh).
+#   - Optional: an NDK (ANDROID_NDK, else the newest in the SDK) for the native sound library, app/jni/arcadeaudio.c
+#     (AAudio low-latency output for streams). Without one it's skipped and the app uses Java's AudioTrack instead.
 #
-#   ./build.sh --store   builds YosemiteArcade-store.apk, the copy for an app store: the same code, with the
-#                        permission to install a download left out of its manifest. Without it the app never
-#                        looks for or installs its own updates (Updates.own); the store does that.
-#   ./build.sh --bundle  builds YosemiteArcade.aab, the store copy as an app bundle: the form Google Play
-#                        takes (it refuses an APK from a new app). Same steps up to d8, then bundletool and
-#                        jarsigner in place of zipalign and apksigner. Signed with the same key, which Play
-#                        treats as the upload key. bundletool is fetched once into $LIBS_DIR.
+# Signing: ./arcadetv-test.keystore with the password from ARCADETV_KEYSTORE_PASS, else ./.keystore-pass.
+# Builds must be signed with this same key to install over the copy already on the TV. Without that key the
+# build refuses to start; it never makes a key of its own.
+#
+#   ./build.sh --store     builds YosemiteArcade-store.apk, the copy for an app store: the same code, with the
+#                          permission to install a download left out of its manifest. Without it the app never
+#                          looks for or installs its own updates (Updates.own); the store does that.
+#   ./build.sh --bundle    builds YosemiteArcade.aab, the store copy as an app bundle: the form Google Play
+#                          takes (it refuses an APK from a new app). Same steps up to d8, then bundletool and
+#                          jarsigner in place of zipalign and apksigner. Signed with the same key, which Play
+#                          treats as the upload key. bundletool is fetched once into ./libs like the libraries.
+#   ./build.sh --unsigned  builds YosemiteArcade-unsigned.apk, not signed and needing no key: for CI, which checks
+#                          that the whole pipeline (d8, the native library, packaging) still works.
 #
 # The store copies build in ./build-store, so they never disturb a normal build in ./build.
 set -euo pipefail
-store=0; bundle=0
+store=0; bundle=0; unsigned=0
 for a in "$@"; do
   case "$a" in
     --store) store=1 ;;
     --bundle) bundle=1; store=1 ;;
-    *) echo "usage: ./build.sh [--store | --bundle]" >&2; exit 2 ;;
+    --unsigned) unsigned=1 ;;
+    *) echo "usage: ./build.sh [--store | --bundle | --unsigned]" >&2; exit 2 ;;
   esac
 done
 root="$(cd "$(dirname "$0")" && pwd)"
 app="$root/app"
 if [ "$store" = 1 ]; then build="$root/build-store"; else build="$root/build"; fi
-sdk="${ANDROID_HOME:-/nonexistent}"
-BT="${ANDROID_BT:-$(ls -d "$sdk"/build-tools/* 2>/dev/null | sort -V | tail -1 || true)}"; BT="${BT:-/opt/android/android-15}"
-JAR="${ANDROID_JAR:-$sdk/platforms/android-34/android.jar}"; [ -f "$JAR" ] || JAR=/opt/android/android-34/android.jar
-LIBS="${LIBS_DIR:-$root/libs}"; [ -f "$LIBS/webkit-1.18.0/classes.jar" ] || LIBS=/opt/libs
-KS="${ARCADETV_KEYSTORE:-$root/arcadetv-test.keystore}"
-: "${ARCADETV_KEYSTORE_PASS:?set ARCADETV_KEYSTORE_PASS}"
 # Only ever the app's own key: a build signed with any other can't install over the copy on a TV or phone
 # (every installed copy would have to be uninstalled). So no key here means no build, never a fresh key.
-if [ ! -f "$KS" ]; then
-  echo "No signing key at $KS. Builds are only signed with the app's own key: copy arcadetv-test.keystore in" >&2
-  echo "unchanged from the main checkout (or point ARCADETV_KEYSTORE at it). Never make a new key." >&2
+ks="$root/arcadetv-test.keystore"
+if [ "$unsigned" = 0 ] && [ ! -f "$ks" ]; then
+  echo "No signing key at $ks. Builds are only signed with the app's own key: copy arcadetv-test.keystore" >&2
+  echo "and .keystore-pass in unchanged from the main checkout. Never make a new key." >&2
   exit 1
 fi
 
-libjars=("$LIBS/webkit-1.18.0/classes.jar" "$LIBS/core-1.1.0/classes.jar" "$LIBS/zxing-core-3.5.3.jar")
-cp_compile="$JAR:$LIBS/annotation-1.8.1.jar:$LIBS/jspecify-1.0.0.jar:$(IFS=:; echo "${libjars[*]}")"
+# ---- tools and libraries ---------------------------------------------------------------------------------
+need_bundle="$bundle"
+# shellcheck source=tests/_env.sh
+. "$root/tests/_env.sh"
+echo "JDK:        $(dirname "$(dirname "$JAVAC")")"
+echo "SDK:        $SDK"
+echo "BuildTools: $BT"
 
-if [ "$bundle" = 1 ]; then
-  bundletool="$(ls "$LIBS"/bundletool-all-*.jar 2>/dev/null | sort -V | tail -1 || true)"
-  if [ -z "$bundletool" ]; then
-    bundletool="$LIBS/bundletool-all-1.18.3.jar"
-    echo "  downloading $(basename "$bundletool")"
-    curl -fsSL -o "$bundletool.part" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
-    mv "$bundletool.part" "$bundletool"
-  fi
+# ---- signing password ----------------------------------------------------------------------------------
+ks_pass=""
+if [ "$unsigned" = 0 ]; then
+  ks_pass="${ARCADETV_KEYSTORE_PASS:-}"
+  if [ -z "$ks_pass" ] && [ -f "$root/.keystore-pass" ]; then ks_pass="$(tr -d '\r\n' < "$root/.keystore-pass")"; fi
+  [ -n "$ks_pass" ] || { echo "No keystore password: set ARCADETV_KEYSTORE_PASS or create .keystore-pass" >&2; exit 1; }
 fi
+# The signers read it from the environment of their own command only, never the command line.
 
-rm -rf "$build"; mkdir -p "$build/gen" "$build/obj" "$build/dex"
+# ---- build -------------------------------------------------------------------------------------------------
+rm -rf "$build"
+# a file held open leaves old classes behind, and they would be packed into the app
+[ ! -e "$build/obj" ] || { echo "Couldn't empty $build (a file in it is in use?): close what holds it and build again." >&2; exit 1; }
+mkdir -p "$build/gen" "$build/obj" "$build/dex" "$build/notices"
 
-echo "[1/6] aapt2 compile"
-"$BT/aapt2" compile --dir "$app/res" -o "$build/res.zip"
+echo; echo "[1/6] aapt2 compile"
+"$AAPT2" compile --dir "$app/res" -o "$build/res.zip"
+
 echo "[2/6] aapt2 link"
-manifest="$app/AndroidManifest.xml"; out="$root/YosemiteArcade.apk"
+manifest="$app/AndroidManifest.xml"
 if [ "$store" = 1 ]; then
-  grep -v -e 'REQUEST_INSTALL_PACKAGES' -e '<!-- in-app updates' "$manifest" > "$build/AndroidManifest.xml"
-  manifest="$build/AndroidManifest.xml"; out="$root/YosemiteArcade-store.apk"
+  sed -E '/<!--[^\r]*in-app updates/d; /<uses-permission android:name="android\.permission\.REQUEST_INSTALL_PACKAGES" \/>/d' \
+    "$manifest" > "$build/AndroidManifest.xml"
+  if cmp -s "$manifest" "$build/AndroidManifest.xml" || grep -q REQUEST_INSTALL_PACKAGES "$build/AndroidManifest.xml"; then
+    echo "Store build: the install permission line was not found in the manifest as expected" >&2; exit 1
+  fi
+  manifest="$build/AndroidManifest.xml"
   echo "  store build: no install permission, no self-update"
 fi
+# the libraries' licences go inside the app (Settings, Updates & about, Third-party licences reads them there)
+cp "$root/THIRD-PARTY-NOTICES" "$build/notices/third-party-notices.txt"
 # a bundle carries its resources and manifest as protobuf, not in the binary form an APK uses
 if [ "$bundle" = 1 ]; then linked="$build/proto.apk"; form=(--proto-format); else linked="$build/unsigned.apk"; form=(); fi
-"$BT/aapt2" link ${form[@]+"${form[@]}"} -o "$linked" -I "$JAR" --manifest "$manifest" \
-  -R "$build/res.zip" --java "$build/gen" -A "$app/assets" --auto-add-overlay
+"$AAPT2" link ${form[@]+"${form[@]}"} -o "$linked" -I "$ANDROID_JAR" --manifest "$manifest" \
+  -R "$build/res.zip" --java "$build/gen" -A "$app/assets" -A "$build/notices" --auto-add-overlay
+
 echo "[3/6] javac"
-find "$app/java" "$build/gen" -name '*.java' > "$build/sources.txt"
-javac --release 8 -nowarn -Xlint:-options -encoding UTF-8 -classpath "$cp_compile" -d "$build/obj" @"$build/sources.txt"
+# an argument file with quotes: the project path may contain spaces
+find "$app/java" "$build/gen" -name '*.java' | nplist | sed 's/.*/"&"/' > "$build/sources.txt"
+"$JAVAC" --release 8 -nowarn -Xlint:-options -encoding UTF-8 -classpath "$BUILD_CP" -d "$build/obj" "@$(np "$build/sources.txt")"
+
 echo "[4/6] d8"
-find "$build/obj" -name '*.class' > "$build/classes.txt"
-"$BT/d8" --release --min-api 24 --lib "$JAR" --classpath "$LIBS/annotation-1.8.1.jar" --classpath "$LIBS/jspecify-1.0.0.jar" \
-  --output "$build/dex" @"$build/classes.txt" "${libjars[@]}"
+# one jar of app classes keeps the d8 command line short
+"$JAR" cf "$build/app-classes.jar" -C "$build/obj" .
+d8_cp=(); for j in "${COMPILE_JARS[@]}"; do d8_cp+=(--classpath "$j"); done
+"$D8" --release --min-api 24 --lib "$ANDROID_JAR" "${d8_cp[@]}" --output "$build/dex" "$build/app-classes.jar" "${APP_JARS[@]}"
+
 echo "[4b] native sound library (NDK)"
-NDK="${ANDROID_NDK:-$(ls -d "${ANDROID_HOME:-/nonexistent}"/ndk/* 2>/dev/null | sort -V | tail -1 || true)}"
+# Built for API 26 (AAudio's first release); on older Android the app can't load it and uses Java's AudioTrack.
+native=0
 if [ -n "$NDK" ] && [ -d "$NDK/toolchains/llvm/prebuilt" ]; then
   cc="$(ls -d "$NDK"/toolchains/llvm/prebuilt/*/bin | head -1)"
-  for pair in armeabi-v7a:armv7a-linux-androideabi26 arm64-v8a:aarch64-linux-android26               x86:i686-linux-android26 x86_64:x86_64-linux-android26; do
+  for pair in armeabi-v7a:armv7a-linux-androideabi26 arm64-v8a:aarch64-linux-android26 \
+              x86:i686-linux-android26 x86_64:x86_64-linux-android26; do
     abi="${pair%%:*}"; triple="${pair#*:}"
     mkdir -p "$build/native/lib/$abi"
-    "$cc/$triple-clang" -shared -fPIC -O2 -Wall -Werror -std=c11 -Wl,-z,max-page-size=16384       -o "$build/native/lib/$abi/libarcadeaudio.so" "$app/jni/arcadeaudio.c" -laaudio -llog
+    clang="$(_tool "$cc/$triple-clang")" || { echo "native build failed: no $triple-clang in $cc" >&2; exit 1; }
+    "$clang" -shared -fPIC -O2 -Wall -Werror -std=c11 -Wl,-z,max-page-size=16384 \
+      -o "$build/native/lib/$abi/libarcadeaudio.so" "$app/jni/arcadeaudio.c" -laaudio -llog \
+      || { echo "native build failed ($abi)" >&2; exit 1; }
   done
+  native=1
   echo "  NDK $(basename "$NDK"): armeabi-v7a, arm64-v8a, x86, x86_64"
 else
-  echo "  WARNING: no Android NDK (set ANDROID_NDK): streams will use Java audio (higher delay)" >&2
+  echo '  WARNING: no Android NDK found (sdkmanager "ndk;30.0.16248370"): streams will use Java audio (higher delay).' >&2
 fi
 
 if [ "$bundle" = 1 ]; then
@@ -102,34 +128,45 @@ if [ "$bundle" = 1 ]; then
   # One module, "base": the linked output laid out the way a bundle wants it.
   stage="$build/staging"; ex="$build/extracted"
   mkdir -p "$stage/manifest" "$stage/dex" "$ex"
-  (cd "$ex" && unzip -q "$build/proto.apk")
+  (cd "$ex" && "$JAR" xf "$build/proto.apk")
   mv "$ex/AndroidManifest.xml" "$stage/manifest/AndroidManifest.xml"
   mv "$ex/resources.pb" "$stage/resources.pb"
   for d in res assets; do if [ -d "$ex/$d" ]; then mv "$ex/$d" "$stage/$d"; fi; done
   cp "$build"/dex/classes*.dex "$stage/dex/"
-  if [ -d "$build/native/lib" ]; then cp -R "$build/native/lib" "$stage/lib"; fi
-  (cd "$stage" && zip -qr "$build/base.zip" .)
+  if [ "$native" = 1 ]; then cp -R "$build/native/lib" "$stage/lib"; fi
+  # jar, not zip: the same tool on every system, and bundletool wants forward slashes in the zip
+  "$JAR" cMf "$build/base.zip" -C "$stage" .
   out="$root/YosemiteArcade.aab"
   # bundletool squeezes everything unless told otherwise, and SoundPool can only open a sound that is stored
   # as it is (aapt2 does that for an APK by itself). Without this the app stops at its first screen.
   printf '%s' '{"compression":{"uncompressedGlob":["res/raw/**"]}}' > "$build/bundle-config.json"
-  java -jar "$bundletool" build-bundle --modules="$build/base.zip" --output="$out" \
-    --config="$build/bundle-config.json" --overwrite
-  java -jar "$bundletool" validate --bundle="$out" >/dev/null
+  "$JAVA" -jar "$(np "$BUNDLETOOL")" build-bundle "--modules=$(np "$build/base.zip")" "--output=$(np "$out")" \
+    "--config=$(np "$build/bundle-config.json")" --overwrite
+  "$JAVA" -jar "$(np "$BUNDLETOOL")" validate "--bundle=$(np "$out")" >/dev/null
+
   echo "[6/6] sign (jarsigner)"
-  jarsigner -keystore "$KS" -storepass:env ARCADETV_KEYSTORE_PASS -keypass:env ARCADETV_KEYSTORE_PASS \
-    -digestalg SHA-256 -sigalg SHA256withRSA "$out" arcadetv >/dev/null
-  # jarsigner -verify also exits 0 on an unsigned file; only "jar verified." means it is signed
-  jarsigner -verify "$out" | grep '^jar verified' >/dev/null || { echo "bundle verify failed" >&2; exit 1; }
+  ARCADETV_KEYSTORE_PASS="$ks_pass" "$JARSIGNER" -keystore "$ks" -storepass:env ARCADETV_KEYSTORE_PASS \
+    -keypass:env ARCADETV_KEYSTORE_PASS -digestalg SHA-256 -sigalg SHA256withRSA "$out" arcadetv >/dev/null
+  # jarsigner -verify exits 0 on an unsigned file too: only "jar verified." says it is signed
+  "$JARSIGNER" -verify "$out" | grep -q '^jar verified' || { echo "bundle verify failed" >&2; exit 1; }
   echo "OK -> $out"
   exit 0
 fi
 
 echo "[5/6] package + zipalign"
-(cd "$build/dex" && zip -qj "$build/unsigned.apk" classes*.dex)
-if [ -d "$build/native/lib" ]; then (cd "$build/native" && zip -qr "$build/unsigned.apk" lib); fi
-"$BT/zipalign" -f -p 4 "$build/unsigned.apk" "$build/aligned.apk"
+(cd "$build/dex" && "$JAR" uf "$build/unsigned.apk" classes*.dex)
+if [ "$native" = 1 ]; then (cd "$build/native" && "$JAR" uf "$build/unsigned.apk" lib/*/libarcadeaudio.so); fi
+"$ZIPALIGN" -f -p 4 "$build/unsigned.apk" "$build/aligned.apk"
+
+if [ "$unsigned" = 1 ]; then
+  out="$root/YosemiteArcade-unsigned.apk"
+  cp "$build/aligned.apk" "$out"
+  echo "OK -> $out (not signed)"
+  exit 0
+fi
 echo "[6/6] sign"
-"$BT/apksigner" sign --ks "$KS" --ks-pass env:ARCADETV_KEYSTORE_PASS --ks-key-alias arcadetv \
-  --out "$out" "$build/aligned.apk"
-"$BT/apksigner" verify "$out" && echo "OK -> $out"
+if [ "$store" = 1 ]; then out="$root/YosemiteArcade-store.apk"; else out="$root/YosemiteArcade.apk"; fi
+ARCADETV_KEYSTORE_PASS="$ks_pass" "$APKSIGNER" sign --ks "$ks" --ks-pass env:ARCADETV_KEYSTORE_PASS \
+  --ks-key-alias arcadetv --out "$out" "$build/aligned.apk"
+"$APKSIGNER" verify "$out"
+echo "OK -> $out"

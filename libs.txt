@@ -1,0 +1,17 @@
+# The libraries the build uses. Fetched once into libs/ (git-ignored) by build.ps1 on Windows and by tests/libs.sh
+# (which build.sh and tests/ci.sh call) elsewhere; the checks read the same list. One line per file in libs/:
+#
+#   file  use  sha256  url
+#
+# use:  app      compiled against and packed into the app (their licences: THIRD-PARTY-NOTICES)
+#       compile  compiled against only (annotations), never packed
+#       bundle   the tool a bundle build (-Bundle / --bundle) needs; fetched only then
+# An .aar is a zip: its classes.jar is the file, and the sha256 is that jar's. A file whose sha256 differs is
+# refused, downloaded or cached. A new version: its url, a new file name, the new sha256 (Get-FileHash /
+# sha256sum on the file), and THIRD-PARTY-NOTICES.
+webkit-1.18.0.jar          app      2b8112e33c3d5a801628a59948a700875d52e368ac9ca0781a1c2bf295a836a2  https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/1.18.0/webkit-1.18.0.aar
+core-1.1.0.jar             app      6dad2c3643d2e11e8ccf63c9af57d3e36ed4cfa5caa1930f44f4f90f2990fd50  https://dl.google.com/dl/android/maven2/androidx/core/core/1.1.0/core-1.1.0.aar
+zxing-core-3.5.3.jar       app      8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82  https://repo1.maven.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar
+annotation-1.8.1.jar       compile  9aab326d9492800991854360ac248f493ce7f7c3183519309b78ace9e240f6f6  https://dl.google.com/dl/android/maven2/androidx/annotation/annotation-jvm/1.8.1/annotation-jvm-1.8.1.jar
+jspecify-1.0.0.jar         compile  1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab  https://repo1.maven.org/maven2/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.jar
+bundletool-all-1.18.3.jar  bundle   a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar

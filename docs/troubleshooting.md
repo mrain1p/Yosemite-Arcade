@@ -47,7 +47,7 @@ What each feature needs on the server, the TV and the network is in the
 | A controller does nothing | Open **Players & controllers**. A controller takes a seat when you press a button on it. "Test a controller" shows what the TV receives from it. |
 | "Pair a controller" opens the TV's settings | Pairing inside the app needs Android 12 or newer. Older TVs and Fire TV pair in their own Bluetooth settings. |
 | The phone can't open the code's page | Same Wi-Fi as the TV. The page lives on the TV, so it doesn't work from outside your home. |
-| The phone has no microphone or camera button | A browser page can't use them here. Install Yosemite Arcade on the phone. |
+| The phone has no microphone or camera button | The page the TV serves can't use them: a browser allows them only on an https address. Serve the phone page from your server's https address (see [The phone page on your server](../README.md#the-phone-page-on-your-server)), or install Yosemite Arcade on the phone. |
 
 ## Playing together
 

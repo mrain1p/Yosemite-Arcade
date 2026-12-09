@@ -10,17 +10,11 @@
 // "end" = leave. Buttons are W3C standard gamepad numbers (0 A, 1 B, 12-15 D-pad up/down/left/right).
 //
 // A healthy run prints "open", "TV: slot,N", one "tap ..." / "hold ..." line per step, and "closed".
+import { openHub, ts } from './lib/hub.mjs';
 const [,, urlArg, name = 'Tester', ...steps] = process.argv;
 if (!urlArg) { console.error('usage: node tests/device/ctlphone.mjs <hub url http://host:port/secret/> <name> <steps...>'); process.exit(2); }
-const url = urlArg.endsWith('/') ? urlArg : urlArg + '/';
-const ws = new WebSocket(url.replace(/^http/, 'ws') + 'ws');
-const t0 = Date.now(); const ts = () => ((Date.now() - t0) / 1000).toFixed(1) + 's';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-ws.onmessage = e => console.log(ts(), 'TV:', String(e.data));
-ws.onclose = () => { console.log(ts(), 'closed'); process.exit(0); };
-setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 10000);
-ws.onopen = async () => {
-  console.log(ts(), 'open'); ws.send('hello,' + name);
+openHub(urlArg, name, async (ws) => {
   for (const s of steps) {
     if (s.endsWith('s') && !isNaN(parseFloat(s))) await sleep(parseFloat(s) * 1000);
     else if (s[0] === 'b') { ws.send('b,' + s.slice(1) + ',1'); await sleep(100); ws.send('b,' + s.slice(1) + ',0'); await sleep(350); console.log(ts(), 'tap', s); }
@@ -28,4 +22,4 @@ ws.onopen = async () => {
     else if (s.startsWith('say:')) { ws.send('chat,' + s.slice(4).replace(/_/g, ' ')); console.log(ts(), 'said', s.slice(4)); }
     else if (s === 'end') { ws.close(); return; }
   }
-};
+});

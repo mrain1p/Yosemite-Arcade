@@ -88,7 +88,7 @@ Numbers from the emulator say nothing about a TV. Measure on the TV.
 
 All of these pretend to be a phone on the page the TV serves on the local network. They differ in how much of a real phone they bring along.
 
-The first three skip the page and speak the hub's little protocol straight over its websocket (`hello,<name>`, `b,<button>,<0|1>`, `a,<axis>,<value>`). They answer "does the TV seat a phone and act on its presses". They cannot tell you whether the page itself works.
+The first three skip the page and speak the hub's little protocol straight over its websocket (`hello,<name>`, `b,<button>,<0|1>`, `a,<axis>,<value>`). They answer "does the TV seat a phone and act on its presses". They cannot tell you whether the page itself works. Their shared connection code is in [`lib/hub.mjs`](lib/hub.mjs).
 
 **[`fakephone.mjs`](fakephone.mjs)** joins, prints everything the TV says, and taps A every 5 seconds until its time is up. The smoke test: does a phone get a seat, does it keep it between games, what does the TV tell it when a game starts or ends.
 
@@ -192,7 +192,7 @@ What none of these can tell you: how a pad feels under a thumb, touch on a real 
 
 ## Do messages and parties behave?
 
-Messages, invites and parties travel through one shared room on the server (a RomM netplay room, the "hangout"). These two join that room without being an app. Both need `ROMM_URL` and `ARCADE_TOKEN_FILE`, and at least one real device with the website sign-in that has opened the room. Both carry the room's name as a constant that must match `Hangout.NAME` in the app.
+Messages, invites and parties travel through one shared room on the server (a RomM netplay room, the "hangout"). These two join that room without being an app. Both need `ROMM_URL` and `ARCADE_TOKEN_FILE`, and at least one real device with the website sign-in that has opened the room. Finding and joining the room is in [`lib/hangout.mjs`](lib/hangout.mjs) (`twodevices.mjs` uses it too), with the room's name as a constant that must match `Hangout.NAME` in the app.
 
 **[`listener.mjs`](listener.mjs)** sits in the room silently and prints everything that reaches it. Messages are addressed to named people, so while two devices write to each other it should see nothing but the notes meant for everyone: in the room only a newcomer's first `here`, and privately (sent to each connection, the listener's too) `here` beacons, `party-open`, `party-closed` and `game-over`. Anything else is a leak. It proves what a third member receives, not what the two devices show.
 
@@ -234,7 +234,7 @@ node tests/device/selkies-probe.mjs <origin> <token> 10
 python tests/server/seatplay.py "manic miner" zxs shots/mm --keys "tap:space;tap:Return|wait:500|tap:Right"
 ```
 
-**[`wscapture.mjs`](wscapture.mjs)** looks at RomM's own **web** stream player inside the app's web view and records what it sends and receives: the reference for how the web player behaves, kept from when the native player was built against it. It says nothing about the native player, which reports its own numbers in the app's event log ("Native stream ended ...") and stats overlay.
+**[`wscapture.mjs`](wscapture.mjs)** (reference only) looks at RomM's own **web** stream player inside the app's web view and records what it sends and receives: the reference for how the web player behaves, kept from when the native player was built against it. It says nothing about the native player, which reports its own numbers in the app's event log ("Native stream ended ...") and stats overlay.
 
 ## What does the app show when the server misbehaves?
 

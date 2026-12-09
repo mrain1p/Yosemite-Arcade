@@ -13,7 +13,7 @@ import android.widget.TextView;
 
 /**
  * Settings › Updates & about (board SettingsUpdates): the update card (this screen's check, UpdateFlow's download),
- * this device, the event log, Debug mode, the picture cache.
+ * this device, the event log, Debug mode, the third-party licences (LicencesActivity), the picture cache.
  */
 final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
 
@@ -158,7 +158,10 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
             DebugLog.shareCopy(a, on); // the adb-readable copy of the event log follows Debug mode
             a.renderBody("debug", false);
         }));
-        kit.add(col, own ? kit.grid(16, 2, check, thisTv, errorsLink, debug) : kit.grid(16, 2, thisTv, errorsLink, debug), true);
+        View licences = key("licences", kit.link("Third-party licences", "The libraries inside the app", null, 84,
+                () -> a.startActivity(new Intent(a, LicencesActivity.class))));
+        kit.add(col, own ? kit.grid(16, 2, check, thisTv, errorsLink, debug, licences)
+                : kit.grid(16, 2, thisTv, errorsLink, debug, licences), true);
 
         if (store.debug()) kit.add(col, debugHelp(), false);
 

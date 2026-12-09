@@ -1,7 +1,7 @@
 package com.yosemite.arcade;
 
 /**
- * 2026-12-07: Michael's voice from his phone reached the emulator's game and was never heard. Android starts a
+ * 2026-12-07: The owner's voice from a phone reached the emulator's game and was never heard. Android starts a
  * streaming sound output only once the part of its buffer in use is full: 500 ms of room, and a queue that never goes
  * over 300 ms, so no friend's voice ever came out anywhere. VoiceFeed holds the part in use at what is queued until
  * sound comes out. The stand-in below follows Android's rule (AudioFlinger: a new or restarted track is "filling"

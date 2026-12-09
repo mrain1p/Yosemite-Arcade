@@ -35,6 +35,8 @@ function Test-ReleaseApk($apk) {
             return "the APK has no sound library for $abi (no Android NDK on this machine?). Streams would fall back to delayed sound."
         }
     }
+    # the libraries' licences travel with the app (Apache 2.0); Settings shows them from there
+    if ($names -notcontains 'assets/third-party-notices.txt') { return "the APK has no assets/third-party-notices.txt (build.ps1 copies THIRD-PARTY-NOTICES in)." }
     return $null
 }
 
