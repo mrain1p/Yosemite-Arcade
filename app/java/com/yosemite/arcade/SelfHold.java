@@ -1,7 +1,7 @@
 package com.yosemite.arcade;
 
 /**
- * Who holds your own picture's texture from a TV's webcam (LocalMedia.SelfTexture): the camera, from its start until
+ * Who holds your own picture's texture from a TV's webcam (SelfView.Texture): the camera, from its start until
  * it is closed, and at most one view at a time. It is let go once neither does, never while a view still shows it
  * (that view lets go of it later) nor while the camera still draws into it. Plain Java; any thread.
  */
