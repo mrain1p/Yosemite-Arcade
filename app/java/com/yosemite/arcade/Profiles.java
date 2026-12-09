@@ -11,7 +11,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -39,7 +41,8 @@ final class Profiles {
         long used;
     }
 
-    private static final Object LOCK = new Object();
+    /** The profiles are written under Auth.WHO, the lock of who is signed in: no change of who comes between a check and a write. */
+    private static final Object LOCK = Auth.WHO;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static SharedPreferences p(Context c) {
@@ -141,9 +144,7 @@ final class Profiles {
     static void sync(Context c, Store.Server s, String base) {
         if (s == null || base == null) return;
         // the sign-in RomM is asked with: its answer names this sign-in's person, and is filed under no other
-        final long epoch = Auth.whoEpoch();
-        final String askedToken = new Store(c).token(s.id);
-        final String askedCookies = cookiesNow(s).toString();
+        final Auth.Stamp asked = Auth.stamp(c, s);
         JSONObject me = Library.json(base + "/api/users/me");
         if (me == null) return;
         String name = RommApi.str(me, "username");
@@ -151,11 +152,11 @@ final class Profiles {
         if (name == null || name.isEmpty()) return;
         boolean someoneElse;
         synchronized (LOCK) {
-            String token = new Store(c).token(s.id);
-            JSONObject cookies = cookiesNow(s);
-            // a profile switch, "Add someone" or a sign-out came in between: the sign-in on the device is not the one
-            // that was asked with any more, so this answer is about nobody here now (the next screen asks again)
-            if (epoch != Auth.whoEpoch() || !same(askedToken, token) || !askedCookies.equals(cookies.toString())) return;
+            // a profile switch, "Add someone", a sign-out or a sign-in on RomM's page came in between: the sign-in on the
+            // device is not the one that was asked with any more, so this answer is about nobody here now (the next
+            // screen asks again)
+            if (!asked.still()) return;
+            Auth.SignIn now = Auth.now(c, s);
             List<Profile> l = list(c, s.id);
             String was = activeId(c, s.id);
             Profile f = find(l, uid, name);
@@ -178,8 +179,8 @@ final class Profiles {
             f.userId = uid;
             // never an empty sign-in over a kept one: a token with no cookie here (another server's switch cleared them
             // once) must not wipe the person's kept web sign-in (SI-D4)
-            if (token != null) f.token = token;
-            if (cookies.length() > 0) f.cookies = cookies;
+            if (now.token != null) f.token = now.token;
+            if (!now.cookies.isEmpty()) f.cookies = json(now.cookies);
             f.used = System.currentTimeMillis();
             write(c, s.id, l, f.id);
         }
@@ -198,8 +199,6 @@ final class Profiles {
     }
 
     /** Keeps the active person's sign-in and settings as they are now (before switching away or adding someone). */
-    private static boolean same(String a, String b) { return a == null ? b == null : a.equals(b); }
-
     private static void keepCurrent(Context c, Store.Server s) {
         synchronized (LOCK) {
             String id = activeId(c, s.id);
@@ -207,9 +206,8 @@ final class Profiles {
             List<Profile> l = list(c, s.id);
             for (Profile f : l) {
                 if (!f.id.equals(id)) continue;
-                JSONObject ck = cookiesNow(s);
-                String t = new Store(c).token(s.id);
-                if (ck.length() > 0 || t != null) { f.cookies = ck; f.token = t; } // signed out meanwhile: keep the last
+                Auth.SignIn now = Auth.now(c, s);
+                if (!now.cookies.isEmpty() || now.token != null) { f.cookies = json(now.cookies); f.token = now.token; } // signed out meanwhile: keep the last
                 f.prefs = prefsNow(c);
             }
             write(c, s.id, l, id);
@@ -218,21 +216,29 @@ final class Profiles {
 
     // ---- cookies + settings ------------------------------------------------------------------------------------
 
-    private static JSONObject cookiesNow(Store.Server s) {
+    /** A sign-in's cookies (Auth.SignIn) as a profile keeps them: origin -> {romm_session, romm_csrftoken}. */
+    private static JSONObject json(Map<String, Map<String, String>> cookies) {
         JSONObject out = new JSONObject();
-        android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
-        for (String a : Auth.addresses(s)) { // (also the https address RomM sent it to: a Secure cookie is only there, SI-D9)
-            String o = a == null ? null : Romm.origin(a);
-            String ck = o == null ? null : cm.getCookie(o);
-            if (ck == null || RommApi.cookie(ck, "romm_session") == null || out.has(o)) continue;
-            try {
-                JSONObject j = new JSONObject();
-                for (String n : Auth.ROMM_COOKIES) {
-                    String v = RommApi.cookie(ck, n);
-                    if (v != null) j.put(n, v);
-                }
-                out.put(o, j);
-            } catch (Exception ignored) { }
+        try {
+            for (Map.Entry<String, Map<String, String>> e : cookies.entrySet()) out.put(e.getKey(), new JSONObject(e.getValue()));
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    /** A profile's kept cookies as a sign-in's. */
+    private static Map<String, Map<String, String>> cookies(JSONObject j) {
+        Map<String, Map<String, String>> out = new LinkedHashMap<>();
+        java.util.Iterator<String> it = j.keys();
+        while (it.hasNext()) {
+            String origin = it.next();
+            JSONObject o = j.optJSONObject(origin);
+            if (o == null) continue;
+            Map<String, String> m = new LinkedHashMap<>();
+            for (String n : Auth.ROMM_COOKIES) {
+                String v = o.optString(n, null);
+                if (v != null) m.put(n, v);
+            }
+            out.put(origin, m);
         }
         return out;
     }
@@ -271,33 +277,23 @@ final class Profiles {
         }
     }
 
-    /** Replaces RomM's sign-in on this TV with f's (null = nobody), then runs then on the main thread. */
-    private static void putSignIn(Context c, Store.Server s, Profile f, Runnable then) {
-        final Context app = c.getApplicationContext();
-        // the token as Store keeps it, written at once: a switch ends this process soon
-        SharedPreferences.Editor e = p(app).edit();
-        if (f == null || f.token == null) e.remove("token_" + s.id); else e.putString("token_" + s.id, f.token);
-        Auth.whoChanges(e::commit); // (a token Auth.ensureToken approved for the one before is never kept after this)
-        Auth.load(app);
-        final android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
-        Auth.dropWeb(s); // this server's sign-in only: another server's stays (SI-D4)
-        MAIN.post(() -> {
-            if (f != null) {
-                java.util.Iterator<String> it = f.cookies.keys();
-                while (it.hasNext()) {
-                    String origin = it.next();
-                    JSONObject j = f.cookies.optJSONObject(origin);
-                    if (j == null) continue;
-                    for (String n : Auth.ROMM_COOKIES) {
-                        String v = j.optString(n, null);
-                        if (v != null) Auth.putCookie(origin, n, v);
-                    }
-                }
-            }
-            cm.flush();
-            Auth.shareBoth(s);
-            MAIN.post(then);
-        });
+    /**
+     * One step under the lock of who: to (null: nobody) becomes the active profile of l (null: as kept now), with their
+     * own settings and their sign-in, put in place by the one writer of who (Auth.replace: only this server's web
+     * sign-in, another server's stays, SI-D4). A library load answering meanwhile is about nobody here (its stamp is
+     * stale after the replace), so it can neither file the last person's settings under the next one nor make the last
+     * person active again (SI-D11); a token Auth.ensureToken approved for the one before is never kept after it.
+     * Then then runs on the main thread.
+     */
+    private static void become(Context c, Store.Server s, List<Profile> l, Profile to, String addingFrom, Runnable then) {
+        Context app = c.getApplicationContext();
+        synchronized (LOCK) {
+            write(app, s.id, l != null ? l : list(app, s.id), to == null ? null : to.id, addingFrom);
+            putPrefs(app, to == null ? null : to.prefs);
+            Auth.replace(app, s, to == null ? Auth.SignIn.nobody() : new Auth.SignIn(to.token, cookies(to.cookies)));
+        }
+        Auth.shareBoth(s);
+        MAIN.post(then);
     }
 
     // ---- switching, adding, removing ---------------------------------------------------------------------------
@@ -310,31 +306,27 @@ final class Profiles {
         Profile t = null;
         for (Profile f : list(a, s.id)) if (f.id.equals(profileId)) t = f;
         if (t == null) return;
-        // first of all: a library load in flight that answers now is about nobody here (sync's epoch check), so it
-        // can't file the last person's settings under the next one (SI-D11)
-        Auth.whoChanges(() -> { });
-        keepCurrent(a, s);
         DebugLog.add(a, DebugLog.EVENT, "Profiles: switching to " + t.name);
         // a party isn't carried over to another person: the others see us leave
         boolean partying = Party.in();
         if (partying) Party.leave();
-        final Profile to = t;
-        synchronized (LOCK) { write(a, s.id, list(a, s.id), to.id); }
-        putPrefs(a, to.prefs);
-        putSignIn(a, s, to, () -> MAIN.postDelayed(() -> restart(a), partying ? 800 : 0));
+        synchronized (LOCK) { // (the last person kept as they are in the same step)
+            keepCurrent(a, s);
+            become(a, s, null, t, null, () -> MAIN.postDelayed(() -> restart(a), partying ? 800 : 0));
+        }
     }
 
     /** Before "+": the current person is kept and the TV is signed out, ready for someone new to sign in. */
     static void startAdding(Activity a) {
         Store.Server s = new Store(a).active();
         if (s == null) return;
-        keepCurrent(a, s);
-        adding = activeId(a, s.id);
-        synchronized (LOCK) { write(a, s.id, list(a, s.id), null, adding); } // nobody until the new person signs in
         DebugLog.add(a, DebugLog.EVENT, "Profiles: adding someone");
         if (Party.in()) Party.leave(); // the picker asked first: signing this person out takes them out of it
-        putPrefs(a, null);
-        putSignIn(a, s, null, () -> { });
+        synchronized (LOCK) { // (the person kept as they are in the same step)
+            keepCurrent(a, s);
+            adding = activeId(a, s.id);
+            become(a, s, null, null, adding, () -> { }); // nobody until the new person signs in
+        }
     }
 
     /** The profile to go back to when adding was cancelled. */
@@ -352,9 +344,7 @@ final class Profiles {
         for (Profile f : list(a, s.id)) if (f.id.equals(back)) was = f;
         if (was == null) return;
         DebugLog.add(a, DebugLog.EVENT, "Profiles: adding cancelled, back to " + was.name);
-        synchronized (LOCK) { write(a, s.id, list(a, s.id), was.id); }
-        putPrefs(a, was.prefs);
-        putSignIn(a, s, was, () -> { });
+        become(a, s, null, was, null, () -> { });
     }
 
     private static String addingFrom(Context c, String serverId) {
@@ -376,9 +366,7 @@ final class Profiles {
         for (Profile f : list(a, s.id)) if (f.id.equals(back)) was = f;
         if (was == null) return;
         DebugLog.add(a, DebugLog.EVENT, "Profiles: an unfinished Add someone; back to " + was.name);
-        synchronized (LOCK) { write(a, s.id, list(a, s.id), was.id); }
-        putPrefs(a, was.prefs);
-        putSignIn(a, s, was, () -> { });
+        become(a, s, null, was, null, () -> { });
     }
 
     /** Takes a person off this TV (their account on the server stays). The active one: the TV signs out too. */
@@ -396,12 +384,9 @@ final class Profiles {
         DebugLog.add(a, DebugLog.EVENT, "Profiles: removed one (" + rest.size() + " left)");
         if (!wasActive) return;
         if (Party.in()) Party.leave();
-        if (rest.isEmpty()) { putPrefs(a, null); putSignIn(a, s, null, () -> restart(a)); return; }
-        Profile next = rest.get(0);
-        for (Profile f : rest) if (f.used > next.used) next = f;
-        synchronized (LOCK) { write(a, s.id, rest, next.id); }
-        putPrefs(a, next.prefs);
-        putSignIn(a, s, next, () -> restart(a));
+        Profile next = null;
+        for (Profile f : rest) if (next == null || f.used > next.used) next = f;
+        become(a, s, rest, next, null, () -> restart(a)); // (none left: nobody)
     }
 
     /** Signing out (Settings): the person using the TV is taken off it; the next sign-in becomes a profile again. */

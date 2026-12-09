@@ -38,4 +38,16 @@ public final class TheWebsiteIsOnlyTheServersOwnAddresses {
         T.no(MainActivity.onServer("null", HOME, AWAY), "an opaque origin");
         T.no(MainActivity.onServer(HOME, null, null), "a server with no addresses");
     }
+
+    /**
+     * The phone sign-in on RomM's login page (SI-C4: now the app's one password sign-in, no longer RomM's page script)
+     * then opens the page's "next" on the same server, never another site.
+     */
+    public static void testAfterThePhoneSignInThePageStaysOnTheServer() {
+        T.eq("/rom/12", MainActivity.nextAfterLogin(AWAY + "/login?next=%2From%2F12"), "where it was asked for");
+        T.eq("/", MainActivity.nextAfterLogin(AWAY + "/login"), "nothing asked: home");
+        T.eq("/", MainActivity.nextAfterLogin(AWAY + "/login?next=%2F%2Fother.example"), "//other.example is another site");
+        T.eq("/", MainActivity.nextAfterLogin(AWAY + "/login?next=%2F%5Cother.example"), "/\\other.example too");
+        T.eq("/", MainActivity.nextAfterLogin(AWAY + "/login?next=https%3A%2F%2Fother.example%2F"), "a full address");
+    }
 }
