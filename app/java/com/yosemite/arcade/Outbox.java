@@ -213,11 +213,20 @@ final class Outbox {
     }
 
     // ---- kept in the app's settings file, one list per server and person signed in ----------------------------
+    // This run's queue is the one in memory (kept, under LOCK): a list that can't be written to the device still goes
+    // when its recipient is on. The device's copy is written in order on DISK, off the main thread, and a write that
+    // fails says so in the event log (it would wait only until the app closes).
+
+    private static final java.util.concurrent.Executor DISK = Work.lane("arcade-outbox", Work.DISK);
+    private static final Map<String, List<OutboxQueue.Item>> kept = new HashMap<>(); // who -> the queue; under LOCK
+    private static volatile int wiped;                                               // forgetAll's count
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences(Prefs.OUTBOX, Context.MODE_PRIVATE); }
 
-    /** Under LOCK. */
+    /** Under LOCK. A copy: the caller may change it. */
     private static List<OutboxQueue.Item> load(Context c, String who) {
+        List<OutboxQueue.Item> have = kept.get(who);
+        if (have != null) return new ArrayList<>(have);
         List<OutboxQueue.Item> out = new ArrayList<>();
         try {
             JSONArray a = new JSONArray(prefs(c).getString(who, "[]"));
@@ -231,29 +240,45 @@ final class Outbox {
                 x.wrote = o.optLong("wrote");
                 if (!x.to.isEmpty() && !x.text.isEmpty()) out.add(x);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception e) { DebugLog.add(c, DebugLog.ERROR, "Messages that wait could not be read (" + e.getClass().getSimpleName() + ")"); }
+        kept.put(who, new ArrayList<>(out));
         return out;
     }
 
     /** Under LOCK. */
-    private static void save(Context c, String who, List<OutboxQueue.Item> q) {
-        JSONArray a = new JSONArray();
+    private static void save(final Context c, final String who, List<OutboxQueue.Item> q) {
+        kept.put(who, new ArrayList<>(q));
+        final String text;
         try {
+            JSONArray a = new JSONArray();
             for (OutboxQueue.Item x : q) a.put(new JSONObject().put("to", x.to).put("text", x.text).put("wid", x.wid).put("wrote", x.wrote));
-        } catch (Exception ignored) { }
-        if (q.isEmpty()) prefs(c).edit().remove(who).apply();
-        else prefs(c).edit().putString(who, a.toString()).apply();
+            text = q.isEmpty() ? null : a.toString();
+        } catch (Exception e) {
+            DebugLog.add(c, DebugLog.ERROR, "Messages that wait not saved on the device (" + e.getClass().getSimpleName() + "): they wait while the app is open");
+            return;
+        }
+        final int w = wiped;
+        DISK.execute(() -> {
+            if (w != wiped) return; // (Reset came first)
+            SharedPreferences.Editor e = prefs(c).edit();
+            boolean ok = (text == null ? e.remove(who) : e.putString(who, text)).commit();
+            if (w != wiped) prefs(c).edit().remove(who).commit(); // (Reset came meanwhile: what it emptied stays empty)
+            else if (!ok) DebugLog.add(c, DebugLog.ERROR, "Messages that wait not saved on the device: they wait while the app is open");
+        });
     }
 
     /** Everything waiting goes (the app is reset). commit, as the rest of Reset: a new process follows soon after. */
     static void forgetAll(Context c) {
         if (c == null || Device.tv(c)) return;
-        synchronized (LOCK) { prefs(c).edit().clear().commit(); }
+        synchronized (LOCK) { wiped++; kept.clear(); prefs(c).edit().clear().commit(); }
     }
 
     /** What waits for one person signed in goes (their profile was taken off this phone). */
     static void forget(Context c, String serverId, String name) {
         if (c == null || Device.tv(c) || serverId == null || name == null) return;
-        synchronized (LOCK) { prefs(c).edit().remove(serverId + "|" + name.toLowerCase(Locale.ROOT)).apply(); }
+        final String who = serverId + "|" + name.toLowerCase(Locale.ROOT);
+        final Context app = c.getApplicationContext();
+        synchronized (LOCK) { kept.remove(who); prefs(app).edit().remove(who).apply(); }
+        DISK.execute(() -> prefs(app).edit().remove(who).commit()); // (again after a write for them still on its way)
     }
 }

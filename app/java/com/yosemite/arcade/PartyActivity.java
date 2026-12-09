@@ -538,6 +538,7 @@ public class PartyActivity extends TvActivity {
         sayField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         sayField.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 | android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        sayField.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(ChatLog.MAX_CHARS)}); // as the chat screen's
         sayField.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(Look.BODY_N));
         sayField.setTypeface(Look.font(400));
         sayField.setBackgroundTintList(null);
@@ -887,7 +888,7 @@ public class PartyActivity extends TvActivity {
         } else {
             items.add("Send " + name + " a message");
             icons.add(Icons.I.CHAT);
-            acts.add(() -> Messages.message(this, base(), name));
+            acts.add(() -> write(name));
             final boolean muted = PartyCall.isMuted(name);
             items.add(muted ? "Hear " + name + " again" : "Mute " + name + " for you");
             icons.add(muted ? Icons.I.MIC : Icons.I.MUTE);
@@ -993,7 +994,7 @@ public class PartyActivity extends TvActivity {
         final List<String> names = new ArrayList<>(rest);
         TogetherUi.Card c = TogetherUi.card(ui, tileW, tileH, 22, TogetherUi.cardFace(ui, 22), () ->
                 Ui.dialog(this, "Also in the party").setItems(names.toArray(new String[0]), (d, w) ->
-                        Messages.message(this, base(), names.get(w))).show());
+                        write(names.get(w))).show());
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER);
@@ -1598,6 +1599,13 @@ public class PartyActivity extends TvActivity {
     private String base() {
         Store.Server s = new Store(this).active();
         return s == null ? null : Library.known(s);
+    }
+
+    /** Write to someone in the party: on a phone or tablet their conversation on the chat screen (as Together does,
+     *  TogetherActivity.write); on a TV the message dialog. */
+    private void write(String name) {
+        if (Device.touch(this)) ChatActivity.open(this, name);
+        else Messages.message(this, base(), name);
     }
 
     // ---- actions -----------------------------------------------------------------------------------------

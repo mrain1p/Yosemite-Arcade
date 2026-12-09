@@ -170,7 +170,7 @@ final class Messages {
         Ui.dialog(a, "Your message").setView(box)
                 .setPositiveButton("Send", (d2, w2) -> {
                     String t = in.getText().toString().trim();
-                    if (!t.isEmpty()) out.picked(t.length() > 200 ? t.substring(0, 200) : t);
+                    if (!t.isEmpty()) out.picked(ChatLog.cut(t));
                 })
                 .setNegativeButton("Cancel", null).show();
         in.requestFocus();
