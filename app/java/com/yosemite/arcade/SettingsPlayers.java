@@ -96,7 +96,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         // a controller remembered in that seat (switched on or not) waits without one; its options are kept
         Seat[] raw = seats();
         Seat off = offIn(slot);
-        if (raw[slot] != null) SettingsKit.freeSeat(a, raw[slot].descriptor);
+        if (raw[slot] != null) new Store(a).freeSeat(raw[slot].descriptor);
         waitingSlot = -1;
         selected = slot;
         a.renderBody("seat_" + slot, false);
@@ -125,7 +125,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                 JSONObject mine = store.players().optJSONObject(dev.getDescriptor());
                 if (mine == null || mine.optInt("slot", -1) < 0) {
                     Seat[] now = seats();
-                    if (now[slot] != null && !now[slot].descriptor.equals(dev.getDescriptor())) SettingsKit.freeSeat(a, now[slot].descriptor);
+                    if (now[slot] != null && !now[slot].descriptor.equals(dev.getDescriptor())) new Store(a).freeSeat(now[slot].descriptor);
                 }
                 store.assignPlayer(dev.getDescriptor(), slot, name);
                 waitingSlot = -1;
@@ -696,8 +696,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                         return;
                     }
                     if (s.phone) {
-                        if (seats[w] != null && !seats[w].phone) SettingsKit.freeSeat(a, seats[w].descriptor);
-                        if (off != null) SettingsKit.freeSeat(a, off.descriptor);
+                        if (seats[w] != null && !seats[w].phone) new Store(a).freeSeat(seats[w].descriptor);
+                        if (off != null) new Store(a).freeSeat(off.descriptor);
                         if (!Phones.move(from, w)) { Toasts.show(a, s.name + " left", Toasts.WARN); a.renderBody("seat_" + from, false); return; }
                     } else if (seats[w] != null && seats[w].phone) {
                         Phones.move(w, from); // the phone takes the controller's old seat
@@ -724,7 +724,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             changeSeat(slot, s);
         }));
         View free = s == null || s.phone ? null : a.key("free", ui.button(LibraryUi.DANGER, "Free this seat", null, LibraryUi.S_60S, () -> {
-            SettingsKit.freeSeat(a, s.descriptor);
+            new Store(a).freeSeat(s.descriptor);
             waitingSlot = -1;
             selected = -1;
             a.renderBody("seat_" + slot, false);

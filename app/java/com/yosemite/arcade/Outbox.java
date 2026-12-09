@@ -215,7 +215,7 @@ final class Outbox {
 
     // ---- kept in the app's settings file, one list per server and person signed in ----------------------------
 
-    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("outbox", Context.MODE_PRIVATE); }
+    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences(Prefs.OUTBOX, Context.MODE_PRIVATE); }
 
     /** Under LOCK. */
     private static List<OutboxQueue.Item> load(Context c, String who) {

@@ -30,7 +30,7 @@ final class GameCounts {
     private static final java.util.Set<String> asking = new java.util.HashSet<>();
 
     private static SharedPreferences prefs(Context c) {
-        return c.getApplicationContext().getSharedPreferences("game_counts", Context.MODE_PRIVATE);
+        return c.getApplicationContext().getSharedPreferences(Prefs.GAME_COUNTS, Context.MODE_PRIVATE);
     }
 
     private static String key(String serverId, int platformId) { return serverId + ":" + platformId; }

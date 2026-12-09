@@ -19,7 +19,8 @@ public final class ArcadeApp extends Application {
     public void onCreate() {
         super.onCreate();
         CrashLog.install(this); // first: a crash anywhere after this is in the event log
-        try { strict(new Store(this).debug()); } catch (Exception ignored) { }
+        Prefs.wipeWebIfAsked(this); // (after a Reset: before anything opens a web view)
+        try { boolean debug = new Store(this).debug(); strict(debug); PadBridge.fakePads = debug; } catch (Exception ignored) { }
         handHeld();
         Versions.region = UiPrefs.preferredRegionName(this);
     }

@@ -411,7 +411,7 @@ final class Notify {
         if (Build.VERSION.SDK_INT < 33 || Device.tv(a)) return;
         String perm = "android.permission.POST_NOTIFICATIONS";
         if (a.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
-        android.content.SharedPreferences p = a.getSharedPreferences("party", Context.MODE_PRIVATE); // (the key it always had)
+        android.content.SharedPreferences p = a.getSharedPreferences(Prefs.PARTY, Context.MODE_PRIVATE); // (the name it always had)
         if (p.getBoolean("askedNotify", false)) return;
         p.edit().putBoolean("askedNotify", true).apply();
         a.requestPermissions(new String[]{perm}, 43);

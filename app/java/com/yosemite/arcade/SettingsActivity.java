@@ -16,8 +16,6 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.webkit.CookieManager;
-import android.webkit.WebStorage;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -750,21 +748,14 @@ public class SettingsActivity extends TvActivity {
     private void reset() {
         if (Party.in()) Party.leave();
         Who.person(true); // (out of the hangout, which carries the last person's name)
-        store.resetAll();
-        ChatStore.forgetAll(this); // (a phone's chat history; nothing on a TV)
-        Outbox.forgetAll(this);    // (and its messages that wait)
-        // what else the app wrote down about this library and what was done here
-        getSharedPreferences("game_counts", MODE_PRIVATE).edit().clear().commit();
-        getSharedPreferences("setup_tips", MODE_PRIVATE).edit().clear().commit();
-        DebugLog.clear(this);
-        ImageCache.shared(this).clear();
-        CoreCache.shared(this).clear();
-        CookieManager.getInstance().removeAllCookies(null);
-        CookieManager.getInstance().flush();
-        WebStorage.getInstance().deleteAllData();
-        // in a new process, as a profile switch does: nothing kept in memory outlives the reset. With no server
-        // left the library opens the first-run setup.
-        Profiles.restart(this);
+        Toasts.show(this, "Resetting…", Toasts.INFO, 4000);
+        // everything is erased on a worker (thousands of cached pictures on a slow TV used to freeze the screen
+        // here, CL-D1), then a new process, as a profile switch does: nothing kept in memory outlives the reset.
+        // With no server left the library opens the first-run setup.
+        SettingsKit.BG.execute(() -> {
+            Prefs.wipeAll(this);
+            runOnUiThread(() -> Profiles.restart(this));
+        });
     }
 
     // ---- Home & library --------------------------------------------------------------------------------------
@@ -1290,9 +1281,12 @@ public class SettingsActivity extends TvActivity {
         sizeRow.addView(ui.text("Keep up to", 19, Look.MUTED, 400));
         LinearLayout sizes = ui.seg(Store.PICTURE_CACHE_NAMES, Store.indexOf(Store.PICTURE_CACHE, store.pictureCacheMb(), 3), i -> {
             store.setPictureCacheMb(Store.PICTURE_CACHE[i]);
-            ImageCache.shared(this);
-            CoreCache.shared(this); // Off keeps no emulator files either
-            showCacheUse();
+            // a smaller size deletes the oldest pictures now: thousands of files on a slow TV, so on a worker (ST-D5)
+            SettingsKit.BG.execute(() -> {
+                ImageCache.shared(this);
+                CoreCache.shared(this); // Off keeps no emulator files either
+                runOnUiThread(() -> { if (!isFinishing()) showCacheUse(); });
+            });
         });
         keySeg("cache", sizes);
         LinearLayout.LayoutParams szl = LibraryUi.wrap();

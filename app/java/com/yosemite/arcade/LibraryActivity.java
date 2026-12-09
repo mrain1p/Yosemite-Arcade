@@ -178,6 +178,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
 
     static Data lastData() { return last; }
 
+    /** Another server or person (Who): the rows kept for the next Library screen were the last one's (CL-D3, LB-D1). */
+    static void forgetLast() { last = null; }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -253,9 +256,11 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     protected void onResume() {
         super.onResume();
         if (ui == null) return;
-        // another server was chosen in Settings: its library, not the old one's games under the new name
+        // another server was chosen in Settings, or someone else signed in (or nobody): its library and that person's
+        // rows, not the last one's (CL-D3)
         Store.Server act = store.active();
-        if (data != null && act != null && !act.id.equals(data.serverId)) {
+        if (data != null && act != null && (!act.id.equals(data.serverId)
+                || !java.util.Objects.equals(data.profile, Profiles.activeId(this, act.id)))) {
             HomeFeed.forgetAll(); // (Who.server did already: once more for a library that sat under the switch)
             data = null;
             last = null;
@@ -1576,7 +1581,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     }
 
     /** Games played per console, kept per server and person for the next start's first picture (shownConsoles). */
-    private android.content.SharedPreferences playedPrefs() { return getSharedPreferences("played_per_console", MODE_PRIVATE); }
+    private android.content.SharedPreferences playedPrefs() { return getSharedPreferences(Prefs.PLAYED, MODE_PRIVATE); }
 
     /** Where a person's numbers are kept on a server; null (nothing kept) when either isn't known. */
     static String playedKey(String serverId, String person) { return serverId == null || person == null ? null : serverId + "|" + person; }

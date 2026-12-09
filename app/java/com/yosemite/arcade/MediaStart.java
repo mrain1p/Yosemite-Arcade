@@ -27,15 +27,6 @@ final class MediaStart {
         return hand && !echoes;
     }
 
-    /**
-     * What an earlier version kept (its sendMic / sendCam switch, written only when the person switched it or it
-     * failed to start) as a choice: kept: it was written at all; on: what it says. Never written: never chosen.
-     */
-    static int earlier(boolean kept, boolean on) {
-        if (!kept) return UNSET;
-        return on ? ON : OFF;
-    }
-
     /** Android's question comes as a game or party starts: never chosen, on by default here, and not allowed yet. */
     static boolean ask(int chosen, boolean hand, boolean echoes, boolean allowed) {
         return !allowed && chosen == UNSET && on(chosen, hand, echoes);

@@ -140,6 +140,9 @@ final class Library {
     private static volatile long streamedUntil;
     private static final long STREAMED_MS = 5 * 60_000;
     private static final java.util.Map<String, String> emulators = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Another server (Who): its consoles' emulators are its own (CL-C11). */
+    static void forgetServer() { emulators.clear(); streamed = null; streamedBase = null; streamedUntil = 0; }
     private static final Object ASKING_STREAMS = new Object();
 
     /** The emulator that streams this console ("Dolphin", "RA Mupen64Plus-Next"), or "". */

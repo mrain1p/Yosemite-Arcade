@@ -63,9 +63,15 @@ These are the invariants. A change that breaks one is wrong even when it works.
     **And one place does the changing.** `Who.server(...)` makes a server the one in use and `Who.person(...)`
     marks another person (or nobody) on it. Both forget what the app keeps in memory by game id, by person or by
     server (`Who.forgetKept`: Home's facts, Play together, the "playing now" cards, favourites, Search's consoles,
-    the server card, the kept name) and move the hangout. Nothing else calls `Store.setActive` or
-    `Hangout.server` / `whoChanged`. A new cache keyed by game id or by person is added to `forgetKept`. Only a
+    the server card, the kept name, the library's last rows, the idle slideshow, names heard in the hangout) and move
+    the hangout. A server switch also puts the person's own settings back with their profile on the server left
+    (`Profiles.serverChanged`), and a person change closes RomM's live feed. Nothing else calls `Store.setActive` or
+    `Hangout.server` / `whoChanged`. A new cache keyed by game id or by person is added to `forgetKept`; one filled
+    by a request drops an answer that lands after a `forgetKept` (a generation, as `HomeFeed` does). Only a
     profile switch and Reset start a new process (`Profiles.restart`).
+    **Where a setting lives is in `Prefs`**: every preferences file (Reset empties each one), a person's own keys with
+    their type (`Prefs.PERSON`, swapped with the profile), and the keys kept under a server's id (removing the server
+    takes them). A new file, per-person setting or per-server key is added there.
 13. **One look.** Colours, sizes and type come from `Look`; sizes are design pixels at 1920 wide, scaled
     (`Look.k`, from `Device.width`). Only a TV is 1080 design px tall: a page takes the height there is, and
     layout never reads the display's own size (`Device.width` / `Device.height` instead). The game screen held
@@ -167,7 +173,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `Hands`: by finger nothing moves under a hand: the quiet time after a lift (`quietIn`) and the start guard
   (`guard`: a control that starts a game ignores a touch until it has stood still `GRACE_MS`).
 - `RestartActivity`: runs in its own process to kill and restart the app after a profile switch.
-- `Store`: all preferences (servers, settings, player seats). `UiPrefs`: look-and-feel settings.
+- `Prefs`: where settings are kept (files, a person's own keys, a server's keys; Reset and remove-server).
+  `Store`: servers, settings, player seats, stream notes, through it. `UiPrefs`: look-and-feel settings.
 
 ### Library (native screens on RomM's API)
 - `LibraryActivity` (Home / Consoles / Collections tabs; shows without the slow game rows and merges them

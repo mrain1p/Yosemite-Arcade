@@ -39,6 +39,9 @@ final class IdleScreen {
     private static final List<Library.Game> games = new ArrayList<>();
     private static long gamesAt;
     private static String gamesBase;
+
+    /** Another server or person (Who): the slideshow was the last one's recently played (CL-D4). Main thread. */
+    static void forget() { games.clear(); gamesBase = null; gamesAt = 0; next = 0; }
     private static boolean loading;
     private static int next;
 

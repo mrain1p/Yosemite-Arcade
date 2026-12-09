@@ -39,15 +39,11 @@ final class Profiles {
         long used;
     }
 
-    /** A person's own settings, kept with the profile; the rest of the app's settings belong to the TV. */
-    private static final String[] BOOLS = {"hidden", "playWithOthers"};
-    private static final String[] STRINGS = {"recentSearches", "togetherInbox", "togetherSeen"};
-
     private static final Object LOCK = new Object();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static SharedPreferences p(Context c) {
-        return c.getApplicationContext().getSharedPreferences("arcade", Context.MODE_PRIVATE);
+        return Prefs.file(c, Prefs.MAIN);
     }
 
     private static String key(String serverId) { return "profiles_" + serverId; }
@@ -61,7 +57,8 @@ final class Profiles {
             JSONObject o = new JSONObject(p(c).getString(key(serverId), "{}"));
             JSONArray a = o.optJSONArray("list");
             for (int i = 0; a != null && i < a.length(); i++) {
-                JSONObject j = a.getJSONObject(i);
+                JSONObject j = a.optJSONObject(i);
+                if (j == null || j.optString("id").isEmpty()) continue; // (one bad entry never drops the rest, CL-C9)
                 Profile f = new Profile();
                 f.id = j.getString("id");
                 f.name = j.optString("name", "");
@@ -233,22 +230,38 @@ final class Profiles {
         return out;
     }
 
-    private static JSONObject prefsNow(Context c) {
-        SharedPreferences sp = p(c);
-        JSONObject j = new JSONObject();
-        try {
-            for (String k : BOOLS) if (sp.contains(k)) j.put(k, sp.getBoolean(k, false));
-            for (String k : STRINGS) if (sp.contains(k)) j.put(k, sp.getString(k, ""));
-        } catch (Exception ignored) { }
-        return j;
-    }
+    /** The person's own settings in place now (Prefs.PERSON, each with its own type). */
+    private static JSONObject prefsNow(Context c) { return Prefs.personNow(p(c)); }
 
     /** That person's settings in place of the current ones (missing = the default). */
     private static void putPrefs(Context c, JSONObject j) {
         SharedPreferences.Editor e = p(c).edit();
-        for (String k : BOOLS) { if (j != null && j.has(k)) e.putBoolean(k, j.optBoolean(k)); else e.remove(k); }
-        for (String k : STRINGS) { if (j != null && j.has(k)) e.putString(k, j.optString(k)); else e.remove(k); }
+        Prefs.putPerson(e, j);
         e.commit();
+    }
+
+    /**
+     * Another server is the one in use (Who.server): the person's own settings in place go back to their profile on
+     * the server left, and those of the person signed in on the new one come in (none yet: the defaults). Before,
+     * a server switch carried one person's inbox, Visibility and searches to another server (ST-D1, TG-D4).
+     */
+    static void serverChanged(Context c, String fromId, String toId) {
+        synchronized (LOCK) {
+            if (fromId != null) {
+                String id = activeId(c, fromId);
+                if (id != null) {
+                    List<Profile> l = list(c, fromId);
+                    for (Profile f : l) if (f.id.equals(id)) f.prefs = prefsNow(c);
+                    write(c, fromId, l, id);
+                }
+            }
+            JSONObject next = null;
+            if (toId != null) {
+                String id = activeId(c, toId);
+                for (Profile f : list(c, toId)) if (f.id.equals(id)) next = f.prefs;
+            }
+            putPrefs(c, next);
+        }
     }
 
     /** Replaces RomM's sign-in on this TV with f's (null = nobody), then runs then on the main thread. */
@@ -289,6 +302,9 @@ final class Profiles {
         Profile t = null;
         for (Profile f : list(a, s.id)) if (f.id.equals(profileId)) t = f;
         if (t == null) return;
+        // first of all: a library load in flight that answers now is about nobody here (sync's epoch check), so it
+        // can't file the last person's settings under the next one (SI-D11)
+        Auth.whoChanges(() -> { });
         keepCurrent(a, s);
         DebugLog.add(a, DebugLog.EVENT, "Profiles: switching to " + t.name);
         // a party isn't carried over to another person: the others see us leave

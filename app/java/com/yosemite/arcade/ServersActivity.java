@@ -680,13 +680,25 @@ public class ServersActivity extends TvActivity {
     }
 
     /** Saves what's in the form: addresses that answered as RomM reported them, the others as typed. */
-    private void write(Result h, Result a) {
+    private void write(Result h, Result a) { write(h, a, false); }
+
+    private void write(Result h, Result a, boolean asked) {
         String n = name.text().isEmpty() ? "RomM" : name.text();
+        String local = h == null ? null : h.ok() ? h.base : h.typed;
+        String remote = a == null ? null : a.ok() ? a.base : a.typed;
+        Result any = h != null && h.ok() ? h : a != null && a.ok() ? a : null;
+        if (target != null && !asked && any != null && otherRomm(target, any.fingerprint, local, remote)) {
+            // an edit that points the server at another RomM: the sign-in kept for it must never go there (SI-D12).
+            // (The mark also moves when RomM is updated or gains a console, so it asks rather than decides.)
+            Dlg.confirm(this, "A different RomM?", "The new address answers as another RomM than before. Saving signs "
+                            + Device.here(this) + " out of " + target.displayName() + " and forgets the people kept for it.",
+                    "Cancel", "Save and sign out", true, () -> { forgetSignIns(target); write(h, a, true); });
+            return;
+        }
         Store.Server s = target != null ? target : store.newServer(n);
         s.name = n;
-        s.local = h == null ? null : h.ok() ? h.base : h.typed;
-        s.remote = a == null ? null : a.ok() ? a.base : a.typed;
-        Result any = h != null && h.ok() ? h : a != null && a.ok() ? a : null;
+        s.local = local;
+        s.remote = remote;
         if (any != null) s.fingerprint = any.fingerprint;
         store.save(s);
         SettingsKit.forget();
@@ -700,6 +712,24 @@ public class ServersActivity extends TvActivity {
             Toasts.show(this, "Saved " + s.displayName(), Toasts.OK);
         }
         done();
+    }
+
+    /** Another address that answers with another RomM's mark (version and consoles) than the one kept. */
+    private static boolean otherRomm(Store.Server s, String fp, String local, String remote) {
+        boolean moved = !java.util.Objects.equals(s.local, local) || !java.util.Objects.equals(s.remote, remote);
+        return moved && fp != null && !fp.isEmpty() && s.fingerprint != null && !s.fingerprint.isEmpty() && !fp.equals(s.fingerprint);
+    }
+
+    /** Everything this device kept for signing in to that server (at its old addresses), as removing it does. */
+    private void forgetSignIns(Store.Server s) {
+        boolean inUse = store.active() != null && s.id.equals(store.active().id);
+        if (inUse && Party.in()) Party.leave();
+        store.setToken(s.id, null);
+        Auth.dropWeb(s); // (s still has the old addresses here)
+        Profiles.forgetServer(this, s.id);
+        Prefs.forgetServer(this, s.id);
+        DebugLog.add(this, DebugLog.EVENT, "Servers: an edit pointed one at another RomM; its sign-ins were dropped");
+        if (inUse) Who.person(true);
     }
 
     private void done() {
@@ -724,10 +754,11 @@ public class ServersActivity extends TvActivity {
                     store.setToken(s.id, null); // "your sign-in there": this TV's code sign-in for it,
                     Auth.dropWeb(s);                 // RomM's website sign-in on its addresses,
                     Profiles.forgetServer(this, s.id); // and the sign-ins kept for each person who used it here
+                    Prefs.forgetServer(this, s.id);    // and every note kept under its id
                     store.remove(s.id);
                     SettingsKit.forget();
-                    if (store.active() == null && !store.servers().isEmpty()) store.setActive(store.servers().get(0).id);
-                    if (inUse) Who.server(this, store, null); // (the hangout and what was kept were that server's)
+                    // the hangout and what was kept were that server's; none in use now: Who picks the next (rule 12)
+                    if (inUse || store.active() == null) Who.server(this, store, null);
                     Toasts.show(this, s.displayName() + " removed from " + Device.here(this), Toasts.OK);
                     setResult(store.active() == null ? RESULT_CANCELED : RESULT_OK);
                     finish();

@@ -26,9 +26,11 @@ final class TogetherData {
     // ---- box art of what people play (RomM's activity list has only names) -----------------------------
 
     static final Map<Integer, Library.Game> GAMES = new ConcurrentHashMap<>();
+    private static volatile int gen; // counts forget()
 
     /** Another server or another person (Who): the games, the times and the friends kept here were theirs. On the main thread. */
     static void forget() {
+        gen++;
         GAMES.clear(); asking.clear(); MISSED.clear(); MAXP.clear(); SINCE.clear();
         FRIENDS.forget(); RECENT.forget();
         myName = ""; myRole = "";
@@ -53,11 +55,13 @@ final class TogetherData {
             if (asking.add(id)) want.add(id);
         }
         if (want.isEmpty()) return;
+        final int asked = gen;
         Library.WORK.execute(() -> {
             boolean news = false;
             for (int id : want) {
                 JSONObject o = Library.json(base + "/api/roms/" + id);
                 asking.remove(id);
+                if (asked != gen) return; // (another server or person since: not theirs, CL-D2)
                 if (o == null) { news |= MISSED.put(id, System.currentTimeMillis()) == null; continue; }
                 MISSED.remove(id);
                 GAMES.put(id, Library.Game.from(o));
@@ -361,7 +365,7 @@ final class TogetherData {
     private static final String KEY = "togetherInbox", SEEN = "togetherSeen";
     private static final long KEEP_MS = 24 * 3600_000L;
 
-    private static SharedPreferences prefs(Context c) { return c.getApplicationContext().getSharedPreferences("arcade", Context.MODE_PRIVATE); }
+    private static SharedPreferences prefs(Context c) { return Prefs.file(c, Prefs.MAIN); }
 
     /** Keeps an invite / message (main thread). */
     static void record(Context c, Entry e) {

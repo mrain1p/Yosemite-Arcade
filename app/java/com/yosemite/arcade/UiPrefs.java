@@ -21,7 +21,7 @@ final class UiPrefs {
     private UiPrefs() { }
 
     private static SharedPreferences p(Context c) {
-        return c.getApplicationContext().getSharedPreferences("arcade", Context.MODE_PRIVATE);
+        return Prefs.file(c, Prefs.MAIN);
     }
 
     private static int choice(Context c, String key, int def, int count) {

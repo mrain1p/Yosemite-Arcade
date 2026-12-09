@@ -1293,7 +1293,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         if (isStreamUrl(currentUrl)) {
             p.head("Picture");
             final PlayMenu.Row[] st = new PlayMenu.Row[1];
-            st[0] = p.switchRow(Icons.I.INFO, "Stream stats", "On", "Off", store.stats(), () -> {
+            st[0] = p.switchRow(Icons.I.INFO, "Stats on screen", "On", "Off", store.stats(), () -> {
                 store.setStats(!store.stats());
                 applyStats();
                 if (st[0].sw != null) st[0].sw.show(store.stats(), true);

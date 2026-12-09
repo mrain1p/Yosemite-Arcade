@@ -1528,8 +1528,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 + (freeingSince > 0 ? ", after " + (System.currentTimeMillis() - freeingSince) / 1000 + " s waiting for the console to free up" : ""));
         // the game is on that disc from now on; any start that names no disc puts it back on its first
         if (session.startDisc > 0) currentDisc = Math.max(1, discNumber(session.startDisc));
-        if (session.startDisc == 0) store.setStreamDisc(serverId(), romId, 0, 0);
-        else if (stateId == null) store.setStreamDisc(serverId(), romId, session.startDisc, StreamScreens.isoTime(session.claimedAt));
+        if (session.startDisc == 0) store.setStreamDisc(serverId(), noteWho, romId, 0, 0);
+        else if (stateId == null) store.setStreamDisc(serverId(), noteWho, romId, session.startDisc, StreamScreens.isoTime(session.claimedAt));
         RoomLink.keep(null); // a game of this run: its phones scan this run's number
         keptMarks = null;
         writeNote(currentDisc); // until it ends cleanly: a note still here later means the app closed during it
@@ -4453,7 +4453,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * for any other state.
      */
     private int discOfState(int stateId) {
-        long[] on = store.streamDisc(serverId(), romId);
+        long[] on = store.streamDisc(serverId(), noteWho, romId);
         if (on[0] <= 0 || discNumber((int) on[0]) == 0) return 0;
         JSONObject st = session.state(stateId);
         long made = st == null ? 0 : StreamScreens.isoTime(str(st, "updated_at").isEmpty() ? str(st, "created_at") : str(st, "updated_at"));

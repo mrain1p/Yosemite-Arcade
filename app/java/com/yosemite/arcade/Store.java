@@ -58,14 +58,12 @@ final class Store {
     /** Background grace for a stream, minutes; 0 = never end it automatically. */
     static final int[] GRACE = {1, 3, 10, 30, 0};
 
-    private static final String PREFS = "arcade";
     private final SharedPreferences p;
     private final Context app;
 
     Store(Context c) {
         app = c.getApplicationContext();
-        p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        PadBridge.fakePads = debug();
+        p = Prefs.file(app, Prefs.MAIN); // (no side effects: there are a hundred of these; Debug's: ArcadeApp, SI-C8)
     }
 
     // ---- servers ----------------------------------------------------------------
@@ -75,9 +73,10 @@ final class Store {
         try {
             JSONArray a = new JSONArray(p.getString("servers", "[]"));
             for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.getJSONObject(i);
+                JSONObject o = a.optJSONObject(i);
+                if (o == null || o.optString("id").isEmpty()) continue; // (one bad entry never drops the rest, CL-C9)
                 Server s = new Server();
-                s.id = o.getString("id");
+                s.id = o.optString("id");
                 s.name = o.optString("name", "RomM");
                 s.local = o.isNull("local") ? null : o.optString("local", null);
                 s.remote = o.isNull("remote") ? null : o.optString("remote", null);
@@ -214,9 +213,10 @@ final class Store {
     /** RomM's page may announce in-browser games played on this TV (follows Visibility). */
     boolean shareActivity() { return !hidden(); }
 
-    /** People the other Yosemite Arcade devices said are hidden (lower-case names), kept across restarts. */
-    Set<String> hiddenPeople() { return new java.util.HashSet<>(p.getStringSet("hiddenPeople", new java.util.HashSet<String>())); }
-    void setHiddenPeople(Set<String> names) { p.edit().putStringSet("hiddenPeople", new java.util.HashSet<>(names)).apply(); }
+    /** People the other Yosemite Arcade devices on the server in use said are hidden (lower-case names), kept across
+     *  restarts. Per server: a name hidden on one is someone else on another (ST-D10). */
+    Set<String> hiddenPeople() { return new java.util.HashSet<>(p.getStringSet("hiddenPeople." + p.getString("active", ""), new java.util.HashSet<String>())); }
+    void setHiddenPeople(Set<String> names) { p.edit().putStringSet("hiddenPeople." + p.getString("active", ""), new java.util.HashSet<>(names)).apply(); }
 
     boolean nativeGameSound() { return p.getBoolean("nativeGameSound", true); }
     void setNativeGameSound(boolean on) { p.edit().putBoolean("nativeGameSound", on).apply(); touch(); }
@@ -227,9 +227,9 @@ final class Store {
 
 
     /** Stream picture pacing: smooth (one frame per screen refresh) or lowest latency (newest frame at once). */
-    /** Names of the stream server's settings seen last time (to notice when the server gains features). */
-    String streamServerSettings() { return p.getString("streamServerSettings", ""); }
-    void setStreamServerSettings(String names) { p.edit().putString("streamServerSettings", names).apply(); }
+    /** Names of the stream server's settings seen last time on the server in use (to notice when it gains features). */
+    String streamServerSettings() { return p.getString("streamServerSettings." + p.getString("active", ""), ""); }
+    void setStreamServerSettings(String names) { p.edit().putString("streamServerSettings." + p.getString("active", ""), names).apply(); }
 
     /**
      * This device has given a game its fast sound output (AAudio exclusive) before. A game that then gets only the slow
@@ -255,14 +255,18 @@ final class Store {
      * names a disc, and its state list does not say which disc that is: so the app remembers, and names it for
      * states made after that start.
      */
-    long[] streamDisc(String server, int romId) {
-        String[] v = p.getString("disc." + server + "." + romId, "").split(",");
+    long[] streamDisc(String server, String who, int romId) {
+        String[] v = p.getString(discKey(server, who, romId), "").split(",");
         try { return v.length == 2 ? new long[]{Long.parseLong(v[0]), Long.parseLong(v[1])} : new long[]{0, 0}; }
         catch (NumberFormatException e) { return new long[]{0, 0}; }
     }
-    void setStreamDisc(String server, int romId, int fileId, long since) {
-        if (fileId <= 0) p.edit().remove("disc." + server + "." + romId).apply();
-        else p.edit().putString("disc." + server + "." + romId, fileId + "," + since).apply();
+    void setStreamDisc(String server, String who, int romId, int fileId, long since) {
+        if (fileId <= 0) p.edit().remove(discKey(server, who, romId)).apply();
+        else p.edit().putString(discKey(server, who, romId), fileId + "," + since).apply();
+    }
+    /** Per person: one person's disc says nothing about another's save states (ST-D10). */
+    private static String discKey(String server, String who, int romId) {
+        return "disc." + server + "." + (who == null ? "" : who.toLowerCase(java.util.Locale.ROOT)) + "." + romId;
     }
 
     /**
@@ -299,9 +303,9 @@ final class Store {
     boolean resumeAsks() { return p.getBoolean("resumeAsks", false); }
     void setResumeAsks(boolean on) { p.edit().putBoolean("resumeAsks", on).apply(); }
 
-    /** Native stream stats: 0 off, 1 simple (one line), 2 detailed. Follows the older on/off switch at first. */
-    int statsLevel() { return p.getInt("statsLevel", stats() ? 2 : 0); }
-    void setStatsLevel(int l) { p.edit().putInt("statsLevel", l).putBoolean("stats", l > 0).apply(); }
+    /** Stream stats on screen: 0 off, 1 simple (one line), 2 detailed. The one key for it (ST-C5). */
+    int statsLevel() { int l = p.getInt("statsLevel", 0); return l >= 0 && l <= 2 ? l : 0; }
+    void setStatsLevel(int l) { p.edit().putInt("statsLevel", l).apply(); }
 
     /** Stream frame rate: Auto (30 fps games shown evenly, each frame two refreshes) or a steady 60. */
     /** Friends' voices (1) and cameras (2) from the stream room, played on the TV (bits; default both). */
@@ -338,15 +342,8 @@ final class Store {
         return MediaStart.on(chosen, true, byTv) && !(cam ? camFailed : micFailed);
     }
 
-    /**
-     * What the person last chose on this phone or tablet (MediaStart.UNSET: never). Not chosen since this rule came,
-     * what an earlier version kept counts (MediaStart.earlier): an Off made there still wins.
-     */
-    int mediaChoice(boolean cam) {
-        String k = cam ? "camChoice" : "micChoice", old = cam ? "sendCam" : "sendMic";
-        if (p.contains(k)) return p.getInt(k, MediaStart.UNSET);
-        return MediaStart.earlier(p.contains(old), p.getBoolean(old, false));
-    }
+    /** What the person last chose on this phone or tablet (MediaStart.UNSET: never). */
+    int mediaChoice(boolean cam) { return p.getInt(cam ? "camChoice" : "micChoice", MediaStart.UNSET); }
 
     /** The person switched it: on as asked, ok: it really started (MediaStart.remember). */
     void chose(boolean cam, boolean on, boolean ok) { chose(cam, on, ok, false); }
@@ -372,12 +369,10 @@ final class Store {
     boolean smoothPacing() { return p.getBoolean("smoothPacing", true); }
     void setSmoothPacing(boolean on) { p.edit().putBoolean("smoothPacing", on).apply(); }
 
-    boolean stats() { return p.getBoolean("stats", false); }
-    /** The on/off switch and the in-game level are one setting: on = the level last used (Simple at first). */
-    void setStats(boolean on) {
-        int level = p.getInt("statsLevel", 0);
-        p.edit().putBoolean("stats", on).putInt("statsLevel", on ? Math.max(1, level) : 0).apply();
-    }
+    /** Stats on screen at all (statsLevel above 0). */
+    boolean stats() { return statsLevel() > 0; }
+    /** The on/off switch: on = Simple. */
+    void setStats(boolean on) { setStatsLevel(on ? Math.max(1, statsLevel()) : 0); }
 
     boolean sounds() { return p.getBoolean("sounds", true); } // every screen since 0.25.0, on by default
     void setSounds(boolean on) { p.edit().putBoolean("sounds", on).apply(); bump(); }
@@ -412,7 +407,7 @@ final class Store {
 
     /**
      * Put a controller in a slot; whoever held that slot moves to the controller's old slot (with none, it keeps its
-     * entry and options without a seat, as SettingsKit.freeSeat does).
+     * entry and options without a seat, as freeSeat does).
      */
     void assignPlayer(String descriptor, int slot, String name) {
         JSONObject all = players();
@@ -514,7 +509,26 @@ final class Store {
 
     /** Debug mode: computer inspection of the TV's WebView + presses/page changes in the log. */
     boolean debug() { return p.getBoolean("debug", false); }
-    void setDebug(boolean on) { p.edit().putBoolean("debug", on).apply(); PadBridge.fakePads = on; ArcadeApp.strict(on); bump(); }
+    void setDebug(boolean on) {
+        SharedPreferences.Editor e = p.edit().putBoolean("debug", on);
+        // Debug's one-minute "still playing?" test ends with Debug mode, rather than coming back with it (ST-C5)
+        if (!on && p.getInt("stillPlayingMin", -1) == 1) e.remove("stillPlayingMin");
+        e.apply();
+        PadBridge.fakePads = on;
+        ArcadeApp.strict(on);
+        bump();
+    }
+
+    /** Frees a player seat without forgetting the controller's options (its entry stays, with no seat). */
+    void freeSeat(String descriptor) {
+        try {
+            JSONObject all = players();
+            JSONObject o = all.optJSONObject(descriptor);
+            if (o == null) return;
+            o.put("slot", -1);
+            p.edit().putString("players", all.toString()).apply();
+        } catch (Exception ignored) { }
+    }
 
     long lastUpdateCheck() { return p.getLong("updCheck", 0); }
     void setLastUpdateCheck(long t) { p.edit().putLong("updCheck", t).apply(); }
@@ -528,7 +542,6 @@ final class Store {
     void touch() { bump(); }
     private void bump() { p.edit().putInt("rev", revision() + 1).apply(); }
 
-    void resetAll() { p.edit().clear().commit(); } // (commit: Reset ends this process right after)
 
     static int indexOf(int[] arr, int v, int fallback) {
         for (int i = 0; i < arr.length; i++) if (arr[i] == v) return i;

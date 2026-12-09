@@ -13,7 +13,9 @@ import android.os.Looper;
  *   server(...)   another server is the one in use (Settings, Add a server, Remove a server, first-run setup)
  *   person(...)   another person on the same server (a sign-in, a sign-out, a sync that found someone else)
  * A game id means nothing on another server, and a list of favourites is one person's: anything new that is
- * kept by id or by person belongs in forgetKept().
+ * kept by id or by person belongs in forgetKept(), and a person's own setting in Prefs.PERSON.
+ * Left on purpose: Lockout's recent ends (by claim, which another server never has) and ChatStore / Outbox (kept
+ * per server and person already).
  */
 final class Who {
     private Who() { }
@@ -28,10 +30,16 @@ final class Who {
     static void server(Context c, Store store, String id) {
         Store.Server was = store.active();
         if (id != null) store.setActive(id);
+        // none named and none in use (the one in use was just removed): the next one saved, if any
+        else if (was == null && !store.servers().isEmpty()) store.setActive(store.servers().get(0).id);
         Store.Server now = store.active();
         if (was != null && now != null && was.id.equals(now.id) && id != null) return;
+        // the person's own settings (inbox, Visibility, searches) are theirs on the server left (ST-D1, TG-D4)
+        Profiles.serverChanged(c, was == null ? null : was.id, now == null ? null : now.id);
         Auth.load(c);
         forgetKept();
+        Library.forgetServer();
+        Covers.forgetServer();
         Hangout.server(now == null ? null : Library.known(now)); // the hangout is that server's
     }
 
@@ -42,6 +50,8 @@ final class Who {
     static void person(boolean signedOut) {
         if (Looper.myLooper() == Looper.getMainLooper()) forgetKept();
         else MAIN.post(Who::forgetKept);
+        // RomM's live feed is signed in as whoever opened it: the next screen opens it again as this person (CL-D5)
+        MAIN.post(Presence::quiet);
         Hangout.whoChanged(signedOut);
     }
 
@@ -54,6 +64,10 @@ final class Who {
         TogetherData.forget();
         PlayingWatch.forget();
         SearchFilters.forget();
+        LibraryActivity.forgetLast();
+        IdleScreen.forget();
+        Hangout.forgetKept();
+        Party.openParties.clear();
         Outbox.whoChanged(); // (the next person's waiting messages go when their people are on)
     }
 }
