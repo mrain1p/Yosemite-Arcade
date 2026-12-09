@@ -174,7 +174,6 @@ final class StreamParty {
             @Override public String consoleSlug() { return a.consoleSlug(); }
             @Override public String consoleName() { return a.platformName; }
             @Override public String invite(String permission) { return inviteLink(permission); }
-            @Override public int claimSlot(String name) { return claimSlot(name, -1); }
             @Override public int claimSlot(String name, int prefer) {
                 // on the main thread, where the game's seats live; a wait that gave up (the phone hears "full" /
                 // "slot,0") seats nobody later (Ui.callAndWait)

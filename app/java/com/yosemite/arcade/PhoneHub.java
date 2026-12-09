@@ -37,10 +37,8 @@ final class PhoneHub {
         String consoleName();
         /** The stream server's invite link (participant / readonly), or null. Called off the main thread. */
         String invite(String permission);
-        /** A free player slot (pad index 1-3) for a phone, or -1. */
-        int claimSlot(String name);
-        /** The same, trying `prefer` (the number the phone had before, -1 = none) first. */
-        default int claimSlot(String name, int prefer) { return claimSlot(name); }
+        /** A free player slot (pad index 1-3) for a phone, or -1; `prefer` (the number the phone had before, -1 = none) first. */
+        int claimSlot(String name, int prefer);
         /** Phones may be moved between seats by hand now (Phones.move, between games). Asked under the hub's seating lock. */
         default boolean seatsMovable() { return false; }
         void releaseSlot(int slot, String name);
@@ -293,7 +291,9 @@ final class PhoneHub {
             Thread t = new Thread(() -> {
                 try {
                     handle(s);
-                } catch (Exception ignored) {
+                } catch (java.io.IOException gone) { // (a phone that went or a broken connection: everyday)
+                } catch (Exception e) { // a bug in handling a phone's request: the event log says so
+                    DebugLog.add(context, DebugLog.ERROR, "Phones: a request failed (" + e + ")");
                 } finally {
                     connections.decrementAndGet();
                     mine.decrementAndGet();

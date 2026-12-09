@@ -366,13 +366,10 @@ public class PartyActivity extends TvActivity {
         head.setOrientation(LinearLayout.VERTICAL);
         head.setClipChildren(false);
         head.setClipToPadding(false);
-        int n = Party.members.size();
-        head.addView(ui.eyebrow("Party  ·  " + (n <= 4 ? n + " of 4 here" : n + " here") + (Party.open ? "  ·  open" : "  ·  invited people only")));
+        head.addView(ui.eyebrow(eyebrowLine()));
         // (the party's name is on the Back bar above)
         boolean on = Hangout.on();
-        String roles = Party.hosting ? "You’re the host: you pick the game and start it for everyone. Anyone can suggest one."
-                : Party.host + " is the host: picks the game and starts it for everyone. You can suggest one.";
-        TextView sub = ui.text(on ? roles : "Reconnecting to the other Yosemite Arcade devices…", 22, on ? Look.MUTED : Look.AMBER, 400);
+        TextView sub = ui.text(on ? rolesLine() : RECONNECTING, 22, on ? Look.MUTED : Look.AMBER, 400);
         sub.setMaxLines(2);
         sub.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -583,19 +580,29 @@ public class PartyActivity extends TvActivity {
         Party.say(text);
     }
 
-    private void header() {
+    /** The header's eyebrow, wide and upright: how many are here, and who may come in. */
+    private static String eyebrowLine() {
         int n = Party.members.size();
-        String eb = "Party  ·  " + (n <= 4 ? n + " of 4 here" : n + " here") + (Party.open ? "  ·  open" : "  ·  invited people only");
-        TogetherUi.put(ui, page, ui.eyebrow(eb), LEFT_X, 52, 0, 0, false);
+        return "Party  ·  " + (n <= 4 ? n + " of 4 here" : n + " here") + (Party.open ? "  ·  open" : "  ·  invited people only");
+    }
+
+    /** Who may do what, wide and upright: the host picks the game, starts it for everyone and can end the party; everyone suggests. */
+    private static String rolesLine() {
+        return Party.hosting ? "You’re the host: you pick the game and start it for everyone. Anyone can suggest one."
+                : Party.host + " is the host: picks the game and starts it for everyone. You can suggest one.";
+    }
+
+    /** Under the header while the hangout is down, in place of rolesLine. */
+    private static final String RECONNECTING = "Reconnecting to the other Yosemite Arcade devices…";
+
+    private void header() {
+        TogetherUi.put(ui, page, ui.eyebrow(eyebrowLine()), LEFT_X, 52, 0, 0, false);
         TextView h1 = ui.text(Party.hosting ? "Your party" : Party.host + "’s party", 56, Look.TEXT, 700);
         h1.setSingleLine(true);
         h1.setEllipsize(TextUtils.TruncateAt.END);
         TogetherUi.put(ui, page, h1, LEFT_X, 76, 1000, 0, false);
         boolean on = Hangout.on();
-        // who may do what: the host picks the game, starts it for everyone and can end the party; everyone suggests
-        String roles = Party.hosting ? "You’re the host: you pick the game and start it for everyone. Anyone can suggest one."
-                : Party.host + " is the host: picks the game and starts it for everyone. You can suggest one.";
-        TextView sub = ui.text(on ? roles : "Reconnecting to the other Yosemite Arcade devices…", 21, on ? Look.MUTED : Look.AMBER, 400);
+        TextView sub = ui.text(on ? rolesLine() : RECONNECTING, 21, on ? Look.MUTED : Look.AMBER, 400);
         TogetherUi.put(ui, page, sub, LEFT_X, 150, 1100, 0, false);
 
         LinearLayout btns = new LinearLayout(this);
@@ -799,7 +806,6 @@ public class PartyActivity extends TvActivity {
     /** Talking, mic and the line under the name, from the call. */
     private void showTile(Tile t) {
         PartyCall.Person p = person(t);
-        Store st = new Store(this);
         boolean mic = t.me ? LocalMedia.micOn(this) : p != null && p.mic;
         boolean cam = p != null && p.cam;
         boolean talk = p != null && p.talk && !PartyCall.isMuted(t.name);
@@ -1038,7 +1044,6 @@ public class PartyActivity extends TvActivity {
         TogetherUi.put(ui, page, quickLines(), x + 20, y + h - 18 - 50 - 10 - 46, 0, 46, true);
 
         // say something (your mic state next to it)
-        Store st = new Store(this);
         boolean micOn = LocalMedia.micOn(this);
         TextView say = ui.text("", 18, Look.MUTED, 400);
         SpannableStringBuilder sb = new SpannableStringBuilder("Say something");
@@ -1602,7 +1607,7 @@ public class PartyActivity extends TvActivity {
         Store st = new Store(this);
         String perm = cam ? android.Manifest.permission.CAMERA : android.Manifest.permission.RECORD_AUDIO;
         boolean on = !((cam ? st.sendCam() : st.sendMic()) && LocalMedia.allowed(this, perm));
-        if (on && !LocalMedia.allowed(this, perm)) { askingMedia = true; requestPermissions(new String[]{perm}, cam ? 42 : 41); return; }
+        if (on && !LocalMedia.allowed(this, perm)) { askingMedia = true; requestPermissions(new String[]{perm}, cam ? MineControl.ASK_CAM : MineControl.ASK_MIC); return; }
         if (cam) st.setSendCam(on); else st.setSendMic(on);
         DebugLog.add(this, DebugLog.EVENT, (cam ? "Your camera " : "Your mic ") + (on ? "on" : "off") + " (party)");
         Toasts.show(this, (cam ? "Your camera is " : "Your mic is ") + (on ? "on" : "off"), Toasts.INFO);
@@ -1623,9 +1628,10 @@ public class PartyActivity extends TvActivity {
             if (Party.in() && results.length > 0) mediaStart(); // (nothing left to ask: the notice)
             return;
         }
-        if (code != 41 && code != 42) return;
-        if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) toggleMedia(code == 42);
-        else Toasts.show(this, "Without that, the party can't " + (code == 42 ? "see" : "hear") + " you", Toasts.WARN, 3500);
+        if (code != MineControl.ASK_MIC && code != MineControl.ASK_CAM) return;
+        boolean cam = code == MineControl.ASK_CAM;
+        if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) toggleMedia(cam);
+        else Toasts.show(this, "Without that, the party can't " + (cam ? "see" : "hear") + " you", Toasts.WARN, 3500);
     }
 
     /** Anyone with Yosemite Arcade open on the server, not in the party yet (also from the game menu). */

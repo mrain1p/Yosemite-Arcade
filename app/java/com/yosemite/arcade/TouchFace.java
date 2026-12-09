@@ -20,7 +20,7 @@ import java.nio.charset.StandardCharsets;
 /**
  * A console's controller face on a phone or tablet's own screen (never on a TV): the phone pads (app/assets/pad_*),
  * played by finger with the phone page's touch rules (pad_touch.js, in touchpad.html). The page, its bridge and the
- * face's sizes; where the presses go is the owner's ({@link Sink}). Used by StreamTouchPad (the controller in a game).
+ * face's sizes; where the presses go is the owner's ({@link Sink}). Used by StreamTouchPad (the controller in a game) and PadActivity (the controller screen).
  */
 final class TouchFace {
     /** Upright: at most this many screen dp per design px of a face (faces are drawn for a 390 dp wide phone). */
@@ -420,16 +420,6 @@ final class TouchFace {
             return f;
         } catch (Exception e) {
             return "Default";
-        }
-    }
-
-    /** True when the family's face has keyboard keys or a mouse pad (as StreamParty.padHasKeys reads it). */
-    static boolean hasKeys(Context c, String fam) {
-        try {
-            String pad = asset(c, "pad_" + fam + ".json");
-            return pad.contains("\"key:") || pad.contains("\"mouse:") || pad.contains("\"pointer\"");
-        } catch (Exception e) {
-            return false;
         }
     }
 

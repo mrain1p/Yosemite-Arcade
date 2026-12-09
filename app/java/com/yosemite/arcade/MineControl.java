@@ -72,7 +72,7 @@ final class MineControl {
                 main.post(() -> { if (!screen.over()) screen.changed(); });
             }
             @Override public void selfChanged() { main.post(() -> selfView(on(true))); }
-            @Override public void stopped(String why, boolean ran) { main.post(() -> wentOff(why)); } // (a failed start is remembered off already)
+            @Override public void camStopped(String why, boolean ran) { main.post(() -> wentOff(why)); } // (a failed start is remembered off already)
             @Override public void micStopped(String why) { main.post(() -> wentOff(why)); }
         });
     }

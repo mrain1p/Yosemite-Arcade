@@ -26,7 +26,8 @@ public class PartyService extends Service {
 
     /**
      * How long a phone's game, or its controller seat, waits for a player who left the app (a call, another app):
-     * long enough for a phone call. The console stays taken that long. The one place the time and its words are set.
+     * long enough for a phone call. The console stays taken that long. The one place the time and its words are set
+     * (but for the Play declaration in AndroidManifest.xml, PROPERTY_SPECIAL_USE_FGS_SUBTYPE: change it with this).
      */
     static final long AWAY_MS = 300_000;
     static final String AWAY_SAYS = "5 minutes";

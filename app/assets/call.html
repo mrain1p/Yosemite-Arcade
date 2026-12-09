@@ -114,7 +114,7 @@ function tracks(o) {
   o.pc.getTransceivers().forEach(function (t) {
     var kind = t.receiver && t.receiver.track ? t.receiver.track.kind : '';
     var tr = kind === 'audio' ? audioTrack : kind === 'video' ? videoTrack : null;
-    if (t.sender.track !== tr) t.sender.replaceTrack(tr).catch(function () { });
+    if (t.sender.track !== tr) t.sender.replaceTrack(tr).catch(function (e) { log('track ' + kind + ' ' + e); });
   });
 }
 

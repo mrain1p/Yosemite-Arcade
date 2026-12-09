@@ -220,9 +220,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         List<String> out = new ArrayList<>();
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice dev = InputDevice.getDevice(id);
-            if (dev == null || !PadBridge.isController(dev)) continue;
-            // the TV's own helpers (Google TV's phone remote "virtual-remote"): not a controller anyone holds
-            if (dev.getName() != null && dev.getName().startsWith("virtual-")) continue;
+            if (dev == null || !PadBridge.isController(dev)) continue; // (never the TV's own "virtual-" helpers)
             boolean seated = false;
             for (Seat s : seats) if (s != null && s.descriptor.equals(dev.getDescriptor())) seated = true;
             if (!seated && !out.contains(dev.getName())) out.add(dev.getName() == null ? "Controller" : dev.getName());

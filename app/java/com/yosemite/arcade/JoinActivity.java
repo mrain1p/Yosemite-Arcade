@@ -354,7 +354,7 @@ public class JoinActivity extends TvActivity {
             String head = Lan.readHead(in, 8192);
             if (head == null) { reply(out, 404, "text/plain", "Not found"); return; }
             int c;
-            String first = head.toString().split("\r\n", 2)[0];
+            String first = head.split("\r\n", 2)[0];
             String[] parts = first.split(" ");
             if (parts.length < 2 || !parts[1].startsWith("/" + secret + "/")) { reply(out, 404, "text/plain", "Not found"); return; }
             if (parts[0].equals("POST")) {

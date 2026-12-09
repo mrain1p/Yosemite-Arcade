@@ -358,6 +358,7 @@ final class Hangout {
             });
             return true;
         } catch (Exception e) {
+            log("Hangout: couldn't send " + type + " (" + e.getClass().getSimpleName() + ")"); // (not its text: it can hold a chat line)
             return false;
         }
     }
@@ -630,7 +631,9 @@ final class Hangout {
                 here(true);
                 if (!was) log("Hangout: in (" + inRoom.size() + " other" + (inRoom.size() == 1 ? "" : "s") + " listed)");
             });
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            log("Hangout: couldn't ask to join (" + e.getClass().getSimpleName() + ")");
+        }
     }
 
     private static void open() {
@@ -658,7 +661,9 @@ final class Hangout {
                 work.removeCallbacks(recheck);
                 work.postDelayed(recheck, 3000); // another TV may have opened one at the same moment: the oldest wins
             });
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            log("Hangout: couldn't ask to open one (" + e.getClass().getSimpleName() + ")");
+        }
     }
 
     // RomM keeps a room's player list in Redis: after a RomM restart it can still list TVs that are long gone.

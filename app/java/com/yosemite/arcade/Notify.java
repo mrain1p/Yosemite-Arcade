@@ -406,6 +406,9 @@ final class Notify {
 
     // ---- Android 13+: may we show them? ----------------------------------------------------------------------
 
+    /** The question's request code (nothing waits for its answer). */
+    static final int ASK = 43;
+
     /** Asked once in total, on hand-held devices (entering a party; later the chat screen's first opening). */
     static void ask(Activity a) {
         if (Build.VERSION.SDK_INT < 33 || Device.tv(a)) return;
@@ -414,7 +417,7 @@ final class Notify {
         android.content.SharedPreferences p = a.getSharedPreferences(Prefs.PARTY, Context.MODE_PRIVATE); // (the name it always had)
         if (p.getBoolean("askedNotify", false)) return;
         p.edit().putBoolean("askedNotify", true).apply();
-        a.requestPermissions(new String[]{perm}, 43);
+        a.requestPermissions(new String[]{perm}, ASK);
     }
 
     // ---- building ------------------------------------------------------------------------------------------
