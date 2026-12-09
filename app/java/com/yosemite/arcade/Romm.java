@@ -187,16 +187,32 @@ final class Romm {
         }
     }
 
-    /** scheme://host[:port] of a base URL (for cookies and script origin rules). */
-    static String origin(String base) {
+    /**
+     * The one spelling of an address's origin, for cookies, script origin rules and every "is this the server?":
+     * scheme://host[:port], lower-case scheme and host, the port only when it isn't the scheme's own
+     * (https://Host:443/x and https://host are the same), websockets as their web scheme. null when it isn't one.
+     */
+    static String origin(String url) {
+        if (url == null) return null;
         try {
-            java.net.URI u = new java.net.URI(base);
-            String h = hostOf(u);
-            if (u.getScheme() == null || h == null) return null;
-            return u.getScheme() + "://" + h + (portOf(u) > 0 ? ":" + portOf(u) : "");
+            java.net.URI u = new java.net.URI(url.trim().replace(" ", "%20"));
+            String sc = u.getScheme(), h = hostOf(u); // (a name with "_" too, SI-D7)
+            if (sc == null || h == null) return null;
+            sc = sc.toLowerCase(Locale.US);
+            if (sc.equals("ws")) sc = "http";
+            else if (sc.equals("wss")) sc = "https";
+            int p = portOf(u);
+            if ((p == 80 && sc.equals("http")) || (p == 443 && sc.equals("https"))) p = -1;
+            return sc + "://" + h.toLowerCase(Locale.US) + (p > 0 ? ":" + p : "");
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** a and b are the same origin (origin's spelling); false when either isn't an address. */
+    static boolean sameOrigin(String a, String b) {
+        String x = origin(a);
+        return x != null && x.equals(origin(b));
     }
 
     /**

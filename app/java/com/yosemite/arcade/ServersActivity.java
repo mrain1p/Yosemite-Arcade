@@ -24,12 +24,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.net.HttpURLConnection;
-import java.net.URL;
-
 /**
  * Adding or editing a server (board ServerEdit), full screen: name, home address and away address, each address with
  * its own http / https switch; Save, Remove this server; a card that says what Save checks, filled in live as the
@@ -42,8 +36,6 @@ public class ServersActivity extends TvActivity {
 
     static final String EXTRA_EDIT = "edit"; // a saved server's id
     static final String EXTRA_ADD = "add";
-
-    private static final String[] SCHEMES = {"http://", "https://"};
 
     private Store store;
     private LibraryUi ui;
@@ -63,7 +55,7 @@ public class ServersActivity extends TvActivity {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private int gen;               // the newest check; older answers are dropped
-    private Result[] last;         // the newest check's answers (home, away), null while it runs
+    private ServerForm.Result[] last; // the newest check's answers (home, away), null while it runs
     private String lastFor = "";   // the addresses that check was for
     private final Runnable recheck = () -> runCheck(null);
 
@@ -434,8 +426,7 @@ public class ServersActivity extends TvActivity {
         String value() {
             String r = text();
             if (r.isEmpty()) return null;
-            if (Romm.hasScheme(r)) return Romm.clean(r); // typed a full address: taken as is
-            return Romm.clean(SCHEMES[Math.max(0, scheme)] + r);
+            return ServerForm.address(r, ServerForm.SCHEMES[Math.max(0, scheme)]); // (a full address typed: taken as is)
         }
 
         /** "https://x" typed into the field: the switch shows it, the field keeps the rest. */
@@ -468,17 +459,7 @@ public class ServersActivity extends TvActivity {
 
     // ---- what Save checks ------------------------------------------------------------------------------------
 
-    /** One address's answer. */
-    static final class Result {
-        String typed;          // the address as typed (with its scheme)
-        String base;           // where RomM really answered (after redirects), or null
-        String version = "", fingerprint = "", error;
-        int ms = -1, consoles = -1;
-
-        boolean ok() { return base != null; }
-    }
-
-    private interface Checked { void done(Result h, Result a); }
+    private interface Checked { void done(ServerForm.Result h, ServerForm.Result a); }
 
     private void scheduleCheck(long delayMs) {
         main.removeCallbacks(recheck);
@@ -500,49 +481,15 @@ public class ServersActivity extends TvActivity {
         last = null;
         showChecks();
         SettingsKit.BG.execute(() -> {
-            final Result hr = h == null ? null : ask(h);
-            final Result ar = a == null ? null : ask(a);
+            final ServerForm.Result hr = ServerForm.check(h, null); // (h and a carry their scheme: the switch's)
+            final ServerForm.Result ar = ServerForm.check(a, null);
             runOnUiThread(() -> {
                 if (my != gen || isFinishing()) return;
-                last = new Result[]{hr, ar};
+                last = new ServerForm.Result[]{hr, ar};
                 showChecks();
                 if (then != null) then.done(hr, ar);
             });
         });
-    }
-
-    /** Is it RomM, how quickly does it answer, how many consoles has it. */
-    private static Result ask(String address) {
-        Result r = new Result();
-        r.typed = address;
-        Romm.Probe p = Romm.probe(address, 5000); // also opens the connection, so the timed call below is fair
-        if (!p.isRomm) {
-            r.error = p.error == null ? "nothing answered" : p.error;
-            return r;
-        }
-        r.base = p.base;
-        r.version = p.version;
-        r.fingerprint = p.fingerprint;
-        HttpURLConnection c = null;
-        try {
-            long t = android.os.SystemClock.elapsedRealtime();
-            c = (HttpURLConnection) new URL(p.base + "/api/heartbeat").openConnection();
-            c.setConnectTimeout(4000);
-            c.setReadTimeout(4000);
-            c.setRequestProperty("Accept", "application/json");
-            if (c.getResponseCode() == 200) {
-                JSONObject hb = new JSONObject(Romm.read(c.getInputStream()));
-                r.ms = (int) Math.max(1, android.os.SystemClock.elapsedRealtime() - t);
-                JSONObject fs = hb.optJSONObject("FILESYSTEM");
-                JSONArray plats = fs == null ? null : fs.optJSONArray("FS_PLATFORMS");
-                if (plats != null) r.consoles = plats.length();
-            }
-        } catch (Exception ignored) {
-            // it answered the probe: the numbers are just left out
-        } finally {
-            if (c != null) c.disconnect();
-        }
-        return r;
     }
 
     private static final int MARK_OK = 0, MARK_WARN = 1, MARK_BAD = 2, MARK_WAIT = 3, MARK_NONE = 4;
@@ -552,7 +499,7 @@ public class ServersActivity extends TvActivity {
         if (checkLines == null) return;
         checkLines.removeAllViews();
         boolean running = last == null;
-        Result h = running ? null : last[0], a = running ? null : last[1];
+        ServerForm.Result h = running ? null : last[0], a = running ? null : last[1];
         boolean hasH = home.value() != null, hasA = away.value() != null;
         int stripe = Look.KEY;
         if (!hasH && !hasA) {
@@ -563,8 +510,8 @@ public class ServersActivity extends TvActivity {
             if (!Romm.isHttps(home.value()) && !Romm.isHttps(away.value())) line(MARK_WARN, Romm.NO_HTTPS);
             if (!running) {
                 boolean bothOk = h != null && h.ok() && a != null && a.ok();
-                boolean clash = bothOk && !h.fingerprint.isEmpty() && !a.fingerprint.isEmpty() && !h.fingerprint.equals(a.fingerprint);
-                Result any = h != null && h.ok() ? h : a != null && a.ok() ? a : null;
+                boolean clash = ServerForm.clash(h, a);
+                ServerForm.Result any = h != null && h.ok() ? h : a != null && a.ok() ? a : null;
                 if (clash) {
                     line(MARK_BAD, "These are two different RomM servers: save them as separate servers.");
                     stripe = Look.RED;
@@ -582,7 +529,7 @@ public class ServersActivity extends TvActivity {
         checkCard.setBackground(kit.striped(stripe, 6, 24));
     }
 
-    private void addressLine(String which, boolean set, boolean running, Result r) {
+    private void addressLine(String which, boolean set, boolean running, ServerForm.Result r) {
         if (!set) { line(MARK_NONE, "No " + which.toLowerCase(java.util.Locale.ROOT) + " address"); return; }
         if (running || r == null) { line(MARK_WAIT, "Asking the " + which.toLowerCase(java.util.Locale.ROOT) + " address…"); return; }
         if (r.ok()) line(MARK_OK, which + " address answers" + (r.ms > 0 ? " · " + r.ms + " ms" : ""));
@@ -610,7 +557,6 @@ public class ServersActivity extends TvActivity {
         return Character.toLowerCase(t.charAt(0)) + t.substring(1);
     }
 
-    /** 5.5.0-beta.2 -> 5.5. */
     // ---- Save, Remove --------------------------------------------------------------------------------------------
 
     private void save() {
@@ -631,62 +577,47 @@ public class ServersActivity extends TvActivity {
         });
     }
 
-    private void decide(final Result h, final Result a) {
-        boolean hOk = h != null && h.ok(), aOk = a != null && a.ok();
-        if (hOk && aOk && !h.fingerprint.isEmpty() && !a.fingerprint.isEmpty() && !h.fingerprint.equals(a.fingerprint)) {
-            Ui.dialog(this, "Not saved").setMessage("The home and away addresses answer as two different RomM servers. "
-                    + "Save them as separate servers.").setPositiveButton("OK", null).show();
-            return;
-        }
-        if (!hOk && !aOk) {
-            if (target == null) {
-                Ui.dialog(this, "Not saved").setMessage("Neither address answers, so Yosemite Arcade can’t tell it’s RomM. "
-                        + "Check the address and that the server is on.").setPositiveButton("OK", null).show();
-            } else {
-                Dlg.confirm(this, "Neither address answers", "Save the changes anyway? Yosemite Arcade keeps trying them.",
+    /** What Save means (ServerForm.decide, as the first-run screen decides it), then that. */
+    private void decide(final ServerForm.Result h, final ServerForm.Result a) {
+        final ServerForm.Decision d = ServerForm.decide(h, a, store.servers(), target == null);
+        switch (d.kind) {
+            case ServerForm.CLASH:
+                ServerForm.refuse(this, d);
+                return;
+            case ServerForm.NONE:
+                if (target == null) ServerForm.refuse(this, d);
+                else Dlg.confirm(this, "Neither address answers", "Save the changes anyway? Yosemite Arcade keeps trying them.",
                         "Cancel", "Save anyway", false, () -> write(h, a));
-            }
-            return;
-        }
-        if (target == null) {
-            // already on this TV under this address, or the same server at another address
-            Result ok = hOk ? h : a;
-            Store.Server known = store.byAddress(ok.base);
-            if (known == null && hOk && aOk) known = store.byAddress(a.base);
-            if (known != null) {
-                Who.server(this, store, known.id);
-                Toasts.show(this, known.displayName() + " is already on " + Device.here(this) + ": using it", Toasts.OK);
-                done();
                 return;
-            }
-            final Store.Server same = store.byFingerprint(ok.fingerprint);
-            if (same != null) {
-                Ui.dialog(this, "Same server?").setMessage("This looks like " + same.displayName() + ", already on " + Device.here(this) + ". "
-                        + "Add these addresses to it? At home Yosemite Arcade then uses the faster home address by itself.")
-                        .setPositiveButton("Add to " + same.displayName(), (d, w) -> {
-                            if (hOk && same.local == null) same.local = h.base;
-                            if (aOk && same.remote == null) same.remote = a.base;
-                            store.save(same);
-                            Who.server(this, store, same.id);
-                            Toasts.show(this, "Saved " + same.displayName(), Toasts.OK);
-                            done();
-                        })
-                        .setNegativeButton("Save as another server", (d, w) -> write(h, a))
-                        .show();
+            case ServerForm.KNOWN: // already on this device under this address
+                Store.Server known = ServerForm.merge(store, d.server, d, name.text());
+                use(known, known.displayName() + " is already on " + Device.here(this) + ": using it");
                 return;
-            }
+            case ServerForm.SAME: // the same server at another address
+                ServerForm.askSame(this, d, () -> {
+                    Store.Server same = ServerForm.merge(store, d.server, d, name.text());
+                    use(same, "Saved " + same.displayName());
+                }, () -> write(h, a));
+                return;
+            default:
+                write(h, a);
         }
-        write(h, a);
+    }
+
+    /** A server already on this device (found again, or linked): it is the one in use now. */
+    private void use(Store.Server s, String said) {
+        Who.server(this, store, s.id);
+        Toasts.show(this, said, Toasts.OK);
+        done();
     }
 
     /** Saves what's in the form: addresses that answered as RomM reported them, the others as typed. */
-    private void write(Result h, Result a) { write(h, a, false); }
+    private void write(ServerForm.Result h, ServerForm.Result a) { write(h, a, false); }
 
-    private void write(Result h, Result a, boolean asked) {
+    private void write(ServerForm.Result h, ServerForm.Result a, boolean asked) {
         String n = name.text().isEmpty() ? "RomM" : name.text();
-        String local = h == null ? null : h.ok() ? h.base : h.typed;
-        String remote = a == null ? null : a.ok() ? a.base : a.typed;
-        Result any = h != null && h.ok() ? h : a != null && a.ok() ? a : null;
+        String local = ServerForm.saved(h), remote = ServerForm.saved(a);
+        ServerForm.Result any = h != null && h.ok() ? h : a != null && a.ok() ? a : null;
         if (target != null && !asked && any != null && otherRomm(target, any.fingerprint, local, remote)) {
             // an edit that points the server at another RomM: the sign-in kept for it must never go there (SI-D12).
             // (The mark also moves when RomM is updated or gains a console, so it asks rather than decides.)
@@ -724,7 +655,7 @@ public class ServersActivity extends TvActivity {
     private void forgetSignIns(Store.Server s) {
         boolean inUse = store.active() != null && s.id.equals(store.active().id);
         if (inUse && Party.in()) Party.leave();
-        Auth.whoChanges(() -> { store.setToken(s.id, null); Auth.dropWeb(s); }); // (s still has the old addresses here)
+        Auth.replace(this, s, Auth.SignIn.nobody()); // (s still has the old addresses here)
         Profiles.forgetServer(this, s.id);
         Prefs.forgetServer(this, s.id);
         DebugLog.add(this, DebugLog.EVENT, "Servers: an edit pointed one at another RomM; its sign-ins were dropped");
@@ -751,7 +682,7 @@ public class ServersActivity extends TvActivity {
                 "Cancel", "Remove", true, () -> {
                     if (inUse && Party.in()) Party.leave();
                     // "your sign-in there": this TV's code sign-in for it and RomM's website sign-in on its addresses,
-                    Auth.whoChanges(() -> { store.setToken(s.id, null); Auth.dropWeb(s); });
+                    Auth.replace(this, s, Auth.SignIn.nobody());
                     Profiles.forgetServer(this, s.id); // and the sign-ins kept for each person who used it here
                     Prefs.forgetServer(this, s.id);    // and every note kept under its id
                     store.remove(s.id);
