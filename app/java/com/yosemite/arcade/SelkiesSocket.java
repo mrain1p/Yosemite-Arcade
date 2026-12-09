@@ -23,7 +23,7 @@ import javax.net.ssl.SSLSocketFactory;
 /**
  * A small websocket client (RFC 6455) for the Selkies stream: one reading thread (high priority),
  * one writing thread fed by a queue so senders (controller input, frame acks, the menu) never block
- * on the network. No extra libraries.
+ * on the network. No extra libraries. An owner keeps one connection at a time ({@link WsSlot}).
  *
  * At home the TCP connection can go straight to the NAS (connectHost) while TLS still checks the
  * certificate for the real name (tlsHost): no detour through the router.
@@ -170,14 +170,16 @@ final class SelkiesSocket {
 
     private static final class Marked { final String text; final Sent then; Marked(String t, Sent s) { text = t; then = s; } }
 
-    /** A binary message (voice / camera frames). Dropped when the connection is backed up: live media can't wait. */
-    /** Called from this socket's own reader: a listener told this can tell which socket spoke (one replaced by a
-     *  reconnect may still deliver a last message). */
+    /**
+     * Called from this socket's own reader: a listener told this can tell which socket spoke (one replaced by a
+     * reconnect may still deliver a last message). The stream screen's way; a new owner uses {@link WsSlot}.
+     */
     boolean speaking() { return Thread.currentThread() == reader; }
 
     /** Connected and not closed (before the handshake, and once closed, binary messages may be refused). */
     boolean isOpen() { return open && !closed; }
 
+    /** A binary message (voice / camera frames). Dropped when the connection is backed up: live media can't wait. */
     boolean sendBinary(byte[] data) {
         if (closed || outbox.size() > 40) return false;
         return outbox.offer(new Binary(data));
