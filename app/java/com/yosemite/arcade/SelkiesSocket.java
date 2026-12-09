@@ -69,6 +69,30 @@ final class SelkiesSocket {
     SelkiesSocket(Listener listener) { this.listener = listener; }
 
     /**
+     * Connects to `path` on a route's server, on a background thread: TCP to the route's next host (its direct route
+     * the first time, at home), TLS and the Host header for its real name. A null route (an address with no host) ends
+     * at once with onClosed, like any connection that can't be made. Returns where TCP goes (null: nowhere).
+     */
+    String connect(WsRoute route, String path, String[] protocols) {
+        if (route == null) {
+            connect(null, 0, null, null, path, protocols, null);
+            return null;
+        }
+        String tcp = route.next();
+        connect(tcp, route.tcpPort(), route.tls ? route.host : null, route.hostHeader(), path, protocols, route.origin);
+        return tcp;
+    }
+
+    /** The stream socket's subprotocols for a seat's token (the web client's: "selkies" and the token, base64url). */
+    static String[] streamProtocols(String token) {
+        String b64 = Base64.encodeToString(token.getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+        return new String[]{"selkies", "selkies.token." + b64};
+    }
+
+    /** The stream socket's path on a stream seat (its station, "/streaming" or a seat's own). */
+    static String streamPath(String station) { return station + "/stream/api/websockets"; }
+
+    /**
      * Connects on a background thread. connectHost/port: where TCP goes; tlsHost: the name for TLS and
      * the Host header (null for plain ws).
      */
@@ -78,6 +102,7 @@ final class SelkiesSocket {
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY);
             String why = "closed";
             try {
+                if (connectHost == null) throw new IOException("no address");
                 Socket s = new Socket();
                 s.setTcpNoDelay(true);
                 s.setReceiveBufferSize(1 << 20);

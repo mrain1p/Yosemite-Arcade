@@ -176,39 +176,26 @@ final class StreamParty {
             @Override public String invite(String permission) { return inviteLink(permission); }
             @Override public int claimSlot(String name) { return claimSlot(name, -1); }
             @Override public int claimSlot(String name, int prefer) {
-                final int[] got = {-1};
-                // the wait and the seating agree on who wins: a wait that gave up (the phone hears "full" / "slot,0")
-                // seats nobody later; a seating already under way is waited for and its answer taken
-                final java.util.concurrent.atomic.AtomicBoolean open = new java.util.concurrent.atomic.AtomicBoolean(true);
-                final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-                a.main.post(() -> {
-                    if (!open.compareAndSet(true, false)) return; // too late: the phone was already told there's no seat
-                    try {
-                        // player 1 first while no controller holds it or is switched on to take it back (the TV
-                        // remote is no player), then the phone's number from before (it waited between games with it)
-                        // (as a guest in someone's game we hold one seat: a phone can take it when no controller has)
-                        // (and never the seat a controller here is playing on: with every seat in use the phone waits)
-                        int seats = a.input == null || !a.input.roomForOne() ? 0 : a.input.seats();
-                        int first = a.pads.keptForController(0, null) ? -1 : 0;
-                        for (int pass = 0; pass < 3 && got[0] < 0; pass++) {
-                            for (int s = 0; s < seats && got[0] < 0; s++) {
-                                if (pass == 0 && s != first || pass == 1 && s != prefer) continue;
-                                if (!a.pads.present(s) && a.input != null && !a.input.isExternal(s) && !guestHeld.contains(s + 1)) got[0] = s;
-                            }
-                        }
-                        if (got[0] >= 0) {
-                            a.input.externalConnect(got[0], name);
-                            a.playersChanged(); // (on slot 0 with no seat list the mapping doesn't change: no onSeats)
-                            Overlays.notice(a, a.root, name + " joined with a phone as player " + a.seatOf(got[0]));
-                            DebugLog.add(a, DebugLog.EVENT, "Phone player " + a.seatOf(got[0]) + ": " + name
-                                    + (a.seatOf(got[0]) != got[0] + 1 ? " (seat " + (got[0] + 1) + " on this TV)" : ""));
-                        }
-                    } finally { done.countDown(); }
-                });
-                try {
-                    if (!done.await(2, java.util.concurrent.TimeUnit.SECONDS) && !open.compareAndSet(true, false)) done.await();
-                } catch (InterruptedException ignored) { }
-                return got[0];
+                // on the main thread, where the game's seats live; a wait that gave up (the phone hears "full" /
+                // "slot,0") seats nobody later (Ui.callAndWait)
+                return Ui.callAndWait(a.main, () -> {
+                    // Seats.pick, the lobby's rule too: player 1 while no controller holds it or is switched on to take
+                    // it back (the TV remote is no player), then the phone's number from before (it waited between games
+                    // with it). As a guest in someone's game we hold one seat: a phone can take it when no controller has.
+                    // Never the seat a controller here is playing on: with every seat in use the phone waits.
+                    StreamInput in = a.input;
+                    int seats = in == null || !in.roomForOne() ? 0 : in.seats();
+                    int got = Seats.pick(seats, s -> !a.pads.present(s) && !in.isExternal(s) && !guestHeld.contains(s + 1),
+                            s -> a.pads.keptForController(s, null), prefer, -1);
+                    if (got >= 0) {
+                        in.externalConnect(got, name);
+                        a.playersChanged(); // (on slot 0 with no seat list the mapping doesn't change: no onSeats)
+                        Overlays.notice(a, a.root, name + " joined with a phone as player " + a.seatOf(got));
+                        DebugLog.add(a, DebugLog.EVENT, "Phone player " + a.seatOf(got) + ": " + name
+                                + (a.seatOf(got) != got + 1 ? " (seat " + (got + 1) + " on this TV)" : ""));
+                    }
+                    return got;
+                }, -1);
             }
             @Override public int seatShown(int slot) { return a.seatOf(slot); }
             @Override public byte[] cover() { return a.coverBytes(); }

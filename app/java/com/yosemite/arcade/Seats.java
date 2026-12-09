@@ -70,6 +70,56 @@ final class Seats {
         return out;
     }
 
+    // ---- the one seating rule for a phone, and the one "switched-on controller" check -----------------------
+
+    /** A question about one seat (0-based). */
+    interface SeatTest { boolean is(int seat); }
+
+    /**
+     * The seat (0-based) a phone gets, one rule for the lobby between games (Phones), a stream (StreamParty) and an
+     * in-browser game (PadBridge.addPhone), so the number the lobby shows is the one the game gives (PP-C3):
+     *   1. `next`, the seat kept for it on Players &amp; controllers ("Add player N &gt; A phone"; -1 none),
+     *   2. player 1 (the TV remote is never a player: the first controller or phone here is),
+     *   3. `prefer`, its own seat from before (-1 none),
+     *   4. the first seat,
+     * each only when free and no switched-on controller is remembered there (it takes it back with its first press);
+     * then 5. the first free seat at all. -1: every seat is taken. seats: how many there are.
+     */
+    static int pick(int seats, SeatTest free, SeatTest controllerHeld, int prefer, int next) {
+        int[] order = {next, 0, prefer};
+        for (int s : order) if (s >= 0 && s < seats && free.is(s) && !controllerHeld.is(s)) return s;
+        for (int s = 0; s < seats; s++) if (free.is(s) && !controllerHeld.is(s)) return s;
+        for (int s = 0; s < seats; s++) if (free.is(s)) return s;
+        return -1;
+    }
+
+    /** A device that counts as a controller someone holds: a real one, or in Debug mode a computer's fake one. */
+    static boolean counts(android.view.InputDevice d) {
+        return d != null && (PadBridge.isController(d) || PadBridge.fakePads && d.isVirtual());
+    }
+
+    /** The controllers switched on now, by descriptor (one pad that shows as several devices once). */
+    static java.util.Map<String, android.view.InputDevice> controllersOn() {
+        java.util.Map<String, android.view.InputDevice> on = new java.util.LinkedHashMap<>();
+        for (int id : android.view.InputDevice.getDeviceIds()) {
+            android.view.InputDevice d = android.view.InputDevice.getDevice(id);
+            if (counts(d)) on.put(d.getDescriptor(), d);
+        }
+        return on;
+    }
+
+    /** Seats (0-based) remembered for switched-on controllers (Store's players): those controllers take them back. */
+    static java.util.Set<Integer> controllerSeats(Store store) {
+        java.util.Set<Integer> out = new java.util.HashSet<>();
+        org.json.JSONObject all = store.players();
+        for (String d : controllersOn().keySet()) {
+            org.json.JSONObject o = all.optJSONObject(d);
+            int s = o == null ? -1 : o.optInt("slot", -1);
+            if (s >= 0) out.add(s);
+        }
+        return out;
+    }
+
     /** The seats now: the controllers that are switched on and the phones here, and the party when there is one. */
     static Seat[] now(Store store) { return of(store, party()); }
 
@@ -79,11 +129,7 @@ final class Seats {
     private static Seat[] of(Store store, List<String> order) {
         String[] local = new String[PadBridge.SLOTS];
         boolean[] phone = new boolean[PadBridge.SLOTS];
-        java.util.Set<String> on = new java.util.HashSet<>();
-        for (int id : android.view.InputDevice.getDeviceIds()) {
-            android.view.InputDevice dev = android.view.InputDevice.getDevice(id);
-            if (dev != null && (PadBridge.isController(dev) || PadBridge.fakePads && dev.isVirtual())) on.add(dev.getDescriptor());
-        }
+        java.util.Set<String> on = controllersOn().keySet();
         org.json.JSONObject all = store.players();
         java.util.Iterator<String> it = all.keys();
         while (it.hasNext()) {

@@ -88,7 +88,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
 ## The stream socket (Selkies over a websocket)
 
 - `wss://<origin><station>/stream/api/websockets?token=T`, subprotocols `selkies`,
-  `selkies.token.<base64url(token)>`.
+  `selkies.token.<base64url(token)>` (`SelkiesSocket.streamPath`, `streamProtocols`). Where any of the app's
+  websockets goes (TLS, port, Host header, the home direct route tried once) is `WsRoute`'s.
 - Handshake: `AUTH_SUCCESS` → `MODE websockets` → `server_settings`. Video starts only after the client sends
   `SETTINGS,{encoder: h264enc, framerate: 60, video_bitrate: 16000, video_fullcolor: false, video_10bit: false, ...}`.
   Leaving out the two `false` flags can inherit 4:4:4 10-bit from an earlier browser session, which hardware
@@ -193,11 +194,13 @@ RomM never lets an account join its own session. Testing a join needs a second a
   someone in the room) still sends no `STOP_VIDEO` and keeps acking, dropping the frames unseen; a guest, or a host
   alone, sends `STOP_VIDEO` and stops acking. By the facts above a host could pause too, but that is not yet checked
   live. Coming back always opens a new connection (no `START_VIDEO` relied on).
-- Seats: `AUTH_SUCCESS` / `ROLE_UPDATE {role, slot}`. The server holds **one gamepad slot per member** and
+- Seats: `AUTH_SUCCESS` / `ROLE_UPDATE {role, slot}` (`slot` a number or a list, 1-based; read in one place,
+  `StationApi.slots`). The server holds **one gamepad slot per member** and
   refuses any other index (`DENIED gamepad input ... does not match slot N` in the seat's log). The app keeps
   each running player on the seat it plays on (`StreamInput.seatMap`), fills free seats in order for new players,
   and opens an `ExtraSeat` (a participant of its own)
-  for each extra local player. **No `js,` message goes out before the first seat message** (`StreamInput.seated`):
+  for each extra local player. `ExtraSeat` and `PadSeat` share one stream connection for a seat of their own
+  (`SeatLink`: the token, `STOP_VIDEO`, the slot, one connection at a time; a replaced one's lines are dropped). **No `js,` message goes out before the first seat message** (`StreamInput.seated`):
   pads are announced once the seat is known. A host that gets no readable seat within 3 s takes every index.
   A host told `slot: null` on a server that once gave a host a slot of its own (`Store.hostHoldsSlot`) gave its
   slot to a guest (a phone took player 1): it holds none, and its players get extra seats.
@@ -280,7 +283,8 @@ go through this table again then.
   gone (a new one with the same invite), no answer means no network (keep waiting, 2 minutes at most).
   The controller screen (`PadActivity`) believes `0x50` only for a code with a `tv=` number (only then does the
   TV take its `0x51`), and only from the TV carrying that number (`PadSeat.menuWord`), as on the phone page. The TV's local
-  code (its Wi-Fi page) goes through `PhoneHub`'s own text protocol instead (`PadLan`), never the stream server.
+  code (its Wi-Fi page) goes through `PhoneHub`'s own text protocol instead (`PadLan`), never the stream server: its
+  words both ways are one table, `LanWords` (phone.html's LAN mode keeps its own copy).
 - A guest arrives with `slot: null`; the host (`RoomLink.seatGuests`) gives the next free slot, skips
   talk-only people, and unseats someone whose phone has been offline 20 s.
 - Media frames on the room socket: `[8-byte id][type]...`: 1 VP8 (+ key byte), 2 Opus 48 kHz mono, 3 config,
