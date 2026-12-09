@@ -43,9 +43,11 @@ public final class PlayersPackOntoSeatsInOrder {
     private static ExtraSeat seat(String name, Line line) throws Exception {
         ExtraSeat e = new ExtraSeat("http://stream.test", null, name, null);
         SeatLink link = new SeatLink(WsRoute.of("http://stream.test", null), "/streaming", e);
-        Field s = SeatLink.class.getDeclaredField("socket");
+        Field slot = SeatLink.class.getDeclaredField("slot");
+        slot.setAccessible(true);
+        Field s = WsSlot.class.getDeclaredField("socket");
         s.setAccessible(true);
-        s.set(link, line.socket);
+        s.set(slot.get(link), line.socket);
         Field f = ExtraSeat.class.getDeclaredField("link");
         f.setAccessible(true);
         f.set(e, link);
