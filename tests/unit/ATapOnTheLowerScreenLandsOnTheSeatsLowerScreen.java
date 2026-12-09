@@ -11,7 +11,7 @@ public class ATapOnTheLowerScreenLandsOnTheSeatsLowerScreen {
 
     private static int[] tap(String slug, float u, float v, int dw, int dh) {
         float game = StreamTouchPad.shape(slug, false)[0];
-        return StreamTouchPad.desk(u, v, StreamTouchPad.gameIn(game, WIDE), StreamTouchPad.touchScreen(slug), dw, dh);
+        return StreamTouchPad.desk(u, v, GameLayout.gameIn(game, WIDE), StreamTouchPad.touchScreen(slug), dw, dh);
     }
 
     public static void testTheMiddleOfADsLowerScreen() {
@@ -42,10 +42,10 @@ public class ATapOnTheLowerScreenLandsOnTheSeatsLowerScreen {
     }
 
     public static void testTheGameSitsInTheMiddleOfThePicture() {
-        float[] g = StreamTouchPad.gameIn(4 / 3f, WIDE);
+        float[] g = GameLayout.gameIn(4 / 3f, WIDE);
         T.eq(.125f, g[0], "a 4:3 game: an eighth of the width each side");
         T.eq(0f, g[1], "full height");
-        float[] w = StreamTouchPad.gameIn(21 / 9f, WIDE);
+        float[] w = GameLayout.gameIn(21 / 9f, WIDE);
         T.eq(0f, w[0], "a game wider than the picture: full width");
         T.yes(w[1] > 0f && Math.abs(w[1] + w[3] - 1f) < 1e-6, "and bars above and below, the same");
     }

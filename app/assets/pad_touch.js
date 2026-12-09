@@ -302,7 +302,7 @@
   };
 
   // ---- sideways over the game: each hand keeps to the black bar beside the picture (Michael, 2026-12-08) ----
-  // The app's game screen held sideways draws the game as large as it fits, in the middle (StreamTouchPad.middle),
+  // The app's game screen held sideways draws the game as large as it fits, in the middle (GameLayout.middle),
   // and lays the face over the whole screen. A 4:3 game on a phone leaves a black bar each side; the hands used to
   // reach well into the picture (and Spread pushed them further). Clearing the picture and a thumb's comfort pull
   // against each other (a hand clear of a 4:3 picture on a phone has its D-pad some 15 mm from the edge), so Spread

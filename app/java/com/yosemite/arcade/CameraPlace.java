@@ -15,7 +15,13 @@ package com.yosemite.arcade;
  *
  * Wherever that is, a tile never lies over the controller on the screen (a phone's face held sideways lies over the
  * whole screen): what its page says a finger works (TouchFace.keep) is kept clear, the tiles moved, made smaller or,
- * short of room, left out (clearOf), as the phone page's own camera strip does (phone.html placeCams).
+ * short of room, left out (clearOf). The phone page keeps the same rule in words by a method of its own (phone.html
+ * placeCams: a grid of free cells searched from the middle), and the two differ on purpose: each is tuned to its own
+ * screen (here the cameras keep to the top-right corner beside or over a game picture; the page has no picture, only
+ * a face, and keeps them near the middle), so the same face may get its tiles in different spots. Neither is to be
+ * ported to the other.
+ *
+ * On a phone or tablet's game screen this is one part of GameLayout's plan (stackedPicture, then stackedTiles, there).
  *
  * Tiles get smaller as more people show: all of them together never take more room than two tiles at full size
  * (256 x 192 design px). Your own picture, "You", is the smallest and the last, and shows only while someone else is
@@ -101,7 +107,7 @@ final class CameraPlace {
 
     /**
      * Stacked (a phone upright, an open Fold): the picture at the top of a w x h px screen below top px (the camera
-     * cut-out), under px kept for the controller under it (StreamTouchPad.under: it never changes for the menu), now
+     * cut-out), under px kept for the controller under it (GameLayout.under: it never changes for the menu), now
      * px taken at the bottom right now (the controller, or the game menu over its place), the picture of shape
      * (width over height). k: px per design px.
      */
@@ -121,33 +127,54 @@ final class CameraPlace {
     /** The same, never over the controller (keep: clearOf; the corner's column could reach down to it). */
     static Plan stacked(int w, int h, int top, int under, int now, float shape, float k, int friends, boolean self, boolean overGame,
                         int strip, float[][] keep) {
-        return clearOf(stackedOnly(w, h, top, under, now, shape, k, friends, self, overGame, strip), keep, w, h, top, k, friends, self);
+        return stackedTiles(stackedPicture(w, h, top, under, shape, k, friends, self, overGame), w, h, top, under, now, k, friends,
+                self, strip, keep);
     }
 
-    private static Plan stackedOnly(int w, int h, int top, int under, int now, float shape, float k, int friends, boolean self,
-                                    boolean overGame, int strip) {
-        float[] p = StreamTouchPad.place(w, h, top, under, shape);
+    /**
+     * Stacked, the first half: what kind of place the tiles get (where: FREE, CORNER or IN_STRIP; NONE without tiles)
+     * and where the picture goes (it moves only for a strip). Decided without what lies at the bottom now (the game
+     * menu, the chat: under never changes for them), so opening or closing either never moves the picture; where they
+     * cover the tiles' room for now, the tiles wait in the corner (stackedTiles). No tiles placed yet.
+     */
+    static Plan stackedPicture(int w, int h, int top, int under, float shape, float k, int friends, boolean self, boolean overGame) {
+        float[] p = GameLayout.place(w, h, top, under, shape);
         Plan out = new Plan();
         out.picture = p;
         if (friends + (self ? 1 : 0) == 0) return out;
         float f0 = size(friends, self), g = GAP * k;
-        // what kind of place is decided without the game menu (under never changes for it), so opening or closing the
-        // menu never moves the picture; where the menu covers the tiles' room for now, they wait in the corner
-        float kept = h - under, bottom = h - Math.max(now, under);
-        float foot = p[1] + p[3];
+        float kept = h - under;
         int where = FREE;
-        if (rowFit(w, kept - foot, k, friends, self, f0) < MIN) {
+        if (rowFit(w, kept - (p[1] + p[3]), k, friends, self, f0) < MIN) {
             where = CORNER;
             if (!overGame) {
                 // a strip under the picture: the picture shrinks just enough for a row of tiles at their size
-                float[] q = StreamTouchPad.place(w, h, top, Math.round(under + f0 * TILE_H * k + 2 * g), shape);
+                float[] q = GameLayout.place(w, h, top, Math.round(under + f0 * TILE_H * k + 2 * g), shape);
                 if (q[3] > 0 && rowFit(w, kept - (q[1] + q[3]), k, friends, self, f0) >= MIN) {
                     out.picture = q;
-                    foot = q[1] + q[3];
                     where = IN_STRIP;
                 }
             }
         }
+        out.where = where;
+        return out;
+    }
+
+    /**
+     * Stacked, the second half: the tiles for the place stackedPicture chose (p, its picture kept), now px taken at the
+     * bottom right now (the controller, the chat's sheet, or the game menu over its place), strip px left at the foot
+     * of the room for the message strip, never over the controller (keep: clearOf).
+     */
+    static Plan stackedTiles(Plan p, int w, int h, int top, int under, int now, float k, int friends, boolean self, int strip,
+                             float[][] keep) {
+        if (friends + (self ? 1 : 0) == 0) return p;
+        return clearOf(stackedRow(p, w, h, top, under, now, k, friends, self, strip), keep, w, h, top, k, friends, self);
+    }
+
+    private static Plan stackedRow(Plan out, int w, int h, int top, int under, int now, float k, int friends, boolean self, int strip) {
+        float f0 = size(friends, self);
+        float bottom = h - Math.max(now, under), foot = out.picture[1] + out.picture[3];
+        int where = out.where;
         float fit = rowFit(w, bottom - foot, k, friends, self, f0);
         if (where != CORNER && strip > 0) {
             float clear = rowFit(w, bottom - strip - foot, k, friends, self, f0);

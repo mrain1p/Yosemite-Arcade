@@ -2,7 +2,7 @@ package com.yosemite.arcade;
 
 /**
  * Phone mode, stacked (upright, or an open Fold either way up): the game's picture sits at the top, below the camera
- * cut-out (StreamTouchPad.place), as wide as the screen; the controller sits at the bottom and is sized for the room a
+ * cut-out (GameLayout.place), as wide as the screen; the controller sits at the bottom and is sized for the room a
  * full-width picture leaves (TouchFace.stackedScale): as on a phone of that width at most, smaller on an open Fold or
  * a tablet (TouchFace.PHONE_DP wide or more) so the picture keeps the full width, never below TouchFace.MIN (then the
  * picture gives way, narrower); a phone keeps its size and the picture gives way on a short one. The
@@ -17,7 +17,7 @@ public class ThePictureSitsAtTheTopFullWidthAndTheControllerFitsUnderIt {
     /** {picture left, top, width, height, controller's room, cameras' room} for a stacked screen, as placePicture lays it. */
     private static float[] lay(float d, int w, int h, int top, int face, float shape) {
         int pad = TouchFace.stackedHeight(d, w, h, top, face, shape);
-        float[] p = StreamTouchPad.place(w, h, top, pad, shape);
+        float[] p = GameLayout.place(w, h, top, pad, shape);
         return new float[]{p[0], p[1], p[2], p[3], pad, h - pad - (p[1] + p[3])};
     }
 
@@ -137,14 +137,14 @@ public class ThePictureSitsAtTheTopFullWidthAndTheControllerFitsUnderIt {
 
     public static void testHiddenThePictureStaysAtTheTop() {
         // Hide controller: nothing under the picture, it stays where it was (it was full width already)
-        float[] shown = lay(D, 1080, 2400, 100, 272, WIDE), hidden = StreamTouchPad.place(1080, 2400, 100, 0, WIDE);
+        float[] shown = lay(D, 1080, 2400, 100, 272, WIDE), hidden = GameLayout.place(1080, 2400, 100, 0, WIDE);
         for (int i = 0; i < 4; i++) T.yes(Math.abs(shown[i] - hidden[i]) < .01f, "hidden: the picture doesn't move (" + i + ")");
     }
 
     public static void testSidewaysOnAPhoneThePictureStaysInTheMiddle() {
-        float[] r = StreamTouchPad.middle(2400, 1080, SQUARE);
+        float[] r = GameLayout.middle(2400, 1080, SQUARE);
         T.yes(Math.abs(r[0] - (2400 - 1440) / 2f) < .01f && Math.abs(r[1]) < .01f && Math.abs(r[3] - 1080) < .01f, "4:3, as tall as the screen, in the middle");
-        float[] t = StreamTouchPad.middle(2560, 1600, WIDE);
+        float[] t = GameLayout.middle(2560, 1600, WIDE);
         T.yes(Math.abs(t[1] - (1600 - 1440) / 2f) < .01f, "a tablet sideways: 16:9 in the middle up and down");
     }
 

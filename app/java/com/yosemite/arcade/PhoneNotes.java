@@ -22,7 +22,8 @@ import android.widget.TextView;
  * Messages and notices on a phone or tablet's game screen (StreamActivity) and controller screen (PadActivity): the one
  * place they show there, so none ever lies over the controller, its bar or the keyboard (a TV keeps its corner cards
  * and toasts). A see-through strip of a line, two for long words, in free room (where is the screen's:
- * {@link Host#slot}): upright just above the bar (under the picture), sideways at the top in the middle beside the bar.
+ * {@link Host#slot}; on the game screen GameLayout's plan): upright just above the bar (under the picture), sideways at
+ * the top in the middle beside the bar.
  * One at a time, for about 4 s, messages before notices ({@link NoteQueue}). While the chat is open nothing shows:
  * lines of the conversation it lists go into its list, the rest wait for it to close. Unread lines of that
  * conversation are a count on the bar's Chat button; a tap on a message's strip opens the chat, or, for a line the chat
@@ -60,10 +61,11 @@ final class PhoneNotes {
     }
 
     static final int TOP = 0, BOTTOM = 1;
-    /** The strip's height for one line, its side padding and its padding above and below (dp; one line: as the bar's buttons are). */
-    private static final int HEIGHT_DP = 36, PAD_DP = 16, PAD_V_DP = 8;
-    /** The band a one-line strip takes just above the bar upright, with the gap under it (px): others' cameras leave it. */
-    static int band(android.content.Context c) { return Ui.dp(c, HEIGHT_DP + 8); }
+    /**
+     * The strip's height for one line (GameLayout.NOTE_DP, which also keeps its band free of others' cameras), its side
+     * padding and its padding above and below (dp; one line: as the bar's buttons are).
+     */
+    private static final int HEIGHT_DP = GameLayout.NOTE_DP, PAD_DP = 16, PAD_V_DP = 8;
     /** Long words take a second line, never more. */
     private static final int MOST_LINES = 2;
     /** A strip that just came up takes no tap yet: a finger already on its way was going somewhere else (Hands). */
