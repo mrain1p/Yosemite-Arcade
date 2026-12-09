@@ -2,6 +2,18 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.41 (2026-12-09)
+
+Mostly tidying inside the app again, this time the game screen, the picture and sound, the camera and the RomM website. Things you may notice:
+
+**The RomM website's game cards work again with a remote.** Since RomM 5.5.0-beta.3, X, Y and hold OK on a game card did nothing, the Download button showed though a TV can't download, and a game's page didn't start on Play. RomM renamed its buttons; the app now knows both names.
+
+**A camera switched off and quickly back on is seen by the others.** Before, they could miss that it was on again.
+
+**A camera on a busy phone no longer restarts itself** when the phone stalls for a moment.
+
+**The app tells its event log when RomM's website changes under it** ("Page layer: ..."), so a RomM update that breaks something is spotted straight away.
+
 ## 0.27.40 (2026-12-09)
 
 **A PS Vita controller.** PS Vita games now get their own on-screen controller in the Vita's look, sideways and upright: the D-pad and the PlayStation buttons, two sticks, L and R, Select and Start.
