@@ -6,5 +6,5 @@ package com.yosemite.arcade;
  */
 public class PlayersActivity extends SettingsActivity {
     @Override
-    protected String defaultSection() { return "controller"; }
+    protected String defaultSection() { return "players"; }
 }

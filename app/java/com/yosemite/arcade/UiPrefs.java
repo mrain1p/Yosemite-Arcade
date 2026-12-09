@@ -12,8 +12,8 @@ import java.util.Set;
 /**
  * Settings that came with the redesign (boards SettingsHome, SettingsWebsite, Consoles, GamesGrid, MenuSound).
  * Same preferences file as {@link Store} ("arcade"), so Reset Yosemite Arcade clears them too. Settings that already
- * existed (picture on a 4K TV, stats, page size, lighter effects, sounds, music, bridge, game sound, own stream
- * player, start screen, visibility, others can join) stay in Store. Choices are stored as small ints; every
+ * existed (picture on a 4K TV, stats, page size, lighter effects, sounds, music, bridge, game sound, start screen,
+ * visibility, others can join) stay in Store. Choices are stored as small ints; every
  * getter clamps to the allowed range, so an unknown stored value falls back to the default.
  */
 final class UiPrefs {
@@ -51,7 +51,7 @@ final class UiPrefs {
     static final String ROW_NEW = "new";
     /** Row id: Random pick & anniversaries. */
     static final String ROW_RANDOM = "ann";
-    /** Row id: Favorites (hidden by default). */
+    /** Row id: Favorites. */
     static final String ROW_FAVORITES = "fav";
     /** Row id: Your library (stats). */
     static final String ROW_LIBRARY = "lib";
@@ -60,8 +60,6 @@ final class UiPrefs {
     /** Names shown in Settings, same order as HOME_ROWS. */
     static final String[] HOME_ROW_NAMES = {"Your consoles", "People are playing", "Because you played", "Recently added",
             "Random pick & anniversaries", "Favorites", "Your library"};
-    /** Rows hidden until the user shows them. */
-    static final String[] HOME_HIDDEN_DEFAULT = {};
 
     /** Display name of a Home row id ("" for an unknown id). */
     static String homeRowName(String id) {
@@ -97,11 +95,11 @@ final class UiPrefs {
         return true;
     }
 
-    /** Ids of the Home rows the user hid (Favorites until chosen otherwise). */
+    /** Ids of the Home rows the user hid (none until chosen). */
     static Set<String> homeHidden(Context c) {
         String saved = p(c).getString("homeHidden", null);
         Set<String> out = new HashSet<>();
-        if (saved == null) { out.addAll(Arrays.asList(HOME_HIDDEN_DEFAULT)); return out; }
+        if (saved == null) return out;
         for (String id : saved.split(",")) if (!id.isEmpty()) out.add(id);
         return out;
     }
@@ -155,14 +153,14 @@ final class UiPrefs {
         return v == REGION_OFF ? null : REGION_NAMES[v];
     }
 
-    /** Names under covers (name, language, how it plays). Default on. */
     /** Cover shape: each cover as wide as its box art (same height), or equal tiles with the art whole inside. */
     static final int SHAPE_OWN = 0, SHAPE_SAME = 1;
     static final String[] SHAPE_NAMES = {"Box's own shape", "Same size"};
     static int coverShape(Context c) { return choice(c, "coverShape", SHAPE_OWN, 2); }
     /** Stores {@link #coverShape}. */
-    static void setCoverShape(Context c, int v) { p(c).edit().putInt("coverShape", v).apply(); }
+    static void setCoverShape(Context c, int v) { put(c, "coverShape", v); }
 
+    /** Names under covers (name, language, how it plays). Default on. */
     static boolean coverTitles(Context c) { return p(c).getBoolean("coverTitles", true); }
     /** Stores {@link #coverTitles}. */
     static void setCoverTitles(Context c, boolean on) { p(c).edit().putBoolean("coverTitles", on).apply(); }
@@ -285,6 +283,4 @@ final class UiPrefs {
     static void setPadVoices(Context c, boolean byTheTv, boolean on) {
         p(c).edit().putBoolean(byTheTv ? "padVoicesTv" : "padVoices", on).apply();
     }
-
-    // ---- RomM website ---------------------------------------------------------------------------
 }

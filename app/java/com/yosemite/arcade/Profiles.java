@@ -74,7 +74,9 @@ final class Profiles {
                 f.used = j.optLong("used");
                 out.add(f);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            DebugLog.add(c, DebugLog.ERROR, "Profiles: the saved list could not be read (" + e.getClass().getSimpleName() + ")");
+        }
         return out;
     }
 
@@ -131,7 +133,9 @@ final class Profiles {
             if (active != null) o.put("active", active);
             if (addingFrom != null) o.put("addingFrom", addingFrom);
             p(c).edit().putString(key(serverId), o.toString()).commit(); // commit: a switch ends this process soon
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            DebugLog.add(c, DebugLog.ERROR, "Profiles: the list could not be saved (" + e.getClass().getSimpleName() + ")");
+        }
     }
 
     // ---- keeping up with who is signed in ----------------------------------------------------------------------

@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * One question per key on its way at a time (plain Java): whoever asks while the same question is already on its way
+ * One question per key on its way at a time (plain Java; a question that throws is noted through Auth.note): whoever asks while the same question is already on its way
  * gets that answer the moment it lands, instead of asking again. GameCounts: a console's page and the library's count
  * round never ask RomM twice at once for the same console.
  */
@@ -30,7 +30,7 @@ final class OneAsk<K> {
             waiting.put(key, w);
         }
         int n = -1;
-        try { n = q.ask(); } catch (Throwable ignored) { }
+        try { n = q.ask(); } catch (Throwable t) { Auth.note(DebugLog.ERROR, "A question to the server failed (" + key + "): " + t); }
         List<Answer> w;
         synchronized (waiting) { w = waiting.remove(key); }
         for (Answer x : w) {

@@ -486,14 +486,15 @@ final class Device {
     /**
      * A screen of ours was told its configuration changed. On a phone or tablet: measured again, and true when the
      * window is another size now (a folding phone opened or closed, split screen resized). Screens built in one go
-     * (the library and the rest) are built again for it; the game screens keep running and size what they open next
-     * from the new numbers.
+     * (the library and the rest) are never built again for it: TvActivity scales them to the new width, and one that
+     * turns re-arranges what it has (onResize); the game screens keep running and size what they open next from the
+     * new numbers.
      */
     static boolean resized(Activity a) { return touch(a) && measure(a); }
 
     /**
      * Measures our window again (a folding phone opened or closed, the window was resized).
-     * True: the size is another one now, so a screen built for the old size has to be built again.
+     * True: the size is another one now, so a screen built for the old size has to follow it (scaled or re-arranged).
      */
     @SuppressWarnings("deprecation")
     static boolean measure(Activity a) {

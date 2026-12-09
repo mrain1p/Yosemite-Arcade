@@ -105,8 +105,9 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     private volatile boolean pageEditing;
     private String lastPlayers = "";
     private Sounds sounds;
-    private ImageCache pictures;
-    private CoreCache cores;
+    /** Set on the main thread, read by WebView's own threads (shouldInterceptRequest). */
+    private volatile ImageCache pictures;
+    private volatile CoreCache cores;
     private final BackgroundMusic music = new BackgroundMusic(() -> PageRoutes.isGame(currentUrl));
     /** The phone page has a new code (its 3-hour change while nobody plays): the nobody card shows the new one. */
     private final Runnable newCode = () -> notes.nobody();

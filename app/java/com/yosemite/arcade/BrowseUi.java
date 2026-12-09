@@ -419,8 +419,8 @@ final class BrowseUi {
         return l;
     }
 
-    /** A focusable cover for a row: OK opens, hold OK = the quick menu, Y (the tag) plays. */
-    View rowCover(final Library.Game g, String tag, boolean showConsole, Runnable open, Runnable play) {
+    /** A focusable cover for a row: OK opens, hold OK = the quick menu, Y (the tag) favorites. */
+    View rowCover(final Library.Game g, String tag, boolean showConsole, Runnable open) {
         Cover c = new Cover(false);
         c.bind(g, tag, showConsole);
         ui.clickable(c.box, open);
