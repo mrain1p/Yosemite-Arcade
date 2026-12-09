@@ -902,7 +902,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     }
 
     private static boolean playable(String slug) {
-        return Library.isStreamed(slug) || Library.worksOnThisTv(slug);
+        return Library.how(slug).plays();
     }
 
     /** What the list knew about a game, completed by its own page once that was read. */
@@ -969,8 +969,10 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         }
         if (x != null && x.rating > 0) addChip(chips, tiles.heroChip(String.valueOf(x.rating), Icons.I.STAR, Look.AMBER));
         // how it plays (the old Continue card said so; the board has no place for it, so it closes the facts)
-        if (Library.isStreamed(g.platform)) addChip(chips, tiles.heroChip("Streamed from " + Store.Server.inSentence(store.active()), Icons.I.STREAM, Look.LAVENDER));
-        else if (Library.worksOnThisTv(g.platform)) addChip(chips, tiles.heroChip("Plays on " + Device.here(this), Icons.here(this), Look.GREEN));
+        How h = Library.how(g.platform);
+        String how = h.plays() ? h.line(Device.here(this), Store.Server.inSentence(store.active()), "") : null;
+        if (h == How.STREAMED) addChip(chips, tiles.heroChip(how, Icons.I.STREAM, Look.LAVENDER));
+        else if (h == How.HERE) addChip(chips, tiles.heroChip(how, Icons.here(this), Look.GREEN));
         LinearLayout.LayoutParams cl = heroNarrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) : LibraryUi.wrap();
         cl.topMargin = ui.px(13);
         heroInfo.addView(chips, cl);

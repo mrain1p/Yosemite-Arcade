@@ -83,7 +83,8 @@ final class QuickActions {
                 final List<Runnable> runs = new ArrayList<>();
                 final List<Icons.Icon> icons = new ArrayList<>();
                 final List<String> notes = new ArrayList<>();
-                String how = Library.isStreamed(g.platform) ? "Play" : Library.worksOnThisTv(g.platform) ? "Play on " + Device.here(a) : null;
+                final How h = Library.how(g.platform);
+                String how = h.action(Device.here(a));
                 if (how != null) {
                     labels.add(how); runs.add(() -> Library.play(a, store, g)); icons.add(Icons.I.PLAY);
                     notes.add(null);
@@ -124,7 +125,7 @@ final class QuickActions {
                         : g.cover.isEmpty() ? CoverStandIn.of(a, g) : new android.graphics.drawable.ColorDrawable(0);
                 Ui.dialog(a, g.name)
                         .setCover(cover, g.platformName.isEmpty() ? null : g.platformName,
-                                Library.isStreamed(g.platform) ? "Streams from your server" : null)
+                                h == How.STREAMED ? h.line(Device.here(a), Store.Server.inSentence(store.active()), "") : null)
                         .setItems(labels.toArray(new String[0]), icons.toArray(new Icons.Icon[0]), (d, w) -> runs.get(w).run())
                         .setItemNotes(notes.toArray(new String[0]))
                         .show();

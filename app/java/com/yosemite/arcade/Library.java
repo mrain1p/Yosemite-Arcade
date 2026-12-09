@@ -213,6 +213,17 @@ final class Library {
         return s != null && s.contains(slug);
     }
 
+    /** How a console's games play here: the one decision every screen shows (its words: How). */
+    static How how(String slug) { return how(slug, false); }
+
+    /**
+     * The same, where the caller knows from its own answer that the server streams the console (a console's page
+     * before the stream list is read, the game page's own stream config).
+     */
+    static How how(String slug, boolean streamedAnyway) {
+        return How.of(streamedAnyway || isStreamed(slug), worksOnThisTv(slug), streamsKnown());
+    }
+
     // ---- a game --------------------------------------------------------------------------------
 
     static final class Game {
@@ -339,8 +350,9 @@ final class Library {
      * asks where to start); others open RomM's in-browser player.
      */
     static void play(Activity a, Store store, Game g) {
-        if (isStreamed(g.platform)) playStream(a, store, g.id, 0);
-        else if (worksOnThisTv(g.platform)) playOnTv(a, g.id);
+        How h = how(g.platform);
+        if (h == How.STREAMED) playStream(a, store, g.id, 0);
+        else if (h == How.HERE) playOnTv(a, g.id);
         else openPage(a, g.id);
     }
 

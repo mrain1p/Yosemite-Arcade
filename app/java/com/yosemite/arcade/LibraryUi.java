@@ -162,7 +162,7 @@ final class LibraryUi {
 
     /** Nothing here can run it (no stream, no in-browser emulator), once the server's streamed consoles are known. */
     static boolean unplayable(Library.Game g) {
-        return g != null && Library.streamsKnown() && !Library.isStreamed(g.platform) && !Library.worksOnThisTv(g.platform);
+        return g != null && Library.how(g.platform) == How.NOWHERE;
     }
 
     /** An unplayable game's art: dimmed and greyed (still listed, but out of the way); off: as it is. */
