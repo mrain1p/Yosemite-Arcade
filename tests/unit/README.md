@@ -25,7 +25,8 @@ the same tests.
 - **Stand-ins (`fakes\`) stay tiny and obvious.** One only when it unlocks a valuable test; a few lines each;
   never a fake of something big (`org.json`, `Context`, views). Today: `Looper`, `Handler` (keeps what was posted;
   a test runs it with `Handler.runPosted()`), `HandlerThread`, `SystemClock` (a test can set the time), `Log`,
-  `Base64`, `CookieManager` (empty until a test sets one), `Uri` (well-formed addresses only).
+  `Base64`, `CookieManager` (empty until a test sets one), `Uri` (well-formed addresses only), `AudioTimestamp`
+  (fields only: an `AudioEngine` can be made).
 - **Never change `app\` to make a test pass.** If the logic can't be reached, it goes on the list below.
 - Tests may talk to `Web` (a server on 127.0.0.1 inside the test) and write under the temp folder. Nothing else.
 - Addresses and names in tests are made up (`192.168.0.10`, `romm.example.com`). The repo is public.
