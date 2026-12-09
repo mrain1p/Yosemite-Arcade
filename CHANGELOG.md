@@ -2,6 +2,32 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.33 (2026-12-08)
+
+Fixes for streaming, sign-in, settings, the library, the website, and voice and camera, from the same review.
+
+**A device that knows only your server's home address can stream.** Games stream from your server's https address. A phone or TV that was set up with only the home address now learns the https one from another Yosemite Arcade on the same server, after checking it is the same RomM. Until then it says plainly what is missing, instead of trying three times and failing.
+
+**The picture keeps its shape when a game changes size.** If a game switches its picture size while you play, the picture and a DS's touch screen now follow it.
+
+**Player 2's controller keeps working after a Wi-Fi blip.** A second controller no longer stops about 30 seconds after the stream reconnects.
+
+**Sound that stops is started again.** If a game's sound stops by itself, the app now notices and restarts it.
+
+**Tidy up keeps the save each emulator loads next.** With a game played on two emulators, Tidy up no longer deletes the one the other emulator would load.
+
+**A slow phone no longer makes everyone's picture stutter.** A device whose decoder falls behind now asks the server for a fresh picture less and less often.
+
+**Sign-in fixes.** A sign-in made away from home is no longer undone by an old one from home. Signing out, or switching person, no longer signs you out of your other server. An "Add someone" that was never finished goes back to who was using the device. Server names with an underscore work, and a web page that isn't RomM says so. A space your phone adds after your user name no longer fails the sign-in.
+
+**Settings fixes.** An update download no longer gets stuck on "Downloading…" if you leave Settings and come back. On mobile data the Connection card says so. Sign out now says what it forgets on this device. The errors screen and the Home backdrop choice no longer promise what isn't there.
+
+**Library fixes.** A game removed from your server says so on its page. A favorite or a collection opens the copy you picked, and a tile shows its own copy's region. Grids end where the games end. Toasts are readable upright on a phone. Manuals turn pages smoothly. Random no longer opens a game over a running stream.
+
+**Website fixes.** In-browser games get the remote's OK as a real press. Leaving an in-browser game no longer ends a party call or a trailer. A hung game page can always be left. The website only gets what it needs: no camera, microphone or other permissions, and no third-party cookies.
+
+**Voice and camera fixes.** A mic that stops working is reopened once, then switched off with a note, instead of going silent. Someone you muted stays muted. Your friend's "gg" is no longer dropped when you typed the same. The party call's camera waits for the game's camera to close, and a party call on a phone ends as soon as you leave the app.
+
 ## 0.27.32 (2026-12-08)
 
 Fixes for how a game ends, from the same review.
