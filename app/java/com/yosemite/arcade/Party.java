@@ -1189,10 +1189,11 @@ final class Party {
     }
 
     private static void to(List<String> who, String type, JSONObject body) {
-        if (who.isEmpty() || id == null) return;
+        String pid = id;
+        if (who.isEmpty() || pid == null) return;
         try {
             JSONObject m = body == null ? new JSONObject() : body;
-            if (id != null) m.put("pid", id);
+            m.put("pid", pid);
             Hangout.send(type, m, who);
         } catch (Exception e) {
             Context c = app;

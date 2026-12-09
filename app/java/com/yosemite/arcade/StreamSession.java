@@ -15,7 +15,7 @@ final class StreamSession {
 
     volatile String api;    // RomM origin for API calls (home or away; moves when the other one answers, StreamActivity)
     final int romId;
-    String platform, label, romName;
+    String platform, label;
     volatile String container; // null: not known (RomM finds your game by its claim); dropped when it found nothing (control)
     volatile String claimedAt; // set on the work thread, read when the screen ends
     volatile int startSave;    // the in-game save the claim named (save_id), 0 none, SavePicture.START_UNKNOWN not known: SavePictureUpload
@@ -124,7 +124,6 @@ final class StreamSession {
                 startSave = saveId == null ? 0 : saveId;
                 SavePictureUpload.claimed(romId, claimedAt);
                 label = RommApi.str(o, "label");
-                romName = RommApi.str(o, "rom_name");
                 loadCapabilities();
             }
             return r;

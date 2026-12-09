@@ -13,8 +13,6 @@ import android.widget.ImageView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -486,10 +484,6 @@ final class Library {
         return "/assets/platforms/" + slug + ".ico";
     }
 
-    /**
-     * Sets a RomM picture into an ImageView, from memory or fetched in the background (the view's tag
-     * guards against a recycled view getting an older picture). path: an API cover path or /assets/... path.
-     */
     /** A cover already decoded at one of these sizes (w, h pairs), or null: nothing is fetched. */
     static Bitmap cached(String path, int... sizes) {
         if (path == null || path.isEmpty()) return null;
@@ -513,6 +507,10 @@ final class Library {
         return best;
     }
 
+    /**
+     * Sets a RomM picture into an ImageView, from memory or fetched in the background (the view's tag
+     * guards against a recycled view getting an older picture). path: an API cover path or /assets/... path.
+     */
     static void picture(final Context c, final ImageView v, final String path, final int w, final int h) {
         picture(c, v, path, w, h, false);
     }

@@ -99,11 +99,11 @@ final class Look {
     static int noticeBottom(Context c) { return narrow(c) ? Math.max(120, Device.tabsHeight(c) + 24) : 120; }
 
     /** The smallest tap target a narrow page shows (about 44 dp), and its text floors, in design px. */
-    static final int TAP_N = 88, BODY_N = 28, SMALL_N = 24, HAND_N = 80;
+    static final int TAP_N = 88, BODY_N = 28, HAND_N = 80;
 
     /**
      * A text size in design px as a page shows it: the TV and wide pages keep every size; upright on a phone, text
-     * from 15 up to BODY_N comes up between SMALL_N and BODY_N (a TV's 17 or 19 is too small in the hand), keeping
+     * from 15 up to BODY_N comes up between 24 and BODY_N (a TV's 17 or 19 is too small in the hand), keeping
      * the order of sizes. Tiny numbers (badges, the letter slider) and headings stay as they are.
      */
     static float text(Context c, float size) { return narrow(c) ? Device.handText(size) : size; }
@@ -358,7 +358,7 @@ final class Look {
     /** Scrolls so the focused view's top stays >= 150 px from the screen top and its bottom <= 980. */
     static void scrollIntoView(View sv, View v) {
         if (sv == null || v == null || !(sv instanceof ScrollView || sv instanceof HorizontalScrollView)) return;
-        if (!(sv instanceof android.view.ViewGroup) || ((android.view.ViewGroup) sv).getChildCount() == 0) return;
+        if (((android.view.ViewGroup) sv).getChildCount() == 0) return;
         Rect r = new Rect(0, 0, v.getWidth(), v.getHeight());
         try { ((android.view.ViewGroup) sv).offsetDescendantRectToMyCoords(v, r); } catch (IllegalArgumentException e) { return; }
         Context c = sv.getContext();

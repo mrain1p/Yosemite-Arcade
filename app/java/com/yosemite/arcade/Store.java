@@ -364,9 +364,11 @@ final class Store {
     /** A phone's start that failed this run: off until the person switches it again (not remembered). */
     private static volatile boolean micFailed, camFailed;
 
+    /** Stream frame rate: Auto (30 fps games shown evenly, each frame two refreshes) or a steady 60. */
     boolean frameRateAuto() { return p.getBoolean("frameRateAuto", true); }
     void setFrameRateAuto(boolean on) { p.edit().putBoolean("frameRateAuto", on).apply(); }
 
+    /** Stream picture pacing: smooth (one frame per screen refresh) or lowest latency (newest frame at once). */
     boolean smoothPacing() { return p.getBoolean("smoothPacing", true); }
     void setSmoothPacing(boolean on) { p.edit().putBoolean("smoothPacing", on).apply(); }
 

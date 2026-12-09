@@ -749,7 +749,8 @@ public class GameActivity extends TvActivity {
 
     /**
      * A game's cover (194 x 272, the ring's room around it) with RomM's marks on it and two lines under it.
-     * Hold OK: the quick menu; Y on a controller: favorite. quickMenu false: hold OK opens this page's ··· menu.
+     * Hold OK: the quick menu; the quick button (Y on a controller): favourite. quickMenu false: hold OK opens this
+     * page's ··· menu.
      */
     View gameCover(final Library.Game g, String first, String second, String tagText, Runnable open,
                            boolean quickMenu, String row) {

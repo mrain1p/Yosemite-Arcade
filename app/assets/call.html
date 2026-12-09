@@ -125,7 +125,6 @@ function connect(key, name, offerer) {
   peers[key] = o;
   pc.onicecandidate = function (e) { if (e.candidate) send(key, { kind: 'cand', c: e.candidate.toJSON() }); };
   pc.ontrack = function (e) {
-    var st = e.streams && e.streams[0] ? e.streams[0] : new MediaStream([e.track]);
     if (e.track.kind === 'audio') {
       if (!o.audio) { o.audio = new Audio(); o.audio.autoplay = true; }
       o.audio.srcObject = new MediaStream([e.track]);

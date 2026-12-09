@@ -240,7 +240,7 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
                     if (v > 0.05f) analog(s, i == 6 ? "LT" : "RT", Math.round(v * 100) + "%");
                 } else if (v > 0.5f && was <= 0.5f) {
                     seen[i] = true;
-                    add(s, label(s, i), "pressed");
+                    add(s, label(i), "pressed");
                     if (i == rumbleButton()) rumble(s);
                 }
                 prevB[s][i] = v;
@@ -290,7 +290,7 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
         }
     }
 
-    private String label(int s, int i) { return i <= 3 ? FACE[i] : Buttons.label(i); }
+    private String label(int i) { return i <= 3 ? FACE[i] : Buttons.label(i); }
 
     /** The button labelled X: rumble test (the bridge sends X as index 2 on both kinds of controller). */
     private static int rumbleButton() { return 2; }

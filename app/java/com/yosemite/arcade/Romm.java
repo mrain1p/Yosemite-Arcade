@@ -174,6 +174,13 @@ final class Romm {
         return p;
     }
 
+    /** The consoles in the library as a heartbeat's answer counts them (FILESYSTEM.FS_PLATFORMS), -1 when it has none. */
+    static int consoles(JSONObject heartbeat) {
+        JSONObject fs = heartbeat.optJSONObject("FILESYSTEM");
+        JSONArray plats = fs == null ? null : fs.optJSONArray("FS_PLATFORMS");
+        return plats == null ? -1 : plats.length();
+    }
+
     static String read(InputStream in) throws Exception {
         try (InputStream is = in) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
