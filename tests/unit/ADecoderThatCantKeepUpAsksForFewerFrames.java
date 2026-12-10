@@ -32,7 +32,7 @@ public final class ADecoderThatCantKeepUpAsksForFewerFrames {
         T.eq(DecodePace.UNCHANGED, behind(p, 40), "one second behind");
         T.eq(DecodePace.UNCHANGED, behind(p, 40), "two");
         T.eq(37, behind(p, 40), "three: 93% of 40 a second");
-        T.eq(37, p.cap(), "and that is the pace");
+        T.eq(37, p.stated(), "and that is the pace the server holds");
     }
 
     public static void testTheAverageOverTheThreeSecondsCounts() {
@@ -45,7 +45,7 @@ public final class ADecoderThatCantKeepUpAsksForFewerFrames {
     public static void testFourFramesWaitingIsNotBehind() {
         DecodePace p = new DecodePace(60);
         for (int i = 0; i < 10; i++) T.eq(DecodePace.UNCHANGED, second(p, 4, 0, 30), "4 frames waiting on average");
-        T.eq(0, p.cap(), "nothing asked for");
+        T.eq(0, p.stated(), "nothing asked for");
     }
 
     public static void testAnyFrameLetGoIsBehind() {
@@ -89,7 +89,7 @@ public final class ADecoderThatCantKeepUpAsksForFewerFrames {
     public static void testFallingBehindSoonAfterARiseTakesItBackAndWaitsLonger() {
         DecodePace p = pacedAt37();
         for (int i = 0; i < 20; i++) keepingUp(p);
-        T.eq(41, p.cap(), "risen");
+        T.eq(41, p.stated(), "risen");
         behind(p, 41);
         behind(p, 41);
         T.eq(37, behind(p, 41), "behind within 10 s of the rise: back to 37");
@@ -109,7 +109,7 @@ public final class ADecoderThatCantKeepUpAsksForFewerFrames {
     public static void testAResetAsksForNothing() {
         DecodePace p = pacedAt37();
         p.reset();
-        T.eq(0, p.cap(), "a new picture size");
+        T.eq(0, p.stated(), "a new picture size");
         behind(p, 40);
         T.eq(DecodePace.UNCHANGED, behind(p, 40), "and it counts three seconds again");
     }

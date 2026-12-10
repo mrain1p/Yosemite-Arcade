@@ -35,6 +35,7 @@ final class PictureWait {
         return Math.max(1, Math.min(ASK_EVERY_MS, SOUND_MS - waitedMs));
     }
 
+    /** The wait is over: "No picture" with words(step). Every step but ASK_KEYFRAME and WAIT. */
     static boolean givesUp(int step) {
         return step == NOTHING_ARRIVED || step == SERVER_SENDS_NO_PICTURE || step == NOT_SHOWN;
     }

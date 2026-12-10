@@ -2249,6 +2249,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             long waited = System.currentTimeMillis() - pictureSince;
             long sound = audio.packetsIn; // this connection's (each connection gets a fresh AudioEngine)
             int step = PictureWait.decide(waited, video.framesIn, sound);
+            if (PictureWait.givesUp(step)) {
+                DebugLog.add(StreamActivity.this, DebugLog.ERROR, "Native stream: no picture " + waited / 1000
+                        + " s after connecting (decoder " + video.decoderName() + ", frames in " + video.framesIn
+                        + ", handed to the screen " + video.framesReleased + ", rendered " + video.framesShown + ", keyframes in "
+                        + video.keyframes + ", keyframes asked " + pictureAsks + ", sound packets " + sound + ")"
+                        + (step == PictureWait.SERVER_SENDS_NO_PICTURE ? ": the server sends sound but no picture" : ""));
+                giveUp("No picture", PictureWait.words(step, guest(), Device.tv(StreamActivity.this),
+                        Device.here(StreamActivity.this)));
+                return;
+            }
             if (step == PictureWait.ASK_KEYFRAME) {
                 if (pictureAsks == 0) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: frames arriving ("
                         + video.framesIn + ") but none shown " + waited / 1000 + " s after connecting (decoder "
@@ -2258,22 +2268,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 main.postDelayed(this, PictureWait.next(step, waited));
                 return;
             }
-            if (step == PictureWait.WAIT) {
-                if (!pictureSoundSaid) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: sound arriving ("
-                        + sound + " packets) but no picture frame " + waited / 1000
-                        + " s after connecting; the server may not be sending its picture, waiting up to "
-                        + PictureWait.SOUND_MS / 1000 + " s");
-                pictureSoundSaid = true;
-                main.postDelayed(this, PictureWait.next(step, waited));
-                return;
-            }
-            DebugLog.add(StreamActivity.this, DebugLog.ERROR, "Native stream: no picture " + waited / 1000
-                    + " s after connecting (decoder " + video.decoderName() + ", frames in " + video.framesIn
-                    + ", handed to the screen " + video.framesReleased + ", rendered " + video.framesShown + ", keyframes in "
-                    + video.keyframes + ", keyframes asked " + pictureAsks + ", sound packets " + sound + ")"
-                    + (step == PictureWait.SERVER_SENDS_NO_PICTURE ? ": the server sends sound but no picture" : ""));
-            giveUp("No picture", PictureWait.words(step, guest(), Device.tv(StreamActivity.this),
-                    Device.here(StreamActivity.this)));
+            // WAIT: sound but no frame yet
+            if (!pictureSoundSaid) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: sound arriving ("
+                    + sound + " packets) but no picture frame " + waited / 1000
+                    + " s after connecting; the server may not be sending its picture, waiting up to "
+                    + PictureWait.SOUND_MS / 1000 + " s");
+            pictureSoundSaid = true;
+            main.postDelayed(this, PictureWait.next(step, waited));
         }
     };
 

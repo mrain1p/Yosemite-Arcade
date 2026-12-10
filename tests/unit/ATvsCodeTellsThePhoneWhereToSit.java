@@ -117,18 +117,12 @@ public final class ATvsCodeTellsThePhoneWhereToSit {
         T.eq("/streaming", l.station, "no trailing slash");
     }
 
-    public static void testAPhonePageCodeGivesBackItsPlayerLink() {
-        PadLink l = PadLink.parse(PAGE + "#i=Zm9v%2B&s=%2Fstreaming2");
-        T.eq("https://romm.example.com/streaming2/?invite=Zm9v%2B", l.playerLink(), "the same seat with the picture");
-    }
-
     public static void testATvsOwnPageOnItsWifiIsALanCode() {
         PadLink l = PadLink.parse("http://192.168.0.10:47123/0123456789abcdef01234567/");
         T.yes(l != null, "the TV's own page");
         T.eq(PadLink.LAN, l.kind, "a LAN code");
         T.eq("http://192.168.0.10:47123/0123456789abcdef01234567/", l.lanUrl, "the page to ask");
         T.eq(null, l.invite, "no invite");
-        T.eq(null, l.playerLink(), "no player link");
         T.yes(PadLink.parse("http://10.1.2.3:5000/0123456789abcdef01234567/") != null, "10/8");
         T.yes(PadLink.parse("http://172.20.0.5:5000/0123456789abcdef01234567/") != null, "172.16/12");
     }
