@@ -120,8 +120,22 @@ final class Look {
         return narrow(c) ? Math.max(120, Device.tabsHeight(c) + 24) : Device.tv(c) ? Math.max(120, HINTS_H + 24) : 120;
     }
 
-    /** The smallest tap target a narrow page shows (about 44 dp), and its text floors, in design px. */
-    static final int TAP_N = 88, BODY_N = 28, HAND_N = 80;
+    /*
+     * Two tap sizes upright on a phone, different on purpose (design px; a design px is half a dp there):
+     *
+     * HAND_N (80, 40 dp; 47 with its focus ring's room) is the floor of controls that come many to a screen: rows,
+     * chips, choice pills, icon buttons, dialog rows and buttons, all through LibraryUi.hand. Each one taller would
+     * push a list or a dialog's rows off a phone's screen.
+     *
+     * TAP_N (88, 44 dp) is for the few controls a screen has one or two of, at its edges and in its bars, which a
+     * thumb reaches without looking: the Back bar's arrow, a field you type in and the bar around it (chat, party,
+     * search, sign-in), the bottom tabs' floor, a game page's heart, the start screen's cards, the controller screen's
+     * buttons. Android's own guide asks 48 dp of these; the 88 was set before the list floor and kept.
+     */
+    static final int TAP_N = 88, HAND_N = 80;
+
+    /** Upright on a phone, body text is never smaller than this, in design px (Look.text). */
+    static final int BODY_N = 28;
 
     /**
      * A text size in design px as a page shows it: the TV and wide pages keep every size; upright on a phone, text

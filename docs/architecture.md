@@ -92,8 +92,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
     Upright on a phone a TV size is never shown as it is: text has a floor (`Device.handText`: 24 design px for the
     smallest, 28 for body, nothing shrinks; `Look.text`); every control is at least `Look.HAND_N` (80) high, the
     floor `LibraryUi.hand` applies (chips, icon buttons, menu rows, choice pills, dialog rows and buttons);
-    `Look.TAP_N` (88) is the larger tap size the app's own bars and fields use (the Back bar's arrow, the chat and
-    party typing bars, a game page's heart); the side margin is `Look.edge` (40); a screen's main button is 96, and
+    `Look.TAP_N` (88) is the larger tap size of the few controls a screen has one of, at its edges and in its bars (the
+    Back bar's arrow, the typing bars and fields, the bottom tabs, a game page's heart); the two differ on purpose (many
+    80s fit a list, see `Look`); the side margin is `Look.edge` (40); a screen's main button is 96, and
     a choice pill takes the card's width (`LibraryUi.fill`). Every grid and line of tiles is counted by
     `Device.grid` from a few tile families (`Device.COVER`, `WIDE_COVER`, `CARD`, `WIDE_CARD`): the tiles share the
     line and never overlap, and a grid by finger (`BrowseUi.AutoGrid.fill`) has its owner build its cells at the
