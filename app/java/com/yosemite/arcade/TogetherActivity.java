@@ -761,7 +761,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
                 watching ? "You watch · a controller or phone gets you a seat"
                         : friends ? "Controllers and phones here, and your party" : "People in the room: controllers and phones",
                 here.length() > 0 ? here.toString() : null, live,
-                () -> startActivity(new Intent(this, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, "Play together")));
+                () -> startActivity(SettingsActivity.players(this).putExtra(SettingsActivity.EXTRA_BACK, "Play together")));
     }
 
     private View messageCard() {

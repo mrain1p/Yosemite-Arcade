@@ -108,19 +108,19 @@ final class LibraryFetch {
         long t0 = System.currentTimeMillis();
         LibraryActivity.Data d = new LibraryActivity.Data();
         String r = base + "/api/roms?";
-        HomeFeed.Page played = HomeFeed.page(r + HomeFeed.playedFirst("") + "&limit=30", d.extras);
+        LibraryFeed.Page played = LibraryFeed.page(r + LibraryFeed.playedFirst("") + "&limit=30", d.extras);
         if (!played.ok) d.missed.add("played");
         d.played.addAll(Library.oneEach(played.games));
         for (int i = d.played.size() - 1; i >= 0; i--) if (d.played.get(i).lastPlayed == 0) d.played.remove(i);
         // a RomM that ignored the "played" filter answered with every game: then its total isn't the played count
         d.playedTotal = played.total > 0 && allPlayed(played.games) ? played.total : d.played.size();
         long t1 = System.currentTimeMillis();
-        HomeFeed.Page fav = HomeFeed.page(r + "favorite=true&order_by=name&order_dir=asc&limit=20", d.extras);
+        LibraryFeed.Page fav = LibraryFeed.page(r + "favorite=true&order_by=name&order_dir=asc&limit=20", d.extras);
         if (!fav.ok) d.missed.add("favorites");
         d.favorites.addAll(fav.games);
         d.favTotal = fav.total;
         long t2 = System.currentTimeMillis();
-        HomeFeed.Page added = HomeFeed.page(r + "order_by=created_at&order_dir=desc&limit=20&" + Library.GROUPED, d.extras);
+        LibraryFeed.Page added = LibraryFeed.page(r + "order_by=created_at&order_dir=desc&limit=20&" + Library.GROUPED, d.extras);
         if (!added.ok) d.missed.add("added");
         d.added.addAll(Library.once(added.games));
         d.addedTotal = added.total;
@@ -174,9 +174,9 @@ final class LibraryFetch {
             Integer n = from.totals.get(type);
             if (n == null) d.totals.remove(type); else d.totals.put(type, n);
         }
-        for (Library.Game g : d.played) { HomeFeed.Extra e = from.extras.get(g.id); if (e != null && !d.extras.containsKey(g.id)) d.extras.put(g.id, e); }
-        for (Library.Game g : d.favorites) { HomeFeed.Extra e = from.extras.get(g.id); if (e != null && !d.extras.containsKey(g.id)) d.extras.put(g.id, e); }
-        for (Library.Game g : d.added) { HomeFeed.Extra e = from.extras.get(g.id); if (e != null && !d.extras.containsKey(g.id)) d.extras.put(g.id, e); }
+        for (Library.Game g : d.played) { LibraryFeed.Extra e = from.extras.get(g.id); if (e != null && !d.extras.containsKey(g.id)) d.extras.put(g.id, e); }
+        for (Library.Game g : d.favorites) { LibraryFeed.Extra e = from.extras.get(g.id); if (e != null && !d.extras.containsKey(g.id)) d.extras.put(g.id, e); }
+        for (Library.Game g : d.added) { LibraryFeed.Extra e = from.extras.get(g.id); if (e != null && !d.extras.containsKey(g.id)) d.extras.put(g.id, e); }
     }
 
     /** The consoles you played first, then the rest by size. */
@@ -192,7 +192,7 @@ final class LibraryFetch {
 
     /** The biggest automatic collections of one kind into the list; returns how many there are in all. */
     private static int virtual(String base, String type, int max, List<LibraryActivity.Coll> into) {
-        List<JSONObject> list = HomeFeed.virtual(base, type);
+        List<JSONObject> list = LibraryFeed.virtual(base, type);
         if (list == null) return -1;
         Collections.sort(list, (x, y) -> y.optInt("rom_count") - x.optInt("rom_count"));
         for (JSONObject o : list) {

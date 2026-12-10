@@ -141,7 +141,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         store = new Store(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         root = new FrameLayout(this);
-        root.setBackgroundColor(Ui.BG);
+        root.setBackgroundColor(Look.PAGE);
         setContentView(root);
         pads = new PadBridge(this, store.slots());
         notes = new PageNotes(this, root, pads, main, new PageNotes.Host() {
@@ -196,7 +196,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             @Override public void closeAll() { MainActivity.this.closeAll(); }
             @Override public void library() { closeAll(); goHome(); }
             @Override public void settings() { closeAll(); goSettings(); }
-            @Override public void players() { closeAll(); startActivity(new Intent(MainActivity.this, PlayersActivity.class)); }
+            @Override public void players() { closeAll(); startActivity(SettingsActivity.players(MainActivity.this)); }
             @Override public void settingChanged() { life.settingChanged(); }
             @Override public boolean inGame() { return PageRoutes.isGame(currentUrl); }
         });
@@ -465,7 +465,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         // Debug mode: lets desktop Chrome inspect this TV's pages (chrome://inspect over adb).
         WebView.setWebContentsDebuggingEnabled(store.debug());
         web = new WebView(this);
-        web.setBackgroundColor(Ui.BG);
+        web.setBackgroundColor(Look.PAGE);
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
 

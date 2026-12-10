@@ -63,15 +63,10 @@ final class BrowseUi {
         return new float[]{h, sv, v};
     }
 
-    /** A console's colour on the boards (others: from the name). */
+    /** A console's colour on the boards (Consoles; others: from the name). */
     static int hue(String slug) {
-        String[][] k = {{"ngc", "265"}, {"wii", "190"}, {"wiiu", "185"}, {"n64", "110"}, {"snes", "275"}, {"nes", "0"},
-                {"nds", "200"}, {"3ds", "350"}, {"gba", "250"}, {"gbc", "285"}, {"gb", "95"}, {"psx", "215"}, {"ps2", "220"},
-                {"psp", "230"}, {"genesis", "5"}, {"dc", "25"}, {"saturn", "240"}, {"segacd", "205"}, {"sms", "355"},
-                {"sega-pico", "320"}, {"arcade", "300"}, {"neogeoaes", "45"}, {"c64", "35"}, {"amiga", "15"},
-                {"atari2600", "25"}, {"vectrex", "160"}};
-        for (String[] e : k) if (e[0].equals(slug)) return Integer.parseInt(e[1]);
-        return nameHue(slug);
+        int h = Consoles.hue(slug);
+        return h >= 0 ? h : nameHue(slug);
     }
 
     static int nameHue(String s) {
@@ -145,12 +140,12 @@ final class BrowseUi {
      */
 
     /**
-     * A short console name for the tag on covers ("GC", "N64"): one table for every cover (Home, Browse, Library,
-     * Search, the game page's chip), so a console's tag reads the same everywhere. displayName (RomM's) is used for
+     * A short console name for the tag on covers ("GC", "N64"): one table (Consoles) for every cover (Home, Browse,
+     * Library, Search, the game page's chip), so a console's tag reads the same everywhere. displayName (RomM's) is used for
      * consoles the table doesn't list.
      */
     static String shortName(String slug, String displayName) {
-        String known = slug == null ? null : SHORT.get(slug);
+        String known = Consoles.tag(slug);
         if (known != null) return known;
         // not listed: RomM's name when it's short, else its initials ("Fairchild Channel F" -> "FCF")
         String n = displayName == null ? "" : displayName.trim();
@@ -168,38 +163,12 @@ final class BrowseUi {
         return s.length() > 5 ? s.substring(0, 5) : s;
     }
 
-    private static final java.util.Map<String, String> SHORT = new java.util.HashMap<>();
-    static {
-        String[][] k = {{"ngc", "GC"}, {"wii", "Wii"}, {"wiiu", "Wii U"}, {"n64", "N64"}, {"snes", "SNES"}, {"nes", "NES"},
-                {"nds", "DS"}, {"3ds", "3DS"}, {"gba", "GBA"}, {"gbc", "GBC"}, {"gb", "GB"}, {"psx", "PS1"}, {"ps2", "PS2"},
-                {"psp", "PSP"}, {"genesis", "GEN"}, {"dc", "DC"}, {"saturn", "SAT"}, {"segacd", "SCD"}, {"sms", "SMS"},
-                {"sega-pico", "PICO"}, {"arcade", "ARC"}, {"neogeoaes", "NEO"}, {"c64", "C64"}, {"amiga", "AMI"},
-                {"atari2600", "2600"}, {"vectrex", "VEC"}, {"pokemon-mini", "PM"}, {"gamegear", "GG"}, {"sega32", "32X"},
-                {"tg16", "PCE"}, {"turbografx16--1", "PCE"}, {"ps3", "PS3"}, {"xbox", "XBOX"}, {"switch", "NSW"},
-                {"virtualboy", "VB"}, {"atari7800", "7800"}, {"atari5200", "5200"}, {"lynx", "LYNX"}, {"jaguar", "JAG"},
-                {"ngp", "NGP"}, {"ngpc", "NGPC"}, {"wonderswan", "WS"}, {"wonderswan-color", "WSC"}, {"colecovision", "CV"},
-                {"msx", "MSX"}, {"msx2", "MSX2"}, {"dos", "DOS"}, {"zxs", "ZX"}, {"3do", "3DO"},
-                {"nintendo-dsi", "DSi"}, {"n3ds", "N3DS"}, {"sg1000", "SG-1000"}, {"atari-st", "ST"}, {"atari-jaguar-cd", "JAG CD"},
-                {"jaguar-cd", "JAG CD"}, {"supervision", "SV"}, {"supergrafx", "SGX"}, {"epoch-super-cassette-vision", "SCV"},
-                {"fairchild-channel-f", "CH F"}, {"odyssey-2", "O2"}, {"odyssey", "ODY"}, {"intellivision", "INTV"},
-                {"neo-geo-cd", "NGCD"}, {"neo-geo", "NEO"}, {"neo-geo-pocket", "NGP"}, {"neo-geo-pocket-color", "NGPC"},
-                {"arcadia-2001", "A2001"}, {"amiga-cd32", "CD32"}, {"amiga-cdtv", "CDTV"}, {"turbografx-cd", "PCE CD"},
-                {"pocket-challenge-v2", "PCV2"}, {"benesse-pocket-challenge-v2", "PCV2"}, {"psvita", "VITA"}, {"ps4", "PS4"},
-                {"xbox360", "X360"}, {"famicom", "FC"}, {"sfam", "SFC"}, {"fds", "FDS"}, {"vic-20", "VIC"}, {"c-plus-4", "+4"},
-                {"cpc", "CPC"}, {"amstrad-cpc", "CPC"}, {"philips-cd-i", "CD-i"}, {"x68000", "X68K"}, {"atari8bit", "A8"},
-                {"atari-8-bit", "A8"}, {"g-and-w", "G&W"}, {"64dd", "64DD"}, {"satellaview", "BS"}, {"pc-fx", "PC-FX"},
-                {"sega-cd", "SCD"}, {"game-gear", "GG"}, {"leapster", "LEAP"}, {"vsmile", "VSM"}, {"zeebo", "ZEEBO"},
-                {"gp32", "GP32"}, {"casio-loopy", "LOOPY"}, {"ngage", "NGAGE"}, {"mame", "ARC"}, {"fbneo", "ARC"},
-                {"scummvm", "ScummVM"}}; // (left to RomM's name it would read "S": one long word, its initial)
-        for (String[] e : k) if (!SHORT.containsKey(e[0])) SHORT.put(e[0], e[1]); // the first entry wins, as the old scan did
-    }
-
     /**
      * A console's name on Search's Console control, as on the board ("GameCube", "Game Boy"; a word where the cover tag
      * has letters); others: the name without its maker.
      */
     static String chipName(String slug, String name) {
-        String s = CHIP.get(slug);
+        String s = Consoles.chip(slug);
         if (s != null) return s;
         if (name == null || name.isEmpty()) return slug;
         for (String maker : new String[]{"Nintendo ", "Sega ", "Sony ", "Microsoft ", "SNK ", "NEC ", "Bandai "}) {
@@ -208,18 +177,6 @@ final class BrowseUi {
             }
         }
         return name;
-    }
-
-    private static final java.util.Map<String, String> CHIP = new java.util.HashMap<>();
-    static {
-        String[] s = {"n64", "N64", "ngc", "GameCube", "wii", "Wii", "wiiu", "Wii U", "nds", "DS", "3ds", "3DS", "n3ds", "New 3DS",
-                "gba", "GBA", "gbc", "GBC", "gb", "Game Boy", "nes", "NES", "famicom", "Famicom", "snes", "SNES", "sfam", "Super Famicom",
-                "psx", "PS1", "ps2", "PS2", "ps3", "PS3", "psp", "PSP", "psvita", "Vita", "switch", "Switch", "virtualboy", "Virtual Boy",
-                "genesis", "Genesis", "genesis-slash-megadrive", "Genesis", "megadrive", "Mega Drive", "sms", "Master System",
-                "gamegear", "Game Gear", "segacd", "Sega CD", "sega32", "32X", "saturn", "Saturn", "dc", "Dreamcast",
-                "xbox", "Xbox", "xbox360", "Xbox 360", "arcade", "Arcade", "neogeoaes", "Neo Geo", "tg16", "TurboGrafx-16",
-                "turbografx16--1", "TurboGrafx-16", "atari2600", "Atari 2600", "c64", "C64", "amiga", "Amiga", "dos", "DOS"};
-        for (int i = 0; i + 1 < s.length; i += 2) CHIP.put(s[i], s[i + 1]);
     }
 
     // ---- the line under a cover ---------------------------------------------------------------------
@@ -275,7 +232,7 @@ final class BrowseUi {
     /** The same for a moment in ms. */
     static String addedTag(long t) {
         if (t <= 0) return null;
-        long days = HomeFeed.calendarDaysAgo(t);
+        long days = LibraryFeed.calendarDaysAgo(t);
         if (days <= 0) return "Today";
         if (days == 1) return "Yesterday";
         if (days < 14) return new java.text.SimpleDateFormat("MMM d", Locale.getDefault()).format(new java.util.Date(t));
@@ -476,7 +433,7 @@ final class BrowseUi {
         if (hint != null && !hint.isEmpty()) {
             TextView t = ui.text(hint, 19, LibraryUi.DIM, 400);
             t.setSingleLine(true);
-            if (Device.touch(a)) t.setEllipsize(TextUtils.TruncateAt.END); // as Home's rows (HomeTiles.head)
+            if (Device.touch(a)) t.setEllipsize(TextUtils.TruncateAt.END); // as Home's rows (LibraryTiles.head)
             LinearLayout.LayoutParams tl = LibraryUi.wrap();
             tl.leftMargin = px(18);
             tl.topMargin = px(6);
@@ -711,6 +668,13 @@ final class BrowseUi {
         private TextView bubble;
 
         /**
+         * The letters' sizes in design px, the chosen one larger: a TV's 14 / 17, by thumb 20 / 23. Not through
+         * Look.text on purpose (its exception for the letter slider): 26 letters must fit the strip's height, and the
+         * hand floor would make them all 24 or more.
+         */
+        private static final float TV_OFF = 14, TV_ON = 17, HAND_OFF = 20, HAND_ON = 23;
+
+        /**
          * Upright on a phone the strip is made for a thumb: bigger letters, a touch that reaches the screen's edge
          * and a little to the left of the strip, and the letter under the thumb shown large beside it (bubble).
          * Sideways and on a TV it is as drawn. Called when the list is arranged for the way the phone is held.
@@ -756,7 +720,7 @@ final class BrowseUi {
             if (bubble == null) {
                 bubble = ui.text("", 52, Look.WHITE, 700);
                 bubble.setGravity(Gravity.CENTER);
-                bubble.setBackground(ui.round(LibraryUi.ACCENT, 32));
+                bubble.setBackground(ui.round(Look.ACCENT, 32));
                 FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(px(112), px(112), Gravity.TOP | Gravity.END);
                 bl.rightMargin = getWidth() + px(4);
                 ((FrameLayout) getParent()).addView(bubble, bl);
@@ -825,8 +789,8 @@ final class BrowseUi {
                 boolean on = i == letter;
                 TextView t = cells[i];
                 t.setTextColor(on ? Look.WHITE : have[i] ? LibraryUi.DIM : Look.FAINT);
-                t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(hand ? (on ? 23 : 20) : on ? 17 : 14));
-                t.setBackground(on ? ui.round(LibraryUi.ACCENT, 16) : null);
+                t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(hand ? (on ? HAND_ON : HAND_OFF) : on ? TV_ON : TV_OFF));
+                t.setBackground(on ? ui.round(Look.ACCENT, 16) : null);
             }
         }
 

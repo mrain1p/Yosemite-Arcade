@@ -4,36 +4,13 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
-
 /**
- * Two small things the library and the stream player share: which consoles RomM plays in the browser,
- * and decoding a RomM picture through the picture cache.
+ * A RomM picture (a cover, a screenshot) decoded through the picture cache (ImageCache), for the library, the game
+ * screen and the idle screen alike.
  */
-final class HomeData {
+final class RommPictures {
 
-    private HomeData() { }
-
-    /**
-     * Systems RomM 5.4.1 plays in the browser (EmulatorJS; frontend/src/utils _EJS_CORES_MAP).
-     * Not served by its API. Left out: PSP and DOS, whose cores need multi-threading (https + a
-     * proxy header), which a TV usually doesn't have.
-     */
-    static final Set<String> EJS = new HashSet<>(Arrays.asList(
-            "3do", "acpc", "amiga", "amiga-cd32", "arcade", "neogeoaes", "neogeomvs", "atari2600", "atari-2600-plus",
-            "atari5200", "atari7800", "c-plus-4", "c64", "cpet", "commodore-64c", "c128", "commmodore-128",
-            "colecovision", "doom", "jaguar", "lynx", "atari-lynx-mkii", "neo-geo-pocket", "neo-geo-pocket-color",
-            "nes", "famicom", "fds", "game-televisison", "new-style-nes", "n64", "ique-player", "nds",
-            "nintendo-ds-lite", "nintendo-dsi", "nintendo-dsi-xl", "gb", "game-boy-pocket", "game-boy-light", "gba",
-            "game-boy-adavance-sp", "game-boy-micro", "gbc", "pc-fx", "psx", "philips-cd-i", "segacd", "sega32",
-            "gamegear", "sms", "sega-mark-iii", "sega-game-box-9", "sega-master-system-ii",
-            "master-system-super-compact", "master-system-girl", "genesis", "sega-mega-drive-2-slash-genesis",
-            "sega-mega-jet", "mega-pc", "tera-drive", "sega-nomad", "saturn", "snes", "sfam",
-            "super-nintendo-original-european-version", "super-famicom-shvc-001", "super-famicom-jr-model-shvc-101",
-            "new-style-super-nes-model-sns-101", "tg16", "turbografx-cd", "supergrafx", "vic-20", "virtualboy",
-            "wonderswan", "swancrystal", "wonderswan-color", "zxs"));
+    private RommPictures() { }
 
     /**
      * A RomM picture (a cover path from the API, or a screenshot's download path) through the picture
@@ -47,17 +24,18 @@ final class HomeData {
         int qi = path.indexOf('?');
         if (qi >= 0) { q = path.substring(qi + 1); path = path.substring(0, qi); }
         String url = base + path + (q == null ? "" : "?" + q);
-        ImageCache.Hit hit = ImageCache.shared(c).get(url, path, q);
-        if (hit == null && ImageCache.shared(c).off()) { // nothing kept on the TV: straight from the server
-            hit = ImageCache.shared(c).direct(url);
+        ImageCache pics = ImageCache.shared(c);
+        ImageCache.Hit hit = pics.get(url, path, q);
+        if (hit == null && pics.off()) { // nothing kept on the TV: straight from the server
+            hit = pics.direct(url);
             return hit == null ? null : decode(hit, w, h);
         }
         Bitmap bm = hit == null ? null : decode(hit, w, h);
         if (hit != null && bm == null) {
             // a stored copy that isn't a picture (cut short by a power loss, say) would stay blank for good,
             // since versioned pictures are never asked for again: throw it away and fetch it once more
-            ImageCache.shared(c).forget(path, q);
-            hit = ImageCache.shared(c).get(url, path, q);
+            pics.forget(path, q);
+            hit = pics.get(url, path, q);
             bm = hit == null ? null : decode(hit, w, h);
             android.util.Log.w("ArcadeTV", "picture: stored copy unreadable, fetched again (" + (bm != null ? "ok" : "still unreadable") + ") " + path);
         }

@@ -427,12 +427,12 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         if (root == null || !Ui.alive(this) || Dlg.topFor(this) != null) return null;
         int w = root.getWidth(), h = root.getHeight();
         if (w <= 0 || h <= 0) return null;
-        int gap = Ui.dp(this, 8);
-        int[] x = NoteQueue.across(w, Ui.dp(this, 16), w - Ui.dp(this, 16), Ui.dp(this, 560));
+        int gap = Look.dp(this, 8);
+        int[] x = NoteQueue.across(w, Look.dp(this, 16), w - Look.dp(this, 16), Look.dp(this, 560));
         boolean live = seat != null && !ended && scanner == null;
         if (live && barTop >= 0) return new int[]{x[0], x[1], barTop - gap, PhoneNotes.BOTTOM};
-        if (live) return new int[]{x[0], x[1], Ui.dp(this, TouchFace.BAR_DP) + Ui.dp(this, 4), PhoneNotes.TOP};
-        return new int[]{x[0], x[1], h - Ui.dp(this, 48), PhoneNotes.BOTTOM};
+        if (live) return new int[]{x[0], x[1], Look.dp(this, TouchFace.BAR_DP) + Look.dp(this, 4), PhoneNotes.TOP};
+        return new int[]{x[0], x[1], h - Look.dp(this, 48), PhoneNotes.BOTTOM};
     }
 
     /** Every second while a seat lives: the header (the TV's menu word runs out by itself), and Debug mode's line. */

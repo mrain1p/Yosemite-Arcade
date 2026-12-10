@@ -167,6 +167,12 @@ public class GameActivity extends TvActivity {
 
     /** A refresh is on its way (back from playing, a save filed): the save states on the page may be old ones. */
     boolean refreshing;
+    /** A read of the in-game saves is under way (later()); savesAsked numbers them, only the newest counts. */
+    private boolean savesReading;
+    private int savesAsked;
+    /** A refresh's drawing, waiting for the in-game saves read with it (load). */
+    private Runnable refreshDraw;
+    private boolean refilling;
 
     void load(final boolean first) {
         final Store.Server s = store.active();
@@ -297,8 +303,6 @@ public class GameActivity extends TvActivity {
         View again = key == null ? null : byKey.get(key);
         if (again != null && again.isShown()) again.requestFocus();
     }
-
-    private boolean refilling;
 
     private void fail() { notice("Couldn't load this game from your server."); }
 
@@ -447,12 +451,6 @@ public class GameActivity extends TvActivity {
     private boolean savesSettled() {
         return GameData.savesSettled(saveRows.saveInfo != null, savesReading, saveRows.savesHolder != null && saveRows.savesHolder.getChildCount() > 0);
     }
-
-    /** A read of the in-game saves is under way (later()); savesAsked numbers them, only the newest counts. */
-    private boolean savesReading;
-    private int savesAsked;
-    /** A refresh's drawing, waiting for the in-game saves read with it (load). */
-    private Runnable refreshDraw;
 
     /** True while the sections under the in-game saves wait for them (by finger, lower). */
     private boolean belowHeld;

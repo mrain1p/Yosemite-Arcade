@@ -12,7 +12,7 @@ import java.nio.charset.StandardCharsets;
 /**
  * The one way Yosemite Arcade talks to RomM's API (and the stream server's small session API): every request gets
  * this TV's sign-in ({@link Auth}: cookies, CSRF header, code sign-in token), the same timeouts and the same
- * handling of answers. Screens and helpers (Library, HomeData, StreamSession, sign-in) all call through here,
+ * handling of answers. Screens and helpers (Library, RommPictures, StreamSession, sign-in) all call through here,
  * so a RomM change is fixed in one place. Never on the main thread.
  */
 final class RommApi {

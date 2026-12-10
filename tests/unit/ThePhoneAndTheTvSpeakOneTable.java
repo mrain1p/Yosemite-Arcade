@@ -40,7 +40,7 @@ public final class ThePhoneAndTheTvSpeakOneTable {
         T.eq(-3, m.dy, "down-up");
         LanWords.Said b = LanWords.Said.read(LanWords.mouseButtons(0xFF));
         T.eq(LanWords.Said.MOUSE_BUTTONS, b.kind, "mouse buttons");
-        T.eq(7, b.i, "left, middle, right only");
+        T.eq(31, b.i, "left, middle, right and the wheel, as the phone page sends them");
     }
 
     public static void testAChatLineIsOneLineAndNotTooLong() {

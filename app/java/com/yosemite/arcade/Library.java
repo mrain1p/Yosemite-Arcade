@@ -187,7 +187,7 @@ final class Library {
     }
 
     static boolean playsOnTv(String slug) {
-        return HomeData.EJS.contains(slug);
+        return Consoles.inBrowser(slug);
     }
 
     /** RomM's in-browser player works on this TV for this console (N64's core is too big for a 32-bit TV). */
@@ -582,7 +582,7 @@ final class Library {
         final Context app = c.getApplicationContext();
         Work.PICS.execute(() -> {
             if (!key.equals(v.getTag())) return; // scrolled away already
-            final Bitmap bm = HomeData.image(app, b, path, 1, h); // sized by its height alone
+            final Bitmap bm = RommPictures.image(app, b, path, 1, h); // sized by its height alone
             if (bm == null || bm.getHeight() <= 0) { failLater(v, key, failed); return; }
             keep(g, key, bm);
             MAIN.post(() -> { if (key.equals(v.getTag())) { v.setImageBitmap(bm); seen.is(bm.getWidth() / (float) bm.getHeight()); } });
@@ -615,7 +615,7 @@ final class Library {
         final Context app = c.getApplicationContext();
         Work.PICS.execute(() -> {
             if (!key.equals(v.getTag())) return; // scrolled away already
-            Bitmap got = HomeData.image(app, b, path, w, h);
+            Bitmap got = RommPictures.image(app, b, path, w, h);
             if (got == null) { failLater(v, key, failed); return; }
             final Bitmap bm = whole ? whole(got, w, h) : got;
             keep(g, key, bm);
@@ -648,7 +648,7 @@ final class Library {
         if (path == null || path.isEmpty() || b == null) { done.got(null); return; }
         final Context app = c.getApplicationContext();
         Work.PICS.execute(() -> {
-            Bitmap got = HomeData.image(app, b, path, w, h);
+            Bitmap got = RommPictures.image(app, b, path, w, h);
             final Bitmap bm = got == null ? null : whole ? whole(got, w, h) : got;
             keep(g, key, bm);
             MAIN.post(() -> done.got(bm));

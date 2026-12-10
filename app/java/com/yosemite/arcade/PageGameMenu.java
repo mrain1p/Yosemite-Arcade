@@ -149,7 +149,7 @@ final class PageGameMenu {
                 final String sl = RommApi.str(o, "platform_slug");
                 String pl = RommApi.str(o, "platform_custom_name");
                 if (pl.isEmpty()) pl = RommApi.str(o, "platform_display_name");
-                Bitmap art = HomeData.image(a, origin, RommApi.str(o, "path_cover_large"), 400, 600);
+                Bitmap art = RommPictures.image(a, origin, RommApi.str(o, "path_cover_large"), 400, 600);
                 final String plf = pl;
                 a.runOnUiThread(() -> {
                     rom = game; name = n; platform = plf; slug = sl; cover = art;
@@ -200,7 +200,7 @@ final class PageGameMenu {
 
     private void playersScreen() {
         host.closeAll();
-        a.startActivity(new Intent(a, PlayersActivity.class));
+        a.startActivity(SettingsActivity.players(a));
     }
 
     /**

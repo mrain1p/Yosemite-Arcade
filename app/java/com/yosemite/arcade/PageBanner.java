@@ -43,7 +43,7 @@ final class PageBanner {
 
     void showStatus(String text) {
         hideStatus();
-        TextView t = Ui.text(a, text, 20, Ui.MUTED);
+        TextView t = Ui.text(a, text, 20, Look.MUTED);
         t.setGravity(Gravity.CENTER);
         status = t;
         root.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -62,9 +62,9 @@ final class PageBanner {
         LinearLayout card = card(a);
         card.addView(Ui.title(a, title));
         String where = base == null ? "" : Romm.shortForm(base);
-        card.addView(Ui.text(a, where + (detail == null || detail.isEmpty() ? "" : "\n" + detail), 15, Ui.MUTED));
+        card.addView(Ui.text(a, where + (detail == null || detail.isEmpty() ? "" : "\n" + detail), 15, Look.MUTED));
         View spacer = new View(a);
-        card.addView(spacer, new LinearLayout.LayoutParams(1, Ui.dp(a, 16)));
+        card.addView(spacer, new LinearLayout.LayoutParams(1, Look.dp(a, 16)));
         TextView retry = Ui.button(a, "Try again", v -> host.connect(null));
         card.addView(retry);
         final String other = site == null ? null : site.other(base);
@@ -75,7 +75,7 @@ final class PageBanner {
         card.addView(Ui.button(a, "Servers", v -> a.startActivity(new Intent(a, ServersActivity.class))));
         card.addView(Ui.button(a, "Yosemite Arcade home", v -> host.home()));
         banner = card;
-        root.addView(card, new FrameLayout.LayoutParams(Ui.dp(a, 560), ViewGroup.LayoutParams.WRAP_CONTENT,
+        root.addView(card, new FrameLayout.LayoutParams(Look.dp(a, 560), ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER));
         retry.requestFocus();
         host.changed(true);
@@ -91,10 +91,10 @@ final class PageBanner {
     static LinearLayout card(Activity a) {
         LinearLayout c = new LinearLayout(a);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(Ui.dp(a, 28), Ui.dp(a, 24), Ui.dp(a, 28), Ui.dp(a, 20));
+        c.setPadding(Look.dp(a, 28), Look.dp(a, 24), Look.dp(a, 28), Look.dp(a, 20));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Look.CARD_96);
-        bg.setCornerRadius(Ui.dp(a, 18));
+        bg.setCornerRadius(Look.dp(a, 18));
         bg.setStroke(Math.max(1, Look.px(a, 1)), Look.KEY);
         c.setBackground(bg);
         return c;
