@@ -414,12 +414,47 @@
       if (want[label] && b.style.display !== 'none' && getComputedStyle(b).display !== 'none') return b;
     }
     return null;
-  }  // RomM stores EmulatorJS saves/states with requests to /api/states and /api/saves:
-  // count the ones in flight, so "Save and quit" leaves only once the state is stored.
+  }  // RomM stores EmulatorJS saves and states with requests to /api/snapshots (5.5: a save state goes up as one
+  // snapshot, with the game's in-game save beside it), /api/states and /api/saves: count the ones in flight, so
+  // "Save and quit" leaves only once the state is stored. Up to 0.27.55 only the last two were counted, so the wait
+  // missed 5.5's snapshot push.
+  // A push RomM refuses is said in the app (savefail), not only in the event log: RomM itself shows a note on a
+  // page that Save and quit is just leaving (and reloads as it goes, so the word is sent at once). A 409 that carries
+  // a branch is stored (RomM made it a branch and says so itself). Three refusals RomM mends and sends again itself
+  // (5.5.0-beta.3, pending-asset: 409 hardcore_downgrade, 404 "Parent snapshot not found", 400 with "missing"): one
+  // of those is said only when nothing was stored after it within a moment. No answer at all (status 0: the page
+  // went, or no network) is RomM's to keep for later, not said.
   var uploads = 0;
   (function () {
     var isUpload = function (method, url) {
-      return /^(POST|PUT|PATCH)$/i.test(method || '') && /\/api\/(states|saves)\b/.test(String(url));
+      return /^(POST|PUT|PATCH)$/i.test(method || '') && /\/api\/(snapshots|states|saves)\b/.test(String(url));
+    };
+    var refused = 0, refusedTimer = null;
+    var answered = function (status, body) {
+      if ((status >= 200 && status < 300) || (status === 409 && /"branch"/.test(body || ''))) {
+        refused = 0;
+        if (refusedTimer) { clearTimeout(refusedTimer); refusedTimer = null; }
+        return;
+      }
+      if (!status) return;
+      refused = status;
+      console.log('[arcade] RomM refused a save upload: ' + status + ' ' + String(body || '').slice(0, 160));
+      if (refusedTimer) clearTimeout(refusedTimer);
+      var mended = status === 409 && /hardcore_downgrade/.test(body || '') || status === 404 && /Parent snapshot not found/.test(body || '')
+        || status === 400 && /"missing"/.test(body || '');
+      if (!mended) {
+        refusedTimer = null;
+        refused = 0;
+        try { ArcadeTV.postMessage('savefail:' + status); } catch (e) { }
+        return;
+      }
+      refusedTimer = setTimeout(function tell() {
+        if (uploads > 0) { refusedTimer = setTimeout(tell, 1000); return; } // a try again in flight: its answer decides
+        refusedTimer = null;
+        if (!refused) return;
+        try { ArcadeTV.postMessage('savefail:' + refused); } catch (e) { }
+        refused = 0;
+      }, 2500);
     };
     var origFetch = window.fetch;
     if (origFetch) window.fetch = function (input, init) {
@@ -427,7 +462,13 @@
       var method = (init && init.method) || (input && input.method) || 'GET';
       if (!isUpload(method, url)) return origFetch.apply(this, arguments);
       uploads++;
-      return origFetch.apply(this, arguments).finally(function () { uploads--; });
+      return origFetch.apply(this, arguments).then(function (r) {
+        try {
+          if (r.ok) answered(r.status, '');
+          else r.clone().text().then(function (t) { answered(r.status, t); }, function () { answered(r.status, ''); });
+        } catch (e) { }
+        return r;
+      }).finally(function () { uploads--; });
     };
     var open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
     XMLHttpRequest.prototype.open = function (method, url) {
@@ -437,11 +478,35 @@
     XMLHttpRequest.prototype.send = function () {
       if (this.__arcadeUpload) {
         uploads++;
-        this.addEventListener('loadend', function () { uploads--; });
+        this.addEventListener('loadend', function () {
+          uploads--;
+          var body = '';
+          try { body = this.responseType === '' || this.responseType === 'text' ? this.responseText : JSON.stringify(this.response); } catch (e) { }
+          answered(this.status, body);
+        });
       }
       return send.apply(this, arguments);
     };
   })();
+  /* A stream's save archive in the emulator's own in-game save (6d explains how it got there): EmulatorJS keeps that
+     file in the page's storage (IndexedDB, /data/saves), so it outlived the game, and every later Save and quit of the
+     game on this device sent it back as the save and was refused (422), even with nothing picked. A zip is never an
+     in-game save: it is taken out of the emulator, in the first 30 s of a game (after RomM has put in what it
+     picked) and before the app presses Save state or Save and quit. */
+  function noZipSave() {
+    var e = emulator(), g = e && e.gameManager, fs = g && g.FS;
+    if (!fs || typeof g.getSaveFilePath !== 'function') return;
+    try {
+      var path = g.getSaveFilePath();
+      if (!path || !fs.analyzePath(path).exists) return;
+      var head = new Uint8Array(4), f = fs.open(path, 'r'), n = 0;
+      try { n = fs.read(f, head, 0, 4, 0); } finally { fs.close(f); }
+      if (n === 4 && head[0] === 0x50 && head[1] === 0x4b && head[2] === 3 && head[3] === 4) {
+        fs.unlink(path);
+        console.log('[arcade] in-browser game: its in-game save was a stream save archive (a zip): taken out of the emulator');
+      }
+    } catch (err) { }
+  }
   function leavePlayer() {
     // back to the game's page the way RomM itself leaves its player
     var m = location.pathname.match(/^\/rom\/(\d+)\//);
@@ -467,6 +532,7 @@
       if (q) q.click(); else leavePlayer();
       return 'done';
     }
+    if (name === 'saveExit' || name === 'save') noZipSave();
     if (name === 'saveExit') {
       if (e.paused) e.play(); // the state is taken from the running game
       var sq = ejsButton('Save and quit'); // RomM's own: saves to the server, then leaves
@@ -724,8 +790,9 @@
 
   /* ---- 6c. Yosemite Arcade's game page starts the game itself ----------------------------
      Library.playOnTv opens /rom/ID/ejs?arcadeplay=1: RomM's launch screen (states, Play) is skipped by pressing
-     its Play as soon as it shows (newest state, as RomM picks). The marker is removed at once, so RomM's own
-     Quit reload doesn't start the game again. On the launch screen a controller's Start also means Play. */
+     its Play as soon as it shows (with what the launch screen picked: RomM's newest, or 6d's). The marker is
+     removed at once, so RomM's own Quit reload doesn't start the game again. On the launch screen a controller's
+     Start also means Play. */
   (function () {
     function playButton() {
       var bs = document.querySelectorAll('button');
@@ -733,6 +800,13 @@
         if (bs[i].offsetParent && (bs[i].textContent || '').trim() === 'Play') return bs[i];
       }
       return null;
+    }
+    // RomM's Play once the launch screen has settled what it starts from (6d), still on the launch screen
+    function pressPlay() {
+      pickUsable(function () {
+        var p = isPlayer() && !emulator() ? playButton() : null;
+        if (p) p.click();
+      });
     }
     // Also called by the app after it sent a live page to that address (the script isn't loaded again then).
     var run = 0;
@@ -743,7 +817,8 @@
       var tick = function () {
         if (mine !== run || !isPlayer() || emulator() || ++tries > 60) return;
         var p = playButton();
-        if (p) { p.click(); return; }
+        // (an EmulatorJS launch screen waits for its save panel, 6d; DOS's has none)
+        if (p && !p.disabled && (launchUi() || !isEjsLaunch() || tries > 12)) { pressPlay(); return; }
         setTimeout(tick, 250);
       };
       setTimeout(tick, 250);
@@ -753,21 +828,181 @@
     window.addEventListener('gamepad:buttondown', function (e) {
       var d = e.detail || {};
       if (!isPlayer() || emulator() || (d.button !== 9 && d.index !== 9 && d.name !== 'start')) return;
-      var p = playButton();
-      if (p) p.click();
+      if (playButton()) pressPlay();
     });
     // RomM's Start opens its account menu with a click: on the launch screen, Start means Play instead
     window.addEventListener('click', function (e) {
       if (e.isTrusted || !isPlayer() || emulator()) return;
       var t = e.target;
       if (!t || !t.closest || !t.closest('[aria-label^="Account menu"]')) return;
-      var p = playButton();
-      if (!p) return;
+      if (!playButton()) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      p.click();
+      pressPlay();
     }, true);
   })();
+
+  /* ---- 6d. the launch screen never starts a game from a stream's save archive ---------------------
+     RomM 5.5.0-beta.3's launch screen resumes from the newest save or state of this game, whatever made it. For a
+     game played on a stream seat that is the seat's save archive, "<rom> [retroarch <date>].saves.zip" (every
+     .zip save on this server is one: RetroArch, Dolphin, Eden, Azahar, Cemu, Vita3K). RomM's player writes the
+     zip's bytes into the emulator's in-game save, and its Save and quit sends them back beside the state as the
+     game's save: RomM refuses that snapshot (422: the save "is not a SINGLE unit"), so the state was never stored
+     (Contra, Battle City, Zanac on 2026-12-10), and a game with a battery save got a zip for one.
+     So once each time the launch screen shows, when its pick is a .zip save, it picks instead the newest save or
+     state this game's in-browser emulator can use (states RomM greys out for another core are never taken; a
+     state wins a tie, as in RomM), else RomM's own "no save" (the card's clear), all with RomM's own controls.
+     The player can pick anything after that. Dates come from RomM's /api/saves and /api/states (the rows show
+     only "2 hours ago"). Watched as a RomM request (design/upstream/watch.md). */
+  var ARCHIVE = /\.zip$/i;
+  function isEjsLaunch() { return /^\/rom\/\d+\/ejs\/?$/.test(location.pathname) && !emulator(); }
+  /* The launch screen's controls, looked up in this one place (RomM 5.5.0-beta.3's EmulatorJS view): its Saves /
+     States tabs, the picked save's or state's card, and the rows of the list on show. Null when it isn't there. */
+  function launchUi() {
+    var panel = document.querySelector('.r-ejs__resume');
+    if (!panel) return null;
+    var tabs = panel.querySelectorAll('.r-segmented-control__btn');
+    var card = panel.querySelector('.r-asset-preview');
+    var name = card && card.querySelector('.r-asset-preview__name');
+    var rows = function (sel, nameSel) {
+      var out = [], list = panel.querySelectorAll(sel);
+      for (var i = 0; i < list.length; i++) {
+        var n = list[i].querySelector(nameSel);
+        if (n) out.push({ name: (n.textContent || '').trim(), el: list[i] });
+      }
+      return out;
+    };
+    return {
+      savesTab: tabs[0] || null,
+      statesTab: tabs[1] || null,
+      card: card,
+      // the picked save's or state's file name, '' when nothing is picked (yet)
+      picked: name ? (name.textContent || '').trim() : '',
+      // the picked save's file name, '' when the card shows no save (a state is picked, or nothing)
+      pickedSave: card && card.classList.contains('r-asset-preview--save') && name ? (name.textContent || '').trim() : '',
+      // a save, or a state of this core, to pick: the tabs' counts ("3/27": 3 of 27 states load here; none: 0)
+      anything: Array.prototype.some.call(tabs, function (t) {
+        var b = t.querySelector('.r-segmented-control__badge');
+        return !!b && parseInt(b.textContent, 10) > 0;
+      }),
+      clear: panel.querySelector('.r-asset-preview__clear--inline'),
+      folds: panel.querySelectorAll('.r-asset-list__fold[aria-expanded="false"]'),
+      saves: function () { return rows('.r-asset-list__row', '.r-asset-list__name'); },
+      // a state RomM can't load with this core is aria-disabled: never one of these
+      states: function () { return rows('.r-asset-strip__tile:not([aria-disabled="true"])', '.r-asset-strip__name-text'); }
+    };
+  }
+  var pick = { path: null, done: false, busy: false, waiters: [] };
+  // afresh when the address changes (RomM's router also replaces the same address, to keep its scroll place)
+  onRoute(function () { if (pick.path !== location.pathname) pick = { path: location.pathname, done: false, busy: false, waiters: [] }; });
+  // The launch screen settles once, then calls back (at once when settled; at most ~6 s even when RomM is slow).
+  function pickUsable(cb) {
+    var mine = pick;
+    if (mine.done) { cb(); return; }
+    mine.waiters.push(cb);
+    if (mine.busy) return;
+    mine.busy = true;
+    var finish = function (line) {
+      if (mine.done) return;
+      mine.done = true;
+      if (line) console.log('[arcade] ' + line);
+      var w = mine.waiters;
+      mine.waiters = [];
+      for (var i = 0; i < w.length; i++) try { w[i](); } catch (e) { }
+    };
+    var later = function (fn) {
+      setTimeout(function () {
+        if (mine.done || pick !== mine || !isPlayer() || emulator()) { finish(); return; }
+        try { fn(); } catch (e) { finish('launch screen: settling the save stopped (' + e.message + '): Play starts from what it shows'); }
+      }, 120);
+    };
+    setTimeout(function () { finish('launch screen: settling the save took too long: Play starts from what it shows'); }, 6000);
+    if (!isEjsLaunch()) { finish(); return; }
+    /* RomM enables Play as soon as the game is read, and makes its pick only after one more request (the console's
+       firmware): settled once the card shows a pick, or there is nothing to pick, or after 1.5 s (a game with
+       saves none of which RomM picks). */
+    var settleFrom = Date.now();
+    (function settle() {
+      if (pick !== mine || !isEjsLaunch()) { finish(); return; }
+      var s = launchUi();
+      if (s && !s.picked && s.anything && Date.now() - settleFrom < 1500) { setTimeout(settle, 100); return; }
+      settled();
+    })();
+    function settled() {
+      var ui = launchUi();
+      if (!ui) { missing("the in-browser launch screen has no save panel (.r-ejs__resume): a stream's save archive isn't kept out of an in-browser game"); finish(); return; }
+      if (!ARCHIVE.test(ui.pickedSave)) { finish(); return; }
+      if (!ui.savesTab || !ui.statesTab || !ui.clear) {
+        missing("the in-browser launch screen's Saves / States tabs or the save card's clear aren't there: a stream's save archive is started from");
+        finish();
+        return;
+      }
+      var archive = ui.pickedSave, rom = (location.pathname.match(/^\/rom\/(\d+)\//) || [])[1];
+      var json = function (url) {
+        return fetch(url, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; });
+      };
+      Promise.all([json('/api/saves?rom_id=' + rom), json('/api/states?rom_id=' + rom)]).then(function (got) {
+        var when = { save: {}, state: {} };
+        [['save', got[0]], ['state', got[1]]].forEach(function (k) {
+          var list = Array.isArray(k[1]) ? k[1] : (k[1] && k[1].items) || [];
+          for (var i = 0; i < list.length; i++) {
+            var a = list[i];
+            if (a && a.file_name && a.updated_at && !(when[k[0]][a.file_name] >= a.updated_at)) when[k[0]][a.file_name] = a.updated_at;
+          }
+        });
+        later(function () {
+          var u = launchUi();
+          for (var i = 0; u && i < u.folds.length; i++) u.folds[i].click(); // older versions of a slot, shown
+          later(function () {
+            var best = null;
+            launchUi().saves().forEach(function (r) {
+              var t = when.save[r.name];
+              if (t && !ARCHIVE.test(r.name) && (!best || t > best.t)) best = { kind: 'save', name: r.name, t: t };
+            });
+            launchUi().statesTab.click();
+            later(function () {
+              launchUi().states().forEach(function (r) {
+                var t = when.state[r.name];
+                if (t && (!best || t >= best.t)) best = { kind: 'state', name: r.name, t: t };
+              });
+              var choose = function (u) {
+                var rs = best.kind === 'state' ? u.states() : u.saves();
+                for (var i = 0; i < rs.length; i++) if (rs[i].name === best.name) { rs[i].el.click(); return true; }
+                return false;
+              };
+              var check = function (what) {
+                later(function () {
+                  var c = launchUi().card, n = c && c.querySelector('.r-asset-preview__name');
+                  var shown = n ? (n.textContent || '').trim() : '';
+                  finish(best && shown === best.name || !best && !shown
+                    ? 'launch screen: RomM picked a stream save archive (' + archive + '): starting from ' + what + ' instead'
+                    : 'launch screen: RomM picked a stream save archive (' + archive + ') and picking ' + what + ' instead didn\'t take: Play starts from ' + (shown || 'nothing'));
+                });
+              };
+              if (best && best.kind === 'state') { choose(launchUi()); check('the state ' + best.name); return; }
+              launchUi().savesTab.click();
+              later(function () {
+                var u = launchUi();
+                for (var i = 0; i < u.folds.length; i++) u.folds[i].click();
+                later(function () {
+                  if (best) { choose(launchUi()); check('the save ' + best.name); return; }
+                  launchUi().clear.click(); // RomM's own "no save": the game starts fresh
+                  check('no save');
+                });
+              });
+            });
+          });
+        });
+      });
+    }
+  }
+  // the launch screen settles as soon as it shows, so a player who presses Play there also starts from a usable save
+  whilePlayer(400, function () {
+    if (!pick.done && !pick.busy && isPlayer() && !emulator()) {
+      var b = document.querySelector('.r-ejs__play');
+      if (b && !b.disabled && launchUi()) pickUsable(function () { });
+    }
+  });
 
   /* ---- 7. RomM's router (no page reload): Back's last step, and the shell's routes --------------
      The one place that knows where RomM keeps its router. A page without it (RomM changed) goes by address
@@ -828,6 +1063,7 @@
     noteGame();
     if (!emulator()) return;
     gameTicks++;
+    if (gameTicks <= 15) noZipSave();
     if (gameTicks === 5) checkEmulator();
     if (gameTicks === 15) checkActivity();
   });

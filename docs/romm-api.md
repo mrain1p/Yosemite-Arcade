@@ -112,6 +112,15 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   source, 2026-12-07; the test account has 163 saves and no channel). The legacy save API maps a `slot` onto
   a channel by its name (`handler/snapshots/legacy.py`); the app sends no slot.
   So old archives only go when the player removes them (Tidy up on the game page).
+- **RomM's in-browser launch screen can pick a stream archive** (5.5.0-beta.3, seen 2026-12-10): its pick (`un()` on
+  `/rom/ID/ejs`) is the newest of all the person's saves and the states its core can load, whatever their emulator, so a
+  game last streamed starts from `<rom> [retroarch <date>].saves.zip`. EmulatorJS then holds that zip as the game's
+  battery save (in IDBFS, `/data/saves/<Core>/<rom>.srm`), and Save and quit's `POST /api/snapshots` sends it back:
+  422 `{"detail":{"save":"the bytes are not a SINGLE unit"}}`, so nothing of that session is stored. Every `.zip` save
+  on this server came from a stream emulator. tv.js picks the newest non-zip save or usable state instead (or "no
+  save"), and takes a zip out of the emulator's save file before a save (`pickUsable`, `noZipSave`).
+  RomM itself retries a refused snapshot on 409 `hardcore_downgrade`, 404 "Parent snapshot not found" and 400 with
+  `missing`; a 409 with a `branch` is stored. tv.js tells the app about any other refusal (`savefail`).
 - **A RetroArch game's battery save is filed bare** (read in `handler/streaming/saves.py` on the server and seen
   2026-12-07): when a RetroArch exit archive holds exactly one `.srm` and the seat can import saves, RomM keeps no
   archive but files that `.srm` as an `autosave` version in the core's folder: `emulator` is the core ("mesen"), the
@@ -148,6 +157,8 @@ check (see the `arcade-upstream` skill) before trusting any of this.
 
 ## People
 
+- `GET /api/play-sessions` pages like every list: `limit` is 1 to 1000 (`PageParams`, `endpoints/responses/base.py`);
+  more is a 422. The app reads it 1000 at a time (`PlaySessions.readAll`).
 - `POST /api/play-sessions` (5.5): every session RomM takes sets the game's `last_played` to its end and `now_playing`
   (`play_session_handler`), so it is what puts a game first in Continue playing; a stream's is recorded by RomM itself
   from claim to end (at least 5 s). RomM's EmulatorJS page starts its clock when Play is pressed, not when the game
