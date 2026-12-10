@@ -344,7 +344,10 @@ final class CoreCache {
 
     private static CoreCache shared;
 
-    /** One for the whole app. Off while the picture cache is Off: the player chose to keep nothing. */
+    /**
+     * One for the whole app. Off while the picture cache is Off: the player chose to keep nothing. Never on the main
+     * thread: it reads the settings and may list and delete files (MainActivity.keepCores).
+     */
     static synchronized CoreCache shared(android.content.Context c) {
         long max = new Store(c).pictureCacheMb() <= 0 ? 0 : MAX_BYTES;
         if (shared == null) shared = new CoreCache(new File(c.getApplicationContext().getCacheDir(), "cores"), max);

@@ -186,6 +186,10 @@ RomM never lets an account join its own session. Testing a join needs a second a
     From the controller alone: the stream stops.
   - Backpressure is judged per display from the acks of the clients that are being sent frames. A paused client is
     sent none, so its missing `CLIENT_FRAME_ACK`s don't count.
+  - `STOP_AUDIO` is the controller's alone: from a viewer the seat refuses it (`DENIED unauthorized message from
+    viewer ...: STOP_AUDIO`, seen live 2026-12-10). So a seat connection (`SeatLink`: `PadSeat`, `ExtraSeat`) takes in
+    the game's sound, about 16 KB/s, and drops it: the TV plays it from its own connection. Nothing in the protocol
+    stops it for one viewer.
   - `START_VIDEO` exists. From a viewer it sends a reset and a keyframe on the shared encoder, so every viewer gets
     it (quick repeats are throttled); from the controller it reconfigures or asks for a keyframe. The app never sends it.
   - `LOST_FRAME` acts on the shared encoder: it stops predicting from that frame for everyone. With almost every
@@ -300,7 +304,10 @@ go through this table again then.
 - A guest arrives with `slot: null`; the host (`RoomLink.seatGuests`) gives the next free slot, skips
   talk-only people, and unseats someone whose phone has been offline 20 s.
 - Media frames on the room socket: `[8-byte id][type]...`: 1 VP8 (+ key byte), 2 Opus 48 kHz mono, 3 config,
-  4 PCM16 16 kHz. `audio_state` / `video_state`, `keyframe_request`.
+  4 PCM16 16 kHz. `audio_state` / `video_state`, `keyframe_request`. The room sends every member's media to every
+  member: there is no way to ask for none, and a member that leaves the room loses its slot (read from the seat's
+  `room.py`, 2026-12-09). So an `ExtraSeat`'s room socket takes in everyone's voices and cameras and drops them
+  (one camera and one voice: about 7 KB/s, 2026-12-10).
 - Five frame types of our own ride the same relay (the server passes any type on; RomM's web player ignores
   them). `0x50` from a TV (host or guest: every TV in the game sends it), id all zero:
   `[flags][open][TV number hi][lo]`, open 1 while that TV's game menu is open, repeated every 0.7 s while it is, once per number the TV answers to (kept numbers too);
