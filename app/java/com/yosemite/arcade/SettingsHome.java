@@ -1,7 +1,5 @@
 package com.yosemite.arcade;
 
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.LayerDrawable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -18,8 +16,6 @@ import java.util.List;
  * backdrop, the idle screen and the accent colour.
  */
 final class SettingsHome extends SettingsPage {
-
-    private View[] swatches;
 
     SettingsHome(SettingsActivity a) { super(a); }
 
@@ -86,29 +82,15 @@ final class SettingsHome extends SettingsPage {
         kit.add(right, kit.choiceUnder("idle", "Idle screen", Device.tv(a) ? "Slowly shows artwork from your library when nobody touches the TV"
                 : "Slowly shows artwork from your library when nobody has used the app for a while", UiPrefs.IDLE_NAMES,
                 Store.indexOf(UiPrefs.IDLE_MINUTES, UiPrefs.idleMinutes(a), 0), i -> UiPrefs.setIdleMinutes(a, UiPrefs.IDLE_MINUTES[i])), false);
-        LinearLayout acc = kit.hrow();
-        swatches = new View[UiPrefs.ACCENT_COLORS.length];
-        for (int i = 0; i < swatches.length; i++) {
-            final int idx = i;
-            View sw = new View(a);
-            sw.setContentDescription(UiPrefs.ACCENT_NAMES[i]);
-            Look.noShadow(sw);
-            ui.clickable(sw, () -> {
-                UiPrefs.setAccent(a, idx);
-                // Ui.applyDisplayMode also applies the accent setting (Look.applyAccent on main); then the whole frame is
-                // built again so the rail, eyebrow and buttons show the new colour at once
-                Ui.applyDisplayMode(a);
-                a.rebuild("acc_" + idx);
-                Toasts.show(a, "Accent colour: " + UiPrefs.ACCENT_NAMES[idx].toLowerCase(java.util.Locale.ROOT) + " (buttons, selected tabs)");
-            });
-            ui.lift(sw);
-            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(px(68) + 2 * kit.in, px(68) + 2 * kit.in);
-            if (i > 0) sl.leftMargin = px(2) - 2 * kit.in;
-            acc.addView(key("acc_" + i, sw), sl);
-            swatches[i] = sw;
-        }
-        styleSwatches();
-        LinearLayout accCard = kit.stackCard("Accent colour", "Buttons and the selected tab", acc);
+        LinearLayout acc = kit.swatches("acc", 56, idx -> {
+            UiPrefs.setAccent(a, idx);
+            // Ui.applyDisplayMode also applies the accent setting (Look.applyAccent on main); then the whole frame is
+            // built again so the rail, eyebrow and buttons show the new colour at once
+            Ui.applyDisplayMode(a);
+            a.rebuild("acc_" + idx);
+            Toasts.show(a, "Accent colour: " + UiPrefs.ACCENT_NAMES[idx].toLowerCase(java.util.Locale.ROOT) + " (buttons, selected tabs)");
+        });
+        LinearLayout accCard = kit.stackCard("Accent colour", "Buttons and highlights everywhere · " + UiPrefs.ACCENT_NAMES[UiPrefs.accent(a)], acc);
         ((LinearLayout.LayoutParams) acc.getLayoutParams()).leftMargin = -kit.in - px(6); // the 56 px circles line up with the text
         kit.add(right, accCard, false);
         LinearLayout.LayoutParams rl = n ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -118,26 +100,6 @@ final class SettingsHome extends SettingsPage {
         two.addView(right.v, rl);
         kit.add(col, two, false);
         return start;
-    }
-
-    private void styleSwatches() {
-        if (swatches == null) return;
-        int on = UiPrefs.accent(a);
-        for (int i = 0; i < swatches.length; i++) {
-            Drawable colour = Look.oval(UiPrefs.ACCENT_COLORS[i]);
-            Drawable face;
-            if (i == on) {
-                LayerDrawable l = new LayerDrawable(new Drawable[]{Look.oval(Look.TEXT), Look.oval(Look.CARD), colour});
-                l.setLayerInset(1, px(3), px(3), px(3), px(3));
-                l.setLayerInset(2, px(6), px(6), px(6), px(6));
-                face = l;
-            } else {
-                LayerDrawable l = new LayerDrawable(new Drawable[]{colour});
-                l.setLayerInset(0, px(6), px(6), px(6), px(6));
-                face = l;
-            }
-            swatches[i].setBackground(Look.control(a, face, 34, Look.CARD, px(3), px(4)));
-        }
     }
 
     private void homeRow(final String id) {

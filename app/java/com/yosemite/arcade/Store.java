@@ -468,6 +468,13 @@ final class Store {
     void setToken(String serverId, String token) {
         if (token == null) p.edit().remove("token_" + serverId).commit(); else p.edit().putString("token_" + serverId, token).commit();
     }
+    /**
+     * The first-run step still owed on this device (FirstRun: NONE, CHECK, YOURS or TOUR). An owed step, not a done one:
+     * an install from before the first run has none, so it never sees it. The device's, not a person's or a server's;
+     * Reset empties it with the main file. commit: the app may be closed the moment a step is reached.
+     */
+    int firstRunOwed() { return p.getInt("firstRunOwed", 0); }
+    void setFirstRunOwed(int step) { p.edit().putInt("firstRunOwed", step).commit(); }
     /** Recent library searches, newest first. */
     java.util.List<String> recentSearches() {
         java.util.List<String> out = new java.util.ArrayList<>();

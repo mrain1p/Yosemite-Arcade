@@ -153,7 +153,15 @@ These are the invariants. A change that breaks one is wrong even when it works.
 
 ### Start and shell
 - `HomeActivity`: launcher (the name is the component's, rule 15; not the Home tab). First-run setup (adding a server through `ServerForm`), then the start screen (library
-  by default). Hosts the debug-mode start hooks.
+  by default). Hosts the debug-mode start hooks (`--ei firstRun 3|4|5` opens a first-run step).
+- The first run after the sign-in: `FirstRun` (plain rules in one place: the step a device still owes, one `Store` key,
+  owed and never done, so an updated install never sees it; owed by the first-run screen and by an invite on a device
+  with no server, never by Add someone; a sign-in started while it is owed carries `FirstRun.EXTRA` and never shows the
+  typed code; opened once signed in by `HomeActivity`, `InviteActivity` and the library's safety net).
+  `WelcomeActivity` hosts its steps as pages (`WelcomePage`: `WelcomeCheck`, `WelcomeYours`, `WelcomeTour`), keeps the
+  step reached, and shares the server's check and the person with them; Back on Check leaves the app with the step
+  still owed (rule 12). `SetupSteps` is the step header for every first-run screen (a TV's stepper, four bars upright)
+  and the buttons pinned at a step's foot. `WelcomeArt` draws the tilted tiles behind the TV's first-run screen.
 - `TvActivity`: base of every native screen. Controller A/B, Fire TV remote aliases, corner-card keys first
   (`PlayingWatch.key`), idle screen, sounds, display mode; in the hand the form, `onResize`, `fit`, `afterHandsOff`,
   and one more frame once Android has brought the window in (`onEnterAnimationComplete`). Getting around upright is

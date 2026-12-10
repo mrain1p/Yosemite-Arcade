@@ -25,9 +25,11 @@ import java.util.Locale;
 
 /**
  * Where Yosemite Arcade starts (the TV's home screen launches this). With a server it shows nothing itself and goes
- * straight to the screen picked in Settings (the library, unless changed). Without one it is the first-run screen
- * (board "Setup"): "Where is your RomM server?" with the servers found on this network (and any saved ones), Type an
- * address, Next, and three step cards; Next goes on to the code sign-in (SignInActivity), then the library.
+ * straight to the screen picked in Settings (the library, unless changed). Without one it is the first run's step 1
+ * (board "Main", design/first-run-build.md, Piece 1): the step header, "Your games, on this TV.", a card for each server
+ * saved or found on this network (and typed), then "Got an invite?" and "Type an address". On a TV the focused card is
+ * the way forward: OK on a server goes on to the sign-in (SignInActivity, the first run's) in one press, over the tiles
+ * of WelcomeArt. Upright on a phone a tap picks a card and the pinned Next goes on (SetupSteps.pinned).
  */
 public class HomeActivity extends TvActivity {
 
@@ -37,9 +39,14 @@ public class HomeActivity extends TvActivity {
     private Discovery discovery;
     private ToolsUi t;
     private LibraryUi ui;
+    private SetupSteps steps;
     private LinearLayout list;
-    private TextView line, next, again;
-    private View typedRow, inviteRow, httpsNote;
+    /** next: a phone's pinned Next (a TV has none: OK on a card goes on); again: Search again, once the search ended. */
+    private TextView next, again;
+    private View typedRow, inviteRow;
+    /** Shown while no server is listed: how the search goes, or that nothing answered. */
+    private View waitCard;
+    private TextView waitTitle, waitSub;
     private final List<Choice> choices = new ArrayList<>();
     private Choice picked;
     private int found, scanPct;
@@ -60,7 +67,7 @@ public class HomeActivity extends TvActivity {
         String addr, version, of;
         int consoles;
         View row;
-        TextView titleView, subView, mark;
+        TextView titleView, subView, noteView;
 
         /** It is at this address (one spelling, Romm.origin). */
         boolean has(String base) {
@@ -69,8 +76,11 @@ public class HomeActivity extends TvActivity {
                     || Romm.sameOrigin(base, ServerForm.saved(home)) || Romm.sameOrigin(base, ServerForm.saved(away));
         }
 
+        /** Found on the network (not typed, not saved): its card says so in place of its address. */
+        boolean found() { return saved == null && probe != null && home == null && away == null; }
+
         String line() {
-            StringBuilder b = new StringBuilder(addr);
+            StringBuilder b = new StringBuilder(found() ? "Found on this network" : addr);
             if (version != null && !version.isEmpty()) b.append(" · RomM ").append(version);
             if (consoles > 0) b.append(" · ").append(consoles).append(consoles == 1 ? " console" : " consoles");
             if (of != null) b.append(" · another address of ").append(of);
@@ -108,43 +118,49 @@ public class HomeActivity extends TvActivity {
         if (newForm) arrangeSetup();
     }
 
-    private LinearLayout setupCol, setupSteps;
-    private TextView setupTitle;
+    private LinearLayout setupCol, setupInner, setupMore;
+    private TextView setupTitle, setupLine;
+    private View setupEyebrow, setupPinned;
 
     /**
-     * Upright on a phone: one column between the page's edges, the title smaller, the rows across it and the three
-     * steps one under the other. Sideways: the centred 800 px column of the board. Only sizes change.
+     * The column for the form: a TV's (and a phone held sideways) the board's 860 px column at the left, the header
+     * across the top at the safe area and the eyebrow at 210; upright on a phone one column between the page's edges
+     * (Look.edge), the title smaller, the two small cards one under the other, and room at the foot for the pinned
+     * buttons. Only places and sizes change: a turn builds nothing again (rule 16).
      */
     private void arrangeSetup() {
-        if (setupCol == null || !Device.touch(this)) return;
+        if (setupCol == null) return;
         boolean n = Look.narrow(this);
-        int in = ui.inset(), edge = t.px(Look.edge(this));
-        setupCol.setPadding(edge, t.px(44), edge, t.px(40));
-        setupTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.px(n ? 48 : 64));
-        int wide = n ? ViewGroup.LayoutParams.MATCH_PARENT : t.px(800);
-        for (View v : new View[]{line, httpsNote}) {
-            ViewGroup.LayoutParams lp = v.getLayoutParams();
-            lp.width = wide;
-            v.setLayoutParams(lp);
+        int in = ui.inset(), side = t.px(Look.safeX(this, Look.edge(this)));
+        int foot = setupPinned == null ? t.px(Look.safeY(this, 40))
+                : t.px(n ? 56 + 96 + Look.HAND_N + 32 : 40 + 76 + 32) + 2 * in; // (the pinned buttons' room)
+        setupCol.setPadding(side, t.px(Look.safeY(this, n ? 88 : 54)), side, foot);
+        steps.arrange();
+        setupTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.px(n ? 68 : 76));
+        Look.lineHeight(setupTitle, n ? 1.1f : 1.04f);
+        width(setupInner, n ? ViewGroup.LayoutParams.MATCH_PARENT : t.px(860));
+        width(setupLine, n ? ViewGroup.LayoutParams.MATCH_PARENT : t.px(760));
+        LinearLayout.LayoutParams el = (LinearLayout.LayoutParams) setupEyebrow.getLayoutParams();
+        el.topMargin = t.px(n ? 64 : 100); // (wide: the header ends at 110, the eyebrow is at 210)
+        setupEyebrow.setLayoutParams(el);
+        setupMore.setOrientation(n ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        for (int i = 0; i < setupMore.getChildCount(); i++) {
+            View c = setupMore.getChildAt(i);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(n ? ViewGroup.LayoutParams.MATCH_PARENT : 0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, n ? 0 : 1);
+            if (i > 0) {
+                if (n) cl.topMargin = t.px(18) - 2 * in;
+                else cl.leftMargin = t.px(18) - 2 * in;
+            }
+            c.setLayoutParams(cl);
         }
-        LinearLayout.LayoutParams xl = (LinearLayout.LayoutParams) list.getLayoutParams();
-        xl.width = n ? ViewGroup.LayoutParams.MATCH_PARENT : t.px(800) + 2 * in;
-        xl.leftMargin = xl.rightMargin = n ? -in : 0;
-        list.setLayoutParams(xl);
-        setupSteps.setOrientation(n ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        for (int i = 0; i < setupSteps.getChildCount(); i++) {
-            View st = setupSteps.getChildAt(i);
-            LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) st.getLayoutParams();
-            sl.width = n ? ViewGroup.LayoutParams.MATCH_PARENT : 0;
-            sl.height = n ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT;
-            sl.weight = n ? 0 : 1;
-            sl.leftMargin = !n && i > 0 ? t.px(24) : 0;
-            sl.topMargin = n && i > 0 ? t.px(12) : 0;
-            st.setLayoutParams(sl);
-        }
-        LinearLayout.LayoutParams stl = (LinearLayout.LayoutParams) setupSteps.getLayoutParams();
-        stl.width = n ? ViewGroup.LayoutParams.MATCH_PARENT : t.px(1100);
-        setupSteps.setLayoutParams(stl);
+        if (setupPinned != null) SetupSteps.arrangePinned(this, ui, setupPinned);
+    }
+
+    private static void width(View v, int w) {
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        lp.width = w;
+        v.setLayoutParams(lp);
     }
 
     @Override
@@ -169,22 +185,28 @@ public class HomeActivity extends TvActivity {
     protected void onActivityResult(int req, int result, Intent data) {
         super.onActivityResult(req, result, data);
         if ((req != REQ_SIGNIN && req != REQ_INVITE) || !alive()) return;
-        if (result == RESULT_OK) { go(); return; }
+        if (result == RESULT_OK) {
+            // signed in during the first run: its steps after the sign-in (Check, Make it yours, the Tour) come next
+            if (FirstRun.open(this, false)) { if (discovery != null) discovery.cancel(); finish(); return; }
+            go();
+            return;
+        }
+        // (RomM's website sign-in: the library's safety net opens the first run's steps once it is signed in)
         if (result == SignInActivity.RESULT_WEB) {
             // RomM's own web sign-in (password or its phone QR) in the website view
             startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
             finish();
             return;
         }
-        // Back from the code screen: pick another server here (the one picked stays saved)
-        if (next == null) { setup(); return; }
+        // Back from the sign-in: pick another server here (the one picked stays saved)
+        if (t == null) { setup(); return; }
         if (req == REQ_INVITE) { // (the search stopped when the invite screen opened)
             if (!scanDone && !scanning) scan();
             inviteRow.requestFocus();
             return;
         }
-        if (!scanDone && !scanning) scan(); // the search stopped when the code screen opened
-        next.requestFocus();
+        if (!scanDone && !scanning) scan(); // the search stopped when the sign-in opened
+        focusForward();
     }
 
     @Override
@@ -195,6 +217,19 @@ public class HomeActivity extends TvActivity {
 
     private void go() {
         if (discovery != null) discovery.cancel();
+        // test hook (debug mode only): --ei firstRun 3|4|5 owes that first-run step (Check, Make it yours, the Tour) and
+        // opens it, for screenshots beside the boards
+        int firstRun = getIntent().getIntExtra("firstRun", 0);
+        if (store.debug() && FirstRun.known(firstRun) != FirstRun.NONE) FirstRun.reached(this, firstRun);
+        // the first run is not over: its steps after the sign-in, or (a server saved, then Back and the app opened
+        // again) the first run's sign-in again, never the library's, which shows the typed code
+        if (FirstRun.owed(this) != FirstRun.NONE) {
+            if (FirstRun.open(this, false)) { finish(); return; }
+            if (store.active() != null && !FirstRun.signedIn(store)) {
+                startActivityForResult(FirstRun.tag(this, new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_SETUP, true)), REQ_SIGNIN);
+                return;
+            }
+        }
         int start = store.startScreen();
         if (start == 1) {
             // RomM's website on top of the library, so Back from it lands in the library
@@ -267,10 +302,19 @@ public class HomeActivity extends TvActivity {
     // ---- the first-run screen ------------------------------------------------------------------------------
 
     private void setup() {
+        FirstRun.owe(this); // a new device: Check, Make it yours and the Tour follow the sign-in
         t = new ToolsUi(this);
         ui = t.ui;
+        steps = new SetupSteps(this, ui);
+        final boolean tv = Device.tv(this);
         int in = ui.inset();
-        FrameLayout content = t.frame("OK", "Choose", "Back", "Leave Yosemite Arcade");
+        FrameLayout content = t.frame("OK", "Continue", "Back", "Leave");
+        if (tv) {
+            // the tiles fill the screen behind the page; the hints' keys lie over them (no bar of their own here)
+            t.root.addView(new WelcomeArt(this), 0, ToolsUi.fill());
+            View bar = t.root.getChildAt(t.root.getChildCount() - 1);
+            if (bar != content) bar.setBackground(null);
+        }
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(ScrollView.OVER_SCROLL_NEVER);
@@ -279,200 +323,255 @@ public class HomeActivity extends TvActivity {
         content.addView(sv, ToolsUi.fill());
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(Gravity.CENTER_HORIZONTAL);
         col.setClipChildren(false);
         col.setClipToPadding(false);
-        col.setPadding(t.px(96), t.px(Look.safeY(this, 44)), t.px(96), t.px(Look.safeY(this, 40))); // (a TV: its safe area)
-        setupCol = col;
+        setupCol = col; // (its padding is arrangeSetup's: a TV's safe area, a phone's edges)
         sv.addView(col, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // logo (with the name), the question, what to do
-        android.widget.ImageView logo = new android.widget.ImageView(this);
-        logo.setImageResource(R.drawable.logo_lockup); // the mark with the name beside it, as wide as the picture is
-        logo.setAdjustViewBounds(true);
-        col.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, t.px(108)));
-        col.addView(ui.eyebrow("Welcome"), centered(20));
-        TextView h = ui.text("Where is your RomM server?", 64, Look.TEXT, 700);
-        setupTitle = h;
-        h.setGravity(Gravity.CENTER);
-        Look.lineHeight(h, 1f);
-        col.addView(h, centered(12));
-        line = t.body("");
-        line.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(t.px(800), ViewGroup.LayoutParams.WRAP_CONTENT);
-        ll.topMargin = t.px(18);
-        col.addView(line, ll);
+        // the step header (step 1 showing), across the top
+        col.addView(steps.bar(SetupSteps.SERVER, null, null),
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // the servers to pick from, then Type an address
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        inner.setClipChildren(false);
+        inner.setClipToPadding(false);
+        setupInner = inner;
+        col.addView(inner, new LinearLayout.LayoutParams(t.px(860), ViewGroup.LayoutParams.WRAP_CONTENT));
+        setupEyebrow = ui.eyebrow("Welcome");
+        inner.addView(setupEyebrow, LibraryUi.wrap());
+        TextView h = ui.text((tv ? "Your games,\non " : "Your games, on ") + Device.here(this) + ".", 76, Look.TEXT, 700);
+        h.setLetterSpacing(-.01f);
+        Look.lineHeight(h, 1.04f);
+        setupTitle = h;
+        inner.addView(h, ToolsUi.top(t.px(14)));
+        setupLine = ui.text(tv ? "Yosemite Arcade plays a RomM game library. Pick the server to play from. "
+                + "Next you sign in with your phone, with nothing to type here."
+                : "Yosemite Arcade plays a RomM game library. Pick the server to play from.", 24, Look.MUTED, 400);
+        Look.lineHeight(setupLine, 1.45f);
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(t.px(760), ViewGroup.LayoutParams.WRAP_CONTENT);
+        pl.topMargin = t.px(22);
+        inner.addView(setupLine, pl);
+
+        // the servers: a card each (saved, found, typed); while there is none, one that says how the search goes
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setClipChildren(false);
         list.setClipToPadding(false);
-        LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(t.px(800) + 2 * in, ViewGroup.LayoutParams.WRAP_CONTENT);
-        xl.topMargin = t.px(18 + 24) - in;
-        col.addView(list, xl);
+        LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        xl.topMargin = t.px(40) - in;
+        xl.leftMargin = xl.rightMargin = -in; // (the cards' focus rings: their own room around them)
+        inner.addView(list, xl);
+        waitCard = waitCard();
+        list.addView(waitCard, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         for (Store.Server s : store.servers()) {
             Choice c = new Choice();
             c.saved = s;
             c.title = s.displayName();
-            c.sub = s.summary() + " · saved on " + Device.here(this);
+            c.sub = "Saved · " + s.summary();
             addChoice(c);
         }
-        // (how far the network search got is in the line above, not a row of its own: the board fits two rows)
-        // a friend's server: their invite link (or its address) on its own screen; a TV scans a code and pastes it on a phone
-        inviteRow = row("I have an invite", Device.tv(this) ? "A link a friend sent you: scan a code and paste it on your phone"
-                : "A link a friend sent you to their server", false, this::invite, null);
-        list.addView(inviteRow, rowLp());
-        typedRow = row("Type an address", "romm.example.com or 192.168.1.20:8080", true, this::typeAddress, null);
-        list.addView(typedRow, rowLp());
 
-        // the picked server has no https address: what that leaves out, and that it can be added later
-        httpsNote = noHttpsNote();
-        httpsNote.setVisibility(View.GONE);
-        LinearLayout.LayoutParams hn = new LinearLayout.LayoutParams(t.px(800), ViewGroup.LayoutParams.WRAP_CONTENT);
-        hn.topMargin = t.px(14) - in;
-        col.addView(httpsNote, hn);
+        // a friend's invite (a TV: a code to scan, the link pasted on the phone), or an address typed: two small cards
+        LinearLayout more = new LinearLayout(this);
+        more.setClipChildren(false);
+        more.setClipToPadding(false);
+        setupMore = more;
+        inviteRow = smallCard(Icons.I.LINK, Look.LAVENDER, "Got an invite?",
+                tv ? "Set up from your phone" : "A link a friend sent you to their server", this::invite);
+        typedRow = smallCard(Icons.I.KEYBOARD, Look.MUTED, "Type an address", "A server somewhere else", this::typeAddress);
+        more.addView(inviteRow);
+        more.addView(typedRow);
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ml.topMargin = t.px(22) - 2 * in;
+        ml.leftMargin = ml.rightMargin = -in;
+        inner.addView(more, ml);
 
-        // Next stays centred; "Search again" shows up at its right once the search of the network has ended
-        LinearLayout actions = new LinearLayout(this);
-        actions.setGravity(Gravity.CENTER_VERTICAL);
-        actions.setClipChildren(false);
-        actions.setClipToPadding(false);
-        actions.addView(t.spacer(), new LinearLayout.LayoutParams(0, 1, 1));
-        next = ui.button(LibraryUi.PRIMARY, "Next", null, this::next);
-        actions.addView(next);
-        FrameLayout right = new FrameLayout(this);
-        right.setClipChildren(false);
-        right.setClipToPadding(false);
+        // Search again (quiet), once the search of the network has ended; a phone's Next pinned at the foot with it.
+        // A TV has no purple button here: the focused card is the way forward.
         again = ui.button(LibraryUi.TERTIARY, "Search again", null, this::searchAgain);
         again.setVisibility(View.GONE);
-        FrameLayout.LayoutParams al = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                again.getLayoutParams().height, Gravity.START | Gravity.CENTER_VERTICAL);
-        al.leftMargin = t.px(16) - 2 * in;
-        right.addView(again, al);
-        actions.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nl.topMargin = t.px(18 + 20) - 2 * in;
-        col.addView(actions, nl);
-
-        // the three steps of the set-up
-        LinearLayout steps = new LinearLayout(this);
-        setupSteps = steps;
-        String[][] st = {{"Pick your server", "Yours, or one you were invited to"},
-                {"Sign in", Device.tv(this) ? "Scan a code and sign in on your phone; nothing to type on the TV"
-                        : "Type your username and password, or use a code or another phone"},
-                {"Your library", "Your own game collection, played from your server"}};
-        for (int i = 0; i < st.length; i++) {
-            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-            if (i > 0) sl.leftMargin = t.px(24);
-            steps.addView(step(i + 1, st[i][0], st[i][1]), sl);
+        if (tv) {
+            LinearLayout.LayoutParams al = (LinearLayout.LayoutParams) again.getLayoutParams();
+            al.topMargin = t.px(14) - in;
+            al.leftMargin = -in;
+            inner.addView(again, al);
+        } else {
+            next = ui.button(LibraryUi.PRIMARY, "Next", null, this::next);
+            setupPinned = SetupSteps.pinned(this, ui, next, again);
+            content.addView(setupPinned);
         }
-        LinearLayout.LayoutParams stl = new LinearLayout.LayoutParams(t.px(1100), ViewGroup.LayoutParams.WRAP_CONTENT);
-        stl.topMargin = t.px(18 + 26) - in;
-        col.addView(steps, stl);
         arrangeSetup();
 
         if (!choices.isEmpty()) pick(choices.get(0), false);
-        showLine();
+        showState();
         (choices.isEmpty() ? typedRow : choices.get(0).row).requestFocus();
         scan();
     }
 
-    private LinearLayout.LayoutParams centered(float top) {
-        LinearLayout.LayoutParams l = LibraryUi.wrap();
-        l.topMargin = t.px(top);
-        l.gravity = Gravity.CENTER_HORIZONTAL;
-        return l;
-    }
-
-    /** Rows are 14 apart on the board; their focus insets (7 + 7) already make that gap. */
-    private LinearLayout.LayoutParams rowLp() {
-        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
-
-    /** A server row (.srow, 104 high): name (26) over its address (18 MUTED), a "Picked" mark, the chevron. */
-    private View row(String title, String sub, boolean placeholder, Runnable click, Choice c) {
+    /**
+     * A server's card (board "Main"): its icon in a 72 px tile, the name (32/700) over where it is from (20 MUTED), the
+     * https note under them in amber when it has no https address, and "Ready" in green when it answered (found or
+     * typed; a saved one wasn't asked). A TV grows it from its left side while focused.
+     */
+    private View card(Choice c, Runnable click) {
         int in = ui.inset();
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(t.px(28) + in, t.px(10) + in, t.px(28) + in, t.px(10) + in);
-        r.setMinimumHeight(t.px(104) + 2 * in);
-        r.setBackground(Look.control(this, ui.round(Look.CARD, 18), 18));
+        r.setPadding(t.px(30) + in, t.px(26) + in, t.px(30) + in, t.px(26) + in);
+        r.setMinimumHeight(t.px(Look.HAND_N) + 2 * in);
+        face(r, false);
         Look.noShadow(r);
+        r.addView(ui.iconTile(Icons.I.SERVER, Look.TEXT, 72, 36, 18, Look.RAISED));
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
-        TextView tt = ui.text(title, 26, placeholder ? Look.DIM : Look.TEXT, 500);
+        TextView tt = ui.text(shown(c), 32, Look.TEXT, 700);
+        tt.setSingleLine(true);
+        tt.setEllipsize(TextUtils.TruncateAt.END);
+        labels.addView(tt);
+        TextView ss = ui.text(c.sub, 20, Look.MUTED, 400);
+        ss.setSingleLine(true);
+        ss.setEllipsize(TextUtils.TruncateAt.END);
+        labels.addView(ss, ToolsUi.top(t.px(6)));
+        // what a server leaves out without an https address, and that it can be added later
+        TextView note = ui.text(Romm.NO_HTTPS + " Add it later in Settings › Server & sign-in.", 18, Look.AMBER, 400);
+        Look.lineHeight(note, 1.4f);
+        note.setVisibility(hasHttps(c) ? View.GONE : View.VISIBLE);
+        labels.addView(note, ToolsUi.top(t.px(8)));
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        ll.leftMargin = t.px(24);
+        r.addView(labels, ll);
+        LinearLayout ready = new LinearLayout(this);
+        ready.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(this);
+        dot.setBackground(Look.oval(Look.GREEN));
+        ready.addView(dot, new LinearLayout.LayoutParams(t.px(12), t.px(12)));
+        TextView rt = ui.text("Ready", 19, Look.GREEN, 700);
+        LinearLayout.LayoutParams rtl = LibraryUi.wrap();
+        rtl.leftMargin = t.px(10);
+        ready.addView(rt, rtl);
+        ready.setVisibility(c.saved == null ? View.VISIBLE : View.GONE);
+        LinearLayout.LayoutParams rl = LibraryUi.wrap();
+        rl.leftMargin = t.px(24);
+        r.addView(ready, rl);
+        ui.clickable(r, click);
+        Look.lift(r, 1.02f);
+        // (the board grows it from its left side: the pivot follows the card's size)
+        r.addOnLayoutChangeListener((v, l, tp, rt2, b, ol, ot, or, ob) -> {
+            v.setPivotX(0);
+            v.setPivotY((b - tp) / 2f);
+        });
+        c.titleView = tt;
+        c.subView = ss;
+        c.noteView = note;
+        return r;
+    }
+
+    /** A card's face: the card colour, or (picked, upright on a phone) the chosen fill; the white ring on focus. */
+    private void face(View r, boolean chosen) {
+        r.setBackground(Look.control(this, ui.round(chosen ? LibraryUi.onFill() : Look.CARD, 22), 22));
+    }
+
+    /** The card's name, line and https note again, after the network or the form told more. */
+    private void shownAgain(Choice c) {
+        if (c.titleView == null) return;
+        c.titleView.setText(shown(c));
+        c.subView.setText(c.sub);
+        c.noteView.setVisibility(hasHttps(c) ? View.GONE : View.VISIBLE);
+    }
+
+    /**
+     * What a card calls its server, short (newName's rule): a saved one's name, the name typed, its name on the network
+     * ("Yosemite" for "RomM on Yosemite"), the saved server it is another address of, else "RomM".
+     */
+    private static String shown(Choice c) {
+        if (c.saved != null) return c.saved.displayName();
+        if (c.typedName != null) return c.typedName;
+        return c.title.startsWith("RomM on ") ? c.title.substring("RomM on ".length()) : c.title;
+    }
+
+    /** The card while no server is listed (nothing to press): how far the search got, or that nothing answered. */
+    private View waitCard() {
+        int in = ui.inset();
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(t.px(30) + in, t.px(26) + in, t.px(30) + in, t.px(26) + in);
+        r.setBackground(new android.graphics.drawable.InsetDrawable(ui.round(Look.CARD, 22), in));
+        r.addView(ui.iconTile(Icons.I.SERVER, Look.MUTED, 72, 36, 18, Look.RAISED));
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        waitTitle = ui.text("", 28, Look.TEXT, 700);
+        labels.addView(waitTitle);
+        waitSub = ui.text("", 20, Look.MUTED, 400);
+        Look.lineHeight(waitSub, 1.4f);
+        labels.addView(waitSub, ToolsUi.top(t.px(6)));
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        ll.leftMargin = t.px(24);
+        r.addView(labels, ll);
+        r.setFocusable(false);
+        return r;
+    }
+
+    /** A small card under the servers (23/700 over 18 MUTED, a 30 px icon): Got an invite?, Type an address. */
+    private View smallCard(Icons.Icon icon, int tint, String title, String sub, Runnable click) {
+        int in = ui.inset();
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(t.px(24) + in, t.px(22) + in, t.px(24) + in, t.px(22) + in);
+        r.setMinimumHeight(t.px(Look.HAND_N) + 2 * in);
+        r.setBackground(Look.control(this, ui.round(Look.CARD, 18), 18));
+        Look.noShadow(r);
+        r.addView(ui.iconView(icon, tint, 30));
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        TextView tt = ui.text(title, 23, Look.TEXT, 700);
         tt.setSingleLine(true);
         tt.setEllipsize(TextUtils.TruncateAt.END);
         labels.addView(tt);
         TextView ss = ui.text(sub, 18, Look.MUTED, 400);
-        ss.setSingleLine(true);
+        ss.setMaxLines(2);
         ss.setEllipsize(TextUtils.TruncateAt.END);
         labels.addView(ss, ToolsUi.top(t.px(4)));
-        r.addView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView mark = ui.text("", 18, Look.GREEN, 700);
-        mark.setVisibility(View.GONE);
-        LinearLayout.LayoutParams ml = LibraryUi.wrap();
-        ml.leftMargin = t.px(14);
-        ml.gravity = Gravity.CENTER_VERTICAL;
-        r.addView(mark, ml);
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(t.px(26), t.px(26));
-        cl.leftMargin = t.px(14);
-        r.addView(ui.iconView(Icons.I.CHEV, Look.MUTED, 26), cl);
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        ll.leftMargin = t.px(18);
+        r.addView(labels, ll);
         ui.clickable(r, click);
         ui.lift(r);
-        if (c != null) { c.titleView = tt; c.subView = ss; c.mark = mark; }
         return r;
     }
 
-    /** A step card: number in a 40 px circle (filled for the step you're on), title 21/700, line 17 MUTED. */
-    private View step(int n, String title, String sub) {
-        LinearLayout c = new LinearLayout(this);
-        c.setBackground(ui.round(Look.CARD, 24));
-        c.setPadding(t.px(24), t.px(22), t.px(24), t.px(22));
-        TextView num = ui.text(String.valueOf(n), 18, n == 1 ? Look.PAGE_DARK_TEXT : Look.MUTED, 700);
-        num.setGravity(Gravity.CENTER);
-        if (n == 1) num.setBackground(Look.oval(Look.TEXT));
-        else {
-            android.graphics.drawable.GradientDrawable ring = Look.oval(0);
-            ring.setStroke(t.px(2), Look.FAINT);
-            num.setBackground(ring);
-        }
-        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(t.px(40), t.px(40));
-        nl.gravity = Gravity.TOP;
-        c.addView(num, nl);
-        LinearLayout text = new LinearLayout(this);
-        text.setOrientation(LinearLayout.VERTICAL);
-        text.addView(ui.text(title, 21, Look.TEXT, 700));
-        TextView s = ui.text(sub, 17, Look.MUTED, 400);
-        Look.lineHeight(s, 1.4f);
-        text.addView(s, ToolsUi.top(t.px(4)));
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        tl.leftMargin = t.px(16);
-        c.addView(text, tl);
-        return c;
-    }
-
     private void addChoice(final Choice c) {
-        c.row = row(c.title, c.sub, false, () -> {
-            pick(c, true);
-            next.requestFocus();
-        }, c);
-        int at = list.indexOfChild(typedRow);
+        c.row = card(c, () -> {
+            pick(c, false);
+            if (next == null) next(); // a TV: OK on a card is that server and on to the sign-in, in one press
+        });
+        int at = list.indexOfChild(waitCard);
         if (at < 0) at = list.getChildCount();
-        list.addView(c.row, at, rowLp());
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (at > 0) l.topMargin = t.px(18) - 2 * ui.inset(); // (18 apart; their rings' room makes the rest)
+        list.addView(c.row, at, l);
         choices.add(c);
+        showState();
     }
 
+    /** The server to go on with. Upright on a phone the picked card shows it (the chosen fill, its name lavender). */
     private void pick(Choice c, boolean say) {
         picked = c;
-        for (Choice x : choices) {
-            if (x.mark == null) continue;
-            x.mark.setText(x == c ? "● Picked" : "");
-            x.mark.setVisibility(x == c ? View.VISIBLE : View.GONE);
+        if (next != null) {
+            for (Choice x : choices) {
+                if (x.row == null) continue;
+                face(x.row, x == c);
+                x.titleView.setTextColor(x == c ? Look.LAVENDER : Look.TEXT);
+            }
         }
-        if (httpsNote != null) httpsNote.setVisibility(hasHttps(c) ? View.GONE : View.VISIBLE);
-        if (say) Toasts.show(this, c.title + " picked", Toasts.OK);
+        if (say) Toasts.show(this, shown(c) + " picked", Toasts.OK);
+    }
+
+    /** The focus back on the way forward: a phone's Next; a TV's picked card, else the first, else Type an address. */
+    private void focusForward() {
+        if (next != null) { next.requestFocus(); return; }
+        View v = picked != null && picked.row != null ? picked.row : !choices.isEmpty() ? choices.get(0).row : typedRow;
+        if (v != null) v.requestFocus();
     }
 
     private static boolean hasHttps(Choice c) {
@@ -480,36 +579,23 @@ public class HomeActivity extends TvActivity {
                 || (c.saved != null && (Romm.isHttps(c.saved.local) || Romm.isHttps(c.saved.remote)));
     }
 
-    /** A card with an amber stripe at its left (something to know before going on); nothing to press. */
-    private View noHttpsNote() {
-        LinearLayout n = new LinearLayout(this);
-        android.graphics.drawable.LayerDrawable l = new android.graphics.drawable.LayerDrawable(
-                new android.graphics.drawable.Drawable[]{ui.round(Look.AMBER, 18), ui.round(Look.CARD, 18)});
-        l.setLayerInset(1, t.px(6), 0, 0, 0);
-        n.setBackground(l);
-        n.setPadding(t.px(28), t.px(16), t.px(24), t.px(16));
-        TextView s = ui.text(Romm.NO_HTTPS + " Add it later in Settings › Server & sign-in.", 18, Look.MUTED, 400);
-        Look.lineHeight(s, 1.4f);
-        n.addView(s, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return n;
-    }
-
-    private void showLine() {
-        if (line == null) return;
-        String then = Device.say(this, " You sign in on the next screen, with your phone.", " You sign in on the next screen.");
-        int saved = store.servers().size();
-        // while the search runs, how far it got (the board has no row for it)
-        String looking = scanDone || !scanning ? "" : " Still looking (" + scanPct + "%)…";
-        String s;
-        if (found == 1) s = "Yosemite Arcade found one on this network. Pick it, or type an address." + looking + then;
-        else if (found > 1) s = "Yosemite Arcade found " + found + " on this network. Pick yours, or type an address." + looking + then;
-        else if (!scanDone) s = (saved > 0 ? "Pick a saved server, or wait while Yosemite Arcade looks for RomM on this network"
-                : "Yosemite Arcade is looking for RomM on this network") + (scanning ? " (" + scanPct + "%)… " : ". ")
-                + (saved > 0 ? "" : "Pick it when it shows up, or type an address.") + then;
-        else if (scanNote != null) s = scanNote + " Type your server's address instead, like 192.168.1.20:8080." + then;
-        else s = (saved > 0 ? "No other RomM server answered on this network. Pick a saved one, or type an address."
-                : "No RomM server answered on the usual ports. Type its address instead, like 192.168.1.20:8080.") + then;
-        line.setText(s);
+    /** The search's state: the waiting card while no server is listed, and Search again once it has ended. */
+    private void showState() {
+        if (again != null) again.setVisibility(scanDone ? View.VISIBLE : View.GONE);
+        if (waitCard == null) return;
+        boolean none = choices.isEmpty();
+        waitCard.setVisibility(none ? View.VISIBLE : View.GONE);
+        if (!none) return;
+        if (!scanDone) {
+            waitTitle.setText("Looking for RomM on this network…");
+            waitSub.setText((scanning ? scanPct + "% searched. " : "") + "Pick it when it shows up, or type an address.");
+        } else if (scanNote != null) {
+            waitTitle.setText("No RomM server found");
+            waitSub.setText(scanNote + " Type your server's address instead, like 192.168.1.20:8080.");
+        } else {
+            waitTitle.setText("No RomM server answered");
+            waitSub.setText("Nothing answered on the usual ports. Type its address instead, like 192.168.1.20:8080.");
+        }
     }
 
     // ---- finding servers ---------------------------------------------------------------------------------------
@@ -526,17 +612,18 @@ public class HomeActivity extends TvActivity {
             @Override public void onFound(Romm.Probe p) { foundServer(p); }
             @Override public void onProgress(int pct) {
                 scanPct = pct;
-                showLine();
+                showState();
             }
             @Override public void onDone(int n, String note) {
                 scanning = false;
                 scanDone = true;
                 scanNote = note;
-                showLine();
-                if (again != null) again.setVisibility(View.VISIBLE);
+                showState();
+                // nothing found: Type an address is the way on (unless a key was pressed meanwhile)
+                if (choices.isEmpty() && typedRow != null && !userMoved) typedRow.requestFocus();
             }
         });
-        showLine();
+        showState();
     }
 
     /** "Search again" after the search ended: the network is searched once more (a server may have been off). */
@@ -544,7 +631,7 @@ public class HomeActivity extends TvActivity {
         if (scanning) return;
         found = 0;
         for (Choice c : choices) if (c.saved == null && c.home == null && c.away == null) found++; // found earlier: kept
-        next.requestFocus();
+        focusForward(); // (Search again hides while the search runs)
         scan();
     }
 
@@ -560,7 +647,6 @@ public class HomeActivity extends TvActivity {
             // focus moves to it only while nothing was pressed yet: OK on "Type an address" must stay that
             if (!userMoved) c.row.requestFocus();
         }
-        showLine();
         describe(c);
     }
 
@@ -576,7 +662,7 @@ public class HomeActivity extends TvActivity {
         return c;
     }
 
-    /** In the background: the server's name on the network ("RomM on Yosemite") and how many consoles it has. */
+    /** In the background: the server's name on the network ("Yosemite") and how many consoles it has. */
     private void describe(final Choice c) {
         final Romm.Probe p = c.probe;
         // a reverse name lookup can take seconds: the slow pool, never NET's queue
@@ -585,15 +671,12 @@ public class HomeActivity extends TvActivity {
             int consoles = consoleCount(p.base);
             runOnUiThread(() -> {
                 if (!alive() || c.titleView == null) return;
-                if (host != null && c.title.equals("RomM")) {
-                    c.title = "RomM on " + host;
-                    c.titleView.setText(c.title);
-                }
+                if (host != null && c.title.equals("RomM")) c.title = "RomM on " + host;
                 if (consoles > 0) {
                     c.consoles = consoles;
                     c.sub = c.line();
-                    c.subView.setText(c.sub);
                 }
+                shownAgain(c);
             });
         });
     }
@@ -634,7 +717,7 @@ public class HomeActivity extends TvActivity {
         }
     }
 
-    /** "I have an invite": what is copied now goes along (read only on this press), else the screen asks for it. */
+    /** "Got an invite?": what is copied now goes along (read only on this press), else the screen asks for it. */
     private void invite() {
         if (discovery != null) discovery.cancel();
         scanning = false;
@@ -648,7 +731,7 @@ public class HomeActivity extends TvActivity {
             }
         } catch (Exception ignored) { }
         startActivityForResult(new Intent(this, InviteActivity.class).putExtra(InviteActivity.EXTRA_SETUP, true)
-                .putExtra(InviteActivity.EXTRA_TEXT, text), REQ_INVITE);
+                .putExtra(InviteActivity.EXTRA_TEXT, text).putExtra(InviteActivity.EXTRA_PASTED, text != null), REQ_INVITE);
     }
 
     // ---- type an address: the full form (home and away address with http / https, a name) ----------------------
@@ -778,16 +861,14 @@ public class HomeActivity extends TvActivity {
             if (fresh) {
                 addChoice(have);
                 describe(have);
-            } else if (have.titleView != null) {
-                have.titleView.setText(have.title);
-                have.subView.setText(have.sub);
-            }
+            } else shownAgain(have);
         }
         pick(have, true);
-        next.requestFocus();
+        // a TV: the card takes the focus, so OK goes on with it; a phone: Next
+        if (next != null) next.requestFocus(); else if (have.row != null) have.row.requestFocus();
     }
 
-    // ---- next: save the server, then the code sign-in --------------------------------------------------------
+    // ---- next: save the server, then the first run's sign-in ---------------------------------------------------
 
     private void next() {
         if (picked == null) {
@@ -826,7 +907,7 @@ public class HomeActivity extends TvActivity {
         }
     }
 
-    /** A new server's name: the one you gave it, else its name on the network ("Yosemite"), else "RomM". */
+    /** A new server's name (and its card's title): the one you gave it, else its name on the network ("Yosemite"), else "RomM". */
     private static String newName(Choice c) {
         return c.typedName != null ? c.typedName : c.title.startsWith("RomM on ") ? c.title.substring("RomM on ".length()) : "RomM";
     }
@@ -835,6 +916,6 @@ public class HomeActivity extends TvActivity {
         if (discovery != null) discovery.cancel();
         scanning = false; // (a cancelled search never says it's done)
         Who.server(this, store, s.id);
-        startActivityForResult(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_SETUP, true), REQ_SIGNIN);
+        startActivityForResult(FirstRun.tag(this, new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_SETUP, true)), REQ_SIGNIN);
     }
 }

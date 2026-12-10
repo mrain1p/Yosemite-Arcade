@@ -1443,6 +1443,16 @@ final class LibraryUi {
         int bottomH() { return form == Device.NARROW ? px(TABS_N) : 0; }
     }
 
+    /**
+     * The hand's text and button floors on or off; says what they were. A wide piece built while the phone is upright
+     * turns them off around its making (as bar() does), so it is the same whichever way the phone was held.
+     */
+    boolean floors(boolean on) {
+        boolean was = floors;
+        floors = on;
+        return was;
+    }
+
     /** The top bar (topBar), and on a phone or tablet its upright pieces too: see TopBar. Tabs land in into[]. */
     TopBar bar(final Bar b, TextView[] into) {
         TextView[] wideTabs = into != null ? into : new TextView[b.tabs == null ? 0 : b.tabs.length];
