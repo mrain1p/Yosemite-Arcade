@@ -69,7 +69,7 @@ final class Look {
      * The TV-safe area (overscan). Many TVs zoom the picture a little and lose its edges, so on a TV everything that
      * must be seen or pressed (text, buttons, rows, bars, corner cards, toasts, camera tiles, the game menu, dialogs, the
      * stream's stats) keeps SAFE_X design px from the left and right and SAFE_Y from the top and bottom. Measured on
-     * Michael's LG (2026-12-10, EdgeRulerActivity): it cuts 16 to 24 px on every side; 40 / 32 is that and a buffer.
+     * Michael's LG (2026-12-10, coloured bands from each edge): it cuts 16 to 24 px on every side; 40 / 32 is that and a buffer.
      * (0.27.49 took Google's 5%, 96 / 54: four times the cut, and every page lost room for it. The real fault then was
      * one camera tile 14 px from the edge.) Backgrounds, backdrops, the game's picture and full-bleed art still fill the screen; a
      * row that scrolls sideways may run past it, its focused item inside (scrollIntoView). Phones and tablets keep their
@@ -77,11 +77,53 @@ final class Look {
      * The safe line is a floor, never added to a margin a screen already has: what sits further in than it on a phone
      * stays where it is, and a button or row's own face (not the focus ring around it, Look.inset) lies on the line, not
      * the ring. Nothing gets an empty band wider than the safe area itself.
+     * Each TV cuts its own amount, so a player can move the line (Settings › Streaming & picture › Screen edges,
+     * ScreenEdgesActivity), within EDGE_MIN to EDGE_X_MAX / EDGE_Y_MAX. The values in force are not final on purpose: set only
+     * by setEdges (at the process's start, ArcadeApp, and when the setting is saved, Store.setEdges), and read from here
+     * where they are used, never copied into another static. A screen built before a change keeps its old line until
+     * it is built again (the library and Settings do that as they come back to the front).
      */
-    static final int SAFE_X = 40, SAFE_Y = 32;
-    /** A TV page's hints bar (the keys along the bottom), its keys centred in it: well inside the safe area (LibraryUi.hints). */
-    static final int HINTS_H = 100;
-    static final int SCROLL_TOP = 150, SCROLL_BOTTOM = 1080 - HINTS_H - 14; // the focused row stays inside these (design px)
+    static final int EDGE_X = 40, EDGE_Y = 32, EDGE_X_MAX = 120, EDGE_Y_MAX = 72, EDGE_STEP = 4;
+    /**
+     * The least the line may be, and how far inside it Screen edges draws its marks: a focus ring's room (Look.inset, 7)
+     * and a pixel. The player puts the marks on what the TV still shows; the line keeps this much more, so a focused
+     * button's ring is never the part cut off (the LG's 24 px cut and its 32 px line).
+     */
+    static final int EDGE_MIN = 8;
+    static int SAFE_X = EDGE_X, SAFE_Y = EDGE_Y;
+    /**
+     * A TV page's hints bar (the keys along the bottom), its keys (38 high) centred in it: inside the safe line, so a
+     * larger SAFE_Y makes it taller (100 at the default; hintsFor). LibraryUi.hints.
+     */
+    static int HINTS_H = hintsFor(EDGE_Y);
+    static final int SCROLL_TOP = 150; // the focused row stays below this and above SCROLL_BOTTOM (design px)
+    static int SCROLL_BOTTOM = 1080 - HINTS_H - 14;
+
+    /** The hints bar's height for a safe line safeY from the bottom: its centred keys (38) end on it, 100 at the least. */
+    static int hintsFor(int safeY) { return Math.max(100, 2 * safeY + 36); }
+
+    /** A side margin as stored or nudged, within EDGE_MIN to EDGE_X_MAX. */
+    static int edgeX(int x) { return Math.max(EDGE_MIN, Math.min(EDGE_X_MAX, x)); }
+
+    /** A top and bottom margin as stored or nudged, within EDGE_MIN to EDGE_Y_MAX. */
+    static int edgeY(int y) { return Math.max(EDGE_MIN, Math.min(EDGE_Y_MAX, y)); }
+
+    /** The TV-safe line now in force (design px from the sides, from the top and bottom), and what follows from it. */
+    static void setEdges(int x, int y) {
+        SAFE_X = edgeX(x);
+        SAFE_Y = edgeY(y);
+        HINTS_H = hintsFor(SAFE_Y);
+        SCROLL_BOTTOM = 1080 - HINTS_H - 14;
+    }
+
+    /** The line in force as one number: a screen that changes when it moves keeps the one it was built to. */
+    static int edges() { return SAFE_X * 1000 + SAFE_Y; }
+
+    /** The line as this device keeps it (Store.edgeX / edgeY): once, as the process starts (ArcadeApp). */
+    static void loadEdges(Context c) {
+        Store s = new Store(c);
+        setEdges(s.edgeX(), s.edgeY());
+    }
 
     /** m design px from the left or right edge, at least SAFE_X on a TV. */
     static int safeX(Context c, float m) { return Math.round(Device.tv(c) ? Math.max(m, SAFE_X) : m); }

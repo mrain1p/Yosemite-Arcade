@@ -265,8 +265,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         // back from Settings > Home & library (rows, cover titles, languages, backdrop, accent...): draw it anew
         String look = lookSignature();
         if (!look.equals(lookShown)) {
-            // a new accent colour: the top bar (logo, tabs) is built once, so the whole frame is built again
-            boolean recolour = accentShown != UiPrefs.accent(this);
+            // a new accent colour, or a TV's safe line moved (Screen edges): the top bar (logo, tabs) and the hints bar
+            // are built once, so the whole frame is built again
+            boolean recolour = accentShown != UiPrefs.accent(this) || edgesShown != Look.edges();
             lookShown = look;
             if (recolour) { int t = Math.max(0, tab); build(); tab = -1; showTab(t); }
             else if (data != null && !needSignIn) render(true);
@@ -279,13 +280,13 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     }
 
     private String lookShown = "";
-    private int accentShown = -1; // set by build()
+    private int accentShown = -1, edgesShown = -1; // set by build()
 
     /** The settings the library's tiles are drawn from: when this changes, the page is built again. */
     private String lookSignature() {
         return UiPrefs.homeRowsShown(this) + "|" + UiPrefs.coverLanguage(this) + "|" + UiPrefs.coverTitles(this) + "|"
                 + UiPrefs.coverConsole(this) + "|" + UiPrefs.coverShape(this) + "|" + UiPrefs.completionBars(this) + "|" + UiPrefs.homeBackdrop(this) + "|"
-                + UiPrefs.accent(this) + "|" + UiPrefs.preferredRegion(this);
+                + UiPrefs.accent(this) + "|" + UiPrefs.preferredRegion(this) + "|" + Look.edges();
     }
 
     // (only while this screen is in front: coming back to it asks again anyway)
@@ -317,6 +318,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
 
     private void build() {
         accentShown = UiPrefs.accent(this); // the colour the frame is drawn in
+        edgesShown = Look.edges(); // and the safe line it keeps to
         faceShown = face();
         root = new FrameLayout(this);
         root.setBackgroundColor(Look.PAGE);

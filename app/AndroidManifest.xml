@@ -175,8 +175,8 @@
             android:screenOrientation="fullUser"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|fontWeightAdjustment|locale|layoutDirection|colorMode|touchscreen|mcc|mnc" />
 
-        <!-- debug only: coloured bands from every edge, to see how much a TV cuts off (HomeActivity's edges hook) -->
-        <activity android:name=".EdgeRulerActivity" android:exported="false"
+        <!-- Settings > Streaming & picture > Screen edges (a TV only; also HomeActivity's debug edges hook) -->
+        <activity android:name=".ScreenEdgesActivity" android:exported="false"
             android:theme="@style/AppTheme" android:screenOrientation="fullUser"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
 
