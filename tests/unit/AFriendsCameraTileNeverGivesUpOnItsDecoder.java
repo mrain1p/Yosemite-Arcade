@@ -78,8 +78,9 @@ public final class AFriendsCameraTileNeverGivesUpOnItsDecoder {
         t.surface(true);
         t.made(t.mayMake(0), true);
         t.surface(false);
-        T.no(t.hasDecoder(), "the surface went: the decoder went with it");
         T.eq(TileDecode.DROP, t.frame(KEY, 1_000), "dropped while there's no surface");
+        t.surface(true);
+        T.eq(TileDecode.MAKE, t.frame(KEY, 2_000), "shown again: a decoder is made anew (the old one went with its surface)");
     }
 
     public static void testATileRemovedWhileItsDecoderIsMadeNeverTakesIt() {
@@ -88,7 +89,8 @@ public final class AFriendsCameraTileNeverGivesUpOnItsDecoder {
         int n = t.mayMake(0);
         t.surface(false); // the tile went (its TextureView's surface with it) while the decoders' thread made it
         T.no(t.made(n, true), "made for a surface that is gone: not taken (let go on the decoders' thread)");
-        T.no(t.hasDecoder(), "and the tile has none");
+        t.surface(true);
+        T.eq(TileDecode.MAKE, t.frame(KEY, 600), "and the tile has none: the next frame makes one");
     }
 
     public static void testANewSurfaceMeanwhileMakesTheOldTryStale() {

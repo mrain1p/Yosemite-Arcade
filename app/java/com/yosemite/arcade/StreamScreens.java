@@ -38,7 +38,7 @@ import java.util.List;
 final class StreamScreens {
     // the redesign's palette (Look)
     static final int BG = Look.PAGE, CARD = Look.CARD, KEY = Look.KEY, TEXT = Look.TEXT,
-            SOFT = Look.SOFT, MUTED = Look.MUTED, DIM = Look.DIM, EYEBROW = Look.LAVENDER, OK = Look.GREEN;
+            SOFT = Look.SOFT, MUTED = Look.MUTED, DIM = Look.DIM, OK = Look.GREEN; // (the accent family is read from Look where it is used: it follows the setting)
     // the boards' dark purple surfaces over the blurred art
     private static final int STEPS_CARD = 0xE6170B26, PROBLEM_CARD = 0xF2150C22, CHIP_BG = 0xCC23143A,
             PILL_BG = 0xD1120420, PICK_CARD = 0xFF1A1026, BAR_TRACK = 0xFF2A1F3A, STAT_KEY = 0xFFB7A8D1;
@@ -288,7 +288,7 @@ final class StreamScreens {
             pCol.setClipChildren(false);
             pCol.setClipToPadding(false);
             prob.addView(pCol, at(px(1420), LayoutParams.WRAP_CONTENT, 404, 120));
-            pEyebrow = ui.text("", 18, EYEBROW, 700);
+            pEyebrow = ui.text("", 18, Look.LAVENDER, 700);
             Look.caps(pEyebrow, .14f);
             pCol.addView(pEyebrow);
             pTitle = ui.text("", 60, TEXT, 700);
@@ -870,7 +870,7 @@ final class StreamScreens {
             LinearLayout names = new LinearLayout(a);
             names.setOrientation(LinearLayout.VERTICAL);
             names.setPadding(px(28), 0, px(24), 0);
-            TextView eb = ui.text("Where do you want to start?", 18, EYEBROW, 700);
+            TextView eb = ui.text("Where do you want to start?", 18, Look.LAVENDER, 700);
             Look.caps(eb, .14f);
             names.addView(eb);
             TextView t = ui.text(game, up ? 40 : 56, TEXT, 700);
@@ -1053,7 +1053,7 @@ final class StreamScreens {
             f.addView(picture(c), up ? new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(360)) : new LinearLayout.LayoutParams(px(520), px(344)));
             LinearLayout words = new LinearLayout(a);
             words.setOrientation(LinearLayout.VERTICAL);
-            TextView eb = ui.text("Continue", 18, EYEBROW, 700);
+            TextView eb = ui.text("Continue", 18, Look.LAVENDER, 700);
             Look.caps(eb, .14f);
             words.addView(eb);
             TextView t = ui.text("Your newest save state", 34, TEXT, 700);
@@ -1265,7 +1265,7 @@ final class StreamScreens {
         java.util.Calendar now = java.util.Calendar.getInstance(), c = java.util.Calendar.getInstance();
         c.setTimeInMillis(t);
         String time = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(c.getTime());
-        int days = (int) HomeFeed.calendarDaysAgo(t);
+        int days = (int) LibraryFeed.calendarDaysAgo(t);
         if (days == 0) return "Today, " + time;
         if (days == 1) return (c.get(java.util.Calendar.HOUR_OF_DAY) >= 18 && now.get(java.util.Calendar.HOUR_OF_DAY) < 12
                 ? "Last night, " : "Yesterday, ") + time;

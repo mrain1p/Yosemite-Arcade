@@ -255,7 +255,7 @@ final class IdleScreen {
             final int w = px(a, 360), h = px(a, 480);
             final android.content.Context app = a.getApplicationContext();
             Work.NET.execute(() -> {
-                Bitmap bm = HomeData.image(app, base, g.cover, w, h);
+                Bitmap bm = RommPictures.image(app, base, g.cover, w, h);
                 MAIN.post(() -> {
                     if (stopped) return;
                     if (bm == null) {

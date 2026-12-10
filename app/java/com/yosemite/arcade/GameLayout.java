@@ -316,6 +316,6 @@ final class GameLayout {
         return out;
     }
 
-    /** dp to px, as Ui.dp counts them. */
+    /** dp to px, as Look.dp counts them. */
     static int dp(float d, float v) { return Math.round(v * d); }
 }

@@ -99,7 +99,7 @@ final class HomeBackdrop {
             return;
         }
         backdropLayer.setVisibility(View.VISIBLE);
-        HomeFeed.Extra x = a.homePage.extraOf(g.id);
+        LibraryFeed.Extra x = a.homePage.extraOf(g.id);
         boolean shot = x != null && !x.shot.isEmpty();
         String path = shot ? x.shot : g.cover;
         String id = g.id + "|" + path;
@@ -110,9 +110,9 @@ final class HomeBackdrop {
         in.animate().cancel();
         in.setImageDrawable(null);
         in.setAlpha(0f);
-        int hue = HomeTiles.hue(g.platform);
+        int hue = LibraryTiles.hue(g.platform);
         in.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{HomeTiles.toPage(hue, .7f), HomeTiles.toPage(hue, .35f), HomeTiles.toPage(hue, .15f)}));
+                new int[]{LibraryTiles.toPage(hue, .7f), LibraryTiles.toPage(hue, .35f), LibraryTiles.toPage(hue, .15f)}));
         if (Build.VERSION.SDK_INT >= 31) {
             in.setRenderEffect(shot ? null : android.graphics.RenderEffect.createBlurEffect(a.ui.px(40), a.ui.px(40), Shader.TileMode.CLAMP));
         }

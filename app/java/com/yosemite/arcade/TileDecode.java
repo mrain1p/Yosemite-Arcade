@@ -70,8 +70,6 @@ final class TileDecode {
     /** The decoder broke (failed while decoding, or found released): let go, made again with a later frame. */
     void broke() { decoder = key = false; }
 
-    boolean hasDecoder() { return decoder; }
-
     /** A frame came (isKey: a full picture). MAKE has started a try already (making()). */
     int frame(boolean isKey, long now) {
         if (!surface) return DROP;

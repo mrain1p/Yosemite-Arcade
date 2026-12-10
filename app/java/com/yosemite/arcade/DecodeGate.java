@@ -62,11 +62,6 @@ final class DecodeGate {
         needKey = true;
     }
 
-    /** Frames other than keyframes are skipped until one comes. */
-    boolean waitingForKey() {
-        return !haveKey || needKey;
-    }
-
     private void reset() {
         lost.clear();
         lostSince = 0;

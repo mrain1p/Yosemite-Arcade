@@ -179,9 +179,6 @@
         <activity android:name=".ControllerTestActivity" android:exported="false"
             android:theme="@style/AppTheme" android:screenOrientation="sensorLandscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
-        <activity android:name=".PlayersActivity" android:exported="false"
-            android:theme="@style/AppTheme" android:screenOrientation="fullUser"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
         <activity android:name=".ConnectionTestActivity" android:exported="false"
             android:theme="@style/AppTheme" android:screenOrientation="fullUser"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />

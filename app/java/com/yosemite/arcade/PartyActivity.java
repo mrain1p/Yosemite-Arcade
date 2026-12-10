@@ -380,13 +380,11 @@ public class PartyActivity extends TvActivity {
         return head;
     }
 
-    /** Up next upright: across the width, the box art beside the words, the button across the card under them. */
-    private void upNextNarrow(LinearLayout into) {
-        final JSONObject g = Party.game != null ? Party.game : Party.next;
-        final boolean running = Party.game != null;
-        int romId = g == null ? 0 : g.optInt("rom_id");
-        Library.Game known = TogetherData.GAMES.get(romId);
-        String cover = nextCover(g, romId, known);
+    /**
+     * Up next's card, wide or upright: its face, and the cover blurred behind (clipped to the corners), decoded for
+     * about w x h design px.
+     */
+    private FrameLayout nextCard(String cover, float w, float h) {
         FrameLayout card = new FrameLayout(this);
         card.setClipChildren(false);
         card.setBackground(TogetherUi.cardFace(ui, 24));
@@ -397,8 +395,19 @@ public class PartyActivity extends TvActivity {
         if (!cover.isEmpty()) {
             ImageView bg = TogetherUi.backdrop(ui, .3f);
             clip.addView(bg, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            Library.picture(this, bg, cover, ui.px(Look.dw(this)) / 3, ui.px(400) / 3);
+            Library.picture(this, bg, cover, ui.px(w) / 3, ui.px(h) / 3);
         }
+        return card;
+    }
+
+    /** Up next upright: across the width, the box art beside the words, the button across the card under them. */
+    private void upNextNarrow(LinearLayout into) {
+        final JSONObject g = Party.game != null ? Party.game : Party.next;
+        final boolean running = Party.game != null;
+        int romId = g == null ? 0 : g.optInt("rom_id");
+        Library.Game known = TogetherData.GAMES.get(romId);
+        String cover = nextCover(g, romId, known);
+        FrameLayout card = nextCard(cover, Look.dw(this), 400);
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setClipChildren(false);
@@ -461,24 +470,19 @@ public class PartyActivity extends TvActivity {
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sl.setMargins(-e, ui.px(12), -e, 0);
         into.addView(tabs, sl);
-        TextView hint = TogetherUi.one(ui, Party.hosting ? Device.say(this, "OK: up next", "Tap: up next") : Device.say(this, "OK: suggest it", "Tap: suggest it"), 18, Look.DIM, 400);
+        TextView hint = pickHint();
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
         hl.topMargin = ui.px(8);
         into.addView(hint, hl);
-        picks = new HorizontalScrollView(this);
-        picks.setHorizontalScrollBarEnabled(false);
-        picks.setFocusable(false);
-        picks.setFadingEdgeLength(0);
-        picks.setClipToPadding(false);
-        picks.setPadding(e, ui.px(18), e, ui.px(10));
-        LinearLayout row = new LinearLayout(this);
-        row.setClipChildren(false);
-        picks.addView(row);
+        picks = newPicks(e, e);
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         pl.setMargins(-e, 0, -e, 0);
         into.addView(picks, pl);
         fillPicks(false);
     }
+
+    /** The chat's line before anyone said something. */
+    private TextView noChatYet() { return ui.text("Nothing said yet. Say hi!", 18, Look.DIM, 400); }
 
     /** The chat upright: every line (they wrap), then the quick lines sliding sideways. Typing is in the bar below. */
     private void chatNarrow(LinearLayout into) {
@@ -492,7 +496,7 @@ public class PartyActivity extends TvActivity {
         box.setBackground(TogetherUi.cardFace(ui, 22));
         box.setPadding(ui.px(20), ui.px(18), ui.px(20), ui.px(18));
         List<String[]> all = Party.chat;
-        if (all.isEmpty()) box.addView(ui.text("Nothing said yet. Say hi!", 18, Look.DIM, 400));
+        if (all.isEmpty()) box.addView(noChatYet());
         long now = System.currentTimeMillis();
         for (String[] c : all) {
             TextView l = ui.text("", 18, Look.TEXT, 400);
@@ -704,6 +708,41 @@ public class PartyActivity extends TvActivity {
         return -1;
     }
 
+    // ---- a tile's stage, a person's and a phone's alike --------------------------------------------------------
+
+    /** The top of a tile: its seat colour glowing up from under the middle. */
+    private FrameLayout stage(int color) {
+        FrameLayout stage = new FrameLayout(this);
+        GradientDrawable glow = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{(color & 0x00FFFFFF) | 0x55000000, Look.CARD});
+        glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        glow.setGradientRadius(ui.px(200));
+        glow.setGradientCenter(.5f, .55f);
+        stage.setBackground(glow);
+        return stage;
+    }
+
+    /** The big initial's size (compact: smaller, while typing upright). */
+    private float avatarSize() { return compact ? 56 : 96; }
+
+    /** The big initial in the middle of a stage. */
+    private void avatarIn(FrameLayout stage, String name, int color) {
+        float av = avatarSize();
+        TextView big = compact ? ui.avatar(name, color, 56, 24, 0) : ui.avatar(name, color, 96, 40, 0);
+        stage.addView(big, new FrameLayout.LayoutParams(ui.px(av), ui.px(av), Gravity.CENTER));
+    }
+
+    /** The small icon in a stage's top corner, margin in from its edges: an 18 icon in a 36 box. */
+    private ImageView cornerIcon(FrameLayout stage, int margin) {
+        ImageView icon = new ImageView(this);
+        int p = (ui.px(36) - ui.px(18)) / 2; // icons have no size of their own: the padding sets it
+        icon.setPadding(p, p, p, p);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(ui.px(36), ui.px(36), Gravity.TOP | Gravity.END);
+        l.topMargin = ui.px(margin);
+        l.rightMargin = ui.px(margin);
+        stage.addView(icon, l);
+        return icon;
+    }
+
     private View member(final String name, int seat, boolean host, final boolean me, float x, float y) {
         int color = Look.SEATS[seat % 4];
         TogetherUi.Card c = TogetherUi.card(ui, tileW, tileH, 22, TogetherUi.cardFace(ui, 22), () -> memberMenu(name, me));
@@ -711,12 +750,7 @@ public class PartyActivity extends TvActivity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
 
-        FrameLayout stage = new FrameLayout(this);
-        GradientDrawable glow = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{(color & 0x00FFFFFF) | 0x55000000, Look.CARD});
-        glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        glow.setGradientRadius(ui.px(200));
-        glow.setGradientCenter(.5f, .55f);
-        stage.setBackground(glow);
+        FrameLayout stage = stage(color);
         Tile t = new Tile();
         t.name = name;
         t.me = me;
@@ -726,8 +760,8 @@ public class PartyActivity extends TvActivity {
         t.y = y;
         t.w = tileW;
         t.stage = tileStage;
-        // talking: two soft green rings around the big initial (compact: a smaller initial, while typing upright)
-        float av = compact ? 56 : 96;
+        // talking: two soft green rings around the big initial
+        float av = avatarSize();
         FrameLayout halo = new FrameLayout(this);
         View halo2 = new View(this);
         halo2.setBackground(Look.oval(0x263DDC97));
@@ -737,16 +771,8 @@ public class PartyActivity extends TvActivity {
         halo.addView(halo1, new FrameLayout.LayoutParams(ui.px(av + 12), ui.px(av + 12), Gravity.CENTER));
         stage.addView(halo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         t.halo = halo;
-        TextView big = compact ? ui.avatar(name, color, 56, 24, 0) : ui.avatar(name, color, 96, 40, 0);
-        stage.addView(big, new FrameLayout.LayoutParams(ui.px(av), ui.px(av), Gravity.CENTER));
-        ImageView mic = new ImageView(this);
-        int mp = (ui.px(36) - ui.px(18)) / 2; // icons have no size of their own: the padding sets it
-        mic.setPadding(mp, mp, mp, mp);
-        FrameLayout.LayoutParams ml = new FrameLayout.LayoutParams(ui.px(36), ui.px(36), Gravity.TOP | Gravity.END);
-        ml.topMargin = ui.px(compact ? 6 : 12);
-        ml.rightMargin = ui.px(compact ? 6 : 12);
-        stage.addView(mic, ml);
-        t.mic = mic;
+        avatarIn(stage, name, color);
+        t.mic = cornerIcon(stage, compact ? 6 : 12);
         col.addView(stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(tileStage)));
 
         LinearLayout foot = new LinearLayout(this);
@@ -903,27 +929,14 @@ public class PartyActivity extends TvActivity {
         int color = Look.SEATS[seat % 4];
         final boolean here = whose.equalsIgnoreCase(Hangout.me());
         TogetherUi.Card c = TogetherUi.card(ui, tileW, tileH, 22, TogetherUi.cardFace(ui, 22), () -> {
-            if (here) startActivity(new android.content.Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "players"));
+            if (here) startActivity(SettingsActivity.players(this));
             else memberMenu(whose, false); // someone else's phone: its TV's person is who you can reach
         });
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        FrameLayout stage = new FrameLayout(this);
-        GradientDrawable glow = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{(color & 0x00FFFFFF) | 0x55000000, Look.CARD});
-        glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        glow.setGradientRadius(ui.px(200));
-        glow.setGradientCenter(.5f, .55f);
-        stage.setBackground(glow);
-        float av = compact ? 56 : 96; // (compact: while typing upright)
-        stage.addView(compact ? ui.avatar(name, color, 56, 24, 0) : ui.avatar(name, color, 96, 40, 0), new FrameLayout.LayoutParams(ui.px(av), ui.px(av), Gravity.CENTER));
-        ImageView ph = new ImageView(this);
-        ph.setImageDrawable(Icons.draw(Icons.I.PHONE, Look.MUTED, ui.px(18)));
-        int pp = (ui.px(36) - ui.px(18)) / 2;
-        ph.setPadding(pp, pp, pp, pp);
-        FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(ui.px(36), ui.px(36), Gravity.TOP | Gravity.END);
-        pl.topMargin = ui.px(12);
-        pl.rightMargin = ui.px(12);
-        stage.addView(ph, pl);
+        FrameLayout stage = stage(color);
+        avatarIn(stage, name, color);
+        cornerIcon(stage, 12).setImageDrawable(Icons.draw(Icons.I.PHONE, Look.MUTED, ui.px(18)));
         col.addView(stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(tileStage)));
         LinearLayout names = new LinearLayout(this);
         names.setOrientation(LinearLayout.VERTICAL);
@@ -1028,7 +1041,7 @@ public class PartyActivity extends TvActivity {
         LinearLayout lines = new LinearLayout(this);
         lines.setOrientation(LinearLayout.VERTICAL);
         List<String[]> all = Party.chat;
-        if (all.isEmpty()) lines.addView(ui.text("Nothing said yet. Say hi!", 18, Look.DIM, 400));
+        if (all.isEmpty()) lines.addView(noChatYet());
         long now = System.currentTimeMillis();
         int most = Math.max(1, Math.min(3, (int) ((h - 18 - 124 - 6 + 9) / 31))); // the lines (22, 9 apart) above the quick lines
         for (int i = Math.max(0, all.size() - most); i < all.size(); i++) {
@@ -1113,21 +1126,10 @@ public class PartyActivity extends TvActivity {
     private void upNext() {
         final JSONObject g = Party.game != null ? Party.game : Party.next;
         final boolean running = Party.game != null;
-        FrameLayout card = new FrameLayout(this);
-        card.setClipChildren(false);
-        card.setBackground(TogetherUi.cardFace(ui, 24));
-        FrameLayout clip = new FrameLayout(this);
-        clip.setClipToOutline(true);
-        clip.setOutlineProvider(ui.outline(24));
-        card.addView(clip, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         int romId = g == null ? 0 : g.optInt("rom_id");
         Library.Game known = TogetherData.GAMES.get(romId);
         String cover = nextCover(g, romId, known);
-        if (!cover.isEmpty()) {
-            ImageView bg = TogetherUi.backdrop(ui, .3f);
-            clip.addView(bg, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            Library.picture(this, bg, cover, ui.px(RIGHT_W) / 3, ui.px(300) / 3);
-        }
+        FrameLayout card = nextCard(cover, RIGHT_W, 300);
         TogetherUi.put(ui, page, card, RIGHT_X, TOP_Y, RIGHT_W, 300, false);
 
         TogetherUi.put(ui, page, nextArt(g, cover, 180, 252), RIGHT_X + 24, TOP_Y + 24, 180, 252, false);
@@ -1398,7 +1400,7 @@ public class PartyActivity extends TvActivity {
         LinearLayout.LayoutParams gl = LibraryUi.wrap();
         gl.leftMargin = ui.px(18);
         head.addView(seg, gl);
-        TextView hint = TogetherUi.one(ui, Party.hosting ? Device.say(this, "OK: up next", "Tap: up next") : Device.say(this, "OK: suggest it", "Tap: suggest it"), 18, Look.DIM, 400);
+        TextView hint = pickHint();
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
         hl.leftMargin = ui.px(18);
         head.addView(hint, hl);
@@ -1407,20 +1409,31 @@ public class PartyActivity extends TvActivity {
         lp.topMargin = ui.px(524) - in;
         page.addView(head, lp);
 
-        picks = new HorizontalScrollView(this);
-        picks.setHorizontalScrollBarEnabled(false);
-        picks.setFocusable(false); // an empty row (only words in it) must not take the focus itself: no ring, OK does nothing
-        picks.setFadingEdgeLength(0);
-        picks.setClipToPadding(false);
-        picks.setPadding(in, ui.px(18), ui.px(96), ui.px(10));
-        LinearLayout row = new LinearLayout(this);
-        row.setClipChildren(false);
-        picks.addView(row);
+        picks = newPicks(in, ui.px(96));
         FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
         pl.leftMargin = ui.px(RIGHT_X) - in;
         pl.topMargin = ui.px(590);
         page.addView(picks, pl);
         fillPicks(false);
+    }
+
+    /** What OK on a cover does, under the tabs. */
+    private TextView pickHint() {
+        return TogetherUi.one(ui, Party.hosting ? Device.say(this, "OK: up next", "Tap: up next") : Device.say(this, "OK: suggest it", "Tap: suggest it"), 18, Look.DIM, 400);
+    }
+
+    /** The covers' sideways row, wide or upright (fillPicks fills it); left and right: its ends' room in px. */
+    private HorizontalScrollView newPicks(int left, int right) {
+        HorizontalScrollView s = new HorizontalScrollView(this);
+        s.setHorizontalScrollBarEnabled(false);
+        s.setFocusable(false); // an empty row (only words in it) must not take the focus itself: no ring, OK does nothing
+        s.setFadingEdgeLength(0);
+        s.setClipToPadding(false);
+        s.setPadding(left, ui.px(18), right, ui.px(10));
+        LinearLayout row = new LinearLayout(this);
+        row.setClipChildren(false);
+        s.addView(row);
+        return s;
     }
 
     /** Suggested, Good for N, Your recent, Search: the suggestions first when there are some. */

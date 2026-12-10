@@ -131,14 +131,14 @@ final class HomePage {
     }
 
     /** What the list knew about a game, completed by its own page once that was read. */
-    HomeFeed.Extra extraOf(int id) {
-        HomeFeed.Extra x = a.data == null ? null : a.data.extras.get(id);
-        HomeFeed.Detail d = HomeFeed.cachedDetail(id);
+    LibraryFeed.Extra extraOf(int id) {
+        LibraryFeed.Extra x = a.data == null ? null : a.data.extras.get(id);
+        LibraryFeed.Detail d = LibraryFeed.cachedDetail(id);
         if (d == null) return x;
         // the page's facts first, then the fresh list on top: a completion you changed since wins over the cached page
-        HomeFeed.Extra m = new HomeFeed.Extra();
-        HomeFeed.fill(m, d.extra);
-        HomeFeed.fill(m, x);
+        LibraryFeed.Extra m = new LibraryFeed.Extra();
+        LibraryFeed.fill(m, d.extra);
+        LibraryFeed.fill(m, x);
         if (x != null && x.user) m.completion = x.completion;
         return m;
     }
@@ -147,10 +147,10 @@ final class HomePage {
     void fillHero() {
         final Library.Game g = heroGame();
         if (g == null || heroInfo == null) return;
-        HomeFeed.Extra x = extraOf(g.id);
+        LibraryFeed.Extra x = extraOf(g.id);
         // poster
         heroPoster.removeAllViews();
-        heroPoster.setBackground(a.tiles.diagonal(HomeTiles.hue(g.platform), 16));
+        heroPoster.setBackground(a.tiles.diagonal(LibraryTiles.hue(g.platform), 16));
         heroPoster.setOutlineProvider(a.ui.outline(16));
         heroPoster.addView(heroNarrow ? a.tiles.art(g, HERO_N_W, HERO_N_H, 16) : a.tiles.art(g, 220, 308, 16), HomeBackdrop.match());
         if (heroNarrow) heroPoster.setContentDescription(g.name); // (a tap opens its page: the cover alone shows no words)
@@ -158,7 +158,7 @@ final class HomePage {
         if (heroNarrow) { fillHeroNarrow(g, x); return; }
         // eyebrow: CONTINUE PLAYING · PLAYED TONIGHT
         SpannableStringBuilder eb = new SpannableStringBuilder((heroIndex == 0 ? "Continue playing" : "Jump back in").toUpperCase(java.util.Locale.ROOT));
-        String ago = HomeFeed.ago(g.lastPlayed);
+        String ago = LibraryFeed.ago(g.lastPlayed);
         if (!ago.isEmpty()) {
             int st = eb.length();
             eb.append("  ·  PLAYED ").append(ago.toUpperCase(java.util.Locale.ROOT));
@@ -185,13 +185,13 @@ final class HomePage {
             one.setGravity(Gravity.CENTER_VERTICAL);
             chips = one;
         }
-        String year = x == null ? "" : HomeTiles.year(x.released);
-        addChip(chips, a.tiles.heroChip(HomeTiles.join(" · ", BrowseUi.shortName(g.platform, g.platformName), year), null, 0));
+        String year = x == null ? "" : LibraryTiles.year(x.released);
+        addChip(chips, a.tiles.heroChip(LibraryTiles.join(" · ", BrowseUi.shortName(g.platform, g.platformName), year), null, 0));
         if (x != null && !x.genre.isEmpty()) addChip(chips, a.tiles.heroChip(x.genre, null, 0));
         if (x != null && !x.players.isEmpty()) addChip(chips, a.tiles.heroChip(x.players, null, 0));
         if (x != null && (!x.region.isEmpty() || !x.langs.isEmpty())) {
             String flag = Marks.flag(x.region);
-            addChip(chips, a.tiles.heroChip((flag.isEmpty() ? "" : flag + " ") + HomeTiles.join(" · ", x.region, x.langs), null, 0));
+            addChip(chips, a.tiles.heroChip((flag.isEmpty() ? "" : flag + " ") + LibraryTiles.join(" · ", x.region, x.langs), null, 0));
         }
         if (x != null && x.rating > 0) addChip(chips, a.tiles.heroChip(String.valueOf(x.rating), Icons.I.STAR, Look.AMBER));
         // how it plays (the old Continue card said so; the board has no place for it, so it closes the facts)
@@ -204,8 +204,8 @@ final class HomePage {
         heroInfo.addView(chips, cl);
         // progress: your completion in RomM and the time you played
         int pct = x == null ? -1 : x.completion;
-        long ms = HomeFeed.cachedPlayMs(g.id);
-        String played = ms > 0 ? HomeFeed.duration(ms) : "";
+        long ms = LibraryFeed.cachedPlayMs(g.id);
+        String played = ms > 0 ? LibraryFeed.duration(ms) : "";
         if (pct > 0 || !played.isEmpty()) {
             LinearLayout prog = new LinearLayout(a);
             prog.setGravity(Gravity.CENTER_VERTICAL);
@@ -230,7 +230,7 @@ final class HomePage {
         }
         // the buttons: Resume (Play with nothing to continue, as its page says) when it plays here, otherwise its page
         boolean canPlay = playable(g.platform);
-        heroPlay.setText(canPlay ? HomeFeed.startWord(g.id) : "Game page");
+        heroPlay.setText(canPlay ? LibraryFeed.startWord(g.id) : "Game page");
         heroPlay.setCompoundDrawables(canPlay ? Icons.draw(Icons.I.PLAY, Look.WHITE, a.ui.px(26)) : null, null, null, null);
         heroPage.setVisibility(canPlay && !heroNarrow ? View.VISIBLE : View.GONE); // (upright the poster opens the page)
         if (!canPlay && heroPage.hasFocus()) heroPlay.requestFocus();
@@ -242,7 +242,7 @@ final class HomePage {
      * The billboard's words upright on a phone, beside the small poster: what it is, the game's name, one line of
      * facts and one of when and how long you played. The rest is on the game's page, a tap on the poster away.
      */
-    private void fillHeroNarrow(Library.Game g, HomeFeed.Extra x) {
+    private void fillHeroNarrow(Library.Game g, LibraryFeed.Extra x) {
         TextView eye = a.ui.text((heroIndex == 0 ? "Continue playing" : "Jump back in").toUpperCase(java.util.Locale.ROOT), 18, Look.LAVENDER, 700);
         eye.setLetterSpacing(.12f);
         eye.setSingleLine(true);
@@ -253,15 +253,15 @@ final class HomePage {
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tl.topMargin = a.ui.px(8);
         heroInfo.addView(title, tl);
-        String year = x == null ? "" : HomeTiles.year(x.released);
-        TextView facts = a.tiles.line(HomeTiles.join(" \u00B7 ", BrowseUi.shortName(g.platform, g.platformName), year, x == null ? "" : x.genre), 22, Look.SOFT, 400);
+        String year = x == null ? "" : LibraryTiles.year(x.released);
+        TextView facts = a.tiles.line(LibraryTiles.join(" \u00B7 ", BrowseUi.shortName(g.platform, g.platformName), year, x == null ? "" : x.genre), 22, Look.SOFT, 400);
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         fl.topMargin = a.ui.px(8);
         heroInfo.addView(facts, fl);
-        String ago = HomeFeed.ago(g.lastPlayed);
-        long ms = HomeFeed.cachedPlayMs(g.id);
+        String ago = LibraryFeed.ago(g.lastPlayed);
+        long ms = LibraryFeed.cachedPlayMs(g.id);
         int pct = x == null ? -1 : x.completion;
-        String when = HomeTiles.join(" \u00B7 ", ago.isEmpty() ? "" : "Played " + ago, ms > 0 ? HomeFeed.duration(ms) : "", pct > 0 ? pct + "% complete" : "");
+        String when = LibraryTiles.join(" \u00B7 ", ago.isEmpty() ? "" : "Played " + ago, ms > 0 ? LibraryFeed.duration(ms) : "", pct > 0 ? pct + "% complete" : "");
         if (!when.isEmpty()) {
             TextView w = a.tiles.line(when, 22, Look.MUTED, 400);
             LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -269,7 +269,7 @@ final class HomePage {
             heroInfo.addView(w, wl);
         }
         boolean canPlay = playable(g.platform);
-        heroPlay.setText(canPlay ? HomeFeed.startWord(g.id) : "Game page");
+        heroPlay.setText(canPlay ? LibraryFeed.startWord(g.id) : "Game page");
         heroPlay.setCompoundDrawables(canPlay ? Icons.draw(Icons.I.PLAY, Look.WHITE, a.ui.px(26)) : null, null, null, null);
         heroPage.setVisibility(View.GONE); // (the poster opens the page)
         a.backdropPart.showBackdrop();
@@ -287,7 +287,7 @@ final class HomePage {
 
     private void heroDetail(final Library.Game g) {
         if (a.data == null) return;
-        if (HomeFeed.cachedDetail(g.id) != null && HomeFeed.cachedPlayMs(g.id) >= 0 && HomeFeed.cachedResumes(g.id) != null) return;
+        if (LibraryFeed.cachedDetail(g.id) != null && LibraryFeed.cachedPlayMs(g.id) >= 0 && LibraryFeed.cachedResumes(g.id) != null) return;
         // a game whose page can't be read now (server restarting, game deleted) is asked for again after a minute,
         // not on every redraw
         Long missed = heroMissed.get(g.id);
@@ -295,18 +295,18 @@ final class HomePage {
         final String base = a.data.base;
         if (heroFetch != null) a.body.removeCallbacks(heroFetch);
         heroFetch = () -> Work.FEED.execute(() -> {
-            boolean had = HomeFeed.cachedDetail(g.id) != null;
-            String word = HomeFeed.startWord(g.id);
-            HomeFeed.detail(base, g.id);
-            HomeFeed.resumes(base, g.id);
-            final boolean wordChanged = !word.equals(HomeFeed.startWord(g.id));
-            if (HomeFeed.cachedPlayMs(g.id) < 0) HomeFeed.playMs(base, g.id);
-            final boolean got = HomeFeed.cachedDetail(g.id) != null && HomeFeed.cachedPlayMs(g.id) >= 0;
+            boolean had = LibraryFeed.cachedDetail(g.id) != null;
+            String word = LibraryFeed.startWord(g.id);
+            LibraryFeed.detail(base, g.id);
+            LibraryFeed.resumes(base, g.id);
+            final boolean wordChanged = !word.equals(LibraryFeed.startWord(g.id));
+            if (LibraryFeed.cachedPlayMs(g.id) < 0) LibraryFeed.playMs(base, g.id);
+            final boolean got = LibraryFeed.cachedDetail(g.id) != null && LibraryFeed.cachedPlayMs(g.id) >= 0;
             a.runOnUiThread(() -> {
                 if (got) heroMissed.remove(g.id); else heroMissed.put(g.id, android.os.SystemClock.uptimeMillis());
                 Library.Game now = heroGame();
                 if (!Ui.alive(a) || now == null || now.id != g.id || heroInfo == null) return;
-                if (!had || wordChanged || HomeFeed.cachedPlayMs(g.id) > 0) fillHero();
+                if (!had || wordChanged || LibraryFeed.cachedPlayMs(g.id) > 0) fillHero();
             });
         });
         a.body.postDelayed(heroFetch, 250);

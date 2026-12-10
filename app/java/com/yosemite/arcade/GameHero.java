@@ -303,7 +303,7 @@ final class GameHero {
         il.leftMargin = a.ui.px(28);
         top.addView(info, il);
         long released = GameFacts.released(a.rom); // (the console's short name: its full one takes three lines beside the poster)
-        info.addView(a.ui.eyebrow(HomeTiles.join(" · ", BrowseUi.shortName(a.slug(), platformName()),
+        info.addView(a.ui.eyebrow(LibraryTiles.join(" · ", BrowseUi.shortName(a.slug(), platformName()),
                 released > 0 ? GameFacts.utc("yyyy").format(new java.util.Date(released)) : "")), LibraryUi.wrap());
         TextView title = a.ui.text(gameName(), 40, LibraryUi.TEXT, 700);
         title.setMaxLines(3);

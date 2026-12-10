@@ -74,14 +74,15 @@ These are the invariants. A change that breaks one is wrong even when it works.
     a server switch also puts the person's own settings back with their profile on the server left
     (`Profiles.serverChanged`), and a person change closes RomM's live feed. Nothing else calls `Store.setActive` or
     `Hangout.server` / `whoChanged`. A new cache keyed by game id or by person is added to `forgetKept`; one filled
-    by a request drops an answer that lands after a `forgetKept` (a generation, as `HomeFeed` does). Only a profile
+    by a request drops an answer that lands after a `forgetKept` (a generation, as `LibraryFeed` does). Only a profile
     switch and Reset start a new process (`Profiles.restart`; Reset itself is `Profiles.reset`).
     **Where a setting lives is in `Prefs`**: every preferences file (Reset empties each one), a person's own keys
     with their type (`Prefs.PERSON`, swapped with the profile), and the keys kept under a server's id (removing the
     server takes them). A new file, per-person setting or per-server key is added there. Check:
     `EachSettingHasOneOwner`.
 13. **One look.** Colours, sizes and type come from `Look`; sizes are design pixels at 1920 wide, scaled
-    (`Look.k`, from `Device.width`). Only a TV is 1080 design px tall: a page takes the height there is, and layout
+    (`Look.k`, from `Device.width`); Android's own dp (`Look.dp`) only for what lies over a web page, the game or the
+    camera. The accent family (`Look.applyAccent`) is read from `Look` where it is used, never copied into a static. Only a TV is 1080 design px tall: a page takes the height there is, and layout
     never reads the display's own size (`Device.width` / `Device.height` instead). A screen that turns with the
     phone has a design pixel of fixed size on the glass (`Device.kFor`: density x `Device.HAND_DP`) and one of two
     forms (`Look.form`): NARROW upright on a phone, and on a window tall as well as wide (an open Fold, a tablet
@@ -93,8 +94,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
     Upright on a phone a TV size is never shown as it is: text has a floor (`Device.handText`: 24 design px for the
     smallest, 28 for body, nothing shrinks; `Look.text`); every control is at least `Look.HAND_N` (80) high, the
     floor `LibraryUi.hand` applies (chips, icon buttons, menu rows, choice pills, dialog rows and buttons);
-    `Look.TAP_N` (88) is the larger tap size the app's own bars and fields use (the Back bar's arrow, the chat and
-    party typing bars, a game page's heart); the side margin is `Look.edge` (40); a screen's main button is 96, and
+    `Look.TAP_N` (88) is the larger tap size of the few controls a screen has one of, at its edges and in its bars (the
+    Back bar's arrow, the typing bars and fields, the bottom tabs, a game page's heart); the two differ on purpose (many
+    80s fit a list, see `Look`); the side margin is `Look.edge` (40); a screen's main button is 96, and
     a choice pill takes the card's width (`LibraryUi.fill`). Every grid and line of tiles is counted by
     `Device.grid` from a few tile families (`Device.COVER`, `WIDE_COVER`, `CARD`, `WIDE_CARD`): the tiles share the
     line and never overlap, and a grid by finger (`BrowseUi.AutoGrid.fill`) has its owner build its cells at the
@@ -124,14 +126,18 @@ These are the invariants. A change that breaks one is wrong even when it works.
     them, so `pad_N64.html`, not `pads/N64.html`.
 15. **Internal names stay.** Package `com.yosemite.arcade`, the page bridge object `ArcadeTV`, the logcat tag
     `ArcadeTV`, the `arcade_tv` invite key, prefs names and the keystore alias are not user-visible and are
-    not renamed.
+    not renamed. Nor is `HomeActivity`, the launcher component: a TV's pinned app tile and the debug hooks name it.
+    Class names are otherwise free, and mean one thing: `Home*` (`HomePage`, `HomeRows`, `HomeBackdrop`) is the
+    library's Home tab only; what serves all its tabs is `Library*` (`LibraryFeed`, `LibraryTiles`).
 16. **One check for TV or hand-held.** `Device.tv()` / `Device.touch()`, nowhere else. Every hand-held
     difference sits behind it, so a TV runs the code it always ran.
     Turning: on hand-held a screen is never rebuilt for a new window size (a Fold opening): `TvActivity` scales the
     built screen to the new width. A screen that turns (`TvActivity.turns()`, `Device.Turning`) re-arranges what it
     has (`TvActivity.onResize`) and keeps its place (`Look.anchor` / `restore`); it never builds itself again from
     scratch and never asks the server again for a turn. The party screen is the one exception: it is drawn whole on
-    every party change anyway, upright in a layout of its own (`PartyActivity.renderNarrow`, its typing bar kept).
+    every party change anyway, upright in a layout of its own (`PartyActivity.renderNarrow`, its typing bar kept);
+    the two layouts place the same pieces (a tile's stage, Up next's card, the covers' row, the chat's lines), built
+    once each, and differ only in where they put them.
     The game screen turns from loading to the end; a turn only lays its pages out again (`Launch.arrange`,
     `ResumePicker.again`), never runs a step, claim or save again.
     The manifest gives each screen its hand-held way up, the value `Device.orientationFor` asks for (`fullUser` for
@@ -146,7 +152,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 ## Map by area
 
 ### Start and shell
-- `HomeActivity`: launcher. First-run setup (adding a server through `ServerForm`), then the start screen (library
+- `HomeActivity`: launcher (the name is the component's, rule 15; not the Home tab). First-run setup (adding a server through `ServerForm`), then the start screen (library
   by default). Hosts the debug-mode start hooks.
 - `TvActivity`: base of every native screen. Controller A/B, Fire TV remote aliases, corner-card keys first
   (`PlayingWatch.key`), idle screen, sounds, display mode; in the hand the form, `onResize`, `fit`, `afterHandsOff`,
@@ -169,21 +175,25 @@ These are the invariants. A change that breaks one is wrong even when it works.
   owns the frame, tabs, redraw and load round), its parts `HomePage`, `HomeRows`, `HomeBackdrop`,
   `LibraryConsoles`, `LibraryCollections`, `LibraryFocus`, `LibraryFetch`. How a game plays here is decided in one
   place, `Library.how` (streamed, here, nowhere, unknown), its words in `How`. `Library`: server address, streamed
-  consoles, play and stream intents, picture memory cache. `HomeFeed` (RomM's virtual collections asked in one
-  place, `HomeFeed.virtual`), `HomeTiles`, `LibraryUi` (shared look: text, buttons, chips, a cover's marks and veil,
-  info tags, icon tiles, top bar), `FlowRow` (children that wrap). A new collection is made by one dialog,
+  consoles, play and stream intents, picture memory cache. `LibraryFeed` (the RomM queries behind all three
+  tabs; RomM's virtual collections asked in one place, `LibraryFeed.virtual`), `LibraryTiles` (the tabs' tiles),
+  `LibraryUi` (the native screens' widgets: text, buttons, chips, a cover's marks and veil, info tags, icon tiles,
+  top bar; the values they use are `Look`'s; the tool screens' pieces are `ToolsUi`, Settings' `SettingsKit`, and
+  `Ui` only window helpers and the dp widgets over pages), `FlowRow` (children that wrap). A new collection is made by one dialog,
   `QuickActions.newCollection`. Each screen keeps its own tile shapes on purpose; what they share is the decision
   and the marks.
 - What RomM's data says, read once for every screen (plain Java): `Marks` (flags, languages, the line under a
   cover: one flag table), `GameFacts` (released, players, ages, files, size, times to beat), `PlaySessions` (play
   time, counted the same on every screen).
-- `GamesActivity` (a console, a collection or any filter as rows or a grid), `BrowseUi` (also the consoles' short
-  names), `BrowseData`, `CollectionsActivity`, `LetterGrid` (the frame both list pages share: header, grid, letter
+- `Consoles` (plain Java): a console's facts in one row per slug: its cover tag, Search's chip name, its board hue
+  and tile hue, whether RomM plays it in the browser. Adding a console is one row; `BrowseUi.shortName` / `chipName`
+  / `hue`, `LibraryTiles.hue` and `Library.playsOnTv` read it and fall back to RomM's name.
+- `GamesActivity` (a console, a collection or any filter as rows or a grid), `BrowseUi`, `BrowseData`, `CollectionsActivity`, `LetterGrid` (the frame both list pages share: header, grid, letter
   slider, empty note; the header sits in front of its grid, `BrowseUi.follow`, `LetterGrid.placeUnderHeader`),
   `GameCounts` (games per console, asked once and first: `OneAsk`, plain Java).
 - `Versions`: which copy of a grouped game a tile opens (Settings, "Preferred version"); only lists asked with
   `Library.GROUPED` swap, by `Library.Game.listed` (`Versions.swaps`); a swapped tile carries the shown copy's
-  region and languages (`HomeFeed.extraOf`).
+  region and languages (`LibraryFeed.extraOf`).
 - `SearchActivity`, `SearchFilters`.
 - `GameActivity` (data, refresh, drawing order and focus) and its sections `GameHero`, `GameStart`, `GameSaves`,
   `GameShots`, `GameAbout`, `GameMore`. `GameData`: the game page's data; `gone` tells a game removed (404) from no
@@ -191,7 +201,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   thumbnail); a save or state with no picture shows a stand-in (`GameData.standIn` / `LibraryUi.standIn`,
   `standInPicture`). The start button says Resume only with a save state or in-game save to continue
   (`GameData.resumes`), and "pick where to start" only when the start screen will offer a newer in-game save
-  (`offeredSave`, `playWordsAgain`); Home and a console's Resume say the same (`HomeFeed.resumes`).
+  (`offeredSave`, `playWordsAgain`); Home and a console's Resume say the same (`LibraryFeed.resumes`).
   `QuickActions` (hold OK on a cover), `ManualActivity`.
 - `SaveArchives` and `SaveVersions` (plain Java): which in-game save is really different. Archives by their game
   files, a RetroArch game's bare `.srm` saves by RomM's `content_hash`, one newest-first list
@@ -470,7 +480,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   pages; the website gets no permission and no third-party cookies. `DebugLog.add` cuts every `token=` / `code=` /
   `ticket=` value from a log line. After an in-browser game the page process is ended only on a TV with no party and
   no trailer up (`mayEndPageProcess`).
-- `PageAudio` (native sound for in-browser games), `BackgroundMusic`, `Overlays`, `HomeData`. The game's sound comes
+- `PageAudio` (native sound for in-browser games), `BackgroundMusic`, `Overlays`, `RommPictures` (a RomM
+  picture decoded through `ImageCache`, for any screen). An in-browser game's sound comes
   over the `ArcadeTV` bridge, so it reaches the app on the main thread, and that is not what makes a gap: an in-browser
   game runs on WebView's frame clock, which the app's main thread drives, so a held main thread stops the game and
   its sound together. Measured on the Google TV Streamer (2026-12-10): a 300 ms hold gave a 300 ms gap and one dropout
@@ -502,7 +513,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 ### Settings and tools
 - `ArcadeApp`: the process's first class. While Debug mode is on, Android logs main-thread network, unclosed
   streams and leaked screens (`adb logcat -s StrictMode`); log only.
-- `SettingsActivity` is the frame (rail, keys, focus, rebuilding a section); each section is a page of its own
+- `SettingsActivity` is the frame (rail, keys, focus, rebuilding a section; opened on a section by `EXTRA_SECTION`, Players &
+  controllers by `SettingsActivity.players`); each section is a page of its own
   (`SettingsPage`): `SettingsServer`, `SettingsHome`, `SettingsPlayers`, `SettingsStreaming`, `SettingsWeb`,
   `SettingsAbout`. A page builds its rows with `SettingsKit`, never by hand. `ServerCheck`: the server in use's
   check. `NetState`: the device's network, and the one ladder for a Wi-Fi signal and band.

@@ -123,24 +123,24 @@ final class PagePhoneSignIn {
     private View panel(String link) {
         LinearLayout c = PageBanner.card(a);
         c.setGravity(Gravity.CENTER_HORIZONTAL);
-        c.setPadding(Ui.dp(a, 20), Ui.dp(a, 18), Ui.dp(a, 20), Ui.dp(a, 18));
-        TextView title = Ui.text(a, "Sign in from your phone", 20, Ui.TEXT);
+        c.setPadding(Look.dp(a, 20), Look.dp(a, 18), Look.dp(a, 20), Look.dp(a, 18));
+        TextView title = Ui.text(a, "Sign in from your phone", 20, Look.TEXT);
         title.setGravity(Gravity.CENTER);
         c.addView(title);
         ImageView qr = new ImageView(a);
-        qr.setImageBitmap(Ui.qr(link, Ui.dp(a, 200)));
-        LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(Ui.dp(a, 200), Ui.dp(a, 200));
-        qrLp.topMargin = Ui.dp(a, 12);
-        qrLp.bottomMargin = Ui.dp(a, 10);
+        qr.setImageBitmap(Ui.qr(link, Look.dp(a, 200)));
+        LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(Look.dp(a, 200), Look.dp(a, 200));
+        qrLp.topMargin = Look.dp(a, 12);
+        qrLp.bottomMargin = Look.dp(a, 10);
         c.addView(qr, qrLp);
         TextView hint = Ui.text(a, Device.tv(a) ? "Scan with your phone's camera and enter your RomM login there.\n"
                 + "Or sign in on screen with the remote. Back hides this." : "Scan with another phone's camera and enter your RomM login there.\n"
-                + "Or sign in right here on the page. Back hides this.", 13, Ui.MUTED);
+                + "Or sign in right here on the page. Back hides this.", 13, Look.MUTED);
         hint.setGravity(Gravity.CENTER);
         c.addView(hint);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(a, 300), ViewGroup.LayoutParams.WRAP_CONTENT,
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Look.dp(a, 300), ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.END | Gravity.CENTER_VERTICAL);
-        lp.rightMargin = Ui.dp(a, 32);
+        lp.rightMargin = Look.dp(a, 32);
         c.setLayoutParams(lp);
         c.setFocusable(false);
         return c;

@@ -33,8 +33,8 @@ final class LanWords {
     /** "m,3,-2": relative pointer movement, each way at most 200. */
     static String mouse(int dx, int dy) { return "m," + clamp(dx) + "," + clamp(dy); }
 
-    /** "mb,1": the held mouse buttons (X11 mask: 1 left, 2 middle, 4 right). */
-    static String mouseButtons(int mask) { return "mb," + (mask & 7); }
+    /** "mb,1": the held mouse buttons (X11 mask: 1 left, 2 middle, 4 right, 8 wheel up, 16 wheel down), as phone.html sends them. */
+    static String mouseButtons(int mask) { return "mb," + (mask & 31); }
 
     /** "chat,hi there": a phone's chat line (one line, at most CHAT_MAX), or null when there is nothing to say. */
     static String say(String text) {

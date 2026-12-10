@@ -105,7 +105,7 @@ final class LibraryConsoles {
 
     private View fillConsoles(LinearLayout col) {
         List<LibraryActivity.Console> list = shownConsoles(UiPrefs.consoleSort(a));
-        final HomeFeed.PlayedBy pb = a.data.side == null ? null : a.data.side.playedBy;
+        final LibraryFeed.PlayedBy pb = a.data.side == null ? null : a.data.side.playedBy;
         int games = 0;
         for (LibraryActivity.Console c : list) games += c.count;
         if (consoleCount != null) consoleCount.setText(LibraryActivity.num(list.size()) + (list.size() == 1 ? " console · " : " consoles · ") + LibraryUi.games(games));
@@ -153,7 +153,7 @@ final class LibraryConsoles {
     List<LibraryActivity.Console> shownConsoles(int sort) {
         java.util.Set<String> here = new java.util.HashSet<>();
         for (LibraryActivity.Console c : a.data.consoles) if (Library.worksOnThisTv(c.slug)) here.add(c.slug);
-        HomeFeed.PlayedBy pb = a.data.side == null ? null : a.data.side.playedBy;
+        LibraryFeed.PlayedBy pb = a.data.side == null ? null : a.data.side.playedBy;
         // until RomM's numbers come (Home's side rows, after the first picture) the last ones known stand in, so
         // the first picture is already in the order it settles to (it showed the library's order for 2-3 s first)
         return LibraryActivity.shown(a.data.consoles, UiPrefs.consoleFilter(a), sort, pb != null && pb.ok ? pb.count : a.data.playedKept, here);
@@ -164,7 +164,7 @@ final class LibraryConsoles {
 
     /** Y on a console: the game you played there last, else a random game of it (its page). */
     private void playOn(LibraryActivity.Console c) {
-        HomeFeed.PlayedBy pb = a.data == null || a.data.side == null ? null : a.data.side.playedBy;
+        LibraryFeed.PlayedBy pb = a.data == null || a.data.side == null ? null : a.data.side.playedBy;
         Library.Game g = pb == null ? null : pb.last.get(c.slug);
         if (g != null && HomePage.playable(g.platform)) { Library.play(a, a.store, g); return; }
         randomGame(c);
@@ -192,7 +192,7 @@ final class LibraryConsoles {
     /** RomM picks a game matching {@code query} (null: any); its page opens if this screen is still in front. */
     void pickRandom(final String base, final String query) {
         Work.SOON.execute(() -> {
-            HomeFeed.Detail d = HomeFeed.random(base, query);
+            LibraryFeed.Detail d = LibraryFeed.random(base, query);
             a.runOnUiThread(() -> {
                 if (!Ui.alive(a) || PlayingWatch.front() != a) return; // (late: never over something started meanwhile)
                 if (d == null) Toasts.show(a, "RomM didn't pick a game. Try again.", Toasts.WARN);
@@ -209,7 +209,7 @@ final class LibraryConsoles {
     /** The game you played last on a console, as far as this screen knows (RomM's played list), or null. */
     private Library.Game lastOn(String slug) {
         if (a.data == null) return null;
-        HomeFeed.PlayedBy pb = a.data.side == null ? null : a.data.side.playedBy;
+        LibraryFeed.PlayedBy pb = a.data.side == null ? null : a.data.side.playedBy;
         Library.Game g = pb != null && pb.ok ? pb.last.get(slug) : null;
         if (g != null) return g;
         for (Library.Game p : a.data.played) if (p.lastPlayed > 0 && slug.equals(p.platform)) return p;

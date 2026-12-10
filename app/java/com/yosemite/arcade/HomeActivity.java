@@ -580,8 +580,8 @@ public class HomeActivity extends TvActivity {
     /** In the background: the server's name on the network ("RomM on Yosemite") and how many consoles it has. */
     private void describe(final Choice c) {
         final Romm.Probe p = c.probe;
-        // a thread of its own: a reverse name lookup can take seconds and mustn't hold up the shared workers
-        new Thread(() -> {
+        // a reverse name lookup can take seconds: the slow pool, never NET's queue
+        Work.SLOW.execute(() -> {
             String host = hostName(p.base);
             int consoles = consoleCount(p.base);
             runOnUiThread(() -> {
@@ -596,7 +596,7 @@ public class HomeActivity extends TvActivity {
                     c.subView.setText(c.sub);
                 }
             });
-        }, "arcade-describe").start();
+        });
     }
 
     /** The name the network gives the server's address (Yosemite), or null when it has none. */
@@ -676,7 +676,7 @@ public class HomeActivity extends TvActivity {
     private Addr addressRow(LinearLayout box, String label, int scheme, String hint) {
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ll.topMargin = Look.px(this, 14);
-        box.addView(Ui.text(this, label, 13, Ui.MUTED), ll);
+        box.addView(Ui.text(this, label, 13, Look.MUTED), ll);
         final Addr a = new Addr();
         a.which = scheme;
         LinearLayout row = new LinearLayout(this);
@@ -702,12 +702,12 @@ public class HomeActivity extends TvActivity {
     private void typeAddress() {
         LinearLayout box = Ui.dialogBox(this);
         box.addView(Ui.text(this, "Fill in one or both. At home Yosemite Arcade uses the home address whenever it answers. "
-                + "Without http:// or https:// it tries both.", 15, Ui.MUTED));
+                + "Without http:// or https:// it tries both.", 15, Look.MUTED));
         final Addr home = addressRow(box, "Home-network address", 0, "192.168.1.20:8080");
         final Addr away = addressRow(box, "Away address (on the internet)", 1, "romm.example.com");
         LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nl.topMargin = Look.px(this, 14);
-        box.addView(Ui.text(this, "Name (optional)", 13, Ui.MUTED), nl);
+        box.addView(Ui.text(this, "Name (optional)", 13, Look.MUTED), nl);
         final EditText name = Ui.input(this, "Like Living room or Yosemite", "");
         name.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
         box.addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -740,7 +740,7 @@ public class HomeActivity extends TvActivity {
         }
         final Dlg wait = Ui.dialog(this, "Checking…").setMessage(Romm.clean((home != null ? home : away)[0]))
                 .setCancelable(false).show();
-        new Thread(() -> {
+        Work.SOON.execute(() -> { // (what a press asks, as the server form in Settings)
             final ServerForm.Result hr = check(home), ar = check(away);
             runOnUiThread(() -> {
                 if (!alive()) return;
@@ -756,7 +756,7 @@ public class HomeActivity extends TvActivity {
                 }
                 typed(hr, ar, name == null ? "" : name.trim());
             });
-        }, "arcade-check").start();
+        });
     }
 
     /** A checked address: the row it matches (found or saved) gets it, or a new row is added. */

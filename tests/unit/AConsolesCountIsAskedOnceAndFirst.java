@@ -35,7 +35,6 @@ public final class AConsolesCountIsAskedOnceAndFirst {
         }, got::add));
         round.start();
         T.yes(inside.await(5, TimeUnit.SECONDS), "the round is asking");
-        T.yes(once.asking("home:21"), "on its way");
         boolean pageAsked = once.ask("home:21", () -> { asked.incrementAndGet(); return 600; }, got::add);
         T.no(pageAsked, "the page doesn't ask again: it waits for the round's answer");
         T.eq(0, got.size(), "and returns at once, nothing answered yet");
@@ -43,7 +42,7 @@ public final class AConsolesCountIsAskedOnceAndFirst {
         round.join(5000);
         T.eq(1, asked.get(), "RomM asked once");
         T.eq("[592, 592]", got.toString(), "both have the one answer");
-        T.no(once.asking("home:21"), "nothing on its way any more");
+        T.yes(once.ask("home:21", () -> 593, n -> { }), "nothing on its way any more: the next one asks");
     }
 
     public static void testOnceAnsweredTheNextOneAsksAgain() {
@@ -61,7 +60,8 @@ public final class AConsolesCountIsAskedOnceAndFirst {
         List<Integer> got = new ArrayList<>();
         once.ask("home:4", () -> { throw new RuntimeException("no answer"); }, got::add);
         T.eq("[-1]", got.toString(), "RomM didn't answer: -1, and the waiters are let go");
-        T.no(once.asking("home:4"), "not stuck on its way");
+        T.yes(once.ask("home:4", () -> 5, got::add), "not stuck on its way: the next one asks");
+        T.eq("[-1, 5]", got.toString(), "and hears its own answer");
     }
 
     public static void testTheConsolesPageAsksFirstAndOnItsOwnThreads() throws Exception {

@@ -37,7 +37,7 @@ final class HomeRows {
         l2.leftMargin = a.ui.px(14);
         head.addView(h, l2);
         a.title(s, head);
-        HomeTiles.Strip st = a.strip(s);
+        LibraryTiles.Strip st = a.strip(s);
         View first = null;
         int n = Math.min(7, a.data.played.size());
         // upright on a phone the game on the billboard is not shown a second time right under it
@@ -75,7 +75,7 @@ final class HomeRows {
                 : filter == UiPrefs.CSHOW_ALL ? "All · playable first, then most played" : name + " · most played first";
         LinearLayout s = a.section(col, 20);
         a.title(s, a.tiles.head(Icons.I.PAD, Look.LAVENDER, "Your consoles", line));
-        HomeTiles.Strip st = a.strip(s);
+        LibraryTiles.Strip st = a.strip(s);
         View first = null;
         for (int i = 0; i < Math.min(6, list.size()); i++) {
             final LibraryActivity.Console c = list.get(i);
@@ -84,7 +84,7 @@ final class HomeRows {
             View f = a.focus.key(t, "con:" + c.slug);
             if (first == null) first = f;
         }
-        View all = a.tiles.allWide(list.isEmpty() ? "" : LibraryActivity.num(list.size()), 204, Look.narrow(a) ? HomeTiles.CONSOLE_N[1] : 104,
+        View all = a.tiles.allWide(list.isEmpty() ? "" : LibraryActivity.num(list.size()), 204, Look.narrow(a) ? LibraryTiles.CONSOLE_N[1] : 104,
                 () -> { a.showTab(1); a.enterTab(); });
         a.tiles.add(st, all);
         View f = a.focus.key(all, "con:all");
@@ -103,7 +103,7 @@ final class HomeRows {
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
         hl.leftMargin = a.ui.px(28);
         band.addView(a.tiles.head(Icons.I.PEOPLE, Look.GREEN, "People are playing", "on your server right now"), hl);
-        HomeTiles.Strip st = a.tiles.strip(28, 24);
+        LibraryTiles.Strip st = a.tiles.strip(28, 24);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sl.topMargin = a.ui.px(2);
         band.addView(st.scroll, sl);
@@ -116,9 +116,9 @@ final class HomeRows {
             } else if (PlayingWatch.canAsk(p)) b = a.ui.button(LibraryUi.ASK, "Ask to join", Icons.I.PEOPLE, LibraryUi.S_50, () -> PlayingWatch.ask(a, p));
             else b = a.ui.button(LibraryUi.SECONDARY, "Game page", null, LibraryUi.S_50, () -> Library.openPage(a, p.romId));
             b.setOnLongClickListener(v -> { personMenu(p); return true; });
-            HomeFeed.Detail d = HomeFeed.cachedDetail(p.romId);
+            LibraryFeed.Detail d = LibraryFeed.cachedDetail(p.romId);
             // the cover once the game's read is in; "" when RomM couldn't give it (its stand-in); null while it's asked
-            View card = a.tiles.friend(p, d != null ? d.game.cover : HomeFeed.detailMissed(p.romId) || p.romId <= 0 ? "" : null, b);
+            View card = a.tiles.friend(p, d != null ? d.game.cover : LibraryFeed.detailMissed(p.romId) || p.romId <= 0 ? "" : null, b);
             a.tiles.add(st, card);
             a.keys.put(b, "friend:" + p.host + "|" + p.romId);
             if (first == null) first = b;
@@ -148,19 +148,19 @@ final class HomeRows {
         // the board's 4 cards. "Because you played X" when 4 come from X (the first game RomM names); a mix of
         // reasons is titled as one
         String seed = a.data.side.recs.get(0).seed;
-        List<HomeFeed.Rec> recs = new ArrayList<>();
-        if (!seed.isEmpty()) for (HomeFeed.Rec r : a.data.side.recs) if (seed.equals(r.seed) && recs.size() < 4) recs.add(r);
+        List<LibraryFeed.Rec> recs = new ArrayList<>();
+        if (!seed.isEmpty()) for (LibraryFeed.Rec r : a.data.side.recs) if (seed.equals(r.seed) && recs.size() < 4) recs.add(r);
         if (recs.size() < Math.min(4, a.data.side.recs.size())) {
             recs.clear();
-            for (HomeFeed.Rec r : a.data.side.recs) if (recs.size() < 4) recs.add(r);
-            for (HomeFeed.Rec r : recs) if (!seed.equals(r.seed)) { seed = ""; break; }
+            for (LibraryFeed.Rec r : a.data.side.recs) if (recs.size() < 4) recs.add(r);
+            for (LibraryFeed.Rec r : recs) if (!seed.equals(r.seed)) { seed = ""; break; }
         }
         LinearLayout s = a.section(col, 20);
         a.title(s, a.tiles.head(Icons.I.STAR, Look.AMBER, seed.isEmpty() ? "Recommended for you" : "Because you played " + seed, "recommended by RomM"));
-        HomeTiles.Strip st = a.strip(s);
+        LibraryTiles.Strip st = a.strip(s);
         View first = null;
         for (int i = 0; i < recs.size(); i++) {
-            final HomeFeed.Rec r = recs.get(i);
+            final LibraryFeed.Rec r = recs.get(i);
             View c = a.tiles.rec(r, () -> Library.openPage(a, r.game.id), () -> Library.play(a, a.store, r.game));
             a.tiles.add(st, c);
             View f = a.focus.key(c, "rec:" + r.game.id);
@@ -168,7 +168,7 @@ final class HomeRows {
         }
         // every game RomM recommends (up to 50) as a grid
         if (a.data.side.recs.size() > recs.size()) {
-            final List<HomeFeed.Rec> every = new ArrayList<>(a.data.side.recs);
+            final List<LibraryFeed.Rec> every = new ArrayList<>(a.data.side.recs);
             View all = a.tiles.all(LibraryActivity.num(every.size()), 204, 200, 16, () -> allRecs(every));
             a.tiles.add(st, all);
             a.focus.key(all, "rec:all");
@@ -176,9 +176,9 @@ final class HomeRows {
         return first;
     }
 
-    private void allRecs(List<HomeFeed.Rec> recs) {
+    private void allRecs(List<LibraryFeed.Rec> recs) {
         StringBuilder q = new StringBuilder();
-        for (HomeFeed.Rec r : recs) q.append(q.length() == 0 ? "" : "&").append("rom_ids=").append(r.game.id);
+        for (LibraryFeed.Rec r : recs) q.append(q.length() == 0 ? "" : "&").append("rom_ids=").append(r.game.id);
         a.startActivity(GamesActivity.all(a, "Recommended for you", LibraryUi.games(recs.size()), q.toString(), "name"));
     }
 
@@ -186,7 +186,7 @@ final class HomeRows {
         long week = System.currentTimeMillis() - 7L * 86_400_000L;
         boolean thisWeek = !a.data.added.isEmpty();
         for (int i = 0; i < Math.min(8, a.data.added.size()); i++) {
-            HomeFeed.Extra x = a.data.extras.get(a.data.added.get(i).id);
+            LibraryFeed.Extra x = a.data.extras.get(a.data.added.get(i).id);
             if (x == null || x.added < week) { thisWeek = false; break; }
         }
         return thisWeek ? "to your library this week" : "newest first";
@@ -198,13 +198,13 @@ final class HomeRows {
         if (games.isEmpty()) return null;
         LinearLayout s = a.section(col, 20);
         a.title(s, a.tiles.head(icon, color, title, hint));
-        HomeTiles.Strip st = a.strip(s);
+        LibraryTiles.Strip st = a.strip(s);
         View first = null;
         boolean tags = "new".equals(key);
         for (int i = 0; i < Math.min(7, games.size()); i++) { // the board's 7, then All
             final Library.Game g = games.get(i);
-            HomeFeed.Extra x = a.data.extras.get(g.id);
-            String tag = tags && x != null ? HomeFeed.dayTag(x.added) : null;
+            LibraryFeed.Extra x = a.data.extras.get(g.id);
+            String tag = tags && x != null ? LibraryFeed.dayTag(x.added) : null;
             View c = a.tiles.cover(g, x, tag, true, () -> Library.openPage(a, g.id), () -> Library.play(a, a.store, g));
             a.tiles.add(st, c);
             View f = a.focus.key(c, key + ":" + g.id);
@@ -231,7 +231,7 @@ final class HomeRows {
         hl.leftMargin = a.ui.px(28);
         band.addView(a.tiles.head(ann ? Icons.I.CAKE : Icons.I.DICE, Look.PINK, ann ? "Anniversaries" : "Random pick",
                 ann ? "released this week, years ago" : Device.say(a, "Y for another one", "one game, picked for you")), hl);
-        HomeTiles.Strip st = a.tiles.strip(28, 24);
+        LibraryTiles.Strip st = a.tiles.strip(28, 24);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sl.topMargin = a.ui.px(2);
         band.addView(st.scroll, sl);
@@ -244,8 +244,8 @@ final class HomeRows {
         }
         for (int i = 0; i < Math.min(6, sd.anniversaries.size()); i++) { // the board's 6 after the random pick
             final Library.Game g = sd.anniversaries.get(i);
-            HomeFeed.Extra x = a.data.extras.get(g.id);
-            int years = x == null ? 0 : HomeFeed.yearsAgo(x.released);
+            LibraryFeed.Extra x = a.data.extras.get(g.id);
+            int years = x == null ? 0 : LibraryFeed.yearsAgo(x.released);
             View c = a.tiles.cover(g, x, years > 0 ? years + (years == 1 ? " year" : " years") : null, true,
                     () -> Library.openPage(a, g.id), () -> Library.play(a, a.store, g));
             a.tiles.add(st, c);
@@ -263,7 +263,7 @@ final class HomeRows {
         rolling = true;
         final LibraryActivity.Data d = a.data;
         Work.SOON.execute(() -> {
-            HomeFeed.Detail r = HomeFeed.random(d.base, null);
+            LibraryFeed.Detail r = LibraryFeed.random(d.base, null);
             a.runOnUiThread(() -> {
                 rolling = false;
                 if (!Ui.alive(a) || r == null || d.side == null) return;

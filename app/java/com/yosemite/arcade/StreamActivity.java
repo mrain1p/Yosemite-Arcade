@@ -119,6 +119,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     volatile boolean reattached;
     /** Gone back into a game another device started: whether others can join it isn't known here. */
     volatile boolean opennessUnknown;
+    volatile boolean openToOthers; // this game was started with joining on
+    boolean partyGame;                                  // the party's game (Party): started for it, or joined from it
+    boolean stopped;                                    // off screen (Home, another app)
+    private boolean restarting;                         // finishing to start this same game again (Try again, open / close it)
+    final java.util.List<String> asking = new java.util.ArrayList<>(); // asked to join, not answered yet
     private volatile String noteWho; // the RomM account this device's claim note is kept for ("" unknown)
     /** "Start anyway" after RomM refused to make a save's own memory card the one it restores: not asked again. */
     private volatile boolean cardAnyway;
@@ -602,6 +607,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         return ext.equals("cia") || ext.endsWith(".cia") || str(rom, "fs_name").toLowerCase(java.util.Locale.ROOT).endsWith(".cia");
     }
 
+    /** The most save archives the start screen reads for its in-game save card, newest first, stopping at the first save (cards are kept). */
+    private static final int START_READ = 12;
+
     private void prepare() {
         JSONObject rom = runnableCopy(session.rom());
         romJson = rom;
@@ -629,7 +637,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                     : "Reserving " + BrowseUi.aOrAn(platformName) + " " + platformName + " console");
             if (!emulator.isEmpty()) launch.rename(1, "Starting " + emulator);
         });
-        coverArt = HomeData.image(this, apiOrigin, str(rom, "path_cover_large"), 400, 600);
+        coverArt = RommPictures.image(this, apiOrigin, str(rom, "path_cover_large"), 400, 600);
         final String slug = str(rom, "platform_slug");
         main.post(() -> launch.setCover(coverArt, slug));
 
@@ -812,12 +820,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         boolean standInRead = false;
         for (int i = 0; i < states.size(); i++) {
             StreamScreens.Choice c = states.get(i);
-            c.picture = HomeData.image(this, apiOrigin, c.picUrl, i == 0 ? 980 : 330, i == 0 ? 380 : 160);
+            c.picture = RommPictures.image(this, apiOrigin, c.picUrl, i == 0 ? 980 : 330, i == 0 ? 380 : 160);
             if (c.picture != null) continue;
             if (!standInRead) {
                 standInRead = true;
                 String p = GameData.standIn(GameData.shots(romJson));
-                if (p != null) standIn = HomeData.image(this, apiOrigin, p, 980, 380);
+                if (p != null) standIn = RommPictures.image(this, apiOrigin, p, 980, 380);
             }
             c.picture = standIn;
             c.standIn = true;
@@ -1170,9 +1178,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private static String lower(String when) {
         return when == null || when.isEmpty() ? "" : Character.toLowerCase(when.charAt(0)) + when.substring(1);
     }
-
-    /** The most save archives the start screen reads for its in-game save card, newest first, stopping at the first save (cards are kept). */
-    private static final int START_READ = 12;
 
     /**
      * The in-game save filed at the same quit as this state (RomM writes the state, then the save archive a few
@@ -1748,14 +1753,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         return why.isEmpty() ? m : m + " Reason: " + why;
     }
 
-    volatile boolean openToOthers; // this game was started with joining on
-
     // ---- other Yosemite Arcade devices on the server (the hangout): "can I join?", messages, the party ------------
 
-    boolean partyGame;                                  // the party's game (Party): started for it, or joined from it
-    boolean stopped;                                    // off screen (Home, another app)
-    private boolean restarting;                         // finishing to start this same game again (Try again, open / close it)
-    final java.util.List<String> asking = new java.util.ArrayList<>(); // asked to join, not answered yet
     /** What an asker hears when the phone's player is away and Android can't ask them (notifications off). */
     static final String AWAY_ANSWER = "is away from their game. They'll see your ask when they're back.";
 
@@ -2267,6 +2266,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             long waited = System.currentTimeMillis() - pictureSince;
             long sound = audio.packetsIn; // this connection's (each connection gets a fresh AudioEngine)
             int step = PictureWait.decide(waited, video.framesIn, sound);
+            if (PictureWait.givesUp(step)) {
+                DebugLog.add(StreamActivity.this, DebugLog.ERROR, "Native stream: no picture " + waited / 1000
+                        + " s after connecting (decoder " + video.decoderName() + ", frames in " + video.framesIn
+                        + ", handed to the screen " + video.framesReleased + ", rendered " + video.framesShown + ", keyframes in "
+                        + video.keyframes + ", keyframes asked " + pictureAsks + ", sound packets " + sound + ")"
+                        + (step == PictureWait.SERVER_SENDS_NO_PICTURE ? ": the server sends sound but no picture" : ""));
+                giveUp("No picture", PictureWait.words(step, guest(), Device.tv(StreamActivity.this),
+                        Device.here(StreamActivity.this)));
+                return;
+            }
             if (step == PictureWait.ASK_KEYFRAME) {
                 if (pictureAsks == 0) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: frames arriving ("
                         + video.framesIn + ") but none shown " + waited / 1000 + " s after connecting (decoder "
@@ -2276,22 +2285,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 main.postDelayed(this, PictureWait.next(step, waited));
                 return;
             }
-            if (step == PictureWait.WAIT) {
-                if (!pictureSoundSaid) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: sound arriving ("
-                        + sound + " packets) but no picture frame " + waited / 1000
-                        + " s after connecting; the server may not be sending its picture, waiting up to "
-                        + PictureWait.SOUND_MS / 1000 + " s");
-                pictureSoundSaid = true;
-                main.postDelayed(this, PictureWait.next(step, waited));
-                return;
-            }
-            DebugLog.add(StreamActivity.this, DebugLog.ERROR, "Native stream: no picture " + waited / 1000
-                    + " s after connecting (decoder " + video.decoderName() + ", frames in " + video.framesIn
-                    + ", handed to the screen " + video.framesReleased + ", rendered " + video.framesShown + ", keyframes in "
-                    + video.keyframes + ", keyframes asked " + pictureAsks + ", sound packets " + sound + ")"
-                    + (step == PictureWait.SERVER_SENDS_NO_PICTURE ? ": the server sends sound but no picture" : ""));
-            giveUp("No picture", PictureWait.words(step, guest(), Device.tv(StreamActivity.this),
-                    Device.here(StreamActivity.this)));
+            // WAIT: sound but no frame yet
+            if (!pictureSoundSaid) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: sound arriving ("
+                    + sound + " packets) but no picture frame " + waited / 1000
+                    + " s after connecting; the server may not be sending its picture, waiting up to "
+                    + PictureWait.SOUND_MS / 1000 + " s");
+            pictureSoundSaid = true;
+            main.postDelayed(this, PictureWait.next(step, waited));
         }
     };
 
