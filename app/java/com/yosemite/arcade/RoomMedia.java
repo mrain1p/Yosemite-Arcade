@@ -66,6 +66,7 @@ final class RoomMedia {
     private final float k;
     private volatile int mode;
     private volatile Map<String, Person> people = new HashMap<>(); // media id -> person
+    private final TileAsks asks = new TileAsks(); // a camera with no tile: when it asks the main thread for one
     private final Map<String, Voice> voices = new HashMap<>();     // guarded by itself
     private final Map<String, Tile> tiles = new java.util.LinkedHashMap<>(); // oldest first; guarded by itself
     private volatile boolean stopped;
@@ -271,6 +272,7 @@ final class RoomMedia {
 
     void setMode(int m) {
         mode = m;
+        asks.changed(); // (cameras turned away may fit now, or not be wanted at all)
         if ((m & VOICES) == 0) letVoicesGo();
         if ((m & CAMERAS) == 0) main.post(() -> { synchronized (tiles) { for (String id : tiles.keySet().toArray(new String[0])) dropTile(id); } });
         main.post(this::showSelf);
@@ -285,6 +287,7 @@ final class RoomMedia {
     /** Who's in the room now (media id -> person). Any thread. */
     void setPeople(Map<String, Person> p) {
         people = p;
+        asks.changed(); // (someone gone or by this TV now: who gives way changes)
         synchronized (voices) {
             for (String id : voices.keySet().toArray(new String[0])) {
                 Person who = p.get(id);
@@ -359,6 +362,7 @@ final class RoomMedia {
             return;
         }
         if (!voice && type != 1) return;
+        if (type == 1 && asks.noRoomFor(new String(b, 0, 8, StandardCharsets.US_ASCII))) return; // no tile for it: not even copied
         if (queued.get() >= MAX_QUEUED) {
             if (!saidBehind) {
                 saidBehind = true;
@@ -414,7 +418,7 @@ final class RoomMedia {
             if ((mode & CAMERAS) == 0) return;
             Tile t;
             synchronized (tiles) { t = tiles.get(id); }
-            if (t == null) { main.post(() -> tileFor(id)); return; } // frames start once its picture is ready
+            if (t == null) { if (asks.ask(id)) main.post(() -> tileFor(id)); return; } // frames start once its picture is ready
             t.frame(b, len);
         }
     }
@@ -714,17 +718,25 @@ final class RoomMedia {
         return null;
     }
 
+    /** Main thread: a tile for this camera, when there is room (TileAsks: told either way). */
     private void tileFor(String id) {
-        if (stopped || (mode & CAMERAS) == 0) return;
+        int round = asks.round();
+        boolean made = makeTile(id);
+        asks.answered(id, made, round);
+        if (made) again(); // one more: places and sizes again
+    }
+
+    private boolean makeTile(String id) {
+        if (stopped || (mode & CAMERAS) == 0) return false;
         Person who = people.get(id);
-        if (who == null) return;
+        if (who == null) return false;
         synchronized (tiles) {
-            if (tiles.containsKey(id)) return;
+            if (tiles.containsKey(id)) return true;
             if (tiles.size() >= MAX_TILES) {
                 Map<String, Person> shown = new java.util.LinkedHashMap<>();
                 for (String s : tiles.keySet()) shown.put(s, people.get(s));
                 String out = giveWay(shown, who, MAX_TILES);
-                if (out == null) return;
+                if (out == null) return false;
                 dropTile(out);
             }
             Tile t = new Tile(id, who.name);
@@ -733,13 +745,14 @@ final class RoomMedia {
                     Gravity.TOP | Gravity.START));
             t.box.setAlpha(0f); // (shown once placed: the host places it now)
         }
-        again(); // one more: places and sizes again
+        return true;
     }
 
     /** Main thread, tiles locked. */
     private void dropTile(String id) {
         Tile t = tiles.remove(id);
         if (t == null) return;
+        asks.changed(); // (room for a camera turned away)
         layer.removeView(t.box); // its TextureView's surface goes away -> decoder closed
         t.close();
         main.post(this::again);
