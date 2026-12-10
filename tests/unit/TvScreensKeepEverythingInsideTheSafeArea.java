@@ -60,13 +60,28 @@ public final class TvScreensKeepEverythingInsideTheSafeArea {
         }
     }
 
-    public static void testTheBarBesideA43GameIsStillUsedOnATv() {
+    /** The safe line left a 4:3 game's bar 130 px wide: half a tile (Michael: "the player camera boxes are too small"). */
+    public static void testA43GameOnATvSlidesAsideForAFullSizeTile() {
         float[] game = {240, 0, 1440, 1080};
         CameraPlace.Plan p = CameraPlace.onTv(1920, 1080, game, 1f, 1, false, true);
+        T.eq(1f, p.s[0], "the friend's tile at full size, not squeezed into the bar");
+        T.eq(CameraPlace.IN_STRIP, p.where, "a column beside the picture, solid");
+        T.eq(1440f, p.picture[2], "the picture keeps its size");
+        T.eq(1080f, p.picture[3], "and its height");
+        T.yes(p.picture[0] + p.picture[2] <= p.x[0] + 0.5f, "beside the picture, not over it");
+        T.yes(p.x[0] + p.s[0] * CameraPlace.TILE_W <= 1920 - Look.SAFE_X + 0.5f, "inside the safe line");
+        // two friends: both still beside it, at the size two may have
+        CameraPlace.Plan two = CameraPlace.onTv(1920, 1080, game, 1f, 2, false, true);
+        T.eq(CameraPlace.size(2, false), two.s[0], "two friends: two tiles' room");
+        T.yes(two.picture[0] + two.picture[2] <= two.x[0] + 0.5f, "beside the picture");
+    }
+
+    public static void testABarWideEnoughStaysTheBarAndThePictureStays() {
+        float[] game = {360, 0, 1200, 1080}; // a narrower picture: its bar fits a tile at GOOD or more
+        CameraPlace.Plan p = CameraPlace.onTv(1920, 1080, game, 1f, 1, false, true);
         T.eq(CameraPlace.FREE, p.where, "the right-hand bar, up to the safe line");
-        T.yes(p.x[0] >= 1680, "beside the picture, not over it");
-        T.yes(p.s[0] >= CameraPlace.MIN, "at a size it may have");
-        T.eq(game, p.picture, "the picture stays: it still fills the screen");
+        T.yes(p.s[0] >= CameraPlace.GOOD, "at a size a face can be seen");
+        T.eq(game, p.picture, "the picture stays");
     }
 
     public static void testAWideGameOnATvKeepsTheCornerInside() {
