@@ -186,8 +186,7 @@ final class StreamStats {
         AudioEngine audio = a.audio;
         boolean thirty = video.game30();
         boolean evenCadence = video.evenCadence();
-        int expected = evenCadence ? 30 : 60;
-        double ratio = fpsShown / (double) expected;
+        double ratio = StatsVerdict.frameRatio(fpsShown, evenCadence ? gameFps : fpsIn);
         long gaps = audio.lastGaps25;
         int netQ = StatsVerdict.netQuality(ratio, gaps), soundQ = StatsVerdict.soundQuality(sound);
         String sd = sound < 0 ? "?" : sound + " ms";
@@ -201,7 +200,7 @@ final class StreamStats {
                     : Device.hereCap(a) + " adds " + device + " ms of its own (Bluetooth sound adds most)")
                     + " · queue " + queue + " ms";
         }
-        String shown = evenCadence ? fpsShown + " game frames/s, each shown twice" : fpsShown + " of " + Math.max(fpsIn, 60) + " fps on screen";
+        String shown = evenCadence ? fpsShown + " game frames/s, each shown twice" : fpsShown + " of " + fpsIn + " fps on screen";
         readNetwork();
         String[][] rows = {
                 { shown, String.format(java.util.Locale.ROOT, "Decode %.1f ms · %s · %d dropped · %d keyframes",
