@@ -9,6 +9,8 @@
      The bar is quiet on purpose: Menu, then one pill for what is about other people (Chat, Mic, Camera; Touch on a DS),
      shown only when there is someone or something there, then the player and the time. Chat opens as a sheet in
      the face's place, its quick pad as tall as the keyboard that slides over it: nothing moves when typing starts.
+     Where that whole sheet doesn't fit under the picture (an open Fold) it is brief (TP.chatBrief) and ends above the
+     keyboard while typing, as the sideways panel does.
      While the game menu is open upright only the bar is left of this page, on top of the menu's sheet.
      Touches follow the same rules as the phone page (pad_touch.js); presses go to the app (ArcadePad). -->
 <style>
@@ -72,6 +74,7 @@ body.wide:not(.solid).fold:not(.menu) #grip { display: block; }
 #chat { position: absolute; left: 0; right: 0; top: 48px; bottom: 0; display: none; flex-direction: column; background: #17131F; border-top: 1px solid #2A2435; box-sizing: border-box; touch-action: pan-y; color: #F5F3F8; }
 #chat.on { display: flex; }
 body.wide #chat { right: auto; width: 420px; max-width: 100%; bottom: var(--over, 0px); } /* (ends above the keyboard) */
+#chat.brief { bottom: var(--over, 0px); }
 body.wide:not(.solid) #chat { top: 52px; }
 #to { font-size: 12.5px; color: #ADA5BB; padding: 8px 14px 0; flex: none; }
 #lines { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; padding: 8px 12px; }
@@ -94,13 +97,14 @@ body.wide:not(.solid) #chat { top: 52px; }
 #phr button { height: 42px; padding: 0 16px; border-radius: 21px; border: 0; background: #2A2435; color: #F5F3F8; font: 500 15px Roboto, system-ui, sans-serif; }
 #reacts button:active, #phr button:active { background: #3A3348; }
 #quick .hint { color: #7F778E; font-size: 12.5px; margin-top: auto; text-align: center; }
-/* sideways: a panel on the left, as before; the reactions in one line above the field */
-body.wide #quick { height: auto; order: 3; border-top: 0; padding: 0 12px 6px; }
-body.wide #phr, body.wide #quick .hint { display: none; }
-body.wide #reacts button { height: 36px; font-size: 16px; }
-body.wide #say { order: 4; }
-/* sideways with the keyboard up there is room for little: the lines and the field are what stays above it */
-body.wide.kbd #quick, body.wide.kbd #to { display: none; }
+/* sideways: a panel on the left, as before; the reactions in one line above the field. The same upright where the
+   whole sheet doesn't fit under the picture (brief: TouchFace.chatBrief, an open Fold) */
+body.wide #quick, #chat.brief #quick { height: auto; order: 3; border-top: 0; padding: 0 12px 6px; }
+body.wide #phr, body.wide #quick .hint, #chat.brief #phr, #chat.brief #quick .hint { display: none; }
+body.wide #reacts button, #chat.brief #reacts button { height: 36px; font-size: 16px; }
+body.wide #say, #chat.brief #say { order: 4; }
+/* with the keyboard up there is room for little: the lines and the field are what stays above it */
+body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #chat.brief #to { display: none; }
 </style>
 </head>
 <body class="tall">
@@ -359,13 +363,14 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
     },
     /** The keyboard's height in css px: the quick pad is as tall, so the keyboard covers it and nothing else. */
     keyboard: function (px) { if (px > 0) document.documentElement.style.setProperty('--kb', px + 'px'); },
-    /** Sideways: the keyboard covers this many css px at the bottom (0: none); the chat's panel ends above it. */
+    /** Sideways, or brief upright: the keyboard covers this many css px at the bottom (0: none); the chat ends above it. */
     keyboardOver: function (px) {
       document.documentElement.style.setProperty('--over', (px > 0 ? px : 0) + 'px');
       document.body.classList.toggle('kbd', px > 0);
-      var L = $('lines'); // the panel got shorter: the newest line stays the one in view
-      if (L) L.scrollTop = L.scrollHeight;
+      newest(); // (the lines got shorter)
     },
+    /** Upright: the whole sheet doesn't fit under the picture (TouchFace.chatBrief), so the chat is brief. */
+    chatBrief: function (on) { $('chat').classList.toggle('brief', !!on); newest(); },
     /** The chat open or closed from the app (Back closes it first; a tap on a message's strip opens it). */
     chat: function (on) { chatOpen(!!on); },
     releaseAll: function () { touch.releaseAll(); }
@@ -404,6 +409,20 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
   // ---- chat ----
   var REACT = ['👍', '😂', '🎉', '😮', '❤️', 'GG'], PHRASES = ['Nice!', 'One sec', 'Ready?', 'Wait for me', 'Again?', 'Thanks'];
   var poll = 0, shown = '';
+  // The newest line stays in view whenever the lines' box changes size: the phone turned (a panel beside the game, a
+  // sheet under it), the keyboard came or went, the sheet changed form. Unless the player scrolled up to read: only a
+  // scroll by finger (or its fling) says so. A scroll event comes a frame late, so one from a turn, or from our own
+  // jump to the bottom, read the box mid-change and turned this off (2026-12-10).
+  var stick = true, fingerAt = 0;
+  ['touchstart', 'touchmove'].forEach(function (t) { $('lines').addEventListener(t, function () { fingerAt = Infinity; }, { passive: true }); });
+  ['touchend', 'touchcancel'].forEach(function (t) { $('lines').addEventListener(t, function () { fingerAt = Date.now(); }, { passive: true }); });
+  $('lines').addEventListener('scroll', function () {
+    var L = $('lines');
+    if (Date.now() - fingerAt < 1500) stick = L.scrollTop + L.clientHeight >= L.scrollHeight - 8;
+  });
+  function newest() { var L = $('lines'); if (stick) L.scrollTop = L.scrollHeight; }
+  if (window.ResizeObserver) new ResizeObserver(newest).observe($('lines'));
+  else window.addEventListener('resize', newest);
   function chatFill() {
     var j = null; try { j = JSON.parse(A.chat()); } catch (e) { }
     // the app couldn't read its chat just now (it answers {} then): ask again soon rather than draw an empty chat
@@ -419,6 +438,7 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
     L.innerHTML = lines.length ? lines.map(function (l) {
       return '<div class="l' + (l[2] ? ' me' : '') + '">' + (l[2] ? '' : '<b>' + esc(l[0]) + '</b>') + esc(l[1]) + '</div>';
     }).join('') : '<div class="empty">Nothing said yet.</div>';
+    stick = true;
     L.scrollTop = L.scrollHeight;
   }
   function chatOpen(on) {

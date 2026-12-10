@@ -16,7 +16,8 @@ package com.yosemite.arcade;
  * What never moves for something else (each was once a bug; each is a test, NothingOnAPhonesGameScreenMovesForSomethingElse):
  * - The picture never moves or changes size for the game menu (under: with the menu open it keeps what it had
  *   without), nor for the chat or the keyboard (the chat's sheet is sized from the picture's foot, never the other
- *   way round).
+ *   way round). Where the whole sheet doesn't fit under the picture the chat is brief and lies over the picture only
+ *   while the keyboard is up (chatSheet).
  * - The upright menu is exactly the controller's room on a phone, the half below the fold half folded, and up to half
  *   the screen on a tablet out of the empty room under the picture (menuSheet).
  * - Camera tiles keep to the room the picture leaves, wait in the corner while the menu or the chat takes that room,
@@ -59,9 +60,12 @@ final class GameLayout {
         boolean pad, shown;
         /** Stacked: what its bar and face take under the picture when shown (StreamTouchPad.room). */
         int room;
-        /** The bar's chat is open on screen, and the keyboard's height its quick pad is sized for. */
+        /**
+         * The bar's chat is open on screen, the keyboard's height its quick pad is sized for, and the keyboard over the
+         * screen's foot now while the chat is brief (TouchFace.chatBrief; 0: down, or a whole sheet).
+         */
         boolean chat;
-        int kb;
+        int kb, kbUp;
         /** Sideways: where the bar ends on the right (0: no bar, -1: there but not laid out yet). */
         int barRight;
         /**
@@ -92,6 +96,8 @@ final class GameLayout {
         int under, bottom;
         /** The controller's view shows, upright (else sideways over the screen), only its bar on the menu's sheet. */
         boolean face, tall, barOnly;
+        /** Its chat's sheet is brief (TouchFace.chatBrief): the whole one doesn't fit under the picture. */
+        boolean chatBrief;
         /** Its height (-1: the whole screen), what is left under it (the menu's sheet), where it starts. */
         int faceHeight, faceBelow, faceTop;
         /** Others' camera tiles, or null for none. */
@@ -131,9 +137,12 @@ final class GameLayout {
             at = pic.picture;
         }
         int foot = stack ? Math.round(at[1] + at[3]) : 0;
-        // the chat upright: a sheet in the controller's place and the empty room above it, sized for the keyboard
+        // the chat upright: a sheet in the controller's place and the empty room above it, sized for the keyboard;
+        // brief where the whole sheet doesn't fit under the picture
+        // (known with the chat closed too, so the page has its form before it opens)
         int taken = height;
-        if (height > 0 && in.chat) taken = chatSheet(in.d, h, in.kb, height, foot, in.top);
+        p.chatBrief = stack && foot > 0 && TouchFace.chatBrief(in.d, in.kb, h - foot);
+        if (height > 0 && in.chat) taken = chatSheet(in.d, h, in.kb, height, foot, in.top, p.chatBrief ? in.kbUp : 0);
         p.bottom = sheet || !in.pad ? padH : taken;
         // the controller's view: the upright face (or the chat's sheet) at the bottom, the bar alone on the menu's
         // sheet, or the sideways face over the whole screen
@@ -278,10 +287,14 @@ final class GameLayout {
     /**
      * Stacked with the chat open: the controller's view as tall as the chat's sheet (TouchFace.chatSheet), in px: in
      * the controller's place (pad px) and the empty room above it, up to the picture's foot (px from the top). The
-     * picture never moves for it, and the keyboard then slides over the sheet's quick pad alone.
+     * picture never moves for it, and the keyboard then slides over the sheet's quick pad alone. Where the whole sheet
+     * doesn't fit under the picture (TouchFace.chatBrief: an open Fold, a picture taller than wide) it is brief and
+     * keeps to the room under the picture (TouchFace.briefSheet); only while the keyboard is up (up px) does it reach
+     * over the picture's foot, ending above the keyboard.
      */
-    static int chatSheet(float d, int h, int kb, int pad, int foot, int top) {
-        int sheet = TouchFace.chatSheet(d, h, kb, pad, foot > 0 ? h - foot : 0);
+    static int chatSheet(float d, int h, int kb, int pad, int foot, int top, int up) {
+        int free = foot > 0 ? h - foot : 0;
+        int sheet = TouchFace.chatBrief(d, kb, free) ? TouchFace.briefSheet(d, pad, free, up) : TouchFace.chatSheet(d, h, kb, pad, free);
         return Math.max(pad, Math.min(sheet, h - top));
     }
 
