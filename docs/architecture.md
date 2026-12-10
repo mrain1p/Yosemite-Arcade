@@ -132,7 +132,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
     built screen to the new width. A screen that turns (`TvActivity.turns()`, `Device.Turning`) re-arranges what it
     has (`TvActivity.onResize`) and keeps its place (`Look.anchor` / `restore`); it never builds itself again from
     scratch and never asks the server again for a turn. The party screen is the one exception: it is drawn whole on
-    every party change anyway, upright in a layout of its own (`PartyActivity.renderNarrow`, its typing bar kept).
+    every party change anyway, upright in a layout of its own (`PartyActivity.renderNarrow`, its typing bar kept);
+    the two layouts place the same pieces (a tile's stage, Up next's card, the covers' row, the chat's lines), built
+    once each, and differ only in where they put them.
     The game screen turns from loading to the end; a turn only lays its pages out again (`Launch.arrange`,
     `ResumePicker.again`), never runs a step, claim or save again.
     The manifest gives each screen its hand-held way up, the value `Device.orientationFor` asks for (`fullUser` for
