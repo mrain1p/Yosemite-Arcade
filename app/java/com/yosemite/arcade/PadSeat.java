@@ -161,7 +161,7 @@ final class PadSeat implements PadConn {
     @Override public boolean mouseButtons(int mask) {
         if (!keysOk()) return false;
         StreamInput in = input;
-        if (in != null) in.mouseButtons(mask & 7);
+        if (in != null) in.mouseButtons(mask); // (the whole mask, as the phone page sends it: StreamInput keeps the five buttons)
         return true;
     }
 
