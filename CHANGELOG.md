@@ -2,6 +2,12 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.67 (2026-12-10)
+
+**A friend's TV can have several players too.** When you join someone's game from your TV, a second controller or a phone at your place now gets a seat as well: your TV asks the host's TV for one, and gives it back when that player leaves. Two players at home and two at a friend's can all play the same game.
+
+**Your TV keeps player 1.** In 0.27.65 a friend joining while nobody at the host's TV held a controller could take the host's player 1, and the host's TV was left watching. The host's own seat now stays with it. Two players on one TV also keep their own seats after a dropped connection, the "joined" notice names the right player number, and with Rumble off, phones on the TV's home-Wi-Fi page no longer buzz.
+
 ## 0.27.66 (2026-12-10)
 
 **B goes back one step in a manual and in screenshots.** Zoomed into a manual, B on a controller zoomed out and left the manual in the same press. In a full-screen screenshot it closed the picture and the game's page behind it. Now each press does one thing: zoom out, then leave; close the picture, and the page stays.
