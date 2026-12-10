@@ -34,7 +34,9 @@ import java.util.Map;
  * between two players of a netplay room). The calling runs in a small web view of our own (assets/call.html) loaded
  * from an https app address, which counts as a secure page: the microphone and camera work without any server. It
  * shows only the camera tiles, top right, on whichever of our screens is in front. ICE servers are RomM's own
- * netplay setting (EJS_NETPLAY_ICE_SERVERS: STUN; a TURN relay there would help phones on mobile data).
+ * netplay setting (EJS_NETPLAY_ICE_SERVERS); RomM's default is none, and then the call uses public STUN servers (PUBLIC_ICE)
+ * so devices in different homes find each other with nothing set up on the server. A TURN relay in that setting would
+ * also help phones on mobile data.
  * In a game the call steps aside: the game's room carries voices and cameras (LocalMedia / RoomMedia).
  */
 final class PartyCall {
@@ -307,6 +309,26 @@ final class PartyCall {
      * networks need them, and an empty list for the rest of the run never connected them. The page uses the list
      * for each call it makes from then on (its own retries included). Main thread.
      */
+    /**
+     * Free public STUN servers, for a server whose RomM sets no call helpers (RomM's default). STUN only tells a device
+     * its own internet address so two devices in different homes can reach each other; no voice or picture passes
+     * through it. Without any, the call connects only on one network. Mobile data behind a strict carrier still needs
+     * a TURN relay, which only a server owner can add.
+     */
+    static final String[] PUBLIC_ICE = {"stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"};
+
+    private static JSONArray publicIce() {
+        JSONArray urls = new JSONArray();
+        for (String u : PUBLIC_ICE) urls.put(u);
+        JSONArray list = new JSONArray();
+        try {
+            list.put(new JSONObject().put("urls", urls));
+        } catch (org.json.JSONException e) {
+            // (put with a String key and a JSONArray value never throws)
+        }
+        return list;
+    }
+
     private static void askIce(android.content.Context c) {
         Store.Server sv = new Store(c).active();
         final String base = sv == null ? null : Library.known(sv);
@@ -325,7 +347,10 @@ final class PartyCall {
                     MAIN.postDelayed(() -> { if (active && web != null) askIce(app); }, ICE_AGAIN_MS);
                     return;
                 }
-                ice = servers != null ? servers : new JSONArray(); // (none set in RomM: an answer too)
+                boolean none = servers == null || servers.length() == 0; // (RomM's default: an empty list)
+                ice = none ? publicIce() : servers;
+                DebugLog.add(app, DebugLog.EVENT, none ? "Party call: the server sets no call helpers; using public STUN"
+                        : "Party call: using the server's " + servers.length() + " call helpers");
                 config();
             });
         });
@@ -385,7 +410,7 @@ final class PartyCall {
     private static void config() {
         if (!pageReady) return;
         try {
-            js("window.callConfig(" + new JSONObject().put("me", Hangout.myKey()).put("ice", ice == null ? new JSONArray() : ice) + ")");
+            js("window.callConfig(" + new JSONObject().put("me", Hangout.myKey()).put("ice", ice == null ? publicIce() : ice) + ")");
         } catch (Exception ignored) { }
     }
 
