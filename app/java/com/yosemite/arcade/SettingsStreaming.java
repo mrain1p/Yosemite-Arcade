@@ -38,6 +38,10 @@ final class SettingsStreaming extends SettingsPage {
                 store.setHd1080(i == 0);
                 Ui.applyDisplayMode(a);
             }), false);
+            // how far in from the edges the app keeps (Look.SAFE_X / SAFE_Y): a TV that zooms its picture cuts them
+            boolean standard = Look.SAFE_X == Look.EDGE_X && Look.SAFE_Y == Look.EDGE_Y;
+            kit.add(col, key("edges", kit.link("Screen edges", "Text or buttons cut off at the sides, top or bottom? Fit the app to this TV",
+                    standard ? "Standard" : "Fitted to this TV", 84, () -> a.startActivity(new Intent(a, ScreenEdgesActivity.class)))), true);
         }
 
         kit.add(col, kit.choice("streampic", "Stream picture", "For games you start. 720p helps on weak Wi-Fi and slow connections; "
