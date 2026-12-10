@@ -226,7 +226,7 @@ final class StreamParty {
             }
             @Override public void mouseButtons(int mask) {
                 StreamInput in = a.input;
-                if (in != null && padHasKeys()) in.mouseButtons(mask & 7);
+                if (in != null && padHasKeys()) in.mouseButtons(mask); // (the whole mask: StreamInput keeps the five buttons)
             }
             @Override public void chat(String from, String text) {
                 a.main.post(() -> {
