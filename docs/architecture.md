@@ -336,10 +336,13 @@ These are the invariants. A change that breaks one is wrong even when it works.
   incoming message), `ChatLog` (plain Java, limits and unread), `ChatActivity` (the chat screen; a person's line
   through the hangout or `Outbox`, a party's through `Party.say`). A chat message that goes at once asks for a `got`
   receipt and waits in `Outbox` if none comes (`wid` shown once, `wrote`). A TV keeps the dialogs (`Messages`), and
-  `TogetherData`'s inbox stays as it is.
+  `TogetherData`'s inbox stays as it is; it keeps nothing back, but asks for the same receipt where the other app gives
+  them and says "Not delivered" without one (`Messages.sendWatched`).
 - `Notify` (a phone's Android notifications; each carries who it was for, `ChatStore.who`, and a profile or server
   switch clears them). A tap goes through `NotifyOpen`, a see-through screen that never stops a running game; a
   Reply goes to `NotifyReceiver`, which sends it itself (`Outbox.sendNow`: at once, or kept until they are on).
+  An ask to join that Android can't show (the app's notifications off, `Notify.shows`) is answered at once with
+  `later` (the asker's ask stands, `PlayingWatch`) and waits for the game's card when its player is back.
   Nothing on a TV.
 - `Outbox` + `OutboxQueue` (plain Java): on a phone a message to someone who isn't on waits and goes once they say
   "here".
@@ -351,7 +354,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   controls are a player.
 - `PadBridge`: controllers to a standard gamepad state, four sticky seats, per-controller options; player 1 first
   (`keptForController`). A phone is seated by one rule everywhere (`Seats.pick`); "switched on" is one check,
-  `Seats.controllersOn`. `Buttons`: the standard buttons' one table. `RumbleGate` (plain Java) thins a game's
+  `Seats.controllersOn` (real controllers only: Debug mode's fake one is never on and holds no seat until it plays). `Buttons`: the standard buttons' one table. `RumbleGate` (plain Java) thins a game's
   rumble per seat.
 - `Seats`: who holds players 1-4 before a game; in a game the truth is `StreamParty.whoIsHere`.
 - `Covers`: how game covers are shaped (`Library.cover`); `CoverStandIn`, the one stand-in for a missing cover

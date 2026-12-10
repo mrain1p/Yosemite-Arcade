@@ -215,6 +215,47 @@ final class Messages {
                 + " a newer Yosemite Arcade (" + Hangout.PRIVATE_SINCE + " or later) to get messages.";
     }
 
+    // ---- a TV's message that was lost on the way ----------------------------------------------------------------
+    // A TV keeps no queue (no mailbox: Outbox is a phone's). But a person whose network just dropped is still listed for
+    // a while, and what went to them was lost without a word. So where their app gives receipts ("got",
+    // Hangout.receipts) the TV asks for one, and with none in RECEIPT_MS it says the message didn't arrive.
+
+    private static final long RECEIPT_MS = 10_000;
+    private static final java.util.Map<String, String> unconfirmed = new java.util.concurrent.ConcurrentHashMap<>(); // wid -> to
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final java.util.Random RANDOM = new java.util.Random();
+
+    /** Their app said it has this message (Hangout, main thread). */
+    static void got(String wid) {
+        if (wid != null) unconfirmed.remove(wid);
+    }
+
+    /** A TV's message to people on now, each watched for its receipt where they give them. False: not handed on. */
+    private static boolean sendWatched(final Activity a, List<String> to, String text) throws org.json.JSONException {
+        List<String> plain = new ArrayList<>();
+        boolean ok = true;
+        for (final String n : to) {
+            if (!Hangout.receipts(n)) { plain.add(n); continue; }
+            final String wid = "tv-" + Long.toString(System.currentTimeMillis(), 36) + "-" + Integer.toString(RANDOM.nextInt(1 << 24), 36);
+            JSONObject m = new JSONObject().put("text", text).put("wrote", System.currentTimeMillis()).put("wid", wid).put("ack", true);
+            unconfirmed.put(wid, n); // (before it goes: its receipt may come back first)
+            if (!Hangout.send("msg", m, java.util.Collections.singletonList(n))) { unconfirmed.remove(wid); ok = false; continue; }
+            MAIN.postDelayed(() -> {
+                if (unconfirmed.remove(wid) == null) return;
+                DebugLog.add(a, DebugLog.EVENT, "A message to " + n + " got no receipt: not delivered");
+                Activity t = Ui.alive(a) ? a : PlayingWatch.front();
+                if (Ui.alive(t)) Toasts.show(t, notDelivered(n), Toasts.WARN, 4500);
+            }, RECEIPT_MS);
+        }
+        if (!plain.isEmpty()) ok &= Hangout.send("msg", new JSONObject().put("text", text), plain);
+        return ok;
+    }
+
+    /** "Not delivered: Sam's Yosemite Arcade isn't reachable right now." */
+    static String notDelivered(String name) {
+        return "Not delivered: " + name + "'s Yosemite Arcade isn't reachable right now.";
+    }
+
     /** Hangout first (their TV is open), else a RomM notification (administrators only). hangout null: a message. */
     private static void send(final Activity a, final String base, final List<Object[]> to, final String title,
                              final String body, final String link, final JSONObject data, final JSONObject hangout) {
@@ -233,7 +274,8 @@ final class Messages {
             boolean ok = true;
             if (!direct.isEmpty()) {
                 try {
-                    ok = Hangout.send(hangout != null ? "invite" : "msg", hangout != null ? hangout : new JSONObject().put("text", title), direct);
+                    ok = hangout == null && Device.tv(a) ? sendWatched(a, direct, title)
+                            : Hangout.send(hangout != null ? "invite" : "msg", hangout != null ? hangout : new JSONObject().put("text", title), direct);
                 } catch (Exception e) { ok = false; }
             }
             RommApi.Reply sent = notify.isEmpty() ? new RommApi.Reply(200, "") : Presence.send(base, notify, title, body, link, data);
