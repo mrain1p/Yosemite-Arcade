@@ -35,11 +35,24 @@ final class TouchFace {
     static final int[] LIFT_DP = {0, 24, 48};
     static final String[] LIFT_NAMES = {"Low", "Middle", "High"}, BUZZ_NAMES = {"Off", "Light", "Strong"}, SEE_NAMES = {"Faint", "Normal", "Solid"};
     static final float[] SEE = {.3f, .5f, .8f};
-    /** Spread (Store.padSpread): each hand's buttons as drawn, a thumb's reach in from the edge, or closer (pad_touch.js). */
-    static final String[] SPREAD_NAMES = {"Wide", "Auto", "Close"};
+    /**
+     * Spread (Store.padSpread): each hand's buttons as drawn, a thumb's reach in from the edge, closer, or halfway
+     * between as drawn and closer (pad_touch.js; Medium is number 3, so a choice kept before means what it meant).
+     */
+    static final String[] SPREAD_NAMES = {"Wide", "Auto", "Close", "Medium"};
+    /** The order a tap goes through Spread's values: Auto, then Wide, Medium, Close (pad_touch.js PadTouch.ORDER). */
+    static final int[] SPREAD_ORDER = {1, 0, 3, 2};
     /** Size (Store.padSize): the face drawn at this much of a phone's size (pad_touch.js PadTouch.SIZE, the same). */
     static final float[] SIZE = {0.88f, 1f, 1.12f};
     static final String[] SIZE_NAMES = {"Smaller", "Normal", "Bigger"};
+
+    /** The value after now for a setting of n values: the next in order (SPREAD_ORDER), or 0, 1, 2 with none. */
+    static int next(int[] order, int now, int n) {
+        if (order == null) return (now + 1) % n;
+        int i = 0;
+        while (i < order.length && order[i] != now) i++;
+        return order[i >= order.length ? 0 : (i + 1) % order.length];
+    }
 
     /** The player's Size choice as a factor (SIZE). */
     static float size(int choice) {
@@ -48,14 +61,14 @@ final class TouchFace {
 
     /**
      * A setting changed in the controller's settings strip (pad_touch.js PadTouch.band, the same words as the phone
-     * page's): kept on this device. key: size, spread, lift, see, buzz (0..2), look (1: the default pad). False for a
-     * key this app doesn't know.
+     * page's): kept on this device. key: size, lift, see, buzz (0..2), spread (0..3), look (1: the default pad). False
+     * for a key this app doesn't know.
      */
     static boolean setPref(Store s, String key, int v) {
         int i = Math.max(0, Math.min(2, v));
         switch (key == null ? "" : key) {
             case "size": s.setPadSize(i); return true;
-            case "spread": s.setPadSpread(i); return true;
+            case "spread": s.setPadSpread(Math.max(0, Math.min(SPREAD_NAMES.length - 1, v))); return true;
             case "lift": s.setPadLift(i); return true;
             case "see": s.setPadSee(i); return true;
             case "buzz": s.setPadBuzz(i); return true;
@@ -362,13 +375,19 @@ final class TouchFace {
         return stackedScale(d, w, h, top, faceH, shape, 1);
     }
 
-    /** stackedScale for the player's Size choice (SIZE): a phone's size times it; the picture keeps its full width. */
+    /**
+     * stackedScale for the player's Size choice (SIZE): the Normal size this window gives, times the choice. Normal
+     * keeps the picture its full width where it can (above); Bigger is always bigger and Smaller always smaller than
+     * that, also where the room under a full-width picture is what sizes the face (an open Fold): there Bigger narrows
+     * the picture a little and Smaller leaves room between them. (It used to cap only the phone's size, which the room
+     * under the picture never reached on a Fold: all three sizes drew the same face.)
+     */
     static float stackedScale(float d, int w, int h, int top, int faceH, float shape, int size) {
-        float hi = Math.min(w / d / 390f, MAX) * size(size);
-        if (faceH <= 0 || shape <= 0) return hi;
+        float hi = Math.min(w / d / 390f, MAX);
+        if (faceH <= 0 || shape <= 0) return hi * size(size);
         float fit = ((h - top - w / shape) / d - BAR_DP) / faceH; // what a full-width picture leaves
         float lo = w / d < PHONE_DP ? hi * PHONE_GIVE : Math.min(MIN, hi);
-        return Math.max(lo, Math.min(hi, fit));
+        return Math.max(lo, Math.min(hi, fit)) * size(size);
     }
 
     /** The bar and the face under the picture (stackedScale), in px (rounded down: a full-width picture still fits). */
@@ -378,6 +397,16 @@ final class TouchFace {
 
     static int stackedHeight(float d, int w, int h, int top, int faceH, float shape, int size) {
         return (int) ((BAR_DP + faceH * stackedScale(d, w, h, top, faceH, shape, size)) * d);
+    }
+
+    /**
+     * Stacked: the controller's whole room at the bottom in px (its view, from the bar to the screen's foot) for the
+     * player's Size and Height (lift px, liftPx): the face is sized for the window less the lift, and the lift stays
+     * under the face, inside the controller's own panel (touchpad.html draws the face's body down to the foot): the
+     * controls sit that much higher with no dead strip under them.
+     */
+    static int stackedRoom(float d, int w, int h, int top, int faceH, float shape, int size, int lift) {
+        return stackedHeight(d, w, h - lift, top, faceH, shape, size) + lift;
     }
 
     /** The bar alone, in px. */
