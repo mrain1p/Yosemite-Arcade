@@ -2,6 +2,14 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.52 (2026-12-10)
+
+**A game that stops on the server says so.** If the emulator on your server quits mid-game, the TV no longer sits on a frozen picture. Within a minute it says "The game stopped on your server. Nothing was saved since your last save." and frees the console, with Try again close at hand. A paused game or a still menu is never mistaken for it.
+
+**Resume picks the game you really played last.** A console's page and its card now agree, also when a game has more than one copy.
+
+**Smaller fixes.** The Fire TV's "behind the picture" number in the stats is right again. One press of Update opens the installer. You stay "on" for others while you're on the RomM website screen. Moving onto a row of choices in Settings lands on the one that's chosen. Party chat shows when each line was really said. An empty camera tile no longer appears for a TV without a camera.
+
 ## 0.27.51 (2026-12-10)
 
 **No more freeze when a game ends.** The TV could freeze and be closed by Android when a party game went back to the party room: a short menu sound got stuck. Menu sounds now never hold up a screen.
