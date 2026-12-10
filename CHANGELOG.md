@@ -2,6 +2,14 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.62 (2026-12-10)
+
+**Bigger camera tiles on a TV.** Your friends' cameras beside a game like Contra were squeezed to half size into the strip next to the picture. Now the game slides a little to the left, at its full size, and the camera shows at full size beside it, still clear of the TV's edge.
+
+**No more false "Connection poor".** In slow or still moments, like a game's title screen or a 30-frame game such as Pikmin 2, the stats said the connection was poor while every frame arrived fine. They now judge the frames that came in, not a fixed 60.
+
+**Smaller fixes.** The bigger phone code closes by itself once that phone has joined as a player.
+
 ## 0.27.61 (2026-12-10)
 
 **Chat that stays out of the way on a phone.** On a near-square screen like an open Fold, the in-game chat now fits under the picture instead of covering a third of it, and rises above the keyboard only while you type. After turning your phone, the chat still shows the newest line; scrolling back to read holds its place.
