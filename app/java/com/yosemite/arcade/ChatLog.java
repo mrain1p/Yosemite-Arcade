@@ -32,6 +32,18 @@ final class ChatLog {
         boolean mine;
     }
 
+    /**
+     * The time beside a line of the party's chat ("now", "5 min", "2 h"): from when it was said (Party.chat's third
+     * field), never from when a screen first drew it. 0.27.51 counted from the party screen's first sight of a line,
+     * so "left" and "joined" lines that came while you were in a game read "now" under older lines that read "5 min".
+     */
+    static String saidAgo(String[] line, long now) {
+        long at = now;
+        if (line != null && line.length > 2) try { at = Long.parseLong(line[2]); } catch (NumberFormatException ignored) { }
+        long min = Math.max(0, now - at) / 60_000L;
+        return min < 1 ? "now" : min < 60 ? min + " min" : (min / 60) + " h";
+    }
+
     static final class Talk {
         String key = "", title = "";
         long lastRead;

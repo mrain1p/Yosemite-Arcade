@@ -379,9 +379,21 @@ final class HomeFeed {
         boolean ok;
     }
 
+    /**
+     * Your games, the one you really played last first: the one question behind every "last played" (the Consoles
+     * card's "last:", a console's Resume and Continue playing, Home's played row). filter: more of the query
+     * ("platform_ids=5"), or "". Single files, never Library.GROUPED: a grouped list sorts a group by its copy played
+     * last but heads it with its main copy, which may never have been played (0.27.51: DOS "Rise of the Triad", its
+     * other copy played last, came back headed by the unplayed one and was dropped, so the console page said
+     * "Resume · Azalta" while its card said "last: Rise of the Triad"). Callers keep one copy per game (Library.oneEach).
+     */
+    static String playedFirst(String filter) {
+        return (filter == null || filter.isEmpty() ? "" : filter + "&") + "last_played=true&order_by=last_played&order_dir=desc";
+    }
+
     static PlayedBy playedBy(String base) {
         PlayedBy p = new PlayedBy();
-        Page pg = page(base + "/api/roms?last_played=true&order_by=last_played&order_dir=desc&limit=500", null);
+        Page pg = page(base + "/api/roms?" + playedFirst("") + "&limit=500", null);
         p.ok = pg.ok;
         for (Library.Game g : Library.oneEach(pg.games)) {
             if (g.lastPlayed <= 0 || g.platform.isEmpty()) continue;
