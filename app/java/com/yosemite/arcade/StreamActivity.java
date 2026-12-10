@@ -227,7 +227,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         ackThread.start();
         acks = new Handler(ackThread.getLooper());
         pacedNow = store.smoothPacing();
-        video = new VideoPipe(this, pacedNow);
+        android.view.Display shown = getWindowManager().getDefaultDisplay();
+        video = new VideoPipe(this, pacedNow, shown.getAppVsyncOffsetNanos(), shown.getPresentationDeadlineNanos());
         video.autoRate = store.frameRateAuto();
         volumePct = UiPrefs.streamVolume(this); // the menu's volume, remembered across games (never muted at the start)
         if (volumePct <= 0) volumePct = 100;

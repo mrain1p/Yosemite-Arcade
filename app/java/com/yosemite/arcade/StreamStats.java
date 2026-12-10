@@ -204,7 +204,8 @@ final class StreamStats {
         readNetwork();
         String[][] rows = {
                 { shown, String.format(java.util.Locale.ROOT, "Decode %.1f ms · %s · %d dropped · %d keyframes",
-                        dec, a.store.smoothPacing() ? "smooth pacing" : "lowest delay", video.framesDropped, video.keyframes) },
+                        dec, a.pacedNow ? "smooth pacing" : "lowest delay, " + video.framesHeld + " held", video.framesDropped,
+                        video.keyframes) },
                 { gameFps < 5 ? "Still picture (menu or pause)" : thirty ? "Game runs at 30 fps" : "Game runs at " + Math.min(gameFps, 60) + " fps",
                         "Frame rate " + (video.autoRate ? "Auto" : "60") + (evenCadence ? ": each frame shown twice, evenly"
                                 : thirty ? ": stream at 60, each game frame sent twice" : ": stream at 60") },

@@ -94,10 +94,12 @@ final class VideoPipe extends VideoStats {
         return vsyncThread.getLooper();
     }
 
-    VideoPipe(Listener listener, boolean paced) {
+    /** appVsyncOffset, presentationDeadline: the display's (ns, 0 unknown), for lowest delay's hold before Android 13. */
+    VideoPipe(Listener listener, boolean paced, long appVsyncOffset, long presentationDeadline) {
         this.listener = listener;
         vsync = new Handler(vsyncLooper());
-        show = new FrameShow(vsync, paced, this, () -> autoRate && rate.copiesTiny30(), this::firstOut);
+        show = new FrameShow(vsync, paced, this, () -> autoRate && rate.copiesTiny30(), this::firstOut,
+                appVsyncOffset, presentationDeadline);
         decoder = new VideoDecoder(heard, frames, show, this, vsync);
         vsync.postDelayed(paceTick, 1000);
     }
@@ -155,7 +157,7 @@ final class VideoPipe extends VideoStats {
         return frames.waiting() + decoder.behind();
     }
 
-    /** Smooth pacing's queue in words, for the stream's end line ("" in lowest delay: it has no queue). */
+    /** Smooth pacing's queue in words, or lowest delay's hold, for the stream's end line. */
     String queueSummary() { return show.queueSummary(); }
 
     String decoderName() { return decoder.name(); }
