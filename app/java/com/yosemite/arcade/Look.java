@@ -68,20 +68,19 @@ final class Look {
     /**
      * The TV-safe area (overscan). Many TVs zoom the picture a little and lose its edges, so on a TV everything that
      * must be seen or pressed (text, buttons, rows, bars, corner cards, toasts, camera tiles, the game menu, dialogs, the
-     * stream's stats) keeps SAFE_X design px from the left and right and SAFE_Y from the top and bottom: Google's TV
-     * guidance, 5% of 1920 x 1080. Backgrounds, backdrops, the game's picture and full-bleed art still fill the screen; a
+     * stream's stats) keeps SAFE_X design px from the left and right and SAFE_Y from the top and bottom. Measured on
+     * Michael's LG (2026-12-10, EdgeRulerActivity): it cuts 16 to 24 px on every side; 40 / 32 is that and a buffer.
+     * (0.27.49 took Google's 5%, 96 / 54: four times the cut, and every page lost room for it. The real fault then was
+     * one camera tile 14 px from the edge.) Backgrounds, backdrops, the game's picture and full-bleed art still fill the screen; a
      * row that scrolls sideways may run past it, its focused item inside (scrollIntoView). Phones and tablets keep their
      * own insets: safeX / safeY give a TV's floor only on a TV.
      * The safe line is a floor, never added to a margin a screen already has: what sits further in than it on a phone
      * stays where it is, and a button or row's own face (not the focus ring around it, Look.inset) lies on the line, not
      * the ring. Nothing gets an empty band wider than the safe area itself.
      */
-    static final int SAFE_X = 96, SAFE_Y = 54;
-    /**
-     * A TV page's hints bar (the keys along the bottom): a key (38 high) with 12 above it, its bottom on the safe area's
-     * bottom line; under it only the safe area itself (LibraryUi.hints).
-     */
-    static final int HINTS_H = SAFE_Y + 50;
+    static final int SAFE_X = 40, SAFE_Y = 32;
+    /** A TV page's hints bar (the keys along the bottom), its keys centred in it: well inside the safe area (LibraryUi.hints). */
+    static final int HINTS_H = 100;
     static final int SCROLL_TOP = 150, SCROLL_BOTTOM = 1080 - HINTS_H - 14; // the focused row stays inside these (design px)
 
     /** m design px from the left or right edge, at least SAFE_X on a TV. */

@@ -286,6 +286,8 @@ public class HomeActivity extends TvActivity {
         // test hook (debug mode only): --ez party true opens a party of this TV's own a few seconds in (the app
         // itself only starts one by inviting someone, and a test often has nobody to invite)
         if (getIntent().getBooleanExtra("party", false) && store.debug()) debugParty(new android.os.Handler(android.os.Looper.getMainLooper()), 0);
+        // test hook (debug mode only): --ez edges true shows coloured bands from every edge (how much this TV cuts off)
+        if (getIntent().getBooleanExtra("edges", false) && store.debug()) startActivity(new Intent(this, EdgeRulerActivity.class));
         finish();
     }
 

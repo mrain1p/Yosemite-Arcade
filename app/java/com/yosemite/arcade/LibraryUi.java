@@ -1111,12 +1111,12 @@ final class LibraryUi {
 
     /**
      * The bar along the bottom: key glyph + what it does, e.g. hints("OK","Open","Back","Leave"). Not focusable. Look.HINTS_H
-     * high: the keys stand on the TV-safe area's bottom line (Look.SAFE_Y), the bar's fill runs to the screen's edge.
+     * high, the keys centred in it (inside the TV-safe area), the bar's fill runs to the screen's edge.
      */
     View hints(String... pairs) {
         LinearLayout bar = new LinearLayout(a);
-        bar.setGravity(Gravity.BOTTOM); // (each item centres its key and words on the key)
-        bar.setPadding(px(Look.SAFE_X), Math.max(1, px(1)), px(Look.SAFE_X), px(Look.SAFE_Y));
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(px(Look.safeX(a, 96)), Math.max(1, px(1)), px(Look.safeX(a, 96)), 0);
         GradientDrawable line = new GradientDrawable();
         line.setColor(Look.HBAR_LINE);
         GradientDrawable body = new GradientDrawable();
@@ -1186,7 +1186,8 @@ final class LibraryUi {
         bar.setClipChildren(false);
         bar.setClipToPadding(false);
         // its items (60 high) sit in the middle of the 150, their top at 45: on a TV, down to the safe area's top line
-        bar.setPadding(px(96), Device.tv(a) ? px(2 * (Look.SAFE_Y - 45)) : 0, px(96), 0);
+        // if that is lower (it isn't at 32: the bar stays as designed)
+        bar.setPadding(px(96), Device.tv(a) ? px(2 * Math.max(0, Look.SAFE_Y - 45)) : 0, px(96), 0);
         int in = inset();
 
         ImageView logo = new ImageView(a);
