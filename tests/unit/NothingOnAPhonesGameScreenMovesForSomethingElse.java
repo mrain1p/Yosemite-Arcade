@@ -268,7 +268,8 @@ public final class NothingOnAPhonesGameScreenMovesForSomethingElse {
         float mid = p.picture[1] + p.picture[3] / 2;
         T.yes(Math.abs(p.zone[1] - mid) <= 1, "it starts where the lower screen does: " + p.zone[1] + " against " + mid);
         T.yes(Math.abs(p.zone[1] + p.zone[3] - foot(p)) <= 1, "and ends with the picture");
-        T.yes(p.note[2] <= p.zone[1], "the message strip stands above it");
+        int strip = GameLayout.dp(D, GameLayout.NOTE_DP);
+        T.yes(p.note[2] <= p.zone[1] || p.note[2] - strip >= p.zone[1] + p.zone[3], "the message strip never lies on it");
         in.chat = true;
         T.eq(null, GameLayout.plan(in).zone, "the chat open: no zone");
         in.chat = false;
@@ -277,6 +278,25 @@ public final class NothingOnAPhonesGameScreenMovesForSomethingElse {
         in.menu = false;
         in.touchOn = false;
         T.eq(null, GameLayout.plan(in).zone, "Touch off: no zone");
+    }
+
+    public static void testASwitchTouchZoneIsTheWholePictureAndTheStripKeepsOffIt() {
+        GameLayout.In in = upright(W, H, D, TOP, 420, WIDE);
+        in.touchScreen = StreamTouchPad.touchScreen("switch");
+        in.touchOn = true;
+        GameLayout.Plan p = GameLayout.plan(in);
+        T.yes(p.zone != null, "Touch on: a zone");
+        T.yes(Math.abs(p.zone[0] - p.picture[0]) <= 1 && Math.abs(p.zone[1] - p.picture[1]) <= 1, "from the picture's corner");
+        T.yes(Math.abs(p.zone[2] - p.picture[2]) <= 1 && Math.abs(p.zone[3] - p.picture[3]) <= 1, "as large as the picture");
+        int strip = GameLayout.dp(D, GameLayout.NOTE_DP);
+        T.yes(p.note != null && p.note[2] - strip >= p.zone[1] + p.zone[3], "a tall phone: the strip under the picture, off it");
+        same(GameLayout.plan(phone(WIDE)).picture, p.picture, "Touch on doesn't move the picture");
+        // a squat window where the picture reaches the controller: no room above the zone either, so no strip
+        GameLayout.In squat = upright(1080, 1500, D, 0, 420, WIDE);
+        squat.touchScreen = in.touchScreen;
+        squat.touchOn = true;
+        GameLayout.Plan q = GameLayout.plan(squat);
+        if (q.note != null) T.yes(q.note[2] <= q.zone[1] || q.note[2] - strip >= q.zone[1] + q.zone[3], "squat: never on the zone");
     }
 
     public static void testTheStreamsPictureIsPlacedSoTheGameIsWhereThePlanSays() {

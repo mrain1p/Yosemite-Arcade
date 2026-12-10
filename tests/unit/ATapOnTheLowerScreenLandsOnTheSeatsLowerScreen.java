@@ -1,10 +1,10 @@
 package com.yosemite.arcade;
 
 /**
- * Phone mode, DS / 3DS by finger: a finger on the lower screen of the picture goes to the seat as an absolute mouse
+ * Phone mode, DS / 3DS / Switch by finger: a finger on the lower screen of the picture goes to the seat as an absolute mouse
  * point on the same spot of the seat's display (StreamTouchPad.touchScreen, gameIn, desk). The seats draw the DS as
  * 256x384 (both screens, no gap) and the 3DS as a 400x240 top screen over a centred 320x240 lower one, each as large
- * as fits in the middle of a 16:9 display.
+ * as fits in the middle of a 16:9 display; the Switch fills it.
  */
 public class ATapOnTheLowerScreenLandsOnTheSeatsLowerScreen {
     private static final float WIDE = 16 / 9f;
@@ -33,9 +33,27 @@ public class ATapOnTheLowerScreenLandsOnTheSeatsLowerScreen {
         T.eq(new int[]{640, 540}, tap("3ds", .5f, .5f, 1280, 720), "720p: the middle");
     }
 
-    public static void testOnlyTheTwoTouchScreenConsolesHaveOne() {
+    public static void testASwitchIsTouchedAllOver() {
+        T.eq(new int[]{960, 540}, tap("switch", .5f, .5f, 1920, 1080), "the middle of a 16:9 desktop");
+        T.eq(new int[]{0, 0}, tap("switch", 0f, 0f, 1920, 1080), "its top left corner");
+        T.eq(new int[]{1919, 1079}, tap("switch", 1f, 1f, 1920, 1080), "its bottom right, kept on the display");
+        // a 4:3 desktop (a seat not yet resized) with the 16:9 game letterboxed in it: the game's own spot
+        int[] p = StreamTouchPad.desk(.5f, .25f, GameLayout.gameIn(16 / 9f, 4 / 3f), StreamTouchPad.touchScreen("switch"), 1024, 768);
+        T.eq(new int[]{512, 240}, p, "a quarter down the game: the 96 px bar above it, then 576 / 4");
+    }
+
+    public static void testAFingerOnTheFacesOwnControlsIsTheFaces() {
+        float[][] keep = {{0, 0, 100, 50}, {900, 400, 1000, 500}};
+        T.yes(StreamTouchPad.inAny(keep, 950, 450), "on a button: the face's");
+        T.yes(!StreamTouchPad.inAny(keep, 500, 300), "between them: the game's");
+        T.yes(!StreamTouchPad.inAny(keep, 100, 20), "right edge is outside");
+        T.yes(!StreamTouchPad.inAny(null, 1, 1), "no face laid out: the game's");
+    }
+
+    public static void testOnlyTheTouchScreenConsolesHaveOne() {
         T.yes(StreamTouchPad.touchScreen("nds") != null, "DS");
         T.yes(StreamTouchPad.touchScreen("3ds") != null, "3DS");
+        T.yes(StreamTouchPad.touchScreen("switch") != null, "Switch (only the games the seats run handheld listen)");
         T.eq(null, StreamTouchPad.touchScreen("nes"), "NES has none");
         T.eq(null, StreamTouchPad.touchScreen("wiiu"), "Wii U's GamePad screen is the seat's own layout, not this");
         T.eq(null, StreamTouchPad.touchScreen(null), "no console");
