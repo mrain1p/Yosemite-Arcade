@@ -1,11 +1,13 @@
 package com.yosemite.arcade;
 
 /**
- * How a streamed game came to be over when this screen didn't end it, in one place. Four ways arrive, in any order:
+ * How a streamed game came to be over when this screen didn't end it, in one place. These ways arrive, in any order:
  *  - a guest: the host's word in the room (with its party) or in the hangout ("game-over"), the room's session_ended,
  *    or RomM and the seat asked after the picture dropped;
  *  - your own game: a heartbeat's 404 or an ask after a drop (RomM calls it over), and my other device's word that it
- *    saved and quit it ("game-ended"), which comes a moment after RomM already calls it over.
+ *    saved and quit it ("game-ended"), which comes a moment after RomM already calls it over;
+ *  - your own game: its emulator stopped on the seat (EmulatorStop: no picture and no sound with the connection up),
+ *    while RomM still calls it running.
  * Each was its own flag with its own wait (hostOver, overElsewhere, savedElsewhere, overAsking...), and the orderings
  * between them took a dozen fixes in one day (review 2026-12-08, SM-K2). This decides, and keeps the one end that
  * waits for its word (waitWith); StreamGameOver shows it and finishes. Plain Java, main thread only.
@@ -13,7 +15,7 @@ package com.yosemite.arcade;
 final class GameEnd {
 
     /** RUNNING: nothing says it's over. The others: over, and how it was found. */
-    enum State { RUNNING, HOST_OVER, OWN_OVER, SAVED_ELSEWHERE }
+    enum State { RUNNING, HOST_OVER, OWN_OVER, SAVED_ELSEWHERE, STOPPED }
 
     /** What the caller does with an arrival. */
     enum Act { START, NOW, NOTHING }
@@ -105,6 +107,17 @@ final class GameEnd {
     boolean savedOnAnother(boolean heed) {
         if (!heed || state == State.SAVED_ELSEWHERE || state == State.HOST_OVER) return false;
         state = State.SAVED_ELSEWHERE;
+        waiting = false;
+        return true;
+    }
+
+    /**
+     * Your own game's emulator stopped on the seat (EmulatorStop). True: end it now (nothing to wait for: no word comes
+     * from anywhere); false: over already, or this screen is ending it anyway.
+     */
+    boolean stopped(boolean leftAlready) {
+        if (leftAlready || state != State.RUNNING) return false;
+        state = State.STOPPED;
         waiting = false;
         return true;
     }
