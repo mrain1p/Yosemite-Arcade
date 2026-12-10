@@ -200,6 +200,12 @@ final class Library {
     /** True once the server's stream list has been read (before that nothing should be called unplayable). */
     static boolean streamsKnown() { return streamed != null; }
 
+    /** The server's stream list has been read and is empty: it streams no console at all (no stream seats set up). */
+    static boolean streamsNothing() {
+        Set<String> s = streamed;
+        return s != null && s.isEmpty();
+    }
+
     static boolean isStreamed(String slug) {
         Set<String> s = streamed;
         return s != null && s.contains(slug);
