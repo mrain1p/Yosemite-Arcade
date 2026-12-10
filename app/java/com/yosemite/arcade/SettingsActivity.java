@@ -120,6 +120,7 @@ public class SettingsActivity extends TvActivity {
     }
 
     private String signInSeen; // active server + its code sign-in, as last shown
+    private int edgesBuilt; // the TV's safe line the frame was built to (Look.edges)
 
     private SettingsAbout about() { return (SettingsAbout) pages[ABOUT]; }
 
@@ -132,7 +133,13 @@ public class SettingsActivity extends TvActivity {
         if (signInSeen != null && !signInSeen.equals(now)) ServerCheck.forget();
         signInSeen = now;
         // reflect changes made on other screens (server edited, signed in, Play together switches)
-        renderBody(built ? focusedKey() : null, !built || getCurrentFocus() == null);
+        String was = built ? focusedKey() : null;
+        boolean noFocus = getCurrentFocus() == null;
+        // Screen edges moved a TV's safe line: the frame again (its hints bar, and the page's height above it)
+        int edges = Look.edges();
+        if (built && edges != edgesBuilt) buildFrame();
+        edgesBuilt = edges;
+        renderBody(was, !built || noFocus);
         built = true;
         resumed = true;
         if (section == PLAYERS && pageShown()) players.start();

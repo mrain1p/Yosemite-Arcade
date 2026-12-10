@@ -188,6 +188,15 @@ final class Store {
     void setMobileHeight(int h) { p.edit().putInt("mobileHeight", h == 1080 ? 1080 : 720).apply(); }
     void setHd1080(boolean on) { p.edit().putBoolean("hd1080", on).apply(); }
 
+    /** A TV: the safe line, design px from the sides and from the top and bottom (Screen edges; Look.SAFE_X / SAFE_Y). */
+    int edgeX() { return Look.edgeX(p.getInt("edgeX", Look.EDGE_X)); }
+    int edgeY() { return Look.edgeY(p.getInt("edgeY", Look.EDGE_Y)); }
+    /** Keeps the line and puts it in force (Look.setEdges): screens built from now on keep to it. Main thread. */
+    void setEdges(int x, int y) {
+        p.edit().putInt("edgeX", Look.edgeX(x)).putInt("edgeY", Look.edgeY(y)).apply();
+        Look.setEdges(x, y);
+    }
+
     boolean bridge() { return p.getBoolean("bridge", true); }
     void setBridge(boolean on) { p.edit().putBoolean("bridge", on).apply(); bump(); }
 

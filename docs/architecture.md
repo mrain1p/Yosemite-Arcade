@@ -106,8 +106,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
     One primary (purple) action per screen; green means live people; red means something is lost; focus is a white
     ring.
     **A TV keeps to its safe area.** Many TVs zoom the picture (overscan) and cut its edges, so on a TV everything that
-    must be seen or pressed stays `Look.SAFE_X` (96) design px from the sides and `Look.SAFE_Y` (54) from the top and
-    bottom: text, buttons, rows, the top bar, the hints bar's keys (`Look.HINTS_H`), corner cards, toasts, the scan card,
+    must be seen or pressed stays `Look.SAFE_X` (40 by default) design px from the sides and `Look.SAFE_Y` (32) from the
+    top and bottom (the player can move the line for their TV: Settings › Streaming & picture › Screen edges,
+    `ScreenEdgesActivity`; the values in force, and the hints bar's height that follows them, are set only by
+    `Look.setEdges`, at the process's start and on Save, and are never copied into another static): text, buttons, rows, the top bar, the hints bar's keys (`Look.HINTS_H`), corner cards, toasts, the scan card,
     camera tiles (`CameraPlace.onTv`), the game menu, corner dialogs, the stream's stats. A margin from an edge is
     `Look.safeX` / `safeY` (the TV's floor on a TV only; phones and tablets keep their own). Backgrounds, backdrops, the
     game's picture and full-bleed art still fill the screen; a row that scrolls sideways may run past it, its focused
