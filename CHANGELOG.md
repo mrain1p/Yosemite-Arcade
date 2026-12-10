@@ -2,6 +2,14 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.70 (2026-12-10)
+
+**Switching servers closes the old server's pages.** With two servers saved, switching from the gear on Search, or over a game's page, left the old server's games on screen, and a press there acted on a different game on the new server. Those pages now close and the library shows the server you switched to.
+
+**A game that doesn't start gives its console back.** After "The game didn't start in time" the console stayed taken for as long as that page was open, and Try again only said the game was still starting. The console is freed at once now.
+
+**Smaller fixes.** "Save and quit it" for a game running on another device tells the people who joined that it's over only once it really is. A phone on the home Wi-Fi page that loses the TV for a moment gets its own player spot back when you tap Play, instead of a new one.
+
 ## 0.27.69 (2026-12-10)
 
 **Touch a Switch or 3DS game right on the picture.** When you play on your phone, the controller no longer has a touch pad and Touch key; the Switch controller is back to its smaller size, so the game gets more room. To touch the game, tap the hand button in the top row and touch the picture itself. It stays off until you turn it on. A phone used as a controller beside a TV keeps its touch pad, since there's no picture on it to touch.

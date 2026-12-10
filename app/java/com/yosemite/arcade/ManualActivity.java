@@ -39,6 +39,7 @@ import java.io.InputStream;
  * as wide as the screen; a turn keeps the page you were on and never fetches the manual again.
  */
 public class ManualActivity extends TvActivity {
+    @Override protected boolean ofOneLibrary() { return true; }
 
     static final String EXTRA_URL = "url", EXTRA_TITLE = "title";
     private static final float MAX_ZOOM = 4f, RENDER = 2f;

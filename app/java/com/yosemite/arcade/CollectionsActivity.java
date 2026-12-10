@@ -30,6 +30,7 @@ import java.util.Locale;
  * (board CollectionsAll). A banner opens its games.
  */
 public class CollectionsActivity extends TvActivity {
+    @Override protected boolean ofOneLibrary() { return true; }
 
     private static final String X_TYPE = "type", X_TITLE = "title";
     private static final int COLS = 4;
