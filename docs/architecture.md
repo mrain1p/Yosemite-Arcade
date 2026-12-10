@@ -299,6 +299,20 @@ These are the invariants. A change that breaks one is wrong even when it works.
   off while it decodes nothing (`StreamActivity.restPace`), since it caps everyone's picture; a pace is decided and
   sent in one step (`VideoPipe.paceSay`). A `LOST_FRAME` or a keyframe acts on the encoder every viewer shares, so
   they are kept for real losses. A new picture size tells the screen (`Listener.onSize`).
+  **How a decoded frame reaches the screen** (`FrameShow`): the screen takes a frame at a cut-off once per refresh, and
+  of two handed over before the same cut-off it shows only the newer (Android reports the other neither shown nor
+  dropped). Smooth hands over one frame per refresh from a line of at most two (about 20 ms). Lowest delay hands each
+  over the moment it is decoded, with one exception (`FrameHold`, plain Java): the second of two that came for the same
+  refresh waits until just after the first one's cut-off and is shown one refresh later instead of being lost. Never
+  more than one waits, never longer than that refresh (a newer frame takes its place; the waiting one counts as
+  dropped). A frame alone at its refresh never waits, so nothing is added while frames come evenly. A held frame can
+  make the next even one meet it, and so on: that line is kept only while arrivals still bunch (one within 250 ms),
+  then the next frame goes at once and the screen lets the held one go (counted). The cut-off is the screen's own
+  word: Android 13's frame-timeline deadline, before that the display's presentation deadline and app vsync offset,
+  taken 1.5 ms later than said (judged late it costs a short wait, judged early nothing is gained or lost); a device
+  that says neither holds nothing. The Detailed stats say `lowest delay, N held`; the end line says what was held and
+  let go. Measured on the Streamer (2026-12-10, Wi-Fi): frames came in pairs 28 ms then 5 ms apart for seconds at a
+  time and Lowest delay showed 30 of 60.
 - `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue; asks
   again for the fast output when it got the shared one (`tryFast`, `Store.fastSoundSeen`); an engine that stops by
   itself says so (`died`) and is replaced.

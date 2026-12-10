@@ -21,6 +21,8 @@ class VideoStats {
     volatile long decodeUsSum, decodeCount, decodeUsMax;
     /** Handed to the screen; dropped decoded (a newer one came first); a 30 fps game's copies left out. */
     volatile long framesReleased, framesDropped, repeatsSkipped;
+    /** Lowest delay: frames held a refresh (two came for one), and of those the ones Android reported shown. */
+    volatile long framesHeld, heldShown;
     /** What Android reports as really rendered (OnFrameRenderedListener). */
     volatile long framesShown;
 }
