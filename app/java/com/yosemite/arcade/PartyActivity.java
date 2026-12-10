@@ -45,6 +45,9 @@ public class PartyActivity extends TvActivity {
     private boolean resumed;                  // in front: only then is the page built (onResume builds it anyway)
     private boolean askingMedia;              // Android's mic / camera question is up: not a leaving of this screen
     private final Runnable refresh = () -> { if (alive() && resumed) render(); };
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    /** The chat's lines on the page now, with what each says (the clock below keeps their times true). */
+    private final Map<TextView, String[]> chatShown = new HashMap<>();
     private int pickTab = -1;                 // 0 suggested, 1 good for N, 2 your recent, 3 search; -1: not chosen yet
     private List<Library.Game> found;         // the last search (null: none yet)
     private String query = "";
@@ -134,6 +137,7 @@ public class PartyActivity extends TvActivity {
     @Override
     protected void onPause() {
         resumed = false;
+        main.removeCallbacks(chatTimes); // (the times are brought up to date when the page is drawn again)
         // still in the party and really leaving (not our own mic or camera question, not a rotation): the next
         // screen to come up asks for notifications, this one included when Home or a game comes first
         if (Party.in() && !askingMedia && !isChangingConfigurations()) PartyService.leftPartyScreen = true;
@@ -184,6 +188,7 @@ public class PartyActivity extends TvActivity {
         if (picks != null) picksScroll = picks.getScrollX();
         ids = new HashMap<>();
         tiles.clear();
+        chatShown.clear();
         root.removeAllViews();
         page = new FrameLayout(this);
         page.setClipChildren(false);
@@ -219,6 +224,7 @@ public class PartyActivity extends TvActivity {
             hs.post(() -> hs.scrollTo(x, 0));
         }
         page.post(this::sendCards);
+        chatClock();
     }
 
     // ---- upright on a phone --------------------------------------------------------------------------
@@ -264,6 +270,7 @@ public class PartyActivity extends TvActivity {
         final boolean atEnd = mid != null && mid.getChildCount() > 0 && midY + mid.getHeight() >= mid.getChildAt(0).getHeight() - ui.px(8);
         ids = new HashMap<>();
         tiles.clear();
+        chatShown.clear();
         for (int i = root.getChildCount() - 1; i >= 0; i--) if (root.getChildAt(i) != sayBar) root.removeViewAt(i);
         page = new FrameLayout(this);
         page.setClipChildren(false);
@@ -328,6 +335,7 @@ public class PartyActivity extends TvActivity {
         final android.widget.ScrollView m = mid;
         m.post(() -> { if (atEnd) m.fullScroll(View.FOCUS_DOWN); else m.scrollTo(0, midY); }); // reading the chat's end: stays there
         page.post(this::sendCards);
+        chatClock();
         backBar(); // (the host changed: the name on it)
     }
 
@@ -501,6 +509,7 @@ public class PartyActivity extends TvActivity {
         for (String[] c : all) {
             TextView l = ui.text("", 18, Look.TEXT, 400);
             l.setText(chatLine(c, now));
+            chatShown.put(l, c);
             Look.lineHeight(l, 1.3f);
             LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (box.getChildCount() > 0) ll.topMargin = ui.px(10);
@@ -1047,6 +1056,7 @@ public class PartyActivity extends TvActivity {
         for (int i = Math.max(0, all.size() - most); i < all.size(); i++) {
             TextView l = TogetherUi.one(ui, "", 18, Look.TEXT, 400);
             l.setText(chatLine(all.get(i), now));
+            chatShown.put(l, all.get(i));
             LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(22));
             if (lines.getChildCount() > 0) ll.topMargin = ui.px(9);
             lines.addView(l, ll);
@@ -1079,6 +1089,29 @@ public class PartyActivity extends TvActivity {
         ids.put(say, "say");
         TogetherUi.put(ui, page, say, x + 20, y + h - 18 - 50, w - 40, 50, true);
     }
+
+    /**
+     * The times beside the chat's lines ("now", "7 min") keep up while the page is in front: redrawn when the first of
+     * them would read differently (ChatLog.nextChange, at most a minute away), never in the background (onPause stops
+     * it; drawing the page starts it again). Only the lines' text changes, the rest of the page stays as it is.
+     */
+    private void chatClock() {
+        main.removeCallbacks(chatTimes);
+        if (!resumed) return;
+        long in = ChatLog.nextChange(chatShown.values(), System.currentTimeMillis());
+        if (in > 0) main.postDelayed(chatTimes, in);
+    }
+
+    private final Runnable chatTimes = () -> {
+        if (!alive() || !resumed) return;
+        // by finger a line that grows by a character could wrap and move the page: not under a finger (rule 13)
+        afterHandsOff("chat times", () -> {
+            if (!alive() || !resumed) return;
+            long now = System.currentTimeMillis();
+            for (Map.Entry<TextView, String[]> e : chatShown.entrySet()) e.getKey().setText(chatLine(e.getValue(), now));
+            chatClock();
+        });
+    };
 
     /** A chat line: the name in its seat's colour, what was said, and how long ago it was first seen here. */
     private CharSequence chatLine(String[] c, long now) {
@@ -1429,6 +1462,10 @@ public class PartyActivity extends TvActivity {
         s.setFocusable(false); // an empty row (only words in it) must not take the focus itself: no ring, OK does nothing
         s.setFadingEdgeLength(0);
         s.setClipToPadding(false);
+        // the page doesn't clip its children (focus rings, lifted tiles): covers scrolled off the row's left end would
+        // draw over the people and the chat beside it. The row keeps them inside itself; its padding holds the rings.
+        s.setOutlineProvider(android.view.ViewOutlineProvider.BOUNDS);
+        s.setClipToOutline(true);
         s.setPadding(left, ui.px(18), right, ui.px(10));
         LinearLayout row = new LinearLayout(this);
         row.setClipChildren(false);
@@ -1447,6 +1484,7 @@ public class PartyActivity extends TvActivity {
             if (i == 3) askSearch(); else fillPicks(true);
         });
         for (int i = 0; i < seg.getChildCount(); i++) ids.put(seg.getChildAt(i), "tab" + i);
+        pickSeg = seg;
         return seg;
     }
 
@@ -1458,6 +1496,7 @@ public class PartyActivity extends TvActivity {
         boolean wasHere = had != null && isIn(had, row);
         row.removeAllViews();
         firstPick = null;
+        pickBoxes.clear();
         int n = Math.max(2, Party.members.size());
         List<Library.Game> games = new ArrayList<>();
         String empty;
@@ -1526,6 +1565,7 @@ public class PartyActivity extends TvActivity {
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) c.getLayoutParams();
             if (i > 0) lp.leftMargin = ui.px(26);
             row.addView(c, lp);
+            pickBoxes.add(box);
             if (i == 0) firstPick = box;
         }
         linkPicks();
@@ -1537,15 +1577,39 @@ public class PartyActivity extends TvActivity {
      * Right from GG to the first cover (Android's own search would pick the Seat 4 tile, which overlaps more).
      */
     private void linkPicks() {
+        upFromPicks();
         View gg = find(page, "q3");
         if (gg == null || firstPick == null) return;
-        if (firstPick.getId() == View.NO_ID) firstPick.setId(View.generateViewId());
-        if (gg.getId() == View.NO_ID) gg.setId(View.generateViewId());
-        firstPick.setNextFocusLeftId(gg.getId());
-        gg.setNextFocusRightId(firstPick.getId());
+        firstPick.setNextFocusLeftId(idOf(gg));
+        gg.setNextFocusRightId(idOf(firstPick));
+    }
+
+    /**
+     * Up goes by rows (covers, then the tabs above them, then the game's button): Up from a cover goes to the open
+     * tab, and Up from a tab to Start for everyone (Join the game, I'm ready), else to Invite in the header. Android's
+     * own search took the seat tiles on the left, a few pixels nearer than the tabs and the button, so Start for
+     * everyone could not be reached from the covers.
+     */
+    private void upFromPicks() {
+        if (pickSeg == null || pickBoxes.isEmpty()) return;
+        List<View> tabs = new ArrayList<>();
+        for (int i = 0; i < pickSeg.getChildCount(); i++) if (pickSeg.getChildAt(i).isFocusable()) tabs.add(pickSeg.getChildAt(i));
+        if (tabs.isEmpty()) return;
+        View open = tabs.get(Math.max(0, Math.min(tabs.size() - 1, pickTab)));
+        for (View box : pickBoxes) box.setNextFocusUpId(idOf(open));
+        View go = null;
+        for (String k : new String[]{"start", "follow", "ready", "invite"}) if (go == null) go = find(page, k);
+        if (go != null) for (View t : tabs) t.setNextFocusUpId(idOf(go));
+    }
+
+    private static int idOf(View v) {
+        if (v.getId() == View.NO_ID) v.setId(View.generateViewId());
+        return v.getId();
     }
 
     private View firstPick;
+    private LinearLayout pickSeg;                       // Pick a game's tabs
+    private final List<View> pickBoxes = new ArrayList<>(); // the covers in the row now
 
     /** Host: up next. Others: a suggestion (on the party's Suggested list, and in the chat). */
     private void choose(Library.Game g) {

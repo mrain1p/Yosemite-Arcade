@@ -44,6 +44,25 @@ final class ChatLog {
         return min < 1 ? "now" : min < 60 ? min + " min" : (min / 60) + " h";
     }
 
+    /**
+     * How long until the first of these lines' times (saidAgo) reads differently: the next whole minute of a line under
+     * an hour old, the next whole hour of an older one; at most a minute, at least a second. 0: none would change (no
+     * lines, or none with a time). The party screen redraws the times then, while it is in front.
+     */
+    static long nextChange(java.util.Collection<String[]> lines, long now) {
+        long soonest = 0;
+        if (lines != null) for (String[] l : lines) {
+            if (l == null || l.length < 3) continue;
+            long at;
+            try { at = Long.parseLong(l[2]); } catch (NumberFormatException notATime) { continue; }
+            long age = Math.max(0, now - at);
+            long step = age < 3600_000L ? 60_000L : 3600_000L;
+            long in = step - age % step;
+            if (soonest == 0 || in < soonest) soonest = in;
+        }
+        return soonest == 0 ? 0 : Math.max(1000, Math.min(60_000, soonest));
+    }
+
     static final class Talk {
         String key = "", title = "";
         long lastRead;
