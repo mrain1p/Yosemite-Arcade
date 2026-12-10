@@ -186,13 +186,13 @@ RomM never lets an account join its own session. Testing a join needs a second a
   Eden takes a click on its window as a touch (`touchscreen_enabled=true`, `mouse_enabled=false`), docked too; a
   handheld-only game docked keeps a "remove your system from the dock" banner over the top (skill `arcade-server`).
 - What acts on whom (read from the seat's stream server, its log and its own web client, 2026-12-06):
-  - `STOP_VIDEO` pauses only the socket that sends it. From a viewer (`PadSeat`, `ExtraSeat`): its own feed. From the
+  - `STOP_VIDEO` pauses only the socket that sends it. From a viewer (`PadSeat`): its own feed. From the
     controller (the host) with viewers attached: the controller's feed, the capture keeps running for the others.
     From the controller alone: the stream stops.
   - Backpressure is judged per display from the acks of the clients that are being sent frames. A paused client is
     sent none, so its missing `CLIENT_FRAME_ACK`s don't count.
   - `STOP_AUDIO` is the controller's alone: from a viewer the seat refuses it (`DENIED unauthorized message from
-    viewer ...: STOP_AUDIO`, seen live 2026-12-10). So a seat connection (`SeatLink`: `PadSeat`, `ExtraSeat`) takes in
+    viewer ...: STOP_AUDIO`, seen live 2026-12-10). So a seat connection (`SeatLink`: `PadSeat`) takes in
     the game's sound, about 16 KB/s, and drops it: the TV plays it from its own connection. Nothing in the protocol
     stops it for one viewer.
   - `START_VIDEO` exists. From a viewer it sends a reset and a keyframe on the shared encoder, so every viewer gets
@@ -210,15 +210,31 @@ RomM never lets an account join its own session. Testing a join needs a second a
   alone, sends `STOP_VIDEO` and stops acking. By the facts above a host could pause too, but that is not yet checked
   live. Coming back always opens a new connection (no `START_VIDEO` relied on).
 - Seats: `AUTH_SUCCESS` / `ROLE_UPDATE {role, slot}` (`slot` a number or a list, 1-based; read in one place,
-  `StationApi.slots`). The server holds **one gamepad slot per member** and
-  refuses any other index (`DENIED gamepad input ... does not match slot N` in the seat's log). The app keeps
-  each running player on the seat it plays on (`StreamInput.seatMap`), fills free seats in order for new players,
-  and opens an `ExtraSeat` (a participant of its own)
-  for each extra local player. `ExtraSeat` and `PadSeat` share one stream connection for a seat of their own
-  (`SeatLink`: the token, `STOP_VIDEO`, the slot, one connection at a time; a replaced one's lines are dropped). **No `js,` message goes out before the first seat message** (`StreamInput.seated`):
-  pads are announced once the seat is known. A host that gets no readable seat within 3 s takes every index.
-  A host told `slot: null` on a server that once gave a host a slot of its own (`Store.hostHoldsSlot`) gave its
-  slot to a guest (a phone took player 1): it holds none, and its players get extra seats.
+  `StationApi.slots`). A member holds none, one or **several** gamepad slots, and the server refuses any other index
+  (`DENIED gamepad input from ...: js,h,1 is not for a slot it holds` in the seat's log). A `js,` message's index is the
+  stream's gamepad index (slot - 1) whichever of its slots it is. The app keeps each running player on the seat it
+  plays on (`StreamInput.seatMap`) and fills free seats in order for new players. **No `js,` message goes out before
+  the first seat message** (`StreamInput.seated`): pads are announced once the seat is known. A host that gets no
+  readable seat within 3 s takes every index. A host told `slot: null` on a server that once gave a host a slot of its
+  own (`Store.hostHoldsSlot`) gave its slot to a guest (a phone took player 1): it holds none, and its players ask for
+  slots as below.
+- **The host's extra local players share its connection.** In the room, the controller (the host) sends
+  `{"action": "assign_slot", "viewer_public_id": <our own publicId, the controller line's>, "slot": N}` with the lowest
+  N nobody in the room holds (`RoomLink.claimOwn`); the stream socket answers within milliseconds with
+  `ROLE_UPDATE,{"role":"controller","slot":[1,2]}`, the room with `gamepad_change` ("Gamepad 2 was assigned to
+  Controller.", ignored) and a `state_update` whose controller line has `"slot": [1, 2]`. `{"action": "release_slot",
+  "slot": N}` (controller only; frees slot N from whoever holds it, its holder keeps the others) gives one back:
+  `ROLE_UPDATE` with the shorter list, and the seat lets that pad go itself (`disassociated from persistent virtual
+  gamepad slot 1`), so the app sends no `js,d` there. On this server `assign_slot` **adds** a slot beside those held
+  and first takes it from whoever had it: the app sends it only for a free slot and never moves a player with it
+  (`null` first would be the way). The slots belong to the controller's token: they outlive its stream socket
+  (the next `AUTH_SUCCESS` says `"slot":[1,2]`) and its room socket (a viewer's slots go when its room socket closes;
+  the controller's stay). When it holds several, a slot added or given back doesn't touch the pads on the others
+  (seat log: `slot change: 1 -> [1,2]` leaves pad 0 associated). When to ask and give back: `docs/architecture.md`,
+  `StreamInput`. Proven on seat 2 without the app, 2026-12-10: both pads moved in `sdl_watch.py`, no `DENIED` until
+  a press on the released slot; then in the app on the TV and the phone emulator: one `connected (token` per
+  device, `1 -> [1,2]`, three pads on one connection, `[1,2] -> 1` 30 s after a player left, a guest seated as player 3.
+  The phone page and `PadSeat` (other devices) still take seats of their own.
 - The remote's fallback pad: while no controller, phone or finger pad plays on a TV, its remote's first game key
   announces a plain pad (`js,c,0` named "Gamepad", lazily) on the TV's own seat. The moment someone there drives
   player 1 (with a seat list: anyone there; with every index ours: a player on slot 0), or a guest holds player 1, it
@@ -311,8 +327,8 @@ go through this table again then.
 - Media frames on the room socket: `[8-byte id][type]...`: 1 VP8 (+ key byte), 2 Opus 48 kHz mono, 3 config,
   4 PCM16 16 kHz. `audio_state` / `video_state`, `keyframe_request`. The room sends every member's media to every
   member: there is no way to ask for none, and a member that leaves the room loses its slot (read from the seat's
-  `room.py`, 2026-12-09). So an `ExtraSeat`'s room socket takes in everyone's voices and cameras and drops them
-  (one camera and one voice: about 7 KB/s, 2026-12-10).
+  `room.py`, 2026-12-09). So a controller phone's room socket (`PadSeat`) takes in everyone's voices and cameras and
+  drops them (one camera and one voice: about 7 KB/s, 2026-12-10).
 - Five frame types of our own ride the same relay (the server passes any type on; RomM's web player ignores
   them). `0x50` from a TV (host or guest: every TV in the game sends it), id all zero:
   `[flags][open][TV number hi][lo]`, open 1 while that TV's game menu is open, repeated every 0.7 s while it is, once per number the TV answers to (kept numbers too);

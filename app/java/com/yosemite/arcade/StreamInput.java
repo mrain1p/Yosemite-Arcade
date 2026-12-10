@@ -14,6 +14,11 @@ import java.nio.charset.StandardCharsets;
  * pad plays here do its D-pad and OK move this TV's own seat (player 1's D-pad and A, as a plain "Gamepad"), so a TV
  * with only its remote is not stuck; the moment someone here drives player 1 (p1Taken) that fallback pad leaves the
  * game (dropFallback).
+ *
+ * Every player here plays on this one connection. The stream server gives a connection one or more gamepad slots
+ * (AUTH_SUCCESS / ROLE_UPDATE, setAllowed) and refuses the rest; on the host's TV a player beyond them gets one more
+ * slot for this same connection, asked of our room (OwnRoom.claim: assign_slot with our own publicId), and a slot no
+ * player here has used for a while is given back (OwnRoom.release: release_slot). The books are OwnSlots'.
  */
 final class StreamInput implements PadBridge.Direct {
     private static final int BUTTONS = 17, AXES = 4;
@@ -36,21 +41,26 @@ final class StreamInput implements PadBridge.Direct {
     private int[] allowed;
     /** Stream index per local slot (-1 = no seat for it). Identity when every index is ours. */
     private int[] map = identity();
-    /** Which connection carries each local slot: null = ours, else an extra seat. */
-    private ExtraSeat[] via = new ExtraSeat[PadBridge.SLOTS];
     private final String[] extName = new String[PadBridge.SLOTS];
     private PadBridge lastPads;
-    /** Host only: opens extra seats for players beyond our own seat (null = we can't, e.g. as a guest). */
-    interface Seats { ExtraSeat open(String name); }
-    private Seats seatMaker;
-    private final java.util.List<ExtraSeat> extras = new java.util.ArrayList<>();
+    /**
+     * Host only: our stream room, where this connection takes one more gamepad slot or gives one back. Null as a guest:
+     * a guest's slots are the host's to give. Called holding this object's lock: post, don't wait.
+     */
+    interface OwnRoom {
+        /** One more slot for this connection, for a player here (forWhom: their name); answered by claimAnswer. */
+        void claim(String forWhom);
+        /** Give this slot (1-based) of ours back: no player here uses it. */
+        void release(int slot);
+    }
+    private OwnRoom ownRoom;
+    private final OwnSlots own = new OwnSlots();
     private boolean forceRemap;
     /**
      * False until the stream server has named our seat (AUTH_SUCCESS / ROLE_UPDATE, setAllowed): no pad message goes
      * out before, because it would go on this TV's own numbering, which a guest's seat refuses (rule 10).
      */
     private boolean seated;
-    private static final long EXTRA_IDLE_MS = 30_000;
     /** The game's player number (1-based) each local slot last had, 0 = none yet: kept after it leaves, for "left". */
     private final int[] lastSeat = new int[PadBridge.SLOTS];
     /** Called (holding this object's lock: post, don't wait) when a local slot's game seat changed. */
@@ -66,36 +76,19 @@ final class StreamInput implements PadBridge.Direct {
 
     private boolean active(int s) { return external[s] || (lastPads != null && lastPads.present(s)); }
 
-    /** Host: lets players beyond our own seat get seats of their own. Carries over extra seats already open. */
-    synchronized void setSeatMaker(Seats maker, java.util.List<ExtraSeat> open) {
-        seatMaker = maker;
-        if (open != null) for (ExtraSeat e : open) if (!extras.contains(e)) extras.add(e);
-    }
+    /** Host: players beyond the slots this connection holds get one more from our room (null: never, as a guest). */
+    synchronized void setOwnRoom(OwnRoom room) { ownRoom = room; }
 
-    /** Extra seats this TV holds now (to keep them across a reconnect, and to close them at the end). */
-    synchronized java.util.List<ExtraSeat> extraSeats() { return new java.util.ArrayList<>(extras); }
-
-    /** An extra seat got its player slot, lost it, or reconnected: announce everything again. */
-    synchronized void seatChanged() {
-        // only the pads on that seat are announced again (its index changes, or it went -1 while reconnecting)
-        if (lastPads != null) onPadsChanged(lastPads); else remap();
-    }
-
-    /** An extra seat couldn't be had: forget it (the player stays without a seat until something changes). */
-    synchronized void seatFailed(ExtraSeat e) {
-        extras.remove(e);
-        e.stop();
-        noSeatUntil = android.os.SystemClock.uptimeMillis() + NO_SEAT_MS;
-    }
-
-    /** After a refused extra seat none is asked for until this time, or until a guest's seat came free. */
-    private long noSeatUntil;
-    private static final long NO_SEAT_MS = 60_000;
+    /** The room's answer to OwnRoom.claim: the slot asked for (ROLE_UPDATE follows), 0 every slot taken, -1 not now. */
+    synchronized void claimAnswer(int got) { own.answer(got, android.os.SystemClock.uptimeMillis()); }
 
     /** Host: a guest gave a seat back: a player here who was refused one may ask again. */
-    synchronized void seatFreed() { noSeatUntil = 0; }
+    synchronized void seatFreed() { own.freed(); }
 
-    /** Host only: the 1-based slots this TV plays now (our seat when someone plays here, plus extra seats). */
+    /** Host: the room's list changed (each state update): a player still waiting for a slot asks again. */
+    synchronized void roomChanged() { if (remap() && lastPads != null) onPadsChanged(lastPads); }
+
+    /** Host only: the 1-based slots this TV plays now (every slot this connection holds, while someone plays here). */
     synchronized java.util.Set<Integer> heldSlots() {
         java.util.Set<Integer> out = new java.util.HashSet<>();
         int[] a = allowed;
@@ -107,14 +100,6 @@ final class StreamInput implements PadBridge.Direct {
         for (int s = 0; s < PadBridge.SLOTS; s++) any |= active(s);
         if (!any) return out; // nobody plays here (the remote is no player): a phone may take player 1
         for (int i : a) out.add(i + 1);
-        for (ExtraSeat e : extras) if (e.index >= 0) out.add(e.index + 1);
-        return out;
-    }
-
-    /** The 1-based slots our extra seats hold (they're this TV, not guests). */
-    synchronized java.util.Set<Integer> extraSlots() {
-        java.util.Set<Integer> out = new java.util.HashSet<>();
-        for (ExtraSeat e : extras) if (e.index >= 0) out.add(e.index + 1);
         return out;
     }
 
@@ -160,82 +145,99 @@ final class StreamInput implements PadBridge.Direct {
      * Under a seat list a controller or phone already playing keeps the seat it plays on, so someone joining or
      * leaving moves nobody onto another character. The others fill our free seats in order, whatever player number
      * they are remembered as: a lone controller kept as player 2 still drives the one seat the server gave us. Players
-     * beyond our seats get extra seats (host only). With nobody here the first seat stays mapped: it is this TV's own
-     * seat, which the remote's fallback pad moves (it holds no seat of its own).
-     * When our own seat list changed (setAllowed), the old seats aren't found and everyone fills the new ones in order.
+     * beyond our seats wait for one more slot of this connection (host only: OwnRoom.claim, one at a time; a guest's
+     * stay without). With nobody here the first seat stays mapped: it is this TV's own seat, which the remote's fallback
+     * pad moves (it holds no seat of its own).
+     * When our own seat list changed (setAllowed), a player whose seat is still in it keeps it; the others fill the
+     * free ones in order.
      */
-    private int[] seatMap(ExtraSeat[] carrier) {
+    private int[] seatMap() {
         int[] a = allowed;
         if (a == null) return identity();
         int[] m = new int[PadBridge.SLOTS];
         java.util.Arrays.fill(m, -1);
         boolean[] ownUsed = new boolean[a.length];
-        java.util.Set<ExtraSeat> xUsed = new java.util.HashSet<>();
         // 1. a player already in the game keeps its seat
         for (int s = 0; s < PadBridge.SLOTS; s++) {
-            if (!active(s)) continue;
-            ExtraSeat v = via[s];
-            if (v != null) {
-                if (extras.contains(v) && xUsed.add(v)) { carrier[s] = v; m[s] = v.index; }
-            } else if (map[s] >= 0) {
-                for (int k = 0; k < a.length; k++) if (a[k] == map[s] && !ownUsed[k]) { ownUsed[k] = true; m[s] = a[k]; break; }
-            }
+            if (!active(s) || map[s] < 0) continue;
+            for (int k = 0; k < a.length; k++) if (a[k] == map[s] && !ownUsed[k]) { ownUsed[k] = true; m[s] = a[k]; break; }
         }
-        // 2. the rest take our own free seats first, then free extra seats, then new ones
+        // 2. the rest take our free seats in order; the first left over asks for one more (host)
+        String waiting = null;
         for (int s = 0; s < PadBridge.SLOTS; s++) {
-            if (!active(s) || m[s] >= 0 || carrier[s] != null) continue;
+            if (!active(s) || m[s] >= 0) continue;
             int k = 0;
             while (k < a.length && ownUsed[k]) k++;
             if (k < a.length) { ownUsed[k] = true; m[s] = a[k]; continue; }
-            if (seatMaker == null) continue;
-            ExtraSeat e = null;
-            for (ExtraSeat x : extras) if (!xUsed.contains(x)) { e = x; break; }
-            if (e == null) {
-                // (asked on every remap, so on every button press: a refusal stands for a while)
-                if (android.os.SystemClock.uptimeMillis() < noSeatUntil) continue;
-                e = seatMaker.open(nameOf(s));
-                if (e == null) continue;
-                extras.add(e);
-            }
-            xUsed.add(e);
-            carrier[s] = e;
-            m[s] = e.index; // -1 until the room seats it
+            if (waiting == null) waiting = nameOf(s);
         }
         boolean any = false;
-        for (int s = 0; s < PadBridge.SLOTS; s++) any |= active(s);
+        java.util.Set<Integer> used = new java.util.HashSet<>();
+        for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) { any = true; if (m[s] >= 0) used.add(m[s] + 1); }
         if (!any && a.length > 0) m[0] = a[0];
-        if (xUsed.size() < extras.size() && !trimPending && !closed) { trimPending = true; main.postDelayed(trimTask, EXTRA_IDLE_MS); }
+        if (ownRoom != null && !closed) {
+            long now = android.os.SystemClock.uptimeMillis();
+            own.seen(a, used, now);
+            // (seatMap runs on every press: OwnSlots lets one ask out at a time, and none for a while after "all taken";
+            // a player still waiting asks again when that is over, presses or not)
+            if (waiting != null) {
+                if (own.mayAsk(now)) { own.asked(now); ownRoom.claim(waiting); }
+                askLater(now);
+            }
+            letGoLater(now);
+        }
         return m;
     }
 
-    private boolean trimPending, closed;
-    private final Runnable trimTask = this::trimExtras;
+    private boolean letGoPending, askPending, closed;
+    private final Runnable letGoTask = this::letGo;
+    private final Runnable askTask = this::askAgain;
+
+    /** A player waits for a slot: look again when the next ask may go (no answer came, or "all taken" is over). */
+    private void askLater(long now) {
+        long at = own.nextAsk();
+        if (at < 0 || askPending || closed) return;
+        askPending = true;
+        main.postDelayed(askTask, Math.max(0, at - now));
+    }
+
+    private synchronized void askAgain() {
+        askPending = false;
+        if (!closed) roomChanged();
+    }
+
+    /** The next slot to give back, checked when it is due (OwnSlots.nextLetGo). */
+    private void letGoLater(long now) {
+        long at = own.nextLetGo();
+        if (at < 0 || letGoPending || closed) return;
+        letGoPending = true;
+        main.postDelayed(letGoTask, Math.max(0, at - now));
+    }
 
     /**
-     * This input is done: a new connection's input took over (with the same extra seats) or the game ended. Its trim
-     * still waiting must not judge the seats by this input's old players and stop one the new input uses (SP-D2).
+     * This input is done: a new connection's input took over (the slots stay with our connection's token, so the new
+     * one is told them in its AUTH_SUCCESS) or the game ended. Its check still waiting must not judge the slots by this
+     * input's old players and give back one the new input uses (SP-D2).
      */
     synchronized void close() {
         closed = true;
-        trimPending = false;
-        main.removeCallbacks(trimTask);
+        letGoPending = askPending = false;
+        main.removeCallbacks(letGoTask);
+        main.removeCallbacks(askTask);
     }
 
-    /** Extra seats nobody has used for a while go (their player number is free again for guests); seats in use stay. */
-    private synchronized void trimExtras() {
-        trimPending = false;
-        if (closed) return;
-        boolean gone = false;
-        for (ExtraSeat e : new java.util.ArrayList<>(extras)) {
-            boolean used = false;
-            for (int s = 0; s < PadBridge.SLOTS; s++) if (via[s] == e && active(s)) used = true;
-            if (used) continue;
-            extras.remove(e);
-            for (int s = 0; s < PadBridge.SLOTS; s++) if (via[s] == e && announced[s]) { send("js,d," + s); announced[s] = false; }
-            e.stop();
-            gone = true;
-        }
-        if (gone) remap(); // nobody playing moves: only the closed seats' slots are cleared
+    /**
+     * Slots no player here has used for OwnSlots.LET_GO_MS go back to the room (their player number is free again for
+     * guests); slots in use stay, and so does one while nobody plays here. Nothing is announced on them: a player who
+     * left already said js,d. The server's ROLE_UPDATE then shrinks our list.
+     */
+    private synchronized void letGo() {
+        if (closed || ownRoom == null) { letGoPending = false; return; }
+        remap(); // (the books brought up to now; letGoPending still set, so nothing is scheduled meanwhile)
+        long now = android.os.SystemClock.uptimeMillis();
+        for (int s : own.letGo(now)) ownRoom.release(s);
+        letGoPending = false;
+        letGoLater(now);
     }
 
     /**
@@ -245,8 +247,7 @@ final class StreamInput implements PadBridge.Direct {
      */
     private boolean remap() {
         if (p1Taken()) dropFallback(); // before the mapping changes, and before a newcomer's js,c on index 0
-        ExtraSeat[] carrier = new ExtraSeat[PadBridge.SLOTS];
-        int[] m = seatMap(carrier);
+        int[] m = seatMap();
         boolean all = forceRemap;
         forceRemap = false;
         boolean changed = false;
@@ -254,13 +255,13 @@ final class StreamInput implements PadBridge.Direct {
         // first every leave, then every join: a phone that takes over a gamepad another phone had must not have its
         // join followed by that phone's leave for the same gamepad
         for (int s = 0; s < PadBridge.SLOTS; s++) {
-            if (!all && m[s] == map[s] && carrier[s] == via[s]) continue;
+            if (!all && m[s] == map[s]) continue;
             changed = true;
             moved[s] = true;
             boolean remoteHere = s == 0 && fallbackOn;
-            if (announced[s] || remoteHere) send("js,d," + s); // the old way, while map / via still say so
+            // the old way, while map still says so; not on a slot we no longer hold (the server let that pad go itself)
+            if ((announced[s] || remoteHere) && holds(map[s])) send("js,d," + s);
             int[] nm = map.clone(); nm[s] = m[s]; map = nm;
-            ExtraSeat[] nv = via.clone(); nv[s] = carrier[s]; via = nv;
             announced[s] = false;
             if (s == 0) fallbackOn = false;
             java.util.Arrays.fill(sentB[s], 0f);
@@ -273,6 +274,15 @@ final class StreamInput implements PadBridge.Direct {
         Runnable r = onSeats;
         if (changed && r != null) r.run();
         return changed;
+    }
+
+    /** Does this connection hold the stream's gamepad `index` now (every index without a seat list)? */
+    private boolean holds(int index) {
+        int[] a = allowed;
+        if (index < 0) return false;
+        if (a == null) return true;
+        for (int i : a) if (i == index) return true;
+        return false;
     }
 
     @Override
@@ -592,16 +602,19 @@ final class StreamInput implements PadBridge.Direct {
         seated = true;
         if (!first && java.util.Arrays.equals(allowed, slots)) return;
         allowed = slots;
-        forceRemap = true;
-        remap(); // the old pads leave (sent the old way), phones are announced again; the caller re-sends the pads
+        own.listChanged();
+        // the first time everything is announced; after, only players whose seat changed leave and join again (a slot
+        // added for a newcomer, or one given back, never blinks a controller that plays on): the caller re-sends the pads
+        forceRemap = first;
+        remap();
     }
 
-    /** How many players this TV can put into the game: every slot as the host (extra seats), our seats as a guest. */
-    synchronized int seats() { return allowed == null || seatMaker != null ? PadBridge.SLOTS : Math.min(allowed.length, PadBridge.SLOTS); }
+    /** How many players this TV can put into the game: every slot as the host (it takes more), our seats as a guest. */
+    synchronized int seats() { return allowed == null || ownRoom != null ? PadBridge.SLOTS : Math.min(allowed.length, PadBridge.SLOTS); }
 
     /** False when every seat this TV may use already has a player (a guest TV holds the seats the host gave it). */
     synchronized boolean roomForOne() {
-        if (allowed == null || seatMaker != null) return true;
+        if (allowed == null || ownRoom != null) return true;
         int n = 0;
         for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) n++;
         return n < allowed.length;
@@ -610,9 +623,9 @@ final class StreamInput implements PadBridge.Direct {
     /**
      * A guest the stream server gave no player seat (yet): it watches. Each connect starts so, and the host's app hands
      * the guest a seat a few seconds later (RoomLink.seatGuests), so a player here waits for it. A host whose own slot
-     * went to a guest is no watcher: its players get extra seats.
+     * went to a guest is no watcher: its players take more slots (OwnRoom).
      */
-    synchronized boolean watching() { return allowed != null && allowed.length == 0 && seatMaker == null; }
+    synchronized boolean watching() { return allowed != null && allowed.length == 0 && ownRoom == null; }
 
     /** slotFor: no slot yet, as a guest only watches; one comes when the host gives this connection a seat. */
     static final int WAIT = -2;
@@ -645,19 +658,12 @@ final class StreamInput implements PadBridge.Direct {
         if (IdleWatch.played(m)) usedAt = android.os.SystemClock.elapsedRealtime(); // (someone pressed something)
         if (!seated && m.startsWith("js,")) return; // before our seat is known (see seated)
         int[] mp = map;
-        ExtraSeat[] vp = via;
         if (allowed != null && m.startsWith("js,")) {
             String[] f = m.split(",", 4);
             int local;
             try { local = Integer.parseInt(f[2]); } catch (Exception e) { return; }
             if (local < 0 || local >= mp.length || mp[local] < 0) return; // no seat for this pad: the server would refuse it anyway
             m = "js," + f[1] + "," + mp[local] + (f.length > 3 ? "," + f[3] : "");
-            if (vp[local] != null) { // a player on their own seat
-                SelkiesSocket.Sent then = mark;
-                mark = null;
-                if (then == null) vp[local].send(m); else vp[local].send(m, then);
-                return;
-            }
         }
         SelkiesSocket.Sent then = mark;
         mark = null;

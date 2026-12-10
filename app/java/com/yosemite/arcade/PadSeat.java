@@ -10,11 +10,11 @@ import java.util.Map;
 
 /**
  * This phone as a controller in a game on a TV (no picture): a player seat of its own on the stream server, taken
- * the way the phone page's direct mode takes one (phone.html) and the way {@link ExtraSeat} does for the TV's extra
- * players. The invite from the TV's code gives a seat token; the room (names, chat, voices and cameras, the TV's
- * menu frames) and the stream socket (this seat's gamepad only, the picture stopped) open with it, and the host's
- * {@link RoomLink} hands it the next free player number. The stream connection is a {@link SeatLink}, as an extra
- * seat's is.
+ * the way the phone page's direct mode takes one (phone.html). The invite from the TV's code gives a seat token; the
+ * room (names, chat, voices and cameras, the TV's menu frames) and the stream socket (this seat's gamepad only, the
+ * picture stopped) open with it, and the host's {@link RoomLink} hands it the next free player number. The stream
+ * connection is a {@link SeatLink}. (A second player on the TV itself needs no seat of its own: the TV's connection
+ * takes one more slot, {@link StreamInput}.)
  *
  * Connection: the stream socket comes back after 1, 2, 4, 8, then 15 s. When it fails twice, or closes within 5 s
  * of opening, the seat itself is asked for: a real refusal (401 / 403 / 404 / 409) means the seat is gone, and a

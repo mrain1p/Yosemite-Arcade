@@ -1,7 +1,7 @@
 package com.yosemite.arcade;
 
 /**
- * WsRoute: where a websocket goes is worked out once from an address, for the stream, an extra seat, a phone
+ * WsRoute: where a websocket goes is worked out once from an address, for the stream, a phone
  * controller's seat, the room, the hangout and RomM's live feed. Before (review 2026-12-08, SP-K1) six places each
  * parsed the address and two kept their own "direct route tried" flag; an address with no host crashed each of them.
  */

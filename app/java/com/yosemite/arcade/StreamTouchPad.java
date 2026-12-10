@@ -13,7 +13,7 @@ import org.json.JSONObject;
  * phone pads, played by finger with the phone page's own touch rules).
  *
  * To the game it is one more phone player: it takes a free seat in StreamInput, as a phone on the TV's Wi-Fi does,
- * so seats, extra seats, the party and "who is here" need nothing new. Held upright, and either way up on a near-square
+ * so seats, more slots for the host's connection, the party and "who is here" need nothing new. Held upright, and either way up on a near-square
  * window (an open Fold: stacked()), the picture sits at the top, cut to the game's own shape (shape()), and the face
  * at the bottom with a small bar (bar(): Menu; Chat, Mic and Camera when someone is there; the player and the time);
  * friends' cameras take the room between. The bar's Chat opens a sheet in the face's place, sized for the keyboard

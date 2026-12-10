@@ -35,7 +35,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         default void mediaPeople(Map<String, RoomMedia.Person> people) { }
         /**
          * The 1-based player slots held by people in the room who sit by this device (scannedHere: phones as
-         * controllers with a seat of their own, a TV's own extra seats): they play on this screen. Any thread.
+         * controllers with a seat of their own): they play on this screen. Any thread.
          */
         default void seatedHere(java.util.Set<Integer> slots) { }
         /** Someone's voice or camera frame (socket reader thread; the buffer is reused afterwards). */
@@ -431,6 +431,7 @@ final class RoomLink implements SelkiesSocket.Listener {
      */
     private void seatGuests(JSONArray viewers) {
         java.util.Set<Integer> taken = new java.util.HashSet<>(events.localSlots());
+        if (claimingNow() > 0) taken.add(claiming); // (being given to our own connection for a player here)
         java.util.Set<Integer> guests = new java.util.HashSet<>();
         long now = android.os.SystemClock.uptimeMillis();
         boolean recheck = false;
@@ -486,6 +487,62 @@ final class RoomLink implements SelkiesSocket.Listener {
         }
         events.guestSlots(guests);
         if (later) main.postDelayed(() -> { synchronized (RoomLink.this) { if (lastViewers != null) seatGuests(lastViewers); } }, 1600);
+    }
+
+    /** Host: the slot our own connection was last asked to take (claimOwn), until the room lists it or CLAIM_MS pass. */
+    private int claiming;
+    private long claimingAt;
+    private static final long CLAIM_MS = 5_000;
+
+    /** The slot being given to our own connection now, else 0 (never handed to a guest meanwhile). */
+    private int claimingNow() {
+        return claiming > 0 && android.os.SystemClock.uptimeMillis() - claimingAt < CLAIM_MS ? claiming : 0;
+    }
+
+    /** A room line's gamepad slots (1-based): the server keeps none (null), one (a number) or several (a list). */
+    static java.util.List<Integer> slotsOf(JSONObject v) {
+        java.util.List<Integer> out = new java.util.ArrayList<>();
+        Object s = v == null || v.isNull("slot") ? null : v.opt("slot");
+        if (s instanceof Number) out.add(((Number) s).intValue());
+        else if (s instanceof JSONArray) for (int i = 0; i < ((JSONArray) s).length(); i++) out.add(((JSONArray) s).optInt(i));
+        return out;
+    }
+
+    /**
+     * Host: one more gamepad slot for our own connection, for a player here (OwnSlots): `assign_slot` with our own
+     * publicId (the controller line's) and the lowest slot nobody in the room holds. On this server assign_slot adds a
+     * slot beside those held (and takes it from whoever held it, so only a free one is asked for); the stream socket
+     * then says ROLE_UPDATE with the new list. Returns the slot asked for, 0 when every slot is taken, -1 when it can't
+     * be asked now (the room isn't open or hasn't listed us yet). Never on a guest.
+     */
+    synchronized int claimOwn() {
+        SelkiesSocket s = socket;
+        String id = myId;
+        if (stopped || !events.isHost() || s == null || !s.isOpen() || id == null || id.isEmpty() || lastViewers == null) return -1;
+        java.util.Set<Integer> taken = new java.util.HashSet<>();
+        for (int i = 0; i < lastViewers.length(); i++) taken.addAll(slotsOf(lastViewers.optJSONObject(i))); // (ours too)
+        int slot = OwnSlots.next(taken, claimingNow()); // (an ask not answered yet is sent again, never a second slot)
+        if (slot == 0) return 0;
+        try {
+            s.sendText(new JSONObject().put("action", "assign_slot").put("viewer_public_id", id).put("slot", slot).toString());
+        } catch (Exception e) {
+            return -1;
+        }
+        claiming = slot;
+        claimingAt = android.os.SystemClock.uptimeMillis();
+        return slot;
+    }
+
+    /** Host: gives a slot of our own connection back (`release_slot`); we keep the others. False when not sent. */
+    synchronized boolean releaseOwn(int slot) {
+        SelkiesSocket s = socket;
+        if (stopped || !events.isHost() || s == null || !s.isOpen() || slot < 1) return false;
+        try {
+            s.sendText(new JSONObject().put("action", "release_slot").put("slot", slot).toString());
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /** What a phone wants (width) and whether it is by this TV (height): said now (live), or before (seed). */

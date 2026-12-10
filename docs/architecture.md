@@ -288,9 +288,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `SelkiesSocket`: the websocket client; where each connection goes is `WsRoute`'s (plain Java). A socket ends once
   (`SelkiesSocket.ended`). **One connection at a time:** a connection is closed when it is replaced, and its owner
   hears only the current one (`StreamActivity.current`, `SeatLink`); a new `StreamInput` closes the old one first
-  (`StreamInput.close`); an `ExtraSeat` connects only once the host's own connection has the server's answer
-  (`ExtraSeat.Owner.hostAnswered`), since the server seats whoever comes first. With no network (`Reach.offline`)
-  the stream's tries wait for it.
+  (`StreamInput.close`). With no network (`Reach.offline`) the stream's tries wait for it.
 - Video: `FrameAck` (plain Java, the host's frame acks in the web client's four fields, `StreamActivity.ackTick`),
   `VideoPipe` (what each frame is and the pacing, on the network thread), `FrameFeed` (plain Java, frames waiting
   for the decoder), `VideoDecoder` (the decoder and its two threads), `FrameShow`, `VideoStats` (lock order: decoder,
@@ -321,6 +319,16 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `StreamInput`: controllers and phones to stream gamepad messages; packs local players onto free seats; a player
   keeps its seat while it plays. The TV remote is never a player; it moves the TV's own seat only until someone here
   drives player 1 (`remoteKey`, `p1Taken`, `dropFallback`).
+  **One connection per device, however many play there.** A second controller or phone on the host's TV plays on the
+  TV's own stream connection: the host's room gives that connection one more gamepad slot (`assign_slot` with our own
+  publicId, `RoomLink.claimOwn`; the lowest slot nobody in the room holds, one ask at a time) and the stream socket's
+  `ROLE_UPDATE` names the new list; a slot no player here has used for 30 s goes back (`release_slot`,
+  `RoomLink.releaseOwn`), one kept while nobody plays here (the TV's own seat). The books are `OwnSlots`' (plain Java);
+  `StreamInput.OwnRoom` is the hook, the host's only (a guest's slots are the host's to give). The slots belong to the
+  host's token, so they outlive a reconnect and the app (the next `AUTH_SUCCESS` names them; unused ones go back 30 s
+  later). `assign_slot` adds on this server, so it is only ever sent for a free slot; nothing moves a player by it.
+  A player whose slot went (ROLE_UPDATE without it) sends nothing there (the server let that pad go) and asks again.
+  Phones as controllers (`PadSeat`) and guests elsewhere keep connections of their own: they are other devices.
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it), `PlayMenu` (the game menu: Game and
   Party tabs; an open Party tab is drawn again when who is here changes, `StreamActivity.peopleChanged`,
   `StreamParty.shownAs`, the focus kept by label, `PlayMenu.focusSpot` / `placeAgain`; which panel is open is its
@@ -360,12 +368,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
   turned by `CameraFrame.selfView`, never sent (`selfPicture`). Whether mic and camera start on is `MediaStart`'s (plain Java,
   the choice in `Store`): a TV off until turned on, a phone on until turned off. Nothing starts while the player
   has stepped away (`MineControl.away`).
-- `GameChat` (plain Java): where a game's chat line goes. `ExtraSeat` (a seat of its own for each extra local
-  player; a `SeatLink`, as `PadSeat` is), `StationApi` (the stream server's session API; `slots`), `SetupTips`.
-  A seat's own stream connection asks for no picture (`SeatLink`: `STOP_VIDEO`); it still takes in the game's sound,
-  and an `ExtraSeat`'s room connection everyone's voices and cameras, and drops them: the seat refuses `STOP_AUDIO`
-  from a viewer, the room has no way to join without the media, and a viewer that leaves the room loses its slot
-  (`docs/stream-protocol.md`). Don't try those again; the server's several slots for one member would be the route.
+- `GameChat` (plain Java): where a game's chat line goes. `StationApi` (the stream server's session API; `slots`),
+  `SetupTips`. A controller phone's own stream connection (`PadSeat`, `SeatLink`) asks for no picture (`STOP_VIDEO`);
+  it still takes in the game's sound, and its room connection everyone's voices and cameras, and drops them: the seat
+  refuses `STOP_AUDIO` from a viewer, and the room has no way to join without the media (`docs/stream-protocol.md`).
+  A second player on a TV costs none of that: it rides the TV's own connection (`StreamInput`, above).
 
 ### Playing together
 - `PlayingWatch` (who is playing; the corner card), `Presence` (RomM activity, notifications, live socket).

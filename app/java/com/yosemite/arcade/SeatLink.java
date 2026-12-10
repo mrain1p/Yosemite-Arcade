@@ -3,10 +3,9 @@ package com.yosemite.arcade;
 import org.json.JSONObject;
 
 /**
- * The stream connection of a seat of its own, the one code for both kinds: an extra player on the host's TV
- * ({@link ExtraSeat}) and this phone as a controller ({@link PadSeat}). The seat's token goes on the stream socket, the
- * picture is stopped at once (a controller only), and the gamepad slot the server gives is read from AUTH_SUCCESS /
- * ROLE_UPDATE ({@link StationApi#slot}). One connection at a time ({@link WsSlot}): {@link #connect} closes the one
+ * The stream connection of a seat of its own: this phone as a controller ({@link PadSeat}). The seat's token goes on
+ * the stream socket, the picture is stopped at once (a controller only), and the gamepad slot the server gives is read
+ * from AUTH_SUCCESS / ROLE_UPDATE ({@link StationApi#slot}). One connection at a time ({@link WsSlot}): {@link #connect} closes the one
  * before, and only the current connection's events reach the owner, so a late line from a replaced one never sets the
  * slot (PP-D11).
  * The room half (names, the kind of player) is {@link #sayName} and {@link #sayKind}, on the seat's own RoomLink.

@@ -20,7 +20,7 @@ no row joins the nearest one; add a row when an area grows (`ls app/java/com/yos
 
 | Area | Files |
 |---|---|
-| Streaming | `StreamActivity`, `StreamSession`, `SelkiesSocket`, `VideoPipe`, `FrameShow`, `AudioEngine`, `StreamInput`, `ExtraSeat`, `StreamScreens`, `PlayMenu`, `app/jni` |
+| Streaming | `StreamActivity`, `StreamSession`, `SelkiesSocket`, `VideoPipe`, `FrameShow`, `AudioEngine`, `StreamInput`, `OwnSlots`, `StreamScreens`, `PlayMenu`, `app/jni` |
 | Stats and saves | `StreamStats`, `StatsVerdict`, `SaveArchives`, `SavePicture*`, `StreamSavePicture`, `PlaySessions` |
 | Phone game screen and controllers | `StreamTouchPad`, `TouchFace`, `GameLayout`, `PadActivity`, `PadLink`, `PadLan`, `assets/touchpad.html`, `assets/pad_touch.js`, `assets/pad_*.json` |
 | Cameras and calls | `Camera*` (`CameraPlace`, `CameraSend`, `CameraState`), `PartyCall`, `assets/call.html` |
@@ -61,7 +61,7 @@ server. Then the same rows as a **party** (room → game → back to the room).
 |---|---|---|
 | 1 | One TV and its controller | yes |
 | 2 | TV + a phone as controller in the room: the app (PadActivity), the home-Wi-Fi page, the https page | yes |
-| 3 | Two local players on one TV (two controllers, or controller + phone: an extra seat) | yes |
+| 3 | Two local players on one TV (two controllers, or controller + phone: one more slot on the TV's own connection) | yes |
 | 4 | TV host + a guest TV away | in part: the Fire TV through the server's web address stands in for "away" |
 | 5 | TV host + a guest on the phone app, away | yes |
 | 6 | Phone host + TV guest | yes |

@@ -90,10 +90,13 @@ public final class AGuestsControllerWaitsForTheSeatTheHostGives {
         T.eq(0, before.slotFor(NOBODY), "player 1 for the host's controller");
 
         StreamInput gaveAway = new StreamInput(new Line().socket);
-        gaveAway.setSeatMaker(name -> null, null);
+        gaveAway.setOwnRoom(new StreamInput.OwnRoom() {
+            @Override public void claim(String forWhom) { }
+            @Override public void release(int slot) { }
+        });
         gaveAway.setAllowed(new int[0]);          // the host's own slot went to a guest
         T.no(gaveAway.watching(), "a host whose slot went to a guest is no watcher");
-        T.eq(0, gaveAway.slotFor(NOBODY), "its controller gets an extra seat");
+        T.eq(0, gaveAway.slotFor(NOBODY), "its controller takes one more slot for the host's connection");
         T.eq(1, gaveAway.slotFor(s -> s == 0), "the next slot when the first is a controller's");
     }
 }
