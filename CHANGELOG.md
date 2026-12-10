@@ -6,6 +6,8 @@ Every release, newest first. The app shows new versions under Settings, Updates 
 
 **The TV's edge margin, measured instead of guessed.** 0.27.49 kept everything 5% away from a TV's edges, far more than most TVs cut, and every screen lost room for it. It's now about 2%, enough for TVs that zoom the picture a little: the top bar and the button hints are back where they were designed, with the hints centred in their bar, and a game's picture stays centred with the camera tile at a good size beside it, clear of the edge.
 
+**Touch for Switch games on a phone.** **Touch** in the phone's bar now works for Switch as it does for DS and 3DS: a finger on the picture touches the game's screen, and the controller's own buttons over the picture still press.
+
 ## 0.27.62 (2026-12-10)
 
 **Bigger camera tiles on a TV.** Your friends' cameras beside a game like Contra were squeezed to half size into the strip next to the picture. Now the game slides a little to the left, at its full size, and the camera shows at full size beside it, still clear of the TV's edge.
