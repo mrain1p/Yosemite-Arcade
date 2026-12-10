@@ -187,7 +187,7 @@ final class Library {
     }
 
     static boolean playsOnTv(String slug) {
-        return HomeData.EJS.contains(slug);
+        return Consoles.inBrowser(slug);
     }
 
     /** RomM's in-browser player works on this TV for this console (N64's core is too big for a 32-bit TV). */

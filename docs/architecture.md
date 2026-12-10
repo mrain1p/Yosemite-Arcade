@@ -178,8 +178,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - What RomM's data says, read once for every screen (plain Java): `Marks` (flags, languages, the line under a
   cover: one flag table), `GameFacts` (released, players, ages, files, size, times to beat), `PlaySessions` (play
   time, counted the same on every screen).
-- `GamesActivity` (a console, a collection or any filter as rows or a grid), `BrowseUi` (also the consoles' short
-  names), `BrowseData`, `CollectionsActivity`, `LetterGrid` (the frame both list pages share: header, grid, letter
+- `Consoles` (plain Java): a console's facts in one row per slug: its cover tag, Search's chip name, its board hue
+  and tile hue, whether RomM plays it in the browser. Adding a console is one row; `BrowseUi.shortName` / `chipName`
+  / `hue`, `HomeTiles.hue` and `Library.playsOnTv` read it and fall back to RomM's name.
+- `GamesActivity` (a console, a collection or any filter as rows or a grid), `BrowseUi`, `BrowseData`, `CollectionsActivity`, `LetterGrid` (the frame both list pages share: header, grid, letter
   slider, empty note; the header sits in front of its grid, `BrowseUi.follow`, `LetterGrid.placeUnderHeader`),
   `GameCounts` (games per console, asked once and first: `OneAsk`, plain Java).
 - `Versions`: which copy of a grouped game a tile opens (Settings, "Preferred version"); only lists asked with
