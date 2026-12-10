@@ -40,7 +40,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
    `versionName`) and `BuildInfo.VERSION`. A `versionCode` is never reused. `tests/version.ps1` checks it on commit.
 6. **The signing key never changes.** A different key means every installed copy must be uninstalled.
 7. **No network on the main thread,** and anything that writes to a socket from several places goes through
-   one sender thread (`PhoneHub`, `SelkiesSocket`).
+   one sender thread (`PhoneHub`, `SelkiesSocket`). Nor files listed or deleted (`MainActivity.keepCores`: `Work.DISK`),
+   nor a camera's encoder polled (`CameraSend` takes its pictures by the encoder's own callback).
 8. **A save is never thrown away by a retry.** A save-and-exit that got no answer or a server error (5xx) is
    asked again; it is never followed by a release. Only a real refusal (4xx), or RomM saying it saved but did
    not free the console, is. `StreamSession.end` is the one place this is decided. Back during a claim
@@ -291,7 +292,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   room: who is here, chat, seating guests; never itself among the others, `isMe`; the stream server's own lines are
   never chat, `fromServer`), `RoomMedia` (others' voices and cameras, decoded off the room socket's reader; a tile's
   decoder made on a thread of its own and made again if it failed, `TileDecode`; your own "You" tile only while
-  someone else is in the game). Contracts:
+  someone else is in the game; a camera the tiles have no room for asks the main thread again only after something
+  changed, its frames dropped where they arrive meanwhile, `TileAsks`). Contracts:
   - **Where the tiles go** is `CameraPlace`'s (plain Java; on a phone or tablet's game screen part of `GameLayout`'s
     plan, `stackedPicture` then `stackedTiles`, put there by `RoomMedia.apply`; a TV's `RoomMedia.side`, the
     controller screen's `box`; placed again by `RoomMedia.Host.cameras`). A tile never lies over the on-screen
@@ -314,13 +316,18 @@ These are the invariants. A change that breaks one is wrong even when it works.
   from its first encoded picture (`Sink.state`, `Sink.selfChanged`, `canPreview`, `CameraState.onAgain`,
   `CameraState.picture`); one that fails opens once more when Android says it is free (`awaitFree`,
   `AVAILABLE_CAP_MS`), then goes off where you see it (`Sink.camStopped`); the mic likewise (`Sink.micStopped`,
-  `MicWatch.failed`). On a phone or tablet `CameraTurn` (`CameraTurn.use`, `CHECKED`) turns the picture upright
-  with `CameraFrame`'s geometry; on a TV's webcam "You" is drawn from a texture of its own (`SelfView.Texture`),
+  `MicWatch.failed`). The encoder hands out its pictures by its own callback; whether they come is watched once a
+  second (`CameraState.WATCH_MS`; a watch late past that is the thread held up, not the camera). On a phone or
+  tablet `CameraTurn` (`CameraTurn.use`, `CHECKED`) turns the picture upright with `CameraFrame`'s geometry; on a TV's webcam "You" is drawn from a texture of its own (`SelfView.Texture`),
   turned by `CameraFrame.selfView`, never sent (`selfPicture`). Whether mic and camera start on is `MediaStart`'s (plain Java,
   the choice in `Store`): a TV off until turned on, a phone on until turned off. Nothing starts while the player
   has stepped away (`MineControl.away`).
 - `GameChat` (plain Java): where a game's chat line goes. `ExtraSeat` (a seat of its own for each extra local
   player; a `SeatLink`, as `PadSeat` is), `StationApi` (the stream server's session API; `slots`), `SetupTips`.
+  A seat's own stream connection asks for no picture (`SeatLink`: `STOP_VIDEO`); it still takes in the game's sound,
+  and an `ExtraSeat`'s room connection everyone's voices and cameras, and drops them: the seat refuses `STOP_AUDIO`
+  from a viewer, the room has no way to join without the media, and a viewer that leaves the room loses its slot
+  (`docs/stream-protocol.md`). Don't try those again; the server's several slots for one member would be the route.
 
 ### Playing together
 - `PlayingWatch` (who is playing; the corner card), `Presence` (RomM activity, notifications, live socket).
@@ -454,9 +461,18 @@ These are the invariants. A change that breaks one is wrong even when it works.
   pages; the website gets no permission and no third-party cookies. `DebugLog.add` cuts every `token=` / `code=` /
   `ticket=` value from a log line. After an in-browser game the page process is ended only on a TV with no party and
   no trailer up (`mayEndPageProcess`).
-- `PageAudio` (native sound for in-browser games), `BackgroundMusic`, `Overlays`, `HomeData`.
+- `PageAudio` (native sound for in-browser games), `BackgroundMusic`, `Overlays`, `HomeData`. The game's sound comes
+  over the `ArcadeTV` bridge, so it reaches the app on the main thread, and that is not what makes a gap: an in-browser
+  game runs on WebView's frame clock, which the app's main thread drives, so a held main thread stops the game and
+  its sound together. Measured on the Google TV Streamer (2026-12-10): a 300 ms hold gave a 300 ms gap and one dropout
+  either way, with the chunks taken on WebView's own bridge thread (`@JavascriptInterface`) instead; that call cost
+  the game's thread 1.3 ms a chunk against 0.1 ms for `postMessage`. Keep the main thread free instead.
+- tv.js polls only where it must: what matters only on an in-browser game's page (the game filling the screen, the
+  2 s game check) runs only there, started and stopped at RomM's route changes (`onRoute`, `whilePlayer`, fed by the
+  history hooks and `popstate`).
 - `CoreCache`: the app's copy of EmulatorJS's emulator cores (an http page has no Cache API). Emulator code only,
-  never a game; kept per scheme, never a CDN core fetched over plain http, and only whole (`CoreCache.whole`).
+  never a game; kept per scheme, never a CDN core fetched over plain http, and only whole (`CoreCache.whole`). Made
+  and sized off the main thread (`MainActivity.keepCores`: it reads the settings and may list and delete files).
 
 ### Shared look and pieces
 - Background work runs on `Work`'s pools (NET, FEED, PICS, SOON, SLOW, DISK); work that keeps its order uses a

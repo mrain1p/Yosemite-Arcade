@@ -195,13 +195,15 @@ final class CameraState {
     static final int NOT_OPEN = 3; // (watch: beside picture's FINE, NO_FIRST, NO_MORE)
 
     /**
-     * Is r getting pictures (picture)? NOT_OPEN: a NO_FIRST before its capture was even asked for. Asked every 10 ms
-     * on the camera thread; one that comes HELD_MS or more after the last, that thread was held up (a busy device):
-     * the same thread draws and encodes each picture, so none could come out meanwhile. That time is not counted
-     * against the camera, up to HELD_CAP_MS since its last picture (or its capture being asked for).
+     * Is r getting pictures (picture)? NOT_OPEN: a NO_FIRST before its capture was even asked for. Asked every
+     * WATCH_MS on the camera thread; one that comes HELD_MS or more later than that after the last (or after a picture,
+     * which shows the thread running too), that thread was held up (a busy device): the same thread draws and takes out
+     * each picture, so none could come out meanwhile. That time is not counted against the camera, up to HELD_CAP_MS
+     * since its last picture (or its capture being asked for).
      */
     synchronized int watch(Run r, long now) {
-        if (r.watchedAt > 0 && now - r.watchedAt >= HELD_MS) r.held = Math.min(HELD_CAP_MS, r.held + now - r.watchedAt);
+        long late = now - r.watchedAt - WATCH_MS;
+        if (r.watchedAt > 0 && late >= HELD_MS) r.held = Math.min(HELD_CAP_MS, r.held + late);
         r.watchedAt = now;
         int seen = picture(now - r.held, r.askedAt, r.configuredAt, r.lastPicAt);
         return seen == NO_FIRST && r.configuredAt == 0 ? NOT_OPEN : seen;
@@ -303,8 +305,13 @@ final class CameraState {
     /** Android hasn't even opened the camera and set up its capture this long after it was asked to. */
     static final long OPEN_MS = 10_000;
     /**
-     * A watch this late after the last one (they come every 10 ms): the camera thread was held up, and that time is no
-     * fault of the camera (watch). At most HELD_CAP_MS of it is let off before a picture is due all the same.
+     * How often the camera thread asks whether pictures come (watch). The pictures themselves come out as the encoder
+     * has them (its callback, CameraSend), never by a poll: review 2026-12-08, RM-C12 (it was every 10 ms).
+     */
+    static final long WATCH_MS = 1_000;
+    /**
+     * A watch this late past its WATCH_MS: the camera thread was held up, and that time is no fault of the camera
+     * (watch). At most HELD_CAP_MS of it is let off before a picture is due all the same.
      * 2026-12-09, an emulator on a busy computer: the camera thread ran 0.8 to 5.4 s late; the old and the new camera
      * code alike counted that as the camera sending nothing, and reopened it (and, twice in 30 s, switched it off).
      */
@@ -313,8 +320,8 @@ final class CameraState {
     static final int FINE = 0, NO_FIRST = 1, NO_MORE = 2;
 
     /**
-     * Is a running start getting pictures? Asked often on the camera thread, the same whether the camera's picture
-     * goes to the encoder as it comes or through the turn (CameraTurn): both are seen as encoded pictures. now, asked:
+     * Is a running start getting pictures? Asked every WATCH_MS on the camera thread, the same whether the camera's
+     * picture goes to the encoder as it comes or through the turn (CameraTurn): both are seen as encoded pictures. now, asked:
      * when the open was asked for; configured: when the capture was asked for (0: not yet); last: the last encoded
      * picture (0: none yet); all uptime ms. NO_FIRST: none came (or the camera never opened); NO_MORE: they stopped.
      * Either is a failure like any other (CameraSend.fail): opened again once, then off with a notice.
