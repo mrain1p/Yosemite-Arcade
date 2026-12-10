@@ -1,28 +1,34 @@
 ---
 name: arcade-review
-description: Run the periodic health pass on Yosemite Arcade — a whole-app code review by area, the security pass, failure tests, a first-run pass, memory and smoothness numbers, and pruning of stale notes. Use when asked to review the app or the project as a whole, on the scheduled health check, and before a milestone release. For a single change, use the built-in /code-review instead.
+description: Run the periodic health pass on Yosemite Arcade — a whole-app code review by area, the security pass, every combination of devices and people, every press, save and screen, failure tests, a first-run pass, numbers, the untested list, and pruning of stale notes. Use when asked to review the app or the project as a whole, on the scheduled health check, and before a milestone release. For a single change, use the built-in /code-review instead.
 ---
 
 # The periodic health pass
 
 `/code-review` reviews a change. This reviews what is already there, and the project around it. Run the
-parts the moment calls for; a full pass is all seven. Findings go in one dated file,
+parts the moment calls for; a full pass is all ten. Findings go in one dated file,
 `design/review/review-<date>.md`, as a table with a **status** column (open, fixed in <version>, accepted
 with a reason, deferred), so a decision is made once.
 
 ## 1. Code review by area
 
 One reviewer per area, in parallel, each told to read the area's files and `docs/architecture.md`, and to
-report only defects with a concrete failure (input or state → wrong result). Then **check every finding
-yourself against the code** before it reaches the list; an unchecked finding is a rumour.
+report only defects with a concrete failure (input or state → wrong result). Give reviewers the code, never an
+earlier pass's conclusions: an anchored reviewer confirms what it was told. Then **check every finding
+yourself against the code** before it reaches the list; an unchecked finding is a rumour. A new file that fits
+no row joins the nearest one; add a row when an area grows (`ls app/java/com/yosemite/arcade`).
 
 | Area | Files |
 |---|---|
-| Streaming | `StreamActivity`, `StreamSession`, `SelkiesSocket`, `VideoPipe`, `AudioEngine`, `StreamInput`, `ExtraSeat`, `StreamScreens`, `PlayMenu`, `SaveArchives`, `app/jni` |
+| Streaming | `StreamActivity`, `StreamSession`, `SelkiesSocket`, `VideoPipe`, `FrameShow`, `AudioEngine`, `StreamInput`, `ExtraSeat`, `StreamScreens`, `PlayMenu`, `app/jni` |
+| Stats and saves | `StreamStats`, `StatsVerdict`, `SaveArchives`, `SavePicture*`, `StreamSavePicture`, `PlaySessions` |
+| Phone game screen and controllers | `StreamTouchPad`, `TouchFace`, `GameLayout`, `PadActivity`, `PadLink`, `PadLan`, `assets/touchpad.html`, `assets/pad_touch.js`, `assets/pad_*.json` |
+| Cameras and calls | `Camera*` (`CameraPlace`, `CameraSend`, `CameraState`), `PartyCall`, `assets/call.html` |
 | Library | `LibraryActivity`, `Home*`, `Games*`, `Browse*`, `Search*`, `Game*`, `QuickActions`, `Library`, `ImageCache` |
 | Together | `Hangout`, `Party*`, `Messages`, `PlayingWatch`, `Presence`, `Together*`, `RoomLink`, `RoomMedia`, `LocalMedia` |
 | Players and phones | `PadBridge`, `Phones`, `PhoneHub`, `PagePhones`, `StreamParty`, `SettingsPlayers`, `assets/phone.html` |
 | Sign-in and profiles | `Auth`, `SignIn*`, `PasswordSignIn`, `PhoneLogin`, `Profiles*`, `Romm`, `RommApi`, `Store`, `Updates` |
+| First run and invites | `Welcome*`, `FirstRun`, `SetupSteps`, `SetupTips`, `DeviceCheckActivity`, `Invite*` |
 | Website layer | `MainActivity`, `assets/tv.js`, `assets/padshim.js`, `PageAudio` |
 
 Look hardest for what has bitten before: work on the main thread, a lock held across a codec or network
@@ -44,34 +50,80 @@ The standing risks, each re-read against the current code:
 - Exported components in the manifest; the foreground service's stated reason.
 - What the hangout broadcasts versus sends privately.
 
-## 3. Failure tests
+## 3. Every combination of devices
+
+Play together is many pairings, and the one a change was built on is rarely the one that breaks. Walk each row
+(skill `arcade-two-device` says how), with the same five checks each time: it joins; everyone gets the seat they
+should; presses reach the game; sound, camera and voice come through; chat works; it ends with no seat held on the
+server. Then the same rows as a **party** (room → game → back to the room).
+
+| # | Setup | Here? |
+|---|---|---|
+| 1 | One TV and its controller | yes |
+| 2 | TV + a phone as controller in the room: the app (PadActivity), the home-Wi-Fi page, the https page | yes |
+| 3 | Two local players on one TV (two controllers, or controller + phone: an extra seat) | yes |
+| 4 | TV host + a guest TV away | in part: the Fire TV through the server's web address stands in for "away" |
+| 5 | TV host + a guest on the phone app, away | yes |
+| 6 | Phone host + TV guest | yes |
+| 7 | Phone vs phone, both on the app | yes: start the second phone AVD (`pickwick_phone2`, port 5558); stop any emulator not needed first, the PC's memory is tight |
+| 8 | Two local + two away (a TV with two local players, two guests elsewhere) | never run: three or more devices together; needs people for the real case |
+| 9 | A guest with their own phone as controller for their own TV | yes (TV + Fire TV + phone) |
+| 10 | A friend without the app: the phone page only, from away | yes (the page in a browser) |
+| 11 | A guest on mobile data | needs a real phone |
+| 12 | An in-browser game + phones in the room | yes |
+| 13 | The Fire TV as host and as guest in 4-6 (Android 7, the slowest box) | yes |
+| 14 | The same account on two devices | yes: RomM refuses; the refusal must say why |
+
+Say which rows were walked and which wait for people; never claim a row that wasn't.
+
+## 4. Every press, every save, every screen
+
+- **Input:** every console's controller, every button and both sticks in all four directions, proven at the seat
+  (skill `arcade-pads`, `fingers.mjs`), in the phone app and on the phone page. A stick direction once looked
+  dead in a fake-phone run: settle each doubt at the seat.
+- **Saves round trip** per kind of console: one with save states, one without (Switch, 3DS, Wii U, Vita: the
+  game's own save), an in-browser game, and stream → in-browser → stream on one game. Save and quit, resume, the
+  right progress each time, no false warning.
+- **Screens on the real devices:** every TV screen on the real TV (edges: nothing cut, nothing oddly far in;
+  `--ez edges true` shows the TV's cut), and the phone upright and sideways, a 360 dp phone, a tablet, an open
+  Fold (`wm size` / `wm density`, put back after). Compare with the approved design (skill `arcade-design`).
+
+## 5. Failure tests
 
 The screens people see when things go wrong are the least tested. Use `tests/device/faultproxy.mjs` (a
 proxy between the emulator and the server that can drop, slow or cut on command) and the server-side
 session delete to see each: no picture in 10 s, connection lost mid-game, session ended by an admin, console
 busy, memory-card question, slow game rows, server unreachable, sign-in expired, host gone from a party.
 
-## 4. First-run and random-press
+## 6. First-run and random-press
 
 - Wipe the emulator's app data and go through setup as a stranger: find a server, sign in, first game.
 - `adb shell monkey -p com.yosemite.arcade --pct-nav 60 --pct-majornav 20 --pct-syskeys 0 -v 3000` on the
   **emulator with the test account only**. Random presses can start streams, send messages or reset the app.
 
-## 5. Numbers
+## 7. Numbers
 
 `tests\device\after-release.ps1`: errors and crashes since the last pass, memory after opening and closing
-each main screen (leaks matter on a 32-bit TV), slow frames per screen. Compare with the last pass's table.
+each main screen (leaks matter on a 32-bit TV), slow frames per screen. Stream numbers on the TV and the Fire
+TV: time to first picture, sound delay, frames dropped per second in fast motion on Lowest delay and on Smooth.
+Measure on today's build; an old log is a hint, never the number. Compare with the last pass's table.
 
-## 6. The outside
+## 8. The outside
 
 Run `arcade-upstream` (RomM changes, requests that landed) and the seat check in `arcade-server`.
 
-## 7. Prune
+## 9. Prune
 
 - `CLAUDE.md` stays short: anything that grew there moves to a skill, a doc or `design/history.md`.
 - Each skill: is every line still true? Delete what the code or RomM made stale.
-- `design/untested.md`: tick what was proven, with the version. `design/backlog.md`: move done items down.
+- `design/backlog.md`: move done items down.
 - Memory notes: merge duplicates, drop what a skill now holds.
+
+## 10. The untested list
+
+Run every entry of `design/untested.md` an agent can check ("An agent can check" part); tick what passes with
+the version, write what failed. Leave the "Needs Michael" part as a short list for him. Run one emulator at a
+time unless a row needs two; the PC runs out of memory with three.
 
 ## Report
 
