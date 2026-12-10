@@ -96,6 +96,11 @@ final class StreamStats {
         synchronized (keyReasons) { Integer n = keyReasons.get(reason); keyReasons.put(reason, n == null ? 1 : n + 1); }
     }
 
+    /** The reasons and their counts as text, read under the lock they are written under (the summary: any thread). */
+    private String keyReasonsNow() {
+        synchronized (keyReasons) { return keyReasons.toString(); }
+    }
+
     /** The picture came (each connection): the start log counts from this screen's first one, not a reconnect's. */
     void firstPicture(long at) {
         if (startLogFrom != 0) return;
@@ -253,7 +258,7 @@ final class StreamStats {
                 .append(" sound gaps >25 ms (max ").append(audio.gapMaxTotal).append(" ms), ").append(audio.quietGates)
                 .append(" quiet gates, sound queue ").append(queueCount == 0 ? "?" : (queueSum / queueCount) + " ms avg")
                 .append(" over ").append(queueCount).append(" s of sound (target ").append(audio.targetMs()).append(" ms); keyframe reasons ")
-                .append(keyReasons).append("; ").append(audio.output)
+                .append(keyReasonsNow()).append("; ").append(audio.output)
                 .append("; decoder ").append(video.decoderName());
         String queue = video.queueSummary();
         if (!queue.isEmpty()) summary.append("; ").append(queue);

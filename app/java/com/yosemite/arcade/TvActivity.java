@@ -32,6 +32,22 @@ public class TvActivity extends Activity implements Device.Turning {
         super.onPostCreate(b);
         if (Device.touch(this) && turns()) fit();
         backBar();
+        built = true;
+    }
+
+    /** onPostCreate ran: what lies over the page (the Back bar, the tabs, a party call's tiles) is up. */
+    private boolean built;
+
+    /**
+     * A screen that sets its page again (Settings, for a new accent colour or new Screen edges) takes what lay over
+     * the old one off with it: it is put up again here, so no screen has to remember to.
+     */
+    @Override
+    public void setContentView(View v) {
+        super.setContentView(v);
+        if (!built) return;
+        backBar();
+        PartyCall.replaced(this);
     }
 
     // ---- in the hand: Back is always in reach ------------------------------------------------------------------

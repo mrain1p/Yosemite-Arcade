@@ -65,6 +65,8 @@ public class ManualActivity extends TvActivity {
 
     // view state: zoom (1 = the spread fits its box) and the point at the box's centre (0..1), eased toward targets
     private float zoom = 1f, cx = .5f, cy = .5f, tZoom = 1f, tCx = .5f, tCy = .5f;
+    /** Back / B is down and that press zoomed out: it is used up until it is let go (keys). */
+    private boolean zoomedOut;
     private float stickX, stickY, stickZoom; // live controller input
     private boolean ticking;
     /** One page at a time (upright on a phone) instead of the booklet's spreads. */
@@ -555,6 +557,8 @@ public class ManualActivity extends TvActivity {
     @Override
     protected boolean keys(KeyEvent e) {
         if (pageCount < 0) return super.keys(e);
+        if (zoomedOut && e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0
+                && e.getKeyCode() != KeyEvent.KEYCODE_BACK && e.getKeyCode() != KeyEvent.KEYCODE_BUTTON_B) zoomedOut = false;
         int k = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         boolean zoomed = tZoom > 1.01f;
@@ -565,7 +569,9 @@ public class ManualActivity extends TvActivity {
                 if (down && e.getRepeatCount() == 0) zoomStep(true);
                 return true;
             case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_BUTTON_B:
-                if (zoomed) { if (down) zoomStep(false); return true; }
+                if (zoomed) { if (down) { zoomStep(false); zoomedOut = true; } return true; }
+                // the press that zoomed out to the whole page is used up: its release doesn't leave the manual too
+                if (zoomedOut) { if (!down) zoomedOut = false; return true; }
                 break;
             case KeyEvent.KEYCODE_DPAD_RIGHT: if (down) { if (zoomed) pan(1, 0); else turn(1); } return true;
             case KeyEvent.KEYCODE_DPAD_LEFT: if (down) { if (zoomed) pan(-1, 0); else turn(-1); } return true;

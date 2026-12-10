@@ -2,6 +2,16 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.66 (2026-12-10)
+
+**B goes back one step in a manual and in screenshots.** Zoomed into a manual, B on a controller zoomed out and left the manual in the same press. In a full-screen screenshot it closed the picture and the game's page behind it. Now each press does one thing: zoom out, then leave; close the picture, and the page stays.
+
+**Settings keeps its Back button.** After you picked a new accent colour or new Screen edges, the Back bar disappeared until you left Settings. It stays now.
+
+**A slow server isn't shown as "nothing there".** If your server didn't answer once, the Multiplayer filter kept saying it lists no multiplayer games, and a game's "More from" rows said there were no other games. Both now ask again, and "More from" says the server didn't answer.
+
+**Smaller fixes.** Your mic stays off if you answer Android's microphone question after the game has already ended. Pressing Back right after signing in a new person keeps that person instead of going back to the last one. Search with "Playable here" shows no games when nothing in the library plays on your device, instead of all of them. A rare crash at the end of a game is gone.
+
 ## 0.27.65 (2026-12-10)
 
 **Two players on one TV, one connection.** When a second person plays on the same TV, with a second controller or a phone in the room, the TV now claims their player spot on its own connection instead of opening a second one. Player 2 no longer drops or reconnects on their own, and the TV stops downloading the game's sound and everyone's cameras and voices twice. Cameras, mics, and friends joining from elsewhere work as before. If a player's controller is switched off for half a minute, their spot is freed for others and taken again when it comes back.
