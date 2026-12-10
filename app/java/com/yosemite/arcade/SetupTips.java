@@ -28,19 +28,14 @@ final class SetupTips {
         String key = null, text = null;
         if (NetState.now(c).slowWifi() && p.getInt("wifi", 0) < (rough ? 3 : 1)) {
             key = "wifi";
-            text = Device.tv(c) ? "This TV is on 2.4 GHz Wi-Fi, which stalls streams now and then. A 5 GHz network or a network cable "
-                    + "makes games smoother."
-                    : Device.hereCap(c) + " is on 2.4 GHz Wi-Fi, which stalls streams now and then. Its router's 5 GHz network "
-                    + "makes games smoother.";
+            text = slowWifi(c);
         } else if (fastSoundLostMs > 0 && p.getInt("fastsound", 0) < 5) { // (it comes back: more often than the others)
             key = "fastsound";
             text = fastSoundLost(c, fastSoundLostMs);
         } else if (Device.tv(c) && outputMs > 100 && surroundEncoded(c) && p.getInt("sound", 0) < 3) { // TV boxes only
             key = "sound";
-            text = fire ? "Sound runs about " + outputMs + " ms late on this Fire TV. Settings › Display & Sounds › Audio › "
-                    + "Surround Sound › PCM makes it quicker."
-                    : "This TV box adds about " + outputMs + " ms to sound. If its sound settings offer Stereo or PCM "
-                    + "instead of surround / Dolby, pick it.";
+            text = fire ? "Sound runs about " + outputMs + " ms late on this Fire TV. " + soundFix(true)
+                    : "This TV box adds about " + outputMs + " ms to sound. " + soundFix(false);
         } else if (Device.tv(c) && !tvSwitchesGameMode(c) && p.getInt("game", 0) < 1) { // a TV's own Game mode
             key = "game";
             text = Build.VERSION.SDK_INT < 30
@@ -53,6 +48,20 @@ final class SetupTips {
         p.edit().putInt(key, p.getInt(key, 0) + 1).putLong("last", now).apply();
         pending = text;
         DebugLog.add(c, DebugLog.EVENT, "Setup tip: " + text);
+    }
+
+    /** Said when the device is on 2.4 GHz Wi-Fi (the tip after a game, first run's Check). */
+    static String slowWifi(Context c) {
+        return Device.tv(c) ? "This TV is on 2.4 GHz Wi-Fi, which stalls streams now and then. A 5 GHz network or a network cable "
+                + "makes games smoother."
+                : Device.hereCap(c) + " is on 2.4 GHz Wi-Fi, which stalls streams now and then. Its router's 5 GHz network "
+                + "makes games smoother.";
+    }
+
+    /** What to change when a TV box encodes its sound for surround (surroundEncoded): Fire TV's own menu, or any box's. */
+    static String soundFix(boolean fire) {
+        return fire ? "Settings › Display & Sounds › Audio › Surround Sound › PCM makes it quicker."
+                : "If its sound settings offer Stereo or PCM instead of surround / Dolby, pick it.";
     }
 
     /**
@@ -87,8 +96,11 @@ final class SetupTips {
         Toasts.show(a, t, Toasts.INFO, 12_000);
     }
 
-    /** True unless the box is set to never encode its sound for surround (Fire TV: Surround Sound › PCM). */
-    private static boolean surroundEncoded(Context c) {
+    /**
+     * True unless the box is set to never encode its sound for surround (Fire TV: Surround Sound › PCM). Main thread,
+     * instant. Also first run's Check (WelcomeCheck), before any game.
+     */
+    static boolean surroundEncoded(Context c) {
         try {
             return android.provider.Settings.Global.getInt(c.getContentResolver(), "encoded_surround_output", 0) != 1;
         } catch (Exception e) { return true; }

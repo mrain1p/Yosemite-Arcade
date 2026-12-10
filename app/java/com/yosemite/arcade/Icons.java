@@ -110,11 +110,16 @@ final class Icons {
         static final Icon FULL = ic("M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5", null, 2);
         static final Icon UNFULL = ic("M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5", null, 2);
         static final Icon CLOSE = ic("M6 6l12 12M18 6L6 18", null, 2.2f);
+        // the first run's (Main, Check and Yours boards): a tick, Type an address's keyboard, Look and sound's palette
+        static final Icon CHECK = ic("M5 12l5 5 9-10", null, 3);
+        static final Icon KEYBOARD = ic("M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10", null, 2);
+        static final Icon PALETTE = ic("M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4.1-4-7.4-9-7.4z",
+                "M6.5 11a1 1 0 1 0 2 0a1 1 0 1 0 -2 0zM9 7a1 1 0 1 0 2 0a1 1 0 1 0 -2 0zM14 7a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z", 2);
 
         static final Icon[] ALL = {PLAY, HEART, GEAR, PEOPLE, SEARCH, PAD, SERVER, STREAM, LOCK, SLIDERS, GAUGE, PICTURE, WEB, INFO,
                 SAVE, LOAD, MENU, DISC, MUTE, PHONE, PLUS, CHEV, MIC, HOME, BOOKMARKS, SPARKLE, STAR, PLAYCIRCLE, BOOK, DICE, CAKE,
                 CLOCK, SORT, FILTER, TV, GRID, HISTORY, WIFI, UPDATE, SHUFFLE, USER, CHAT, CAMERA, LEAVE, LINK, ARROW,
-                PAUSE, BACK, AHEAD, FULL, UNFULL, CLOSE};
+                PAUSE, BACK, AHEAD, FULL, UNFULL, CLOSE, CHECK, KEYBOARD, PALETTE};
     }
 
     /** The icon of the device the app runs on: a TV, or a phone for a phone or tablet (goes with Device.here). */
