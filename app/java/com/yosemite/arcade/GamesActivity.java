@@ -1134,8 +1134,10 @@ public class GamesActivity extends TvActivity {
             boolean multi = fi == UiPrefs.GFILTER_MULTI;
             String pq = multi ? playersMulti : playersSolo;
             if (pq == null) {
-                pq = BrowseData.playersQuery(base, q, multi);
-                if (multi) playersMulti = pq; else playersSolo = pq;
+                org.json.JSONObject fv = BrowseData.filterValues(base, q);
+                pq = BrowseData.playersQuery(fv, multi);
+                // kept only when RomM answered: a read that failed is asked again, not remembered as "RomM lists none"
+                if (fv != null) { if (multi) playersMulti = pq; else playersSolo = pq; }
             }
             q += pq;
         }

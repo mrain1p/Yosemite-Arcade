@@ -174,10 +174,21 @@ final class SearchFilters {
     String platformParam(int consoleId, Map<String, Integer> ids) {
         if (consoleId > 0) return "&platform_ids=" + consoleId;
         if (!playable || ids == null || ids.isEmpty() || !Library.streamsKnown()) return "";
-        StringBuilder q = new StringBuilder();
+        List<Integer> plays = new ArrayList<>();
         for (Map.Entry<String, Integer> e : ids.entrySet()) {
-            if (Library.isStreamed(e.getKey()) || Library.worksOnThisTv(e.getKey())) q.append("&platform_ids=").append(e.getValue());
+            if (Library.isStreamed(e.getKey()) || Library.worksOnThisTv(e.getKey())) plays.add(e.getValue());
         }
+        return playableParam(plays);
+    }
+
+    /**
+     * The consoles that play here as RomM's filter. None: no console's id (0), which RomM answers with no games; an
+     * empty filter would mean every console, and the results would be shown as the playable ones.
+     */
+    static String playableParam(List<Integer> plays) {
+        if (plays.isEmpty()) return "&platform_ids=0";
+        StringBuilder q = new StringBuilder();
+        for (int id : plays) q.append("&platform_ids=").append(id);
         return q.toString();
     }
 

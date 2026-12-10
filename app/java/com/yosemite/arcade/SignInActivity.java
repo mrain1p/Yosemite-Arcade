@@ -1160,6 +1160,9 @@ public class SignInActivity extends TvActivity {
         if (s == null || mode == Mode.SIGNED_IN) return;
         mode = Mode.SIGNED_IN; // (the phone page, if any, stays until the screen goes: it tells its phone it worked)
         main.removeCallbacksAndMessages(null);
+        // said now, not after the wait below: Back during "Signed in" still answers signed in (else the screen that
+        // asked would go back to the last person, with this one's sign-in already in place)
+        if (setup) setResult(RESULT_OK);
         if (token != null) {
             Auth.replace(this, s, Auth.SignIn.token(token)); // (SI-D13)
             DebugLog.add(this, DebugLog.EVENT, "Signed in with a code (device pairing)");

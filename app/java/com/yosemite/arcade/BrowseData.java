@@ -122,10 +122,6 @@ final class BrowseData {
         return q.append("&player_counts_logic=any").toString();
     }
 
-    /** Asks RomM for the values first. */
-    static String playersQuery(String base, String query, boolean multi) {
-        return playersQuery(filterValues(base, query), multi);
-    }
 
     /** How many genres to count at most (each one RomM doesn't count itself costs a request). */
     private static final int GENRES_COUNTED = 40;

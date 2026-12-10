@@ -141,6 +141,8 @@ final class MineControl {
         }
         if (code != ASK_MIC && code != ASK_CAM) return false;
         boolean granted = results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        // the game ended while Android asked: nothing starts over its end card, and nothing is remembered for it
+        if (screen.over()) return true;
         if (granted) set(code == ASK_CAM, true);
         else screen.notice("Without that, the others can't " + (code == ASK_CAM ? "see" : "hear") + " you");
         return true;

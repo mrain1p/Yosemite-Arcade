@@ -137,11 +137,15 @@ final class LocalMedia {
 
     /** For good: mic and camera off; the camera's thread ends once the camera is closed. */
     void stop() {
+        stopped = true;
         setMic(false);
         setCam(false);
         synchronized (this) { pausedMic = pausedCam = false; }
         cam.stop();
     }
+
+    /** stop() ran: the mic never opens again for this game (the camera has the same in CameraState). */
+    private volatile boolean stopped;
 
     /** Mic and camera that were on when the player stepped away, to come back on with them. */
     private boolean pausedMic, pausedCam;
@@ -167,7 +171,7 @@ final class LocalMedia {
     }
 
     /** true: the microphone is on (or was already), or off as asked (MicSend). */
-    boolean setMic(boolean on) { return mic.set(on); }
+    boolean setMic(boolean on) { return !(on && stopped) && mic.set(on); }
 
     /**
      * true: the camera is starting (or on), or off as asked. Returns at once, any thread: the camera opens and closes on

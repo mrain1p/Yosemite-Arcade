@@ -87,13 +87,16 @@ final class GameShots {
         show.run();
         d.setContentView(box);
         d.setOnKeyListener((dlg, key, ev) -> {
-            if (ev.getAction() != KeyEvent.ACTION_DOWN) return key == KeyEvent.KEYCODE_BUTTON_B;
+            if (key == KeyEvent.KEYCODE_BUTTON_B) {
+                // closed on the release, as Dlg does: closed on the press, the release goes to the page under it,
+                // which takes a controller's B release for Back and closes too
+                if (ev.getAction() == KeyEvent.ACTION_UP) d.dismiss();
+                return true;
+            }
+            if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
             int step = key == KeyEvent.KEYCODE_DPAD_RIGHT || key == KeyEvent.KEYCODE_BUTTON_R1 ? 1
                     : key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 0;
-            if (step == 0) {
-                if (key == KeyEvent.KEYCODE_BUTTON_B) { d.dismiss(); return true; }
-                return false;
-            }
+            if (step == 0) return false;
             at[0] = (at[0] + step + shots.size()) % shots.size();
             show.run();
             return true;
