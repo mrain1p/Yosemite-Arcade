@@ -415,6 +415,18 @@ check_vita3k() {
   else say MISSING "$seat" "$what (run vita3k_setup.sh in the seat)"; fi
 }
 
+# ---- The seat's display (GameCube, Wii and every X program) ----
+# The broker starts emulators on display :0. Lock files left in /tmp survive a restart, so Xwayland can come up on
+# :1 or :2 instead, and Dolphin then aborts at start (exit -6, "could not connect to display :0"). A start-up script
+# in /custom-cont-init.d clears them before the desktop starts (container layer: a re-create drops it).
+check_xlocks() {
+  local seat="$1" what="Display: stale X locks cleared at start, the seat's screen on :0"
+  if ! rd "$tmp/xl" "$DOCKER exec $seat sh -c 'test -x /custom-cont-init.d/10-clear-x-locks && echo SCRIPT-OK; ps -eo args | grep -q \"^Xwayland :0 \" && echo X0-OK; true'"; then
+    say UNKNOWN "$seat" "$what (not read)"
+  elif grep -q SCRIPT-OK "$tmp/xl" && grep -q X0-OK "$tmp/xl"; then say OK "$seat" "$what"
+  else say MISSING "$seat" "$what (see seat-changes.md 7; restart the seat after)"; fi
+}
+
 for seat in $SEATS; do
   case "$seat" in
     *[!A-Za-z0-9_.-]*) echo "seat-check: '$seat' is not a container name" >&2; exit 2;;
@@ -431,6 +443,7 @@ for seat in $SEATS; do
   check_eden_cfg "$seat"
   check_eden_joycon "$seat"
   check_vita3k "$seat"
+  check_xlocks "$seat"
 done
 
 echo "seat-check: $ok ok, $missing missing, $unknown unknown (read only; nothing was changed)"
