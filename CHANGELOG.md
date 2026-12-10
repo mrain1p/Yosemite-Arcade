@@ -2,6 +2,10 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.69 (2026-12-10)
+
+**Touch a Switch or 3DS game right on the picture.** When you play on your phone, the controller no longer has a touch pad and Touch key; the Switch controller is back to its smaller size, so the game gets more room. To touch the game, tap the hand button in the top row and touch the picture itself. It stays off until you turn it on. A phone used as a controller beside a TV keeps its touch pad, since there's no picture on it to touch.
+
 ## 0.27.68 (2026-12-10)
 
 **Rumble works.** Games that rumble now make your controller rumble: a Bluetooth or USB controller on the TV, a phone used as a controller, and a phone playing on its own screen. The game server had been sending rumble all along in a form the app didn't read, so until now no game's rumble reached anyone. Settings › Players & controllers › Rumble switches it off.
