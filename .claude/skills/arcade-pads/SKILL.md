@@ -21,8 +21,8 @@ send the same thing.
 - **Sideways:** `design/pads/gen_pads.py` (git-ignored, on this PC only). It writes `app/assets/pad_<F>.*` and
   `pad_index.json` **straight into app/assets, whatever argument you give**; the argument only moves the design
   boards (with no argument into `./project` under the current folder) and rewrites `design/pads/pads.json` beside
-  itself. A healthy run prints `50 boards`, five known lines (`SNES: None overlaps None` twice, `GameCube: A
-  overlaps ...` three times), then the board list. It always exits 0. To compare without overwriting: copy it to
+  itself. A healthy run prints `51 boards`, three known lines (`SNES: None overlaps None` twice, `GameCube: A
+  overlaps kidney Y` once: a box corner, the drawings keep a gap), then the board list. It always exits 0. To compare without overwriting: copy it to
   `<scratch>/design/pads/gen_pads.py`, make `<scratch>/app/assets/`, run it there, `cmp` against the real files.
 - **Upright:** `design/pads/tall/gen_tall.py` runs `gen_pads.py`'s families in memory (it splits that file on the
   lines `BOARDS = []` and `# 32 How touch works`: never rename them) and writes `design/pads/tall/out/` plus the
@@ -81,7 +81,10 @@ how far each hand moves, the same for the phone page, `touchpad.html` (both ways
 - The player's Spread (the settings strip, the app's game menu;
   `Store.padSpread`, `arcade.padSpread`): 0 Wide (as drawn), 1 Auto (default), 2 Close.
 - Auto moves each hand in until its main controls' centres (D-pad, sticks, face buttons) are 24 mm in from the
-  screen's side (Close 34 mm), never closer than 10 design px to another hand's piece (`room`). Close may also draw
+  screen's side (Close 34 mm), never closer than 10 design px to another hand's piece (`room`). Pieces as drawn
+  count, not only their touch boxes: each json has `ink`, the boxes each hand draws (D-pad wells, button sockets, the
+  SNES plate; `drawn_boxes` in `gen_pads.py`, both generators write it). Drawings keep 10 px, or as close as the face
+  draws them if that is less (Michael, 2026-12-10: the upright SNES D-pad ran into the button plate). Close may also draw
   the face down to 85 % to get there. Held upright Auto may draw it down to 95 % (`TALL_AUTO_SHRINK`): upright faces
   are packed edge to edge, so their hands can't come in otherwise. Millimetres are css px / (160 / 25.4).
 - Upright on a wider screen the spare width goes between the hands; Wide leaves them at the edges as before.

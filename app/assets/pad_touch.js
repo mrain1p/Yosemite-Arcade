@@ -227,7 +227,7 @@
   // page: the phone page, the app sideways and upright, the controller-only screen, the checks and the pad lab.
   var MM = 160 / 25.4;                 // css px per mm (Android: 160 dp to the inch; an iPhone's points are close)
   var REACH_MM = [0, 24, 34];          // where a main control's centre wants to be, in from its edge (mm)
-  var GAP = 10, SHRINK = 0.85;         // design px kept between pieces of different hands; Close draws at least 85 %
+  var GAP = 10, SHRINK = 0.85;         // design px kept between pieces of different hands (as drawn: the json's ink); Close draws at least 85 %
   // Held upright the face is drawn edge to edge for a 390 dp phone, so its hands have no room to come in: Auto may
   // draw it a little smaller (to TALL_AUTO_SHRINK) to get its main controls off the very edge (Michael, 2026-12-09,
   // the backlog's "upright controllers hug the sides": 11 mm on average from the side before, 15 mm after).
@@ -246,12 +246,17 @@
    *  raw, unclamped (below 0: the face's pieces would run into each other at that width). */
   function room(map, extra, raw) {
     var bx = map.controls.map(function (c) { return { s: c.side || 'c', b: box(c) }; }), most = Infinity;
+    // and what each hand draws round its controls (wells, sockets, plates): the generators' "ink". Drawings keep
+    // GAP apart, or as close as the face draws them if that is closer; above one another, they may pass.
+    (map.ink || []).forEach(function (k) { bx.push({ s: k[0], ink: true, b: { l: k[1], t: k[2], r: k[3], b: k[4], x: (k[1] + k[3]) / 2 } }); });
     bx.forEach(function (a) {
       bx.forEach(function (o) {
         if (a.s === o.s || a.s === 'r' || (a.s === 'c' && o.s !== 'r')) return; // each pair once: l-c, l-r, c-r
-        if (a.b.b + GAP <= o.b.t || o.b.b + GAP <= a.b.t) return;              // not side by side
+        var ink = a.ink || o.ink, vg = ink ? 0 : GAP;
+        if (a.b.b + vg <= o.b.t || o.b.b + vg <= a.b.t) return;                // not side by side
         if (o.b.x <= a.b.x) return;                                             // moving in takes it further away
-        var gap = o.b.l - a.b.r - GAP, k = a.s === 'l' && o.s === 'r' ? (gap + extra) / 2 : gap + extra / 2;
+        var drawn = o.b.l - a.b.r, gap = drawn - (ink ? Math.min(GAP, Math.max(0, drawn)) : GAP);
+        var k = a.s === 'l' && o.s === 'r' ? (gap + extra) / 2 : gap + extra / 2;
         most = Math.min(most, k);
       });
     });
