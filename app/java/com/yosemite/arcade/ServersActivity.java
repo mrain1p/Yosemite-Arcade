@@ -179,6 +179,15 @@ public class ServersActivity extends TvActivity {
         col.v.setPadding(0, kit.px(96), kit.px(96), kit.px(60));
         this.col = col.v;
 
+        if (target == null && !Device.tv(this)) { // a friend's invite link (or their address): its own screen, one rule
+            TextView inv = ui.button(LibraryUi.SECONDARY, "Use an invite", null, () -> {
+                startActivity(new Intent(this, InviteActivity.class));
+                finish();
+            });
+            kit.add(col, kit.buttons(16, inv, null), true);
+            TextView or = ui.text("A friend sent you a link to their server? Use it here.", 19, Look.MUTED, 400);
+            kit.add(col, or, false, 8);
+        }
         if (target == null) {
             found = kit.column(12);
             TextView head = ui.text("On this network", 18, Look.LAVENDER, 700);
@@ -186,7 +195,7 @@ public class ServersActivity extends TvActivity {
             kit.add(found, head, false);
             foundStatus = ui.text("Looking for RomM…", 19, Look.MUTED, 400);
             kit.add(found, foundStatus, false, 6);
-            kit.add(col, found.v, false);
+            kit.add(col, found.v, false, Device.tv(this) ? 0 : 28); // (below Use an invite)
             TextView typed = ui.text("Or type it", 18, Look.LAVENDER, 700);
             Look.caps(typed, .14f);
             kit.add(col, typed, false, 28);
@@ -604,11 +613,9 @@ public class ServersActivity extends TvActivity {
         }
     }
 
-    /** A server already on this device (found again, or linked): it is the one in use now. */
+    /** A server already on this device (found again, or linked): it is the one in use now (asked first: Who.serverAsked). */
     private void use(Store.Server s, String said) {
-        Who.server(this, store, s.id);
-        Toasts.show(this, said, Toasts.OK);
-        done();
+        Who.serverAsked(this, store, s, () -> { Toasts.show(this, said, Toasts.OK); done(); }, this::done);
     }
 
     /** Saves what's in the form: addresses that answered as RomM reported them, the others as typed. */
@@ -635,14 +642,18 @@ public class ServersActivity extends TvActivity {
         ServerCheck.forget();
         if (target != null) Auth.load(this); // (an edit of the server in use: its addresses are what the token goes to)
         boolean miss = h != null && !h.ok() || a != null && !a.ok();
-        if (target == null || store.active() == null) Who.server(this, store, s.id);
-        if (miss) {
-            String which = h != null && !h.ok() ? "home" : "away";
-            Toasts.show(this, "Saved " + s.displayName() + ". The " + which + " address didn’t answer: Yosemite Arcade tries it again later", Toasts.WARN);
-        } else {
-            Toasts.show(this, "Saved " + s.displayName(), Toasts.OK);
-        }
-        done();
+        Runnable said = () -> {
+            if (miss) {
+                String which = h != null && !h.ok() ? "home" : "away";
+                Toasts.show(this, "Saved " + s.displayName() + ". The " + which + " address didn’t answer: Yosemite Arcade tries it again later", Toasts.WARN);
+            } else {
+                Toasts.show(this, "Saved " + s.displayName(), Toasts.OK);
+            }
+            done();
+        };
+        // a new server becomes the one in use, asked first (a party, a game: Who.serverAsked); an edit stays where it is
+        if (target == null || store.active() == null) Who.serverAsked(this, store, s, said, this::done);
+        else said.run();
     }
 
     /** Another address that answers with another RomM's mark (version and consoles) than the one kept. */
@@ -743,9 +754,7 @@ public class ServersActivity extends TvActivity {
         Store.Server known = store.byAddress(p.base);
         if (known != null) {
             discovery.cancel();
-            Who.server(this, store, known.id);
-            Toasts.show(this, "Using " + known.displayName(), Toasts.OK);
-            done();
+            Who.serverAsked(this, store, known, () -> { Toasts.show(this, "Using " + known.displayName(), Toasts.OK); done(); }, null);
             return;
         }
         boolean local = Romm.isLocalUrl(p.base);

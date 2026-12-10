@@ -246,6 +246,7 @@ public class JoinActivity extends TvActivity {
                 if (t != null) text = t.toString().trim();
             }
         } catch (Exception ignored) { }
+        if (serverInvite(text)) return;
         String found = InviteLinks.find(text);
         if (found == null && controller(text) != null) found = text; // a TV's controller code: Join opens the controller screen
         status.setTextColor(found == null ? Look.AMBER : Look.MUTED);
@@ -269,8 +270,20 @@ public class JoinActivity extends TvActivity {
         return Device.touch(this) ? PadLink.controllerCode(raw) : null;
     }
 
+    /** An invite to a server, not a game (a phone or tablet): offered to set it up on the invite screen. */
+    private boolean serverInvite(final String text) {
+        if (!Device.touch(this) || ServerInvite.find(text) == null) return false;
+        Dlg.confirm(this, "An invite to a server", "That's an invite to someone's server, not to a game. Set it up?",
+                "Cancel", "Set it up", false, () -> {
+                    startActivity(new Intent(this, InviteActivity.class).putExtra(InviteActivity.EXTRA_TEXT, text));
+                    finish();
+                });
+        return true;
+    }
+
     /** Checks the link and starts the game as a guest. Returns an error for the phone page, or null. */
     private String join(String raw) {
+        if (Device.touch(this) && ServerInvite.find(raw) != null) { main.post(() -> serverInvite(raw)); return null; }
         if (controller(raw) != null) {
             if (!started.compareAndSet(false, true)) return null;
             final String code = raw.trim();

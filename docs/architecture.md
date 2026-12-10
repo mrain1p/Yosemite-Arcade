@@ -333,8 +333,17 @@ These are the invariants. A change that breaks one is wrong even when it works.
   the code to scan).
 - `InviteLinks` (plain Java): a friend's invite link found in any text, never a TV's controller code; its console
   (`InviteLinks.console`) picks the guest's face and picture shape (`StreamActivity.consoleSlug`). `LinkActivity`: a
-  link shared or tapped in another app goes to `JoinActivity`; off in the manifest and switched on by `ArcadeApp` in
-  the hand only.
+  link shared or tapped in another app goes to `JoinActivity` (a server invite to `InviteActivity`); on in the manifest
+  so Share works before the app was ever opened, switched off on a TV by `ArcadeApp` (rule 16).
+- `ServerInvite` (plain Java): an invite to someone's server, RomM's own `https://host/register?token=...` link, found
+  in any text (or a server's address on its own, in the invite field). https only (http for a home address), never
+  with a user name in it, never a game's invite or a controller code (and those readers never take one). What the
+  token says about itself (sender, expiry) is shown as "says", never trusted. `InviteActivity` (phones and tablets):
+  the one screen for every way in (first run's "I have an invite", Add a server's "Use an invite", Share, Join's
+  Paste): the host shown large, then saving as `ServerForm.decide` says (a server saved under that address is used,
+  never renamed; a home-only copy is asked about), then the switch (never under a game, the party asked first;
+  Back from the sign-in returns to the server in use; signed in there already: Add someone). The app keeps only the
+  address: the token goes only to RomM's own sign-up page (Make my account), never to the log or the store.
 - A phone's chat (nothing on a TV): `ChatStore` (history per server and person; `Hangout.deliver` keeps every
   incoming message), `ChatLog` (plain Java, limits and unread), `ChatActivity` (the chat screen; a person's line
   through the hangout or `Outbox`, a party's through `Party.say`). A chat message that goes at once asks for a `got`

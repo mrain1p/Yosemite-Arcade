@@ -23,6 +23,31 @@ final class Who {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     /**
+     * Another server from a screen that the person asked for (Add a server, an invite, Settings' server cards; rule 12):
+     * never under a game of ours (Notify.game: said, not switched), and a party is asked about first (Party.askFirst),
+     * then left. switched runs once s is the one in use (at once when it already is or none was); stayed (may be null)
+     * when a game kept it from switching. "Stay in the party" leaves everything as it was. Main thread.
+     */
+    static void serverAsked(android.app.Activity a, Store store, final Store.Server s, final Runnable switched, Runnable stayed) {
+        Store.Server now = store.active();
+        if (now == null || now.id.equals(s.id)) {
+            server(a, store, s.id);
+            if (switched != null) switched.run();
+            return;
+        }
+        if (Notify.game() != null) {
+            Toasts.show(a, "You're still in a game. Leave it first, then switch to " + s.displayName() + ".", Toasts.WARN, 5000);
+            if (stayed != null) stayed.run();
+            return;
+        }
+        Party.askFirst(a, "Switching to " + s.displayName(), "switch", () -> {
+            if (Party.in()) Party.leave();
+            server(a, store, s.id);
+            if (switched != null) switched.run();
+        });
+    }
+
+    /**
      * Makes a server the one in use (id null: whichever the store says now, after a removal). Its own sign-in is
      * picked up, what was kept of the last server is forgotten and the hangout moves to it. Nothing when it is in
      * use already. On the main thread.

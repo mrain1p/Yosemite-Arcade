@@ -14,7 +14,9 @@ import android.os.Bundle;
  * link from a chat app never starts a stream by itself. A tapped /streaming link that isn't an invite goes back to
  * the browser. With a game of ours still on (Notify.game: one waiting 5 minutes for its player, or a controller
  * seat) it only brings that game back and says so, as a notification's tap does: never a second game over the first.
- * Switched off in the manifest and switched on only on hand-held devices (ArcadeApp), so a TV never offers it.
+ * An invite to someone's server (ServerInvite) goes to InviteActivity instead.
+ * On in the manifest, so Share works on a phone before the app was ever opened; switched off on a TV (ArcadeApp),
+ * so a TV never offers it.
  */
 public class LinkActivity extends Activity {
 
@@ -36,6 +38,12 @@ public class LinkActivity extends Activity {
         } else if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) {
             text = i.getDataString();
             tapped = true;
+        }
+        if (!tapped && ServerInvite.find(text) != null) { // an invite to someone's server: added and signed in there
+            DebugLog.add(this, DebugLog.EVENT, "Server invite shared from another app: " + Romm.host(ServerInvite.find(text).base));
+            startActivity(new Intent(this, InviteActivity.class).putExtra(InviteActivity.EXTRA_TEXT, text)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
         }
         String link = InviteLinks.find(text);
         if (link == null && !tapped && PadLink.controllerCode(text) != null) link = text.trim(); // a TV's code: Join makes a controller

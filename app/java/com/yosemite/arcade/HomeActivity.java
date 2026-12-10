@@ -31,7 +31,7 @@ import java.util.Locale;
  */
 public class HomeActivity extends TvActivity {
 
-    private static final int REQ_SIGNIN = 2;
+    private static final int REQ_SIGNIN = 2, REQ_INVITE = 3;
 
     private Store store;
     private Discovery discovery;
@@ -39,7 +39,7 @@ public class HomeActivity extends TvActivity {
     private LibraryUi ui;
     private LinearLayout list;
     private TextView line, next, again;
-    private View typedRow, httpsNote;
+    private View typedRow, inviteRow, httpsNote;
     private final List<Choice> choices = new ArrayList<>();
     private Choice picked;
     private int found, scanPct;
@@ -168,7 +168,7 @@ public class HomeActivity extends TvActivity {
     @Override
     protected void onActivityResult(int req, int result, Intent data) {
         super.onActivityResult(req, result, data);
-        if (req != REQ_SIGNIN || !alive()) return;
+        if ((req != REQ_SIGNIN && req != REQ_INVITE) || !alive()) return;
         if (result == RESULT_OK) { go(); return; }
         if (result == SignInActivity.RESULT_WEB) {
             // RomM's own web sign-in (password or its phone QR) in the website view
@@ -178,6 +178,11 @@ public class HomeActivity extends TvActivity {
         }
         // Back from the code screen: pick another server here (the one picked stays saved)
         if (next == null) { setup(); return; }
+        if (req == REQ_INVITE) { // (the search stopped when the invite screen opened)
+            if (!scanDone && !scanning) scan();
+            inviteRow.requestFocus();
+            return;
+        }
         if (!scanDone && !scanning) scan(); // the search stopped when the code screen opened
         next.requestFocus();
     }
@@ -314,7 +319,12 @@ public class HomeActivity extends TvActivity {
             addChoice(c);
         }
         // (how far the network search got is in the line above, not a row of its own: the board fits two rows)
-        typedRow = row("Type an address", "http://… or https://…", true, this::typeAddress, null);
+        // a friend's server: their invite link (or its address) on its own screen (phones and tablets; a TV in A2)
+        if (!Device.tv(this)) {
+            inviteRow = row("I have an invite", "A link a friend sent you to their server", false, this::invite, null);
+            list.addView(inviteRow, rowLp());
+        }
+        typedRow = row("Type an address", "romm.example.com or 192.168.1.20:8080", true, this::typeAddress, null);
         list.addView(typedRow, rowLp());
 
         // the picked server has no https address: what that leaves out, and that it can be added later
@@ -349,7 +359,7 @@ public class HomeActivity extends TvActivity {
         // the three steps of the set-up
         LinearLayout steps = new LinearLayout(this);
         setupSteps = steps;
-        String[][] st = {{"Pick your server", "The RomM server you host yourself"},
+        String[][] st = {{"Pick your server", "Yours, or one you were invited to"},
                 {"Sign in", Device.tv(this) ? "Scan a code and sign in on your phone; nothing to type on the TV"
                         : "Type your username and password, or use a code or another phone"},
                 {"Your library", "Your own game collection, played from your server"}};
@@ -623,6 +633,23 @@ public class HomeActivity extends TvActivity {
         } finally {
             if (c != null) c.disconnect();
         }
+    }
+
+    /** "I have an invite": what is copied now goes along (read only on this press), else the screen asks for it. */
+    private void invite() {
+        if (discovery != null) discovery.cancel();
+        scanning = false;
+        String text = null;
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            android.content.ClipData clip = cm == null ? null : cm.getPrimaryClip();
+            if (clip != null && clip.getItemCount() > 0) {
+                CharSequence ct = clip.getItemAt(0).coerceToText(this);
+                if (ct != null && ServerInvite.find(ct.toString()) != null) text = ct.toString();
+            }
+        } catch (Exception ignored) { }
+        startActivityForResult(new Intent(this, InviteActivity.class).putExtra(InviteActivity.EXTRA_SETUP, true)
+                .putExtra(InviteActivity.EXTRA_TEXT, text), REQ_INVITE);
     }
 
     // ---- type an address: the full form (home and away address with http / https, a name) ----------------------

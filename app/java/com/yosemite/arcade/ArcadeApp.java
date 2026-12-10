@@ -29,18 +29,23 @@ public final class ArcadeApp extends Application {
      *  switch starts this process again), and messages kept for someone away go when they are on. Nothing on a TV. */
     private void handHeld() {
         try {
-            if (Device.tv(this)) return;
+            if (Device.tv(this)) { shareTarget(false); return; }
             registerActivityLifecycleCallbacks(Notify.WATCH);
             Notify.clearOthers(this);
             Outbox.init(this); // messages that wait for someone go once they are on
-            // a friend's invite link shared or tapped in another app comes to the Join screen (off on a TV)
-            android.content.ComponentName link = new android.content.ComponentName(this, LinkActivity.class);
-            android.content.pm.PackageManager pm = getPackageManager();
-            if (pm.getComponentEnabledSetting(link) != android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
-                pm.setComponentEnabledSetting(link, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                        android.content.pm.PackageManager.DONT_KILL_APP);
-            }
+            shareTarget(true);
         } catch (Exception ignored) { }
+    }
+
+    /**
+     * A friend's invite link shared or tapped in another app comes to us (LinkActivity): a game's to Join, a server's
+     * to InviteActivity. On in the manifest, so it works before the app was first opened; a TV turns it off (rule 16).
+     */
+    private void shareTarget(boolean on) {
+        android.content.ComponentName link = new android.content.ComponentName(this, LinkActivity.class);
+        android.content.pm.PackageManager pm = getPackageManager();
+        int want = on ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+        if (pm.getComponentEnabledSetting(link) != want) pm.setComponentEnabledSetting(link, want, android.content.pm.PackageManager.DONT_KILL_APP);
     }
 
     /**

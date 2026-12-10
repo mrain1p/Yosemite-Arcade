@@ -2,6 +2,12 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.54 (2026-12-10)
+
+**Got an invite to a friend's server?** On a phone or tablet, press **I have an invite** on the first screen, or **Use an invite** in Settings › Server & sign-in › Add a server, or share the message to Yosemite Arcade. It shows the server's address large before anything is saved (only add servers from people you know), then you sign in. New there? **Make my account** opens the invite in your browser first. A server you already have is used as it is, and one you have under its home address only is asked about.
+
+**Switching servers waits for you.** Adding a server while you're in a party now asks first, and never switches under a game you're still in. Back from signing in to a new server puts you back on the one you were using.
+
 ## 0.27.53 (2026-12-10)
 
 **On-screen controllers no longer overlap.** Held upright, the SNES D-pad no longer runs into the round plate behind the buttons, and the same goes for every other controller: the two hands only come in as far as their drawings allow. On the GameCube controller, X, Y and B now sit apart from A, sideways and upright, so a press near A's edge lands on A.

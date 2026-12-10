@@ -386,6 +386,12 @@ Get-FileHash YosemiteArcade.apk -Algorithm SHA256
    "Who's playing?".
 5. **Play together.** In the top bar: who is playing, invites, messages and parties.
 
+**Got an invite to a friend's server?** On an Android phone or tablet: copy the invite link from their message,
+open Yosemite Arcade and press **I have an invite** (or Settings › Server & sign-in › Add a server › **Use an
+invite**, or share the message to Yosemite Arcade). The app shows the server's address large: only add servers
+from people you know. New there? **Make my account** opens the invite in your browser; then come back and press
+**Add and sign in**. Your friend's address on its own works too.
+
 **Updating:** the app looks every few hours. When a new version is out it says so once, and an **Update** chip
 stays in the library until you install it. **Settings › Updates & about** checks again every time you open it.
 It shows what's new before you install.
