@@ -189,7 +189,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
   and tile hue, whether RomM plays it in the browser. Adding a console is one row; `BrowseUi.shortName` / `chipName`
   / `hue`, `LibraryTiles.hue` and `Library.playsOnTv` read it and fall back to RomM's name.
 - `GamesActivity` (a console, a collection or any filter as rows or a grid), `BrowseUi`, `BrowseData`, `CollectionsActivity`, `LetterGrid` (the frame both list pages share: header, grid, letter
-  slider, empty note; the header sits in front of its grid, `BrowseUi.follow`, `LetterGrid.placeUnderHeader`),
+  slider, empty note; the header sits in front of its grid, `BrowseUi.follow`, `LetterGrid.placeUnderHeader`; a turn
+  re-arranges both through `LetterGrid.arrange`; the per-screen narrow and wide controls stay the screen's own),
+  `BrowseUi.listGrid` (the list pages' grid, Search's results too: by finger an `AutoGrid` counted by `Device.cells`,
+  on a TV fixed columns), `LibraryUi.emptyNote` / `say` (the one note for a page or list that is empty or couldn't
+  load: a Library tab's, a list page's, Search's),
   `GameCounts` (games per console, asked once and first: `OneAsk`, plain Java).
 - `Versions`: which copy of a grouped game a tile opens (Settings, "Preferred version"); only lists asked with
   `Library.GROUPED` swap, by `Library.Game.listed` (`Versions.swaps`); a swapped tile carries the shown copy's

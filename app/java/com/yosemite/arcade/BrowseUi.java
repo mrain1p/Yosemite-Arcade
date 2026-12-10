@@ -537,6 +537,47 @@ final class BrowseUi {
         });
     }
 
+    // ---- a list page's grid ----------------------------------------------------------------------------
+
+    /** A cell shows it is the selected one (its ring, a little larger) or not. */
+    interface Marker { void mark(View cell, boolean on); }
+
+    /** The grid selected the cell at pos (with the keys or the remote). */
+    interface Selected { void at(int pos); }
+
+    /**
+     * A list page's grid (LetterGrid's, Search's results): by finger an AutoGrid that counts its columns from its
+     * width, on a TV cols fixed columns; colW px a column (the cells carry the ring's room), gap px between two
+     * columns, rowGap between rows. No selector, scroll bar or overscroll and nothing clipped: the cells draw their
+     * own ring (marker), on the selected cell while the grid has the focus. selected (may be null) hears each one.
+     * The owner sets its stretch mode, padding, size and adapter.
+     */
+    static GridView listGrid(Activity a, int colW, int gap, int cols, int rowGap, Marker marker, Selected selected) {
+        final GridView grid = Device.touch(a) ? new AutoGrid(a, colW, gap) : new GridView(a);
+        grid.setNumColumns(cols);
+        grid.setColumnWidth(colW);
+        grid.setHorizontalSpacing(gap);
+        grid.setVerticalSpacing(rowGap);
+        grid.setVerticalScrollBarEnabled(false);
+        grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        grid.setClipToPadding(false);
+        grid.setClipChildren(false);
+        grid.setSelector(new android.graphics.drawable.ColorDrawable(0));
+        grid.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            View last;
+            @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) {
+                boolean focused = grid.hasFocus();
+                if (last != null && (last != v || !focused)) marker.mark(last, false);
+                if (focused) marker.mark(v, true);
+                last = v;
+                if (selected != null) selected.at(pos);
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        });
+        grid.setOnFocusChangeListener((v, has) -> { View s = grid.getSelectedView(); if (s != null) marker.mark(s, has); });
+        return grid;
+    }
+
     /**
      * A grid that counts its columns from its own width (touch only: the TV keeps its fixed grid). A turn re-counts
      * them by itself.
@@ -599,17 +640,13 @@ final class BrowseUi {
         @Override protected void onMeasure(int w, int h) {
             int inner = MeasureSpec.getSize(w) - getPaddingLeft() - getPaddingRight();
             if (MeasureSpec.getMode(w) != MeasureSpec.UNSPECIFIED && inner > 0) {
-                if (family == null) {
-                    int n = Device.grid(inner, colW, gap, 2)[0];
-                    if (n != getNumColumns()) setNumColumns(n);
-                } else {
-                    int[] g = Device.grid(inner - 2 * ring, family, Look.k(getContext()));
-                    int space = Look.px(getContext(), family[1]) - 2 * ring;
-                    if (g[0] != getNumColumns()) setNumColumns(g[0]);
-                    setColumnWidth(g[1] + 2 * ring);
-                    setHorizontalSpacing(space);
+                int[] c = Device.cells(inner, colW, gap, family, ring, Look.k(getContext()));
+                if (c[0] != getNumColumns()) setNumColumns(c[0]);
+                if (family != null) {
+                    setColumnWidth(c[1]);
+                    setHorizontalSpacing(c[2]);
                     // the cells are built again at the new size before this measure asks for its first one
-                    if (g[1] != tileW) { tileW = g[1]; if (sizing != null) sizing.tile(tileW); }
+                    if (c[3] != tileW) { tileW = c[3]; if (sizing != null) sizing.tile(tileW); }
                 }
             }
             super.onMeasure(w, h);

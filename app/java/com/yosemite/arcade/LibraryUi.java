@@ -85,6 +85,20 @@ final class LibraryUi {
         return t;
     }
 
+    /**
+     * The library's note for a page or list with nothing to show, or that couldn't load (one muted line, wrapping):
+     * a Library tab's, a list page's under its header, Search's under its title. Say what would fill it.
+     */
+    TextView emptyNote(String words) {
+        return text(words, 22, Look.MUTED, 400);
+    }
+
+    /** An empty note says these words (null: it goes, keeping its words). */
+    static void say(TextView note, String words) {
+        if (words != null) note.setText(words);
+        note.setVisibility(words == null ? View.GONE : View.VISIBLE);
+    }
+
     TextView line(String s, float size, int color, boolean bold) {
         TextView t = text(s, size, color, bold);
         t.setSingleLine(true);

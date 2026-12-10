@@ -139,17 +139,15 @@ public class CollectionsActivity extends TvActivity {
      */
     private void arrange(boolean narrow) {
         int in = ui.inset();
-        lg.arrange(narrow, narrow ? narrowControls(in) : wideControls(in));
-        showTitle();
         // upright the banners are cards (Device.CARD) that fill the line, two on a phone, half as tall as wide;
         // sideways they keep their size and the gaps grow
-        grid.setStretchMode(narrow ? GridView.STRETCH_COLUMN_WIDTH : GridView.STRETCH_SPACING);
         grid.setVerticalSpacing(ui.px(narrow ? Device.CARD[1] : ROW - BH) - 2 * in);
-        BrowseUi.AutoGrid.hold(grid, narrow, Device.CARD, in, w -> { bw = w; bh = Math.round(w / 2f); adapter.notifyDataSetChanged(); }, () -> {
+        lg.arrange(narrow, narrow ? narrowControls(in) : wideControls(in), Device.CARD, w -> { bw = w; bh = Math.round(w / 2f); adapter.notifyDataSetChanged(); }, () -> {
             bw = ui.px(BW);
             bh = ui.px(BH);
             adapter.notifyDataSetChanged();
         });
+        showTitle();
         lg.downInto(sortSeg);
     }
 

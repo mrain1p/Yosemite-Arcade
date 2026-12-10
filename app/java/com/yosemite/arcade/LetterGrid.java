@@ -3,7 +3,6 @@ package com.yosemite.arcade;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.AdapterView;
 import android.widget.FrameLayout;
 import android.widget.GridView;
 import android.widget.LinearLayout;
@@ -27,9 +26,6 @@ final class LetterGrid {
     /** The header's height on a TV and sideways: the first row's art starts there. */
     static final float HEAD_H = 300;
 
-    /** A cell shows it is the selected one (its ring, a little larger) or not. */
-    interface Marker { void mark(View cell, boolean on); }
-
     /** The slider's letter for a cell (-1: leave the slider as it is). */
     interface LetterOf { int at(int pos); }
 
@@ -48,7 +44,6 @@ final class LetterGrid {
     LetterOf letterOf;
     Jumping jumping;
 
-    private final Marker marker;
     private final int[] firstAt = new int[BrowseUi.LETTERS.length()];
 
     /**
@@ -56,10 +51,9 @@ final class LetterGrid {
      * px with the ring's room; cols: the TV's number of columns; rowGap: the vertical spacing in px.
      */
     LetterGrid(TvActivity a, LibraryUi ui, BrowseUi bu, FrameLayout content, String eyebrowText, View controls,
-               int colW, int cols, int rowGap, Marker marker) {
+               int colW, int cols, int rowGap, BrowseUi.Marker marker) {
         this.a = a;
         this.ui = ui;
-        this.marker = marker;
         this.controls = controls;
         Arrays.fill(firstAt, -1);
         int in = ui.inset();
@@ -83,31 +77,11 @@ final class LetterGrid {
         content.addView(head, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(HEAD_H), Gravity.TOP));
 
         // by finger the grid counts its columns from its width (a turn re-counts them); the TV's is fixed
-        grid = Device.touch(a) ? new BrowseUi.AutoGrid(a, colW, 0) : new GridView(a);
+        grid = BrowseUi.listGrid(a, colW, 0, cols, rowGap, marker, this::markLetter);
         grid.setId(View.generateViewId());
-        grid.setNumColumns(cols);
-        grid.setColumnWidth(colW);
         grid.setStretchMode(GridView.STRETCH_SPACING);
-        grid.setVerticalSpacing(rowGap);
-        grid.setVerticalScrollBarEnabled(false);
-        grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        grid.setClipToPadding(false);
-        grid.setClipChildren(false);
         grid.setPadding(0, ui.px(HEAD_H) - in, 0, ui.px(40)); // the art's top at HEAD_H (cells carry the ring's room)
-        grid.setSelector(new android.graphics.drawable.ColorDrawable(0));
-        grid.setDrawSelectorOnTop(false);
         grid.setFocusable(true);
-        grid.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            View last;
-            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                if (last != null) marker.mark(last, false);
-                if (grid.hasFocus()) marker.mark(v, true);
-                last = v;
-                markLetter(pos);
-            }
-            @Override public void onNothingSelected(AdapterView<?> p) { }
-        });
-        grid.setOnFocusChangeListener((v, has) -> { View s = grid.getSelectedView(); if (s != null) marker.mark(s, has); });
         FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(ui.px(1728) + 2 * in, ViewGroup.LayoutParams.MATCH_PARENT);
         gl.leftMargin = ui.px(96) - in;
         content.addView(grid, gl);
@@ -120,7 +94,7 @@ final class LetterGrid {
         slider.setVisibility(View.GONE);
         content.addView(slider, sl);
 
-        empty = ui.text("", 22, LibraryUi.MUTED, 400);
+        empty = ui.emptyNote("");
         empty.setVisibility(View.GONE);
         FrameLayout.LayoutParams el = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
         el.leftMargin = ui.px(96);
@@ -148,8 +122,7 @@ final class LetterGrid {
 
     /** An empty or failed list says so under the header (null: the note goes). */
     void note(String words) {
-        if (words != null) empty.setText(words);
-        empty.setVisibility(words == null ? View.GONE : View.VISIBLE);
+        LibraryUi.say(empty, words);
     }
 
     // ---- the way the phone is held ----------------------------------------------------------------------------
@@ -157,9 +130,11 @@ final class LetterGrid {
     /**
      * The header and grid for the way the phone is held (touch only; the grid and what it loaded stay): upright, a
      * smaller muted title and the page's narrow controls, the header as tall as it needs, the grid across the page
-     * with room for the slider at the right. Sideways, the TV's header and grid. The owner sizes its own cells.
+     * with room for the slider at the right, its tiles of family filling each line (BrowseUi.AutoGrid.hold: sizing
+     * hears their width, and the owner builds its cells at it). Sideways, the TV's header and grid, and wide sets the
+     * owner's cells back to their TV size.
      */
-    void arrange(boolean narrow, View newControls) {
+    void arrange(boolean narrow, View newControls, int[] family, BrowseUi.AutoGrid.Sizing sizing, Runnable wide) {
         int in = ui.inset(), e = ui.px(ui.edge());
         // upright the list's name is on the Back bar: the header keeps only how many there are; sideways the TV's title
         eyebrow.setVisibility(narrow ? View.GONE : View.VISIBLE);
@@ -182,6 +157,7 @@ final class LetterGrid {
         gl.rightMargin = narrow ? ui.px(36 + 52 + 12) : 0; // upright: room for the letter slider at the right
         grid.setLayoutParams(gl);
         slider.hand(narrow);
+        BrowseUi.AutoGrid.hold(grid, narrow, family, in, sizing, wide);
     }
 
     /** The phone turned: arrange (for a new form) and keep the same cell in view; nothing is loaded again. */
