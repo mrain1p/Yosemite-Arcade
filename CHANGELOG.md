@@ -2,6 +2,18 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.51 (2026-12-10)
+
+**No more freeze when a game ends.** The TV could freeze and be closed by Android when a party game went back to the party room: a short menu sound got stuck. Menu sounds now never hold up a screen.
+
+**Someone asking to join always gets an answer.** If your phone is away from its game and its notifications are off, the person asking is told you're away and will see the ask when you're back. Let them in then and they join by themselves.
+
+**"Not delivered" when a message can't arrive.** A message to someone whose app can't be reached right now says so after a few seconds, instead of vanishing.
+
+**Continue playing stays true.** A game you only opened in the browser and never started (the TV offered to stream it instead) no longer jumps to the front.
+
+**Smaller fixes.** Party chat says "left (connection lost)" when that is what happened. Your own camera tile on a phone stays inside its card after you go back to the party. A game that ended no longer stays on Play together until you reopen it. A debug-only input device no longer takes player 1 between games.
+
 ## 0.27.50 (2026-12-09)
 
 **You hear of a new version sooner.** The app now looks for updates every few hours instead of once a day, and when one is out it tells you once, as well as showing the Update chip.
