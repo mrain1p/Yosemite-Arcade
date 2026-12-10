@@ -2,6 +2,10 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.64 (2026-12-10)
+
+**Touch a Switch game from a phone beside the TV.** The Switch controller on a phone now has a touch pad and a **Touch** button, as the 3DS one does. Drag on the pad and a small ring moves over the game on the TV to show where you'll touch; tap the pad to touch there, or hold **Touch** while you drag. The 3DS touch pad shows the same ring now, so you no longer point blind.
+
 ## 0.27.63 (2026-12-10)
 
 **The TV's edge margin, measured instead of guessed.** 0.27.49 kept everything 5% away from a TV's edges, far more than most TVs cut, and every screen lost room for it. It's now about 2%, enough for TVs that zoom the picture a little: the top bar and the button hints are back where they were designed, with the hints centred in their bar, and a game's picture stays centred with the camera tile at a good size beside it, clear of the edge.
