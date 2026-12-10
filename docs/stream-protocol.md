@@ -235,6 +235,17 @@ RomM never lets an account join its own session. Testing a join needs a second a
   a press on the released slot; then in the app on the TV and the phone emulator: one `connected (token` per
   device, `1 -> [1,2]`, three pads on one connection, `[1,2] -> 1` 30 s after a player left, a guest seated as player 3.
   The phone page and `PadSeat` (other devices) still take seats of their own.
+- **A guest's extra local players share the guest's connection, given by the host.** `assign_slot` and `release_slot`
+  are the controller's actions only (a viewer's are refused), but `assign_slot` adds a slot to *any* member's list,
+  and a viewer's stream socket gets `ROLE_UPDATE,{"role":"viewer","slot":[2,3]}` like the host's. So a guest's TV or
+  phone with more players than seats asks the host over the room's relay (`FRAME_SEAT`, below) and the host sends
+  `{"action": "assign_slot", "viewer_public_id": <that guest's publicId>, "slot": N}` (the lowest N nobody holds or is
+  being given, and none past the game's most players when RomM knows it), or answers "none" to that guest. The guest
+  gives a slot back the same way and the host sends `release_slot` only for a slot that guest holds besides its last.
+  A guest's slots are its room membership's: the server frees all of them when its room socket closes (`room.py`
+  disconnect: "<name> disconnected and was unassigned from Gamepads 2 and 3"), so a guest who leaves holds nothing and a
+  room reconnect comes back with no seat (the host seats it again, then its extra player asks again). When to ask and
+  give back: `docs/architecture.md`, `StreamInput`.
 - The remote's fallback pad: while no controller, phone or finger pad plays on a TV, its remote's first game key
   announces a plain pad (`js,c,0` named "Gamepad", lazily) on the TV's own seat. The moment someone there drives
   player 1 (with a seat list: anyone there; with every index ours: a player on slot 0), or a guest holds player 1, it
@@ -323,13 +334,14 @@ go through this table again then.
   code (its Wi-Fi page) goes through `PhoneHub`'s own text protocol instead (`PadLan`), never the stream server: its
   words both ways are one table, `LanWords` (phone.html's LAN mode keeps its own copy).
 - A guest arrives with `slot: null`; the host (`RoomLink.seatGuests`) gives the next free slot, skips
-  talk-only people, and unseats someone whose phone has been offline 20 s.
+  talk-only people, and unseats someone whose phone has been offline 20 s. A member's `slot` in `state_update` is
+  null, a number or a list (a guest's device with several players): every reader takes a list (`RoomLink.slotsOf`).
 - Media frames on the room socket: `[8-byte id][type]...`: 1 VP8 (+ key byte), 2 Opus 48 kHz mono, 3 config,
   4 PCM16 16 kHz. `audio_state` / `video_state`, `keyframe_request`. The room sends every member's media to every
   member: there is no way to ask for none, and a member that leaves the room loses its slot (read from the seat's
   `room.py`, 2026-12-09). So a controller phone's room socket (`PadSeat`) takes in everyone's voices and cameras and
   drops them (one camera and one voice: about 7 KB/s, 2026-12-10).
-- Five frame types of our own ride the same relay (the server passes any type on; RomM's web player ignores
+- Six frame types of our own ride the same relay (the server passes any type on; RomM's web player ignores
   them). `0x50` from a TV (host or guest: every TV in the game sends it), id all zero:
   `[flags][open][TV number hi][lo]`, open 1 while that TV's game menu is open, repeated every 0.7 s while it is, once per number the TV answers to (kept numbers too);
   a phone heeds only the one carrying the number from the QR it scanned. `0x51` from a phone on the https page:
@@ -354,6 +366,13 @@ go through this table again then.
   only when the id the server stamped is the controller's `mediaId` (`state_update`'s controller line): a guest's game
   screen leaves at once ("<host> ended the game"), the app's controller screen ends as on `session_ended`. The pid
   lets a guest outside that party join it from the end card ("Join the party"). Older apps and the phone page skip it.
+  `0x55` (`FRAME_SEAT`) between a guest's app and the host's: `[op][slot]`. From a guest: op 1 "one more player seat
+  for this device" (slot 0), op 2 "take back slot N" (`RoomLink.askSeat`, `giveBack`). From the host, op 3 "none for
+  you": `[3][0][that guest's mediaId, 8 bytes]`, heeded only by that guest and only when the id the server stamped is
+  the controller's `mediaId`. The host knows who asked only by the id the server stamped (state_update's `mediaId`),
+  never by anything in the frame, and answers only an online `participant` who is not talk-only and already holds a
+  seat. The grant itself is the room's own `assign_slot`. Older apps, the phone page and RomM's web player skip the
+  type: a guest whose host never answers waits (three asks, then one a minute) and says so in its event log.
 - A device never counts itself among the others: the host is the `controller` line; a guest knows its own line by
   the session context's `userPublicId` (one in by an invite link: the seat the link gave, when the context has none),
   `RoomLink.isMe`: not in the list of others, nor told it joined. The relay never sends a sender's frames back to it.

@@ -1,17 +1,19 @@
 package com.yosemite.arcade;
 
 /**
- * Plain Java. The host's own stream connection holds a gamepad slot for each player here: one connection, several
- * slots (the stream server's room: `assign_slot` with our own publicId adds one, `release_slot` gives one back; RomM's
- * own web player does the same). This keeps the books of when to ask for one more and when to give one back.
+ * Plain Java. A device's own stream connection holds a gamepad slot for each player there: one connection, several
+ * slots (the stream server's room: `assign_slot` adds one, `release_slot` gives one back; RomM's own web player does
+ * the same). This keeps the books of when to ask for one more and when to give one back. The host asks its room
+ * itself (assign_slot with its own publicId); a guest asks the host, who gives or takes a guest's slot (GuestSeats).
  *
  * - **Ask**: a player here has no free slot of ours. One ask at a time (the server answers with ROLE_UPDATE within
  *   milliseconds); asked again only after CLAIM_WAIT_MS without an answer. When every slot is taken the next ask waits
- *   NONE_WAIT_MS, or until a slot comes free (freed).
+ *   NONE_WAIT_MS, or until a slot comes free (freed); so does the ask after TRIES in a row that brought no answer at
+ *   all (a host whose app doesn't give guests more seats: an older one, or RomM's web player).
  * - **Give back**: a slot of ours no player here has used for LET_GO_MS (a phone's Wi-Fi blink keeps its place). When
  *   nobody plays here one slot stays, the lowest: it is this TV's own seat, which the remote's fallback pad moves and a
- *   guest may be given (RoomLink.seatGuests).
- * - **Which slot**: the lowest that nobody in the room holds or is being given (next).
+ *   guest may be given (RoomLink.seatGuests); a guest's, the seat the host gave it.
+ * - **Which slot**: the lowest that nobody in the room holds or is being given (next; the host picks a guest's).
  *
  * Slots are 1-based here (the room's numbers); the stream's gamepad index is slot - 1. Not thread-safe: StreamInput
  * calls it holding its own lock.
@@ -22,6 +24,8 @@ final class OwnSlots {
     static final long NONE_WAIT_MS = 60_000;
     /** A slot given back that the server's list still shows after this is given back again (the room was down). */
     static final long RELEASE_WAIT_MS = 5_000;
+    /** Asks in a row that brought no new seat list: the next waits NONE_WAIT_MS (nobody answers them). */
+    static final int TRIES = 3;
 
     /** Per slot we hold: since when no player here uses it (absent: in use). */
     private final java.util.Map<Integer, Long> idleSince = new java.util.HashMap<>();
@@ -29,6 +33,7 @@ final class OwnSlots {
     private final java.util.Map<Integer, Long> releasing = new java.util.HashMap<>();
     private java.util.Set<Integer> held = new java.util.TreeSet<>(), used = new java.util.HashSet<>();
     private long askedAt = -1, noneUntil;
+    private int unanswered; // asks that went out since our seat list last changed
 
     /**
      * The slot to ask for (taken: every slot the room lists, ours included). The one asked for a moment ago and not
@@ -111,15 +116,23 @@ final class OwnSlots {
         return Math.max(askedAt + CLAIM_WAIT_MS, noneUntil);
     }
 
-    /** The answer to an ask: got > 0 the slot asked for (ROLE_UPDATE follows), 0 every slot taken, -1 not now (room not ready). */
-    void answer(int got, long now) {
-        if (got == 0) { noneUntil = now + NONE_WAIT_MS; askedAt = -1; }
-        // -1: asked again once CLAIM_WAIT_MS are over (a remap, or the room's next list)
+    /**
+     * The answer to an ask: got > 0 it went out (the host: the slot asked for; a guest: 1, its host picks), and
+     * ROLE_UPDATE follows; 0 every slot taken; -1 not now (the room not ready). True when this was the TRIES-th ask in a
+     * row to go out with no new seat list after any of them: the next waits NONE_WAIT_MS.
+     */
+    boolean answer(int got, long now) {
+        if (got == 0) { noneUntil = now + NONE_WAIT_MS; askedAt = -1; return false; }
+        if (got < 0) return false; // asked again once CLAIM_WAIT_MS are over (a remap, or the room's next list)
+        if (++unanswered < TRIES) return false;
+        unanswered = 0;
+        noneUntil = now + NONE_WAIT_MS;
+        return true;
     }
 
     /** Our seat list changed (ROLE_UPDATE): an ask that waited is answered. */
-    void listChanged() { askedAt = -1; }
+    void listChanged() { askedAt = -1; unanswered = 0; }
 
-    /** A guest gave a seat back: a player here refused one may ask again at once. */
+    /** A seat came free in the room (a guest gave one back, someone left): a player here refused one may ask again at once. */
     void freed() { noneUntil = 0; }
 }

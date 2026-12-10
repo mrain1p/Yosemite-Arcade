@@ -16,9 +16,10 @@ import java.nio.charset.StandardCharsets;
  * game (dropFallback).
  *
  * Every player here plays on this one connection. The stream server gives a connection one or more gamepad slots
- * (AUTH_SUCCESS / ROLE_UPDATE, setAllowed) and refuses the rest; on the host's TV a player beyond them gets one more
- * slot for this same connection, asked of our room (OwnRoom.claim: assign_slot with our own publicId), and a slot no
- * player here has used for a while is given back (OwnRoom.release: release_slot). The books are OwnSlots'.
+ * (AUTH_SUCCESS / ROLE_UPDATE, setAllowed) and refuses the rest; a player beyond them gets one more slot for this same
+ * connection (OwnRoom.claim: the host's TV asks its room, assign_slot with its own publicId; a guest's asks the host,
+ * who gives it one the same way), and a slot no player here has used for a while is given back (OwnRoom.release:
+ * release_slot, a guest's through the host). The books are OwnSlots'.
  */
 final class StreamInput implements PadBridge.Direct {
     private static final int BUTTONS = 17, AXES = 4;
@@ -44,14 +45,20 @@ final class StreamInput implements PadBridge.Direct {
     private final String[] extName = new String[PadBridge.SLOTS];
     private PadBridge lastPads;
     /**
-     * Host only: our stream room, where this connection takes one more gamepad slot or gives one back. Null as a guest:
-     * a guest's slots are the host's to give. Called holding this object's lock: post, don't wait.
+     * Where this connection takes one more gamepad slot or gives one back: the host's own room, or, for a guest, the host
+     * (asksHost: a guest's slots are the host's to give, asked over the room). Called holding this object's lock: post,
+     * don't wait.
      */
     interface OwnRoom {
         /** One more slot for this connection, for a player here (forWhom: their name); answered by claimAnswer. */
         void claim(String forWhom);
         /** Give this slot (1-based) of ours back: no player here uses it. */
         void release(int slot);
+        /**
+         * A guest's: it asks the host, and only once it holds a seat (the host seats a guest who has none by itself,
+         * RoomLink.seatGuests). Without a seat it watches.
+         */
+        default boolean asksHost() { return false; }
     }
     private OwnRoom ownRoom;
     private final OwnSlots own = new OwnSlots();
@@ -76,16 +83,24 @@ final class StreamInput implements PadBridge.Direct {
 
     private boolean active(int s) { return external[s] || (lastPads != null && lastPads.present(s)); }
 
-    /** Host: players beyond the slots this connection holds get one more from our room (null: never, as a guest). */
+    /** Players beyond the slots this connection holds get one more: from our room (host), or from the host (guest). */
     synchronized void setOwnRoom(OwnRoom room) { ownRoom = room; }
 
-    /** The room's answer to OwnRoom.claim: the slot asked for (ROLE_UPDATE follows), 0 every slot taken, -1 not now. */
-    synchronized void claimAnswer(int got) { own.answer(got, android.os.SystemClock.uptimeMillis()); }
+    /**
+     * The answer to OwnRoom.claim: > 0 asked (ROLE_UPDATE follows), 0 every slot taken, -1 not now. True when asks in a
+     * row went unanswered and the next waits (OwnSlots.TRIES): the one who gives slots doesn't answer.
+     */
+    synchronized boolean claimAnswer(int got) { return own.answer(got, android.os.SystemClock.uptimeMillis()); }
 
-    /** Host: a guest gave a seat back: a player here who was refused one may ask again. */
+    /** A seat came free in the room (a guest gave one back or left): a player here who was refused one may ask again. */
     synchronized void seatFreed() { own.freed(); }
 
-    /** Host: the room's list changed (each state update): a player still waiting for a slot asks again. */
+    /** This connection may take more slots: the host's always; a guest's once the host gave it a seat. */
+    private boolean takesMore() {
+        return ownRoom != null && (!ownRoom.asksHost() || (allowed != null && allowed.length > 0));
+    }
+
+    /** The room's list changed (each state update): a player still waiting for a slot asks again. */
     synchronized void roomChanged() { if (remap() && lastPads != null) onPadsChanged(lastPads); }
 
     /** Host only: the 1-based slots this TV plays now (every slot this connection holds, while someone plays here). */
@@ -145,8 +160,8 @@ final class StreamInput implements PadBridge.Direct {
      * Under a seat list a controller or phone already playing keeps the seat it plays on, so someone joining or
      * leaving moves nobody onto another character. The others fill our free seats in order, whatever player number
      * they are remembered as: a lone controller kept as player 2 still drives the one seat the server gave us. Players
-     * beyond our seats wait for one more slot of this connection (host only: OwnRoom.claim, one at a time; a guest's
-     * stay without). With nobody here the first seat stays mapped: it is this TV's own seat, which the remote's fallback
+     * beyond our seats wait for one more slot of this connection (OwnRoom.claim, one at a time; a guest asks its host
+     * only once it holds a seat). With nobody here the first seat stays mapped: it is this TV's own seat, which the remote's fallback
      * pad moves (it holds no seat of its own).
      * When our own seat list changed (setAllowed), a player whose seat is still in it keeps it; the others fill the
      * free ones in order.
@@ -180,7 +195,7 @@ final class StreamInput implements PadBridge.Direct {
             own.seen(a, used, now);
             // (seatMap runs on every press: OwnSlots lets one ask out at a time, and none for a while after "all taken";
             // a player still waiting asks again when that is over, presses or not)
-            if (waiting != null) {
+            if (waiting != null && takesMore()) {
                 if (own.mayAsk(now)) { own.asked(now); ownRoom.claim(waiting); }
                 askLater(now);
             }
@@ -609,12 +624,15 @@ final class StreamInput implements PadBridge.Direct {
         remap();
     }
 
-    /** How many players this TV can put into the game: every slot as the host (it takes more), our seats as a guest. */
-    synchronized int seats() { return allowed == null || ownRoom != null ? PadBridge.SLOTS : Math.min(allowed.length, PadBridge.SLOTS); }
+    /**
+     * How many players this TV can put into the game: every slot when it takes more (the host; a guest that holds a
+     * seat asks its host for more), else our seats (a guest that only watches: none).
+     */
+    synchronized int seats() { return allowed == null || takesMore() ? PadBridge.SLOTS : Math.min(allowed.length, PadBridge.SLOTS); }
 
-    /** False when every seat this TV may use already has a player (a guest TV holds the seats the host gave it). */
+    /** False when every seat this TV may use already has a player (a guest TV whose host can't be asked for more). */
     synchronized boolean roomForOne() {
-        if (allowed == null || ownRoom != null) return true;
+        if (allowed == null || takesMore()) return true;
         int n = 0;
         for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) n++;
         return n < allowed.length;
@@ -625,7 +643,9 @@ final class StreamInput implements PadBridge.Direct {
      * the guest a seat a few seconds later (RoomLink.seatGuests), so a player here waits for it. A host whose own slot
      * went to a guest is no watcher: its players take more slots (OwnRoom).
      */
-    synchronized boolean watching() { return allowed != null && allowed.length == 0 && ownRoom == null; }
+    synchronized boolean watching() {
+        return allowed != null && allowed.length == 0 && (ownRoom == null || ownRoom.asksHost());
+    }
 
     /** slotFor: no slot yet, as a guest only watches; one comes when the host gives this connection a seat. */
     static final int WAIT = -2;
@@ -642,6 +662,12 @@ final class StreamInput implements PadBridge.Direct {
         int seats = roomForOne() ? seats() : 0;
         for (int s = 0; s < seats; s++) if (!external[s] && !taken.is(s)) return s;
         return FULL;
+    }
+
+    /** The player number (1-based) local slot `s` plays in the game now, 0 = none (no seat yet, or not playing). */
+    synchronized int seatNow(int s) {
+        if (s < 0 || s >= PadBridge.SLOTS || !active(s)) return 0;
+        return map[s] >= 0 ? map[s] + 1 : 0;
     }
 
     /** Our local pad for a stream gamepad index (rumble), or -1. */

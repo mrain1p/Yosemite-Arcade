@@ -2092,6 +2092,49 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         }
     };
 
+    /**
+     * A guest's device: a second controller or phone here plays on this same connection too, on one more slot the host
+     * gives it. Only the host may give or take a slot, so we ask it over the room (RoomLink.askSeat, FRAME_SEAT) once we
+     * hold a seat; it answers with assign_slot for our publicId (ROLE_UPDATE names the longer list) or "none". A slot
+     * nobody here has used for 30 s goes back the same way (RoomLink.giveBack). Main thread for the room calls.
+     */
+    private final StreamInput.OwnRoom guestRoom = new StreamInput.OwnRoom() {
+        @Override public boolean asksHost() { return true; }
+        @Override public void claim(String forWhom) {
+            main.post(() -> {
+                if (game.ending()) return;
+                RoomLink r = party.room;
+                int got = r == null ? -1 : r.askSeat();
+                StreamInput in = input;
+                boolean noAnswer = in != null && in.claimAnswer(got);
+                String host = hostName().isEmpty() ? "the host" : hostName();
+                if (got > 0 && !noAnswer) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: asked " + host + " for one more player seat, for " + forWhom);
+                else if (noAnswer) {
+                    // an older app, or RomM's web player, hosts: it skips the ask; the player waits as one without a seat
+                    DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: " + host + "'s app didn't answer " + OwnSlots.TRIES
+                            + " asks for one more player seat (an older version, or RomM's web player, gives guests one seat only); "
+                            + forWhom + " waits, asking again in " + OwnSlots.NONE_WAIT_MS / 1000 + " s");
+                }
+            });
+        }
+        @Override public void release(int slot) {
+            main.post(() -> {
+                if (game.ending()) return;
+                RoomLink r = party.room;
+                if (r != null && r.giveBack(slot)) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: gave player " + slot + " back to the host (nobody here played it for " + OwnSlots.LET_GO_MS / 1000 + " s)");
+            });
+        }
+    };
+
+    /** A guest: the host has no seat for one more player here (every slot is held, or the game takes no more). Main thread. */
+    void guestSeatRefused() {
+        StreamInput in = input;
+        if (in == null || game.ending()) return;
+        in.claimAnswer(0);
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: the host has no free player seat for one more player here");
+        Overlays.notice(this, root, "No free player spot for one more player (the game is full)");
+    }
+
     private void connect() {
         if (game.ending()) return;
         frameAck.reset(); // nor be acked on the new one
@@ -2104,9 +2147,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (before != null) before.close(); // its check for unused slots would give back ones the new input uses
         input = new StreamInput(socket);
         input.onSeats = () -> { main.post(Phones::seatsChanged); main.post(this::playersChanged); }; // phones show the player number the game gives them
-        // the host's TV: players beyond the slots we hold take more for this connection (the server keeps them for
-        // our token across a reconnect, and AUTH_SUCCESS names them again)
-        if (!guest()) input.setOwnRoom(ownRoom);
+        // players beyond the slots we hold take more for this connection: the host's from its room (the server keeps them
+        // for our token across a reconnect, and AUTH_SUCCESS names them again), a guest's from the host
+        input.setOwnRoom(guest() ? guestRoom : ownRoom);
         input.setGuestP1(party.guestHeld.contains(1));
         input.onPointer = (x, y, held) -> main.post(() -> showPointer(x, y, held));
         input.setTouchZone(touchZone());
@@ -3084,7 +3127,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             int seat = 0;
             for (int s : seats) if (seat == 0 || s < seat) seat = s;
             m.note("Saving, discs and opening to others are " + owner + ". "
-                    + (seat > 0 ? "Your pad is player " + seat + "." : input != null && input.seats() == 0
+                    + (seats.size() > 1 ? "Your pads are " + RoomLink.playerWords(new java.util.ArrayList<>(new java.util.TreeSet<>(seats))) + "."
+                    : seat > 0 ? "Your pad is player " + seat + "." : input != null && input.seats() == 0
                     ? "You're watching until " + whose + " gives you a seat."
                     : "You have a player seat." + (Device.tv(this) ? " " + nobodyWords() + "." : "")));
             m.whiteButton(Party.in() ? "Leave…" : "Leave " + owner + " game", this::leaveAsk);

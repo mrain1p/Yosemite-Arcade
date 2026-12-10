@@ -646,7 +646,9 @@
       var nm = (v.username || 'Someone') + (v.permission === 'controller' ? ' (host)' : '');
       now[v.publicId] = nm;
       if (v.mediaId) D.byMedia[v.mediaId] = nm;
-      names.push(nm + (v.permission !== 'controller' && v.slot ? ' · P' + v.slot : ''));
+      // a seat is a number, or a list when a guest's TV or phone has several players: "Sam · P2/P3"
+      var ps = v.slot == null ? [] : [].concat(v.slot);
+      names.push(nm + (v.permission !== 'controller' && ps.length ? ' · P' + ps.join('/P') : ''));
       if (v.permission === 'readonly') return; // watchers have no voice or camera
       var t = tiles[v.mediaId] || (v.mediaId ? tile(v.mediaId, nm) : null);
       if (t) t.nm.textContent = nm;
