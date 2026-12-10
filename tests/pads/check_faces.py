@@ -62,9 +62,7 @@ WIDE_MIN = {'btn': 44, 'key': (44, 36), 'pill': (56, 28)}
 
 # Deliberate near-misses, keyed by family, set, check and the two control names. Listed, never failed.
 KNOWN = {
-    ('GameCube', 'wide', 'gap', 'A', 'X'): 'A hugs the kidney buttons by design',
-    ('GameCube', 'wide', 'gap', 'A', 'Y'): 'A hugs the kidney buttons by design',
-    ('GameCube', 'wide', 'gap', 'A', 'B'): 'B tucks under A as on the real pad',
+    ('GameCube', 'wide', 'gap', 'A', 'Y'): "Y's touch box is a rectangle round a curve: its corner reaches A's box, the drawings keep a gap",
     ('SNES', 'wide', 'gap', 'Y', 'B'): 'round buttons: only their square boxes touch at the corners',
     ('SNES', 'wide', 'gap', 'X', 'A'): 'round buttons: only their square boxes touch at the corners',
 }

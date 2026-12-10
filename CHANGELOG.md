@@ -2,6 +2,10 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.53 (2026-12-10)
+
+**On-screen controllers no longer overlap.** Held upright, the SNES D-pad no longer runs into the round plate behind the buttons, and the same goes for every other controller: the two hands only come in as far as their drawings allow. On the GameCube controller, X, Y and B now sit apart from A, sideways and upright, so a press near A's edge lands on A.
+
 ## 0.27.52 (2026-12-10)
 
 **A game that stops on the server says so.** If the emulator on your server quits mid-game, the TV no longer sits on a frozen picture. Within a minute it says "The game stopped on your server. Nothing was saved since your last save." and frees the console, with Try again close at hand. A paused game or a still menu is never mistaken for it.
