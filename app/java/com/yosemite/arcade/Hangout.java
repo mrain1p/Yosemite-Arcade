@@ -920,7 +920,7 @@ final class Hangout {
     private static void deliver(String type, String from, JSONObject m) {
         // a phone keeps every message in its chat history, wherever it ends up (a card, a game, the waiting list)
         // (one that waited on the sender's phone carries when it was written, and the same wid if it ever came twice)
-        if ("got".equals(type)) { Outbox.got(m.optString("wid")); return; }
+        if ("got".equals(type)) { Outbox.got(m.optString("wid")); Messages.got(m.optString("wid")); return; }
         if ("msg".equals(type)) {
             String wid = m.optString("wid");
             if (m.optBoolean("ack") && !wid.isEmpty()) try { send("got", new JSONObject().put("wid", wid), from); } catch (Exception ignored) { }

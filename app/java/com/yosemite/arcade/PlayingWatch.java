@@ -165,8 +165,9 @@ final class PlayingWatch {
             case "answer":
                 if (m.optBoolean("ok")) card(a, "ASK TO JOIN", who, who + " said yes", null, "You join as soon as their game is open to others", null, 12_000, null);
                 else {
-                    // (a "no" about another game doesn't cancel the ask)
-                    if (askedFor(from, m.optInt("rom_id"))) asked.remove(from.toLowerCase(java.util.Locale.ROOT));
+                    // (a "no" about another game doesn't cancel the ask, nor a "not now, later": they're away from their
+                    // game and see the ask when back, and a yes then still lets us in by ourselves)
+                    if (!m.optBoolean("later") && askedFor(from, m.optInt("rom_id"))) asked.remove(from.toLowerCase(java.util.Locale.ROOT));
                     card(a, "ASK TO JOIN", who, who + " " + m.optString("text", "can't let you in right now"), null, null, null, 12_000, null);
                 }
                 return true;

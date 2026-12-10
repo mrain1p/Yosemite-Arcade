@@ -148,6 +148,10 @@ check (see the `arcade-upstream` skill) before trusting any of this.
 
 ## People
 
+- `POST /api/play-sessions` (5.5): every session RomM takes sets the game's `last_played` to its end and `now_playing`
+  (`play_session_handler`), so it is what puts a game first in Continue playing; a stream's is recorded by RomM itself
+  from claim to end (at least 5 s). RomM's EmulatorJS page starts its clock when Play is pressed, not when the game
+  starts, and sends it (keepalive `fetch`) as the page is left; tv.js drops one whose game never started there.
 - `GET /api/activity`: every active play session. RomM publishes streams itself (`device_type: streaming`);
   a stream's `device_id` is its container key and `platform_slug` its console. Best effort only: the app uses
   it to name your own game started on another device, never as proof it is yours.
