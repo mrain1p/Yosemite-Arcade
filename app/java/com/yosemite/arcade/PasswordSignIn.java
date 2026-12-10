@@ -74,6 +74,60 @@ final class PasswordSignIn {
         return "ok";
     }
 
+    /**
+     * A new account on the server in use from RomM's invite (RomM's own register, the way its sign-up page does it),
+     * then the password sign-in as that person, so the device is signed in like any other way (messages, parties).
+     * "ok" (made and signed in), "made:<signIn's answer>" (made, the sign-in didn't work), or ServerInvite.registered's
+     * "used", "taken:..", "bad:..", "error:..". The token and the password are never logged. Never on the main thread.
+     */
+    static String register(Context c, Store.Server s, String token, String user, String pass, String email) {
+        if (s == null || token == null) return "error:no server";
+        String base = Library.base(s);
+        if (base == null) return "error:can't reach " + s.displayName();
+        String bad = ServerInvite.accountProblem(user, pass, email);
+        if (bad != null) return "bad:" + bad;
+        android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+        exchange(cm, "GET", base + "/api/heartbeat", null); // a CSRF cookie that fits whoever this device is there now
+        String body;
+        try {
+            body = new JSONObject().put("username", user).put("email", email == null ? "" : email)
+                    .put("password", pass).put("token", token).toString();
+        } catch (Exception e) {
+            return "error:" + e.getClass().getSimpleName();
+        }
+        String[] reply = {null};
+        int code = exchange(cm, "POST", base + "/api/users/register", null, body, reply);
+        String r = ServerInvite.registered(code, reply[0]);
+        if (!"ok".equals(r)) {
+            DebugLog.add(c, DebugLog.EVENT, "Invite: RomM didn't make the account (" + (r.startsWith("bad:") || r.startsWith("taken:") ? r.substring(0, r.indexOf(':')) : r) + ")");
+            return r;
+        }
+        DebugLog.add(c, DebugLog.EVENT, "Invite: RomM made an account with it; signing in as it");
+        // RomM keeps the username in small letters (endpoints/user.py): sign in as it is kept
+        String in = signIn(c, s, base, user.toLowerCase(java.util.Locale.ROOT), pass);
+        return "ok".equals(in) ? "ok" : "made:" + in;
+    }
+
+    /**
+     * Whether RomM's invite is still good on the server at base: "live", "used" or "unknown". Asked only of a server that
+     * checks the invite first (ServerInvite.probeable: RomM 5.3.1 on): an empty try, which RomM refuses after checking the
+     * invite and without using it up; it leaves one error line in RomM's log. Never on the main thread.
+     */
+    static String inviteState(String base, String token, String version) {
+        if (base == null || token == null || !ServerInvite.probeable(version)) return "unknown";
+        android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+        exchange(cm, "GET", base + "/api/heartbeat", null);
+        String body;
+        try {
+            body = new JSONObject().put("username", "").put("email", "").put("password", "").put("token", token).toString();
+        } catch (Exception e) {
+            return "unknown";
+        }
+        String[] reply = {null};
+        int code = exchange(cm, "POST", base + "/api/users/register", null, body, reply);
+        return ServerInvite.probed(code, reply[0]);
+    }
+
     private static String csrf(android.webkit.CookieManager cm, String base) {
         String ck = cm.getCookie(base);
         return ck == null ? null : RommApi.cookie(ck, "romm_csrftoken");
@@ -81,6 +135,11 @@ final class PasswordSignIn {
 
     /** One request with the TV's cookies; RomM's Set-Cookie answers go into the shared cookie store. The status, 0 = none. */
     private static int exchange(android.webkit.CookieManager cm, String method, String url, String authorization) {
+        return exchange(cm, method, url, authorization, null, null);
+    }
+
+    /** The same with a JSON body (json, may be null) and RomM's reply kept in reply[0] (may be null). */
+    private static int exchange(android.webkit.CookieManager cm, String method, String url, String authorization, String json, String[] reply) {
         HttpURLConnection h = null;
         try {
             h = (HttpURLConnection) new java.net.URL(url).openConnection();
@@ -97,9 +156,11 @@ final class PasswordSignIn {
             }
             if (authorization != null) h.setRequestProperty("Authorization", authorization);
             if ("POST".equals(method)) {
+                byte[] out = json == null ? new byte[0] : json.getBytes(StandardCharsets.UTF_8);
+                if (json != null) h.setRequestProperty("Content-Type", "application/json");
                 h.setDoOutput(true);
-                h.setFixedLengthStreamingMode(0);
-                try (OutputStream o = h.getOutputStream()) { o.flush(); }
+                h.setFixedLengthStreamingMode(out.length);
+                try (OutputStream o = h.getOutputStream()) { o.write(out); o.flush(); }
             }
             int code = h.getResponseCode();
             for (Map.Entry<String, List<String>> e : h.getHeaderFields().entrySet()) {
@@ -107,7 +168,11 @@ final class PasswordSignIn {
                 for (String v : e.getValue()) cm.setCookie(url, v);
             }
             InputStream in = code >= 400 ? h.getErrorStream() : h.getInputStream();
-            if (in != null) { Romm.read(in); in.close(); }
+            if (in != null) {
+                String text = Romm.read(in);
+                in.close();
+                if (reply != null) reply[0] = text;
+            }
             return code;
         } catch (Exception e) {
             return 0;

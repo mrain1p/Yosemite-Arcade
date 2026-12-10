@@ -319,11 +319,10 @@ public class HomeActivity extends TvActivity {
             addChoice(c);
         }
         // (how far the network search got is in the line above, not a row of its own: the board fits two rows)
-        // a friend's server: their invite link (or its address) on its own screen (phones and tablets; a TV in A2)
-        if (!Device.tv(this)) {
-            inviteRow = row("I have an invite", "A link a friend sent you to their server", false, this::invite, null);
-            list.addView(inviteRow, rowLp());
-        }
+        // a friend's server: their invite link (or its address) on its own screen; a TV scans a code and pastes it on a phone
+        inviteRow = row("I have an invite", Device.tv(this) ? "A link a friend sent you: scan a code and paste it on your phone"
+                : "A link a friend sent you to their server", false, this::invite, null);
+        list.addView(inviteRow, rowLp());
         typedRow = row("Type an address", "romm.example.com or 192.168.1.20:8080", true, this::typeAddress, null);
         list.addView(typedRow, rowLp());
 

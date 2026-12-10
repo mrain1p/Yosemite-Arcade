@@ -1,35 +1,40 @@
 package com.yosemite.arcade;
 
 import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * "I have an invite" (design/invite-plan.md, release A1): a friend's server added from RomM's own invite link, or from
- * its address alone, then the password sign-in. One screen for every way in, so there is one rule: the first-run screen
- * (HomeActivity, for a result), Settings' Add a server (ServersActivity), a message shared to the app (LinkActivity) and
- * Join's Paste (JoinActivity). Phones and tablets only for now; a TV gets the one-scan page in A2.
+ * "I have an invite" (design/invite-plan.md, releases A1 and A2): a friend's server added from RomM's own invite link,
+ * or from its address alone, then a new account made with the invite or the sign-in. One screen for every way in, so
+ * there is one rule: the first-run screen (HomeActivity, for a result), Settings' Add a server (ServersActivity), a
+ * message shared to the app (LinkActivity) and Join's Paste (JoinActivity).
  * <ol>
- * <li>The link: given (EXTRA_TEXT), else pasted (Paste reads the clipboard only when pressed) or typed.</li>
- * <li>The host shown large with "Only add servers from people you know": nothing is saved before Add.</li>
+ * <li>The link: given (EXTRA_TEXT), else pasted (Paste reads the clipboard only when pressed) or typed. On a TV a QR
+ *     opens a page on the phone (PhoneLogin, stage PASTE) where the link is pasted; that page carries on to the end,
+ *     so there is one code to scan. "Type it on the TV" is the way without a phone.</li>
+ * <li>The host shown large with "Only add servers from people you know": nothing is saved before Add this server.</li>
  * <li>Add: RomM is asked whether it is there (ServerForm.check), and saving decides as Add a server decides
  *     (ServerForm.decide): a server already saved under that address is used, not renamed; one that looks like a saved
  *     server only by RomM's answer (a home-only copy) is asked about (askSame: only "Add to it" gives it the away
  *     address); else a new server.</li>
- * <li>Switching to it (rule 12): never under a game (Notify.game), the party asked first (Party.askFirst). Signed in
- *     there already: the person stays and the invite is offered for someone new (Profiles' Add someone). Back from the
- *     sign-in goes back to the server that was in use.</li>
+ * <li>Switching to it (rule 12, Who.serverAsked): never under a game, the party asked first. Signed in there already:
+ *     the person stays and the invite is offered for someone new (Profiles' Add someone). Then the account: on a phone
+ *     SignInActivity with EXTRA_INVITE ("Make your account"); on a TV from the phone page (stage MAKE, or SIGNIN for an
+ *     invite used up). Back before signing in goes back to the server that was in use; the new one stays saved.</li>
  * </ol>
- * The token is never logged, shown or kept: RomM's invite is used by RomM's own page ("Make my account"), and the app
- * keeps only the address. A2 makes the account in the app.
+ * The token is never logged, shown or kept: it goes to RomM's register (PasswordSignIn.register) and is dropped with
+ * the screen; the app keeps only the address.
  */
 public class InviteActivity extends TvActivity {
 
@@ -46,10 +51,25 @@ public class InviteActivity extends TvActivity {
     private LinearLayout col;
     private TextView status;
     private EditText field;
-    private ServerInvite invite;
+    /** The invite on screen (read by the phone page's thread when it makes the account). */
+    private volatile ServerInvite invite;
     /** The server in use before the switch: Back from the sign-in goes back to it. */
     private String before;
     private boolean busy;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    /** A TV: the phone page (PhoneLogin) from the QR to the end, or null. */
+    private PhoneLogin phone;
+    /** A TV: the invite came from the phone page, which carries on (else it was typed with the remote). */
+    private boolean viaPhone;
+    /** A TV: the server is added and switched to; the phone page makes the account or signs in. */
+    private boolean accountStep;
+    /** A TV: "Type it on the TV" was picked (the field instead of the QR). */
+    private boolean typing;
+    /** A TV: the server the phone page makes the account on (set for the account step only): what the page's thread
+     *  signs in to, so a TV that stepped back meanwhile is never signed in somewhere else. */
+    private volatile Store.Server stepServer;
+    /** This screen is in front (not under the sign-in it started): only then does a dead page come back as a new QR. */
+    private boolean front;
 
     @Override
     public boolean turns() { return true; }
@@ -71,7 +91,7 @@ public class InviteActivity extends TvActivity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClipChildren(false);
         col.setClipToPadding(false);
-        centre.addView(col, new FrameLayout.LayoutParams(Math.min(ui.px(900), getResources().getDisplayMetrics().widthPixels),
+        centre.addView(col, new FrameLayout.LayoutParams(Math.min(ui.px(Device.tv(this) ? 1300 : 900), getResources().getDisplayMetrics().widthPixels),
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
         sv.addView(centre, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         ui.mountHints(root, sv, "OK", "Choose", "Back", "Cancel");
@@ -86,25 +106,64 @@ public class InviteActivity extends TvActivity {
         super.onNewIntent(i);
         setIntent(i);
         ServerInvite given = ServerInvite.address(i.getStringExtra(EXTRA_TEXT));
-        if (given != null && !busy) confirm(given);
+        if (given != null && !busy && !accountStep) { viaPhone = false; confirm(given); }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        front = true;
+    }
+
+    @Override
+    protected void onPause() {
+        front = false;
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        main.removeCallbacksAndMessages(null);
+        stopPhone();
+        super.onDestroy();
+    }
+
+    /** Back on a TV steps back one step of its own (the phone page goes back with it); otherwise it leaves. */
+    @Override
+    public void onBackPressed() {
+        boolean tv = Device.tv(this);
+        if (accountStep || viaPhone && phone != null || typing && tv && invite != null) { backOut(); return; }
+        if (typing && tv) { typing = false; askForIt(null); return; } // the field: back to the QR
+        super.onBackPressed();
     }
 
     // ---- 1: the link ----------------------------------------------------------------------------------------------
 
     private void askForIt(String said) {
         invite = null;
+        viaPhone = false;
+        accountStep = false;
+        stepServer = null;
+        busy = false; // (a check still running is dropped by its own invite != i)
+        if (Device.tv(this) && !typing && askOnTv(said)) return;
+        stopPhone();
         col.removeAllViews();
         padCol();
         col.addView(ui.eyebrow("Got an invite?"));
         head("Add a friend's server", 56);
-        body("Copy the invite link from the message they sent, then press Paste. A server's address works too, "
+        boolean tv = Device.tv(this);
+        body(tv ? "Type the invite link from the message they sent, or the server's address, like romm.example.com."
+                : "Copy the invite link from the message they sent, then press Paste. A server's address works too, "
                 + "like romm.example.com.", 22, Look.MUTED);
-        TextView paste = ui.button(LibraryUi.SECONDARY, "Paste", null, LibraryUi.S_76, this::paste);
-        full(paste, 40);
-        TextView or = ui.eyebrow("Or type it here");
-        LinearLayout.LayoutParams ol = LibraryUi.wrap();
-        ol.topMargin = ui.px(36);
-        col.addView(or, ol);
+        TextView paste = null;
+        if (!tv) { // (a TV has no messages to copy from)
+            paste = ui.button(LibraryUi.SECONDARY, "Paste", null, LibraryUi.S_76, this::paste);
+            full(paste, 40);
+            TextView or = ui.eyebrow("Or type it here");
+            LinearLayout.LayoutParams ol = LibraryUi.wrap();
+            ol.topMargin = ui.px(36);
+            col.addView(or, ol);
+        }
         int in = ui.inset();
         field = Ui.input(this, "https://romm.example.com/register?token=…", "");
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
@@ -118,8 +177,8 @@ public class InviteActivity extends TvActivity {
         field.setPadding(in + ui.px(26), 0, in + ui.px(26), 0);
         field.setGravity(Gravity.CENTER_VERTICAL);
         Look.noShadow(field);
-        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(84) + 2 * in);
-        fl.setMargins(-in, ui.px(16) - in, -in, 0);
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(tv ? ui.px(900) + 2 * in : ViewGroup.LayoutParams.MATCH_PARENT, ui.px(84) + 2 * in);
+        fl.setMargins(-in, ui.px(tv ? 36 : 16) - in, -in, 0);
         col.addView(field, fl);
         TextView next = ui.button(LibraryUi.PRIMARY, "Next", null, LibraryUi.S_76, () -> read(field.getText().toString(), true));
         full(next, 24);
@@ -127,7 +186,119 @@ public class InviteActivity extends TvActivity {
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sl.topMargin = ui.px(18);
         col.addView(status, sl);
-        paste.requestFocus();
+        if (paste != null) paste.requestFocus(); else field.requestFocus();
+    }
+
+    /**
+     * A TV: the QR for the phone page, where the link is pasted (the page stays at hand for the account). The page is
+     * started once and kept; false when this TV has no home-network address to serve it on (then the field).
+     */
+    private boolean askOnTv(String said) {
+        if (phone == null || !phone.isRunning()) {
+            stopPhone();
+            final PhoneLogin[] self = new PhoneLogin[1];
+            phone = self[0] = new PhoneLogin(this, null);
+            phone.setHandler(pageHandler(self));
+            phone.stage(PhoneLogin.PASTE, said);
+            link = phone.start();
+            if (link == null) { phone = null; return false; }
+        } else {
+            phone.setServerName(null);
+            phone.renew();
+            phone.stage(PhoneLogin.PASTE, said);
+        }
+        col.removeAllViews();
+        padCol();
+        LinearLayout row = new LinearLayout(this);
+        row.setClipChildren(false);
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.setClipChildren(false);
+        left.setClipToPadding(false);
+        row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        left.addView(ui.eyebrow("Got an invite?"));
+        TextView h = ui.text("Add a friend's server", 56, Look.TEXT, 700);
+        left.addView(h, ToolsUi.top(ui.px(10)));
+        left.addView(step(1, "Scan this code with your phone's camera"), ToolsUi.top(ui.px(28)));
+        left.addView(step(2, "Paste the invite link from your friend's message there"), ToolsUi.top(ui.px(10)));
+        left.addView(step(3, "Check the server here, then make your account on the phone"), ToolsUi.top(ui.px(10)));
+        TextView wifi = ui.text("Your phone needs to be on the same Wi-Fi as this TV. Nothing is typed on the TV.", 20, Look.MUTED, 400);
+        Look.lineHeight(wifi, 1.4f);
+        left.addView(wifi, ToolsUi.top(ui.px(32)));
+        status = ui.text(said == null ? "" : said, 20, Look.AMBER, 400);
+        Look.lineHeight(status, 1.4f);
+        left.addView(status, ToolsUi.top(ui.px(10)));
+        TextView type = ui.button(LibraryUi.SECONDARY, "Type it on the TV", null, LibraryUi.S_76, () -> { typing = true; askForIt(null); });
+        LinearLayout.LayoutParams tl = (LinearLayout.LayoutParams) type.getLayoutParams(); // (its own height: a 76 button)
+        tl.topMargin = ui.px(26) - ui.inset();
+        tl.leftMargin = -ui.inset();
+        left.addView(type, tl);
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.setGravity(Gravity.CENTER_HORIZONTAL);
+        ImageView qr = new ImageView(this);
+        qr.setBackground(ui.round(Look.WHITE, 27));
+        int qp = ui.px(27);
+        qr.setPadding(qp, qp, qp, qp);
+        qr.setImageBitmap(Ui.qr(link, ui.px(336)));
+        right.addView(qr, new LinearLayout.LayoutParams(ui.px(390), ui.px(390)));
+        TextView note = ui.text("Same Wi-Fi only · " + Romm.shortForm(link.substring(0, link.lastIndexOf('/'))), 19, Look.DIM, 400);
+        note.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ui.px(390), ViewGroup.LayoutParams.WRAP_CONTENT);
+        nl.topMargin = ui.px(24);
+        right.addView(note, nl);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rl.leftMargin = ui.px(56);
+        row.addView(right, rl);
+        col.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        type.requestFocus();
+        return true;
+    }
+
+    /** The phone page's address (kept while the page runs: the QR stays the same). */
+    private String link;
+
+    /** What the phone page (self[0]) asks of this screen; every answer comes back on the main thread, and only while
+     *  that page is still this screen's. */
+    private PhoneLogin.Handler pageHandler(final PhoneLogin[] self) {
+        return new PhoneLogin.Handler() {
+            @Override public String invite(String text) {
+                final ServerInvite i = ServerInvite.address(text);
+                if (i == null) return why(text, false);
+                main.post(() -> {
+                    if (!alive() || phone != self[0]) return;
+                    if (busy || accountStep) { phone.stage(PhoneLogin.PASTE, "The TV was busy. Paste it again."); return; }
+                    viaPhone = true;
+                    confirm(i);
+                });
+                return null;
+            }
+            @Override public String signIn(String user, String pass) {
+                Store.Server s = stepServer; // (the account step's server, never whichever is in use by then)
+                return s == null ? "error:the TV went back a step" : PasswordSignIn.signIn(InviteActivity.this, s, user, pass);
+            }
+            @Override public String register(String user, String pass, String email) {
+                ServerInvite i = invite;
+                Store.Server s = stepServer;
+                if (s == null) return "error:the TV went back a step";
+                return i == null || i.token == null ? "error:no invite" : PasswordSignIn.register(InviteActivity.this, s, i.token, user, pass, email);
+            }
+            @Override public void onSignedIn() { main.post(() -> { if (phone == self[0]) phoneSignedIn(); }); }
+            @Override public void onExpired(boolean timedOut) {
+                main.post(() -> {
+                    if (!alive() || phone != self[0]) return;
+                    phone = null;
+                    String why = timedOut ? "The phone page timed out. Scan the new code." : "Too many tries. Scan the new code to start again.";
+                    if (accountStep) { backOut(); say(why, Look.AMBER); return; }
+                    if (!typing && front) askForIt(why); // (under the sign-in it started: nothing new behind it)
+                });
+            }
+        };
+    }
+
+    private void stopPhone() {
+        if (phone != null) phone.stop();
+        phone = null;
     }
 
     /** Paste: the copied text, read only now (Android 12+ shows its own "pasted" note). */
@@ -149,17 +320,24 @@ public class InviteActivity extends TvActivity {
     private void read(String text, boolean typed) {
         ServerInvite i = ServerInvite.address(text);
         if (i != null) { confirm(i); return; }
-        if (InviteLinks.find(text) != null) say("That's an invite to a game, not to a server. Open it with Join with a link.", Look.AMBER);
-        else if (text != null && text.trim().toLowerCase(java.util.Locale.ROOT).startsWith("http://"))
-            say("Only https addresses can be added this way, or a home-network one.", Look.AMBER);
-        else say(typed ? "That isn't an invite link or a server's address." : "The copied text has no invite link in it.", Look.AMBER);
+        say(why(text, typed), Look.AMBER);
+    }
+
+    /** Why the text is no server invite, in words (here and on the phone page). */
+    private static String why(String text, boolean typed) {
+        if (text == null || text.trim().isEmpty()) return "Paste the invite link from the message first.";
+        if (InviteLinks.find(text) != null) return "That's an invite to a game, not to a server. Open it with Join with a link.";
+        if (text.trim().toLowerCase(java.util.Locale.ROOT).startsWith("http://"))
+            return "Only https addresses can be added this way, or a home-network one.";
+        return typed ? "That isn't an invite link or a server's address." : "That text has no invite link in it.";
     }
 
     // ---- 2: the host, large -------------------------------------------------------------------------------------------
 
     private void confirm(ServerInvite i) {
         invite = i;
-        DebugLog.add(this, DebugLog.EVENT, "Invite: " + (i.token != null ? "an invite" : "an address") + " for " + Romm.host(i.base));
+        DebugLog.add(this, DebugLog.EVENT, "Invite: " + (i.token != null ? "an invite" : "an address") + " for " + Romm.host(i.base)
+                + (viaPhone ? " (from the phone page)" : ""));
         col.removeAllViews();
         padCol();
         col.addView(ui.eyebrow(i.token != null ? "Invite to a server" : "A server's address"));
@@ -177,30 +355,17 @@ public class InviteActivity extends TvActivity {
         if (i.expired(now)) {
             body("This invite says it ran out. Ask for a new one, or sign in if you already have an account there.", 20, Look.AMBER);
         } else if (i.token != null) {
-            body("New there? Make your account first: Make my account opens the invite in your browser. Then come back and "
-                    + "press Add and sign in.", 20, Look.DIM);
+            body(viaPhone ? "Next, make your account on your phone, or sign in there if you have one."
+                    : "Next, make your account there, or sign in if you have one.", 20, Look.DIM);
         }
-        TextView add = ui.button(LibraryUi.PRIMARY, "Add and sign in", null, LibraryUi.S_76, this::add);
+        TextView add = ui.button(LibraryUi.PRIMARY, "Add this server", null, LibraryUi.S_76, this::add);
         full(add, 36);
-        if (i.token != null && !i.expired(now)) full(ui.button(LibraryUi.SECONDARY, "Make my account", null, LibraryUi.S_76, this::makeAccount), 16);
-        full(ui.button(LibraryUi.TERTIARY, "Cancel", null, LibraryUi.S_76, this::finish), 16);
+        full(ui.button(LibraryUi.TERTIARY, "Cancel", null, LibraryUi.S_76, this::backOut), 16);
         status = ui.text("", 20, Look.MUTED, 400);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sl.topMargin = ui.px(18);
         col.addView(status, sl);
         add.requestFocus();
-    }
-
-    /** RomM's own sign-up page for this invite, in the browser: it makes the account and uses the invite up. */
-    private void makeAccount() {
-        if (invite == null || invite.token == null) return;
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(invite.base + "/register?token=" + Uri.encode(invite.token)))
-                    .addCategory(Intent.CATEGORY_BROWSABLE));
-            say("Made your account? Come back and press Add and sign in.", Look.MUTED);
-        } catch (Exception e) {
-            say("No browser on " + Device.here(this) + " opened it.", Look.AMBER);
-        }
     }
 
     // ---- 3: saving it, as Add a server decides -------------------------------------------------------------------------
@@ -214,7 +379,7 @@ public class InviteActivity extends TvActivity {
             final ServerForm.Result r = ServerForm.check(i.base, null);
             runOnUiThread(() -> {
                 busy = false;
-                if (!alive()) return;
+                if (!alive() || invite != i) return;
                 boolean home = Romm.isLocalUrl(i.base);
                 ServerForm.Decision d = ServerForm.decide(home ? r : null, home ? null : r, store.servers(), true);
                 switch (d.kind) {
@@ -222,6 +387,7 @@ public class InviteActivity extends TvActivity {
                     case ServerForm.NONE:
                         say(i.host() + " didn't answer as a RomM server. " + (r != null && r.error != null ? r.error.trim() + " " : "")
                                 + "Check the link, or try again later. Nothing was saved.", Look.AMBER);
+                        if (viaPhone && phone != null) phone.stage(PhoneLogin.PASTE, i.host() + " didn't answer as a RomM server. Check the link, or paste another.");
                         return;
                     case ServerForm.KNOWN: // already saved under this address: used as it is, never renamed
                         use(ServerForm.merge(store, d.server, d, null));
@@ -237,7 +403,7 @@ public class InviteActivity extends TvActivity {
         }, "arcade-invite-check").start();
     }
 
-    // ---- 4: switching to it, then the sign-in -------------------------------------------------------------------------
+    // ---- 4: switching to it, then the account ------------------------------------------------------------------------
 
     private void use(final Store.Server s) {
         say("", Look.MUTED); // (the check is over)
@@ -248,28 +414,137 @@ public class InviteActivity extends TvActivity {
             Dlg.confirm(this, "You're on " + s.displayName() + " already",
                     "You're signed in there as " + who + ". Use this invite for someone else on " + Device.here(this) + "?",
                     "Cancel", "Add someone", false, () -> Party.askFirst(this, "Adding someone", "add someone", () -> {
+                        if (phone != null) { // the phone reads where to go on, then this page stops (the sign-in has its own)
+                            final PhoneLogin was = phone;
+                            phone.stage(PhoneLogin.DONE, "Carry on on the TV: it shows a new code for the account.");
+                            main.postDelayed(() -> { if (phone == was) stopPhone(); }, 5000);
+                        }
                         Profiles.startAdding(this);
-                        startActivityForResult(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_SETUP, true)
-                                .putExtra(SignInActivity.EXTRA_BACK, "Cancel"), REQ_ADD);
+                        startActivityForResult(signInIntent(), REQ_ADD);
                     }));
             return;
         }
-        if (now != null && now.id.equals(s.id)) { signIn(); return; }
+        if (now != null && now.id.equals(s.id)) { account(s); return; }
         final String was = now == null ? null : now.id;
         Who.serverAsked(this, store, s, () -> { // (never under a game; a party asked first)
             before = was;
-            DebugLog.add(this, DebugLog.EVENT, "Invite: switched servers to sign in");
-            signIn();
-        }, () -> say("You're still in a game. Leave it first, then press Add and sign in again.", Look.AMBER));
+            DebugLog.add(this, DebugLog.EVENT, "Invite: switched servers for the account");
+            account(s);
+        }, () -> {
+            say("You're still in a game. Leave it first, then press Add this server again.", Look.AMBER);
+            if (viaPhone && phone != null) phone.stage(PhoneLogin.WAIT, "The TV is still in a game. Look at the TV.");
+        });
     }
 
     private boolean signedIn(Store.Server s) {
         return store.token(s.id) != null || Auth.webSignedIn(s);
     }
 
-    private void signIn() {
-        startActivityForResult(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_SETUP, true)
-                .putExtra(SignInActivity.EXTRA_BACK, "Cancel"), REQ_SIGNIN);
+    /** The account on s, now the server in use: from the phone page that brought the invite, else the sign-in screen. */
+    private void account(Store.Server s) {
+        if (viaPhone && phone != null && phone.isRunning()) onPhone(s);
+        else startActivityForResult(signInIntent(), REQ_SIGNIN);
+    }
+
+    /** The sign-in screen, with RomM's invite when there is one ("Make your account"). */
+    private Intent signInIntent() {
+        Intent i = new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_SETUP, true)
+                .putExtra(SignInActivity.EXTRA_BACK, "Cancel");
+        ServerInvite v = invite;
+        if (v != null && v.token != null) i.putExtra(SignInActivity.EXTRA_INVITE, v.token);
+        return i;
+    }
+
+    /** A TV: the phone page makes the account (or signs in), as RomM says of the invite; this screen waits. */
+    private void onPhone(final Store.Server s) {
+        accountStep = true;
+        stepServer = s;
+        final ServerInvite i = invite;
+        phone.setServerName(s.displayName());
+        phone.stage(PhoneLogin.WAIT, "Checking the invite with " + s.displayName() + "…");
+        col.removeAllViews();
+        padCol();
+        col.addView(ui.eyebrow(s.displayName()));
+        head("Finish on your phone", 56);
+        body(i != null && i.token != null ? "Make your account on the phone's page, or sign in there if you have one. "
+                + "This TV signs in by itself." : "Sign in on the phone's page. This TV signs in by itself.", 22, Look.MUTED);
+        final TextView what = (TextView) col.getChildAt(col.getChildCount() - 1);
+        TextView cancel = ui.button(LibraryUi.SECONDARY, "Cancel", null, LibraryUi.S_76, this::backOut);
+        full(cancel, 36);
+        status = ui.text("Checking the invite…", 20, Look.MUTED, 400);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sl.topMargin = ui.px(18);
+        col.addView(status, sl);
+        cancel.requestFocus();
+        Work.NET.execute(() -> {
+            String base = Library.base(s);
+            String st = "unknown";
+            if (i == null || i.token == null) st = "none";
+            else if (i.expired(System.currentTimeMillis() / 1000)) st = "used";
+            else if (base != null) {
+                Romm.Probe p = Romm.probe(base, 4000);
+                st = PasswordSignIn.inviteState(base, i.token, p == null ? null : p.version);
+            }
+            final String state = st;
+            runOnUiThread(() -> {
+                if (!alive() || !accountStep || phone == null || invite != i) return;
+                DebugLog.add(this, DebugLog.EVENT, "Invite: RomM says it is " + state);
+                boolean make = !"none".equals(state) && !"used".equals(state);
+                phone.stage(make ? PhoneLogin.MAKE : PhoneLogin.SIGNIN, "used".equals(state) ? ServerInvite.words("used") : null);
+                if (!make) what.setText("Sign in on the phone's page. This TV signs in by itself."); // (no account to make)
+                say("used".equals(state) ? ServerInvite.words("used") : "Waiting for your phone…", "used".equals(state) ? Look.AMBER : Look.MUTED);
+            });
+        });
+    }
+
+    /** A TV: the phone page signed in (made the account or signed in). */
+    private void phoneSignedIn() {
+        if (!alive()) return;
+        if (!accountStep) { // the phone finished after the TV stepped back: the TV stays where it went
+            phone = null; // (it stopped itself)
+            askForIt("The phone finished after the TV went back. The new server is saved and signed in: pick it in "
+                    + "Settings › Server & sign-in.");
+            return;
+        }
+        accountStep = false;
+        stepServer = null;
+        before = null;
+        phone = null; // (it stopped itself)
+        final Store.Server s = store.active();
+        say("Signed in · opening your library", Look.GREEN);
+        Who.person(false); // the hangout carries a name, and a password sign-in can open one now
+        PlayingWatch.now();
+        Work.NET.execute(() -> {
+            String b = s == null ? null : Library.base(s);
+            org.json.JSONObject me = b == null ? null : Library.json(b + "/api/users/me");
+            String who = me == null ? null : me.optString("username", null);
+            runOnUiThread(() -> {
+                if (!alive()) return;
+                Toasts.show(this, who != null ? "Signed in as " + who : "Signed in", Toasts.OK);
+                main.postDelayed(() -> done(RESULT_OK), 1200);
+            });
+        });
+    }
+
+    /** Cancel or Back: one step back (a TV's phone page goes back with it); from the first step, out. */
+    private void backOut() {
+        if (accountStep) {
+            accountStep = false;
+            stepServer = null; // (the phone page signs in nowhere from here on)
+            if (phone != null) phone.stage(PhoneLogin.PASTE, null);
+            String said = "Not signed in.";
+            if (before != null) {
+                Who.server(this, store, before);
+                Store.Server back = store.active();
+                said = "Not signed in. Back on " + (back == null ? "your server" : back.displayName()) + "; the new server stays in Settings › Server & sign-in.";
+                before = null;
+            }
+            askForIt(said);
+            return;
+        }
+        if (viaPhone && phone != null && Device.tv(this)) { askForIt("Not added. Paste another link on the phone, or press Back."); return; }
+        if (typing && Device.tv(this) && invite != null) { askForIt(null); return; }
+        finish();
     }
 
     @Override
@@ -278,6 +553,7 @@ public class InviteActivity extends TvActivity {
         if (req == REQ_ADD) {
             Profiles.addResult(this, result == RESULT_OK);
             if (result == RESULT_OK || result == SignInActivity.RESULT_WEB) done(result);
+            else if (viaPhone && Device.tv(this)) askForIt("Nobody was added. Whoever was signed in still is.");
             else say("Nobody was added. Whoever was signed in still is.", Look.MUTED);
             return;
         }
@@ -290,12 +566,13 @@ public class InviteActivity extends TvActivity {
             say("Not signed in. Back on " + (back == null ? "your server" : back.displayName()) + "; the new server stays in Settings › Server & sign-in.", Look.MUTED);
             before = null;
         } else {
-            say("Not signed in. Press Add and sign in to try again.", Look.MUTED);
+            say("Not signed in. Press Add this server to try again.", Look.MUTED);
         }
     }
 
     /** Signed in: to the library (or, from the first-run screen, back to it to go on). */
     private void done(int result) {
+        stopPhone();
         if (getIntent().getBooleanExtra(EXTRA_SETUP, false)) { setResult(result); finish(); return; }
         if (result == SignInActivity.RESULT_WEB) startActivity(new Intent(this, MainActivity.class));
         else startActivity(new Intent(this, LibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -305,8 +582,9 @@ public class InviteActivity extends TvActivity {
     // ---- small parts --------------------------------------------------------------------------------------------------
 
     private void padCol() {
-        int e = ui.px(Device.touch(this) ? ui.edge() : 96);
-        col.setPadding(e, ui.px(64), e, ui.px(64));
+        // a TV: the column sits well inside the safe area; its inset keeps the buttons' focus rings whole
+        int e = Device.touch(this) ? ui.px(ui.edge()) : ui.inset();
+        col.setPadding(e, ui.px(Device.tv(this) ? 96 : 64), e, ui.px(64));
     }
 
     private void head(String s, int size) {
@@ -324,11 +602,28 @@ public class InviteActivity extends TvActivity {
         col.addView(t, l);
     }
 
-    /** A button across the column. */
+    /** A numbered step (as the sign-in's): number in a 30 px circle, text 22 SOFT. */
+    private LinearLayout step(int n, String s) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(ui.px(48));
+        TextView b = ui.text(String.valueOf(n), 16, Look.MUTED, 700);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(Look.oval(Look.KEY));
+        r.addView(b, new LinearLayout.LayoutParams(ui.px(30), ui.px(30)));
+        TextView x = ui.text(s, 22, Look.SOFT, 400);
+        LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        xl.leftMargin = ui.px(18);
+        r.addView(x, xl);
+        return r;
+    }
+
+    /** A button across the column (on a TV as wide as the field: a remote's buttons need no full width). */
     private void full(TextView b, int top) {
         int in = ui.inset();
         b.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(76) + 2 * in);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(Device.tv(this) ? ui.px(900) + 2 * in : ViewGroup.LayoutParams.MATCH_PARENT,
+                ui.px(76) + 2 * in);
         l.setMargins(-in, ui.px(top) - in, -in, 0);
         col.addView(b, l);
     }

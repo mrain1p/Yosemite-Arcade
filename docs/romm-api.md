@@ -33,6 +33,18 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   while someone else signed in on the website (RomM's own sign-in page in the RomM view) is that other person's:
   RomM answers by the cookie first and by the token where the cookie is missing, so the same check drops it
   (`/api/users/me` asked with the cookie alone and with the token alone) and approves the new person's.
+- **Invites** (read in RomM 5.5's `endpoints/user.py`, `handler/auth/base_handler.py`, `utils/validation.py`):
+  `POST /api/users/invite-link?role=user&expiration=<s>` (needs `users.write`; the link is
+  `<base>/register?token=<JWT>`, payload `sub` = who made it, `type` invite, `role`, `exp`, `jti`; the `jti` lives in
+  Redis for the lifetime, so a used or run-out invite is gone there). `POST /api/users/register` with the JSON
+  `{username, email, password, token}` (every key required, email may be `""`; a CSRF pair as any POST): from 5.3.1
+  the token is checked **first** and not used up (400 `Invite token has already been used or is invalid.`,
+  `Invalid token`, `Invalid token type.`), then the username (`Username cannot be empty`, 3 or more ASCII
+  `[A-Za-z0-9_-]`), password (6 or more ASCII), email (optional), then `Username X already exists` / `User with email X
+  already exists`; only then is the token used up (atomically) and the user made, its username in small letters,
+  with the invite's role: 201. So a try with an empty username says whether the invite is still good, without making
+  anything (one error line in RomM's log): `PasswordSignIn.inviteState`. Before 5.3.1 the username came first, so
+  that try says nothing there. RomM's own sign-up page requires an email; the API doesn't.
 - **Live sockets read only the web cookie.** The main Socket.IO namespace and netplay ignore bearer tokens.
   A device with only a token gets no pushes and learns things from polling. (Upstream request filed.)
 - RomM's in-browser player redirects a token-only device to `/login?next=...`; that is a sign-in page, not
