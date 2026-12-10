@@ -795,12 +795,18 @@ final class PlayMenu extends FrameLayout {
             ScrollView sv = new ScrollView(a);
             sv.setVerticalScrollBarEnabled(false);
             sv.setClipToPadding(true); // a scrolled panel stays under its title
+            // the gap under the title is the list's place, not its padding: as padding it scrolled away with the rows,
+            // which were then cut right under the subtitle's words and read as drawn under them (a phone's Controller
+            // panel, 2026-12-10). The cut lies that gap below the words and fades out, as the sidebar's does
+            sv.setVerticalFadingEdgeEnabled(true);
+            sv.setFadingEdgeLength(px(32));
             list = new LinearLayout(a);
             list.setOrientation(LinearLayout.VERTICAL);
             list.setClipChildren(false);
-            list.setPadding(0, px(14), 0, 0);
             sv.addView(list);
-            view.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+            sl.topMargin = px(14);
+            view.addView(sv, sl);
         }
 
         Panel hints(String... pairs) { hints = pairs; return this; }

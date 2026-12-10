@@ -420,7 +420,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `TouchFace.Sink`). The page's bar is told only of differences (`TouchFace.bar` / `TP.bar`; its player chip,
   `TouchFace.player`). Chat upright is a sheet in the face's place, as tall as the keyboard
   (`TouchFace.chatSheet`, `Store.padKeyboard`), so nothing moves when typing starts; sideways it ends above the
-  keyboard (`TouchFace.keyboardOver`). Comfort per device: `Store.padLift`, `padBuzz`, `padSee`.
+  keyboard (`TouchFace.keyboardOver`). Where that whole sheet doesn't fit under the game's picture (an open Fold) it is
+  brief instead (`TouchFace.chatBrief`, `briefSheet`: the reactions in one line, in the room under the picture) and,
+  like the sideways panel, ends above the keyboard while typing. Comfort per device: `Store.padLift`, `padBuzz`, `padSee`.
 - **A phone or tablet's game screen is laid out by one plan,** `GameLayout.plan` (plain Java): from plain values
   (`GameLayout.In`, filled by `StreamActivity.layoutIn`: the window, the cut-out, stacked or sideways, the
   controller's room, shown or hidden, the menu and its sheet, the chat and the keyboard, the cameras and the setting,
@@ -430,7 +432,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `RoomMedia.apply`, `PhoneNotes.Host.slot`); none works out a place of its own, and something new on that screen gets
   its place from the plan. **Nothing there moves for something else:** the picture never moves for the menu or the
   chat (the menu keeps the room the picture had, `GameLayout.under`; the chat's sheet is sized from the picture's
-  foot, `GameLayout.chatSheet`), the upright menu is the controller's room (`GameLayout.menuSheet` /
+  foot, `GameLayout.chatSheet`, and lies over it only while typing in a brief chat:
+  `TheChatNeverCoversThePictureWhereItDoesntFitUnderIt`), the upright menu is the controller's room (`GameLayout.menuSheet` /
   `menuHeight`; the bar alone stays on top, `barOnly`; made again on a turn, `StreamActivity.reopenMenu`), the tiles
   wait in the corner while the menu or the chat takes their room and leave the strip its band (`GameLayout.noteBand`), and the
   strip never lies over the controller, a touched lower screen or a tile. Each past "X no longer moves Y" fix is a

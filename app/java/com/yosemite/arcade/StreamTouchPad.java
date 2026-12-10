@@ -17,7 +17,7 @@ import org.json.JSONObject;
  * window (an open Fold: stacked()), the picture sits at the top, cut to the game's own shape (shape()), and the face
  * at the bottom with a small bar (bar(): Menu; Chat, Mic and Camera when someone is there; the player and the time);
  * friends' cameras take the room between. The bar's Chat opens a sheet in the face's place, sized for the keyboard
- * (GameLayout.chatSheet); while the upright game menu is open the bar stays, on top of the menu's sheet (barOnly). On
+ * (GameLayout.chatSheet), brief where that doesn't fit under the picture (an open Fold); while the upright game menu is open the bar stays, on top of the menu's sheet (barOnly). On
  * an open Fold or a tablet the face shrinks to leave the picture the full width (TouchFace.stackedScale); half folded
  * on its side like a laptop (Hinge), the picture above the fold and the controller below it. Sideways on a phone, the
  * sideways face lies see-through over the picture. Where all of it goes is the game screen's one plan (GameLayout):
@@ -60,6 +60,12 @@ final class StreamTouchPad implements TouchFace.Sink {
     private String name = "Phone";
     /** The keyboard's height on this device in px (Store.padKeyboard, a usual one before it was seen): the chat's quick pad is as tall. */
     private int kb;
+    /**
+     * The chat's sheet is brief as last placed (GameLayout.Plan.chatBrief: the whole one doesn't fit under the
+     * picture), and the keyboard over the screen's foot while it is open there (px, 0: down): the sheet then ends above it.
+     */
+    private boolean brief;
+    private int kbUp;
     /** Lines not read yet (PhoneNotes): the count on the bar's Chat. */
     private int unread;
     private final android.view.ViewTreeObserver.OnGlobalLayoutListener keys = this::keyboard;
@@ -271,14 +277,21 @@ final class StreamTouchPad implements TouchFace.Sink {
     /**
      * The keyboard came or went. Stacked, it slides over the chat's quick pad and nothing moves; only when it is not
      * as tall as the quick pad was made (the first time on this device, or another keyboard since) the sheet is sized
-     * again, once, and the height kept. Sideways the chat is a panel beside the game: it ends above the keyboard.
+     * again, once, and the height kept. Sideways the chat is a panel beside the game: it ends above the keyboard. So
+     * does a brief sheet (an open Fold: GameLayout.Plan.chatBrief), which grows over the picture's foot while it is up.
      */
     private void keyboard() {
         View r = a.root;
         if (r == null) return;
         float d = a.getResources().getDisplayMetrics().density;
         boolean open = visible() && face.chatOpen(), sheet = stacked(r.getWidth(), r.getHeight());
-        face.keyboardOver(open && !sheet ? Math.round(Device.keyboardHeight(r) / d) : 0);
+        int over = open && (!sheet || brief) ? Device.keyboardHeight(r) : 0;
+        face.keyboardOver(Math.round(over / d));
+        int up = sheet && brief ? over : 0;
+        if (up != kbUp) {
+            kbUp = up;
+            a.placePicture(); // (the brief sheet ends above the keyboard, or back in the room under the picture)
+        }
         if (!open || !sheet) return;
         int k = TouchFace.keyboardNow(r, kb);
         if (k == 0) return;
@@ -332,6 +345,9 @@ final class StreamTouchPad implements TouchFace.Sink {
             // (under the menu the face keeps the places it had: the cameras don't move for the menu, In.keepTop)
             if (!p.barOnly) viewTop = p.faceTop;
             else face.releaseAll(); // nothing stays held in the game under the menu
+            // upright, the chat's form for the room under the picture (whole, or brief)
+            brief = p.tall && p.chatBrief;
+            face.chatBrief(brief);
             load(p.tall);
             bar();
         } else face.releaseAll();
@@ -347,6 +363,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         in.room = room(w, h);
         in.chat = chatOpen();
         in.kb = kb;
+        in.kbUp = kbUp;
         in.barRight = barRight();
         // where a finger works the face (TouchFace.keep): others' camera tiles keep off it (CameraPlace.clearOf), also
         // while the game menu lies over it; none while hidden. GameLayout counts it from where the view is now
