@@ -134,10 +134,9 @@ function connect(key, name, offerer) {
       o.audio.play().catch(function () { });
       talking(o, e.track);
     } else {
-      // a camera that is off sends nothing: the tile comes and goes with its pictures
-      e.track.onunmute = function () { show(o, e.track); };
+      // a camera that is off sends nothing: the tile comes and goes with its pictures (pictures())
       e.track.onmute = function () { drop(o.key); };
-      if (!e.track.muted) show(o, e.track);
+      pictures(o, e.track);
     }
   };
   pc.onconnectionstatechange = function () {
@@ -198,6 +197,7 @@ function hang(key) {
   delete peers[key];
   clearTimeout(o.timer);
   if (o.an) clearInterval(o.an.iv);
+  if (o.fr) clearInterval(o.fr);
   try { o.pc.close(); } catch (e) { }
   if (o.audio) { o.audio.srcObject = null; }
   drop(key);
@@ -218,6 +218,40 @@ function tile(id, name, mine) {
     tilesChanged();
   }
   return t;
+}
+// The tile follows the pictures that really arrive (frames decoded), never the track's mute state alone: a TV with
+// no camera still offers a video line, and after a game's reconnect an old phone WebView called that track unmuted,
+// so its tile stood there grey with a play sign and the card said "Camera on" (0.27.51). Up once frames come; gone
+// once none came for STILL_TICKS. A WebView without these stats falls back to the mute state.
+var STILL_TICKS = 10; // 500 ms each
+function pictures(o, track) {
+  if (o.fr) clearInterval(o.fr);
+  var rcv = null;
+  o.pc.getReceivers().forEach(function (r) { if (r.track === track) rcv = r; });
+  var last = 0, still = 0, known = false, ticks = 0;
+  o.fr = setInterval(function () {
+    if (peers[o.key] !== o || track.readyState === 'ended') { clearInterval(o.fr); o.fr = 0; return; }
+    ticks++;
+    var ask = rcv && rcv.getStats ? rcv.getStats() : Promise.reject();
+    ask.then(function (r) {
+      var n = -1;
+      r.forEach(function (st) {
+        if (st.type === 'inbound-rtp' && (st.kind || st.mediaType) === 'video' && typeof st.framesDecoded === 'number') n = Math.max(n, st.framesDecoded);
+      });
+      if (n >= 0) known = true;
+      frames(o, track, n, known, ticks);
+    }).catch(function () { frames(o, track, -1, known, ticks); });
+  }, 500);
+  function frames(o, track, n, known, ticks) {
+    var up = !!document.getElementById('t-' + o.key);
+    if (!known) { // no frame count here: by the mute state, as before
+      if (ticks >= 4 && !track.muted && !up) show(o, track);
+      return;
+    }
+    if (n > last) { still = 0; if (!up) show(o, track); }
+    else if (++still >= STILL_TICKS && up) drop(o.key);
+    last = Math.max(last, n);
+  }
 }
 function show(o, track) {
   var t = tile(o.key, o.name, false);

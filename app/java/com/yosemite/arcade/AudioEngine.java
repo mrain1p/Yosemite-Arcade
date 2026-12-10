@@ -74,6 +74,8 @@ final class AudioEngine {
     volatile String output = "starting"; // (written by the sound thread, read by the stats and the event log)
     /** The system's own delay for the AudioTrack output (mixer + HDMI), -1 when unknown or AAudio. */
     volatile int outputMs = -1;
+    /** AudioTrack path: what the output adds after the track's own buffer (mixer + HAL), in frames; 0 when unknown. */
+    private volatile long trackAfterFrames;
 
     // AudioTrack path (no AAudio: Android 7 = Fire OS 6): our own queue in front of the AudioTrack, kept like
     // arcadeaudio.c keeps its ring (start at the target, refill after running dry, trim back after a burst).
@@ -379,6 +381,8 @@ final class AudioEngine {
         int sysMs = -1; // the system's own figure for this output (hidden AudioTrack.getLatency(): buffer + mixer + HAL)
         try { sysMs = (Integer) AudioTrack.class.getMethod("getLatency").invoke(t); } catch (Throwable ignored) { }
         outputMs = sysMs;
+        // the system's figure is the track's buffer plus the mixer and HAL behind it (AudioTrack.cpp: mAfLatency + buffer)
+        trackAfterFrames = sysMs > 0 ? Math.max(0, (long) sysMs * RATE / 1000 - t.getBufferSizeInFrames()) : 0;
         output = "AudioTrack, buffer " + (t.getBufferSizeInFrames() * 1000 / RATE) + " ms"
                 + (sysMs > 0 ? ", output " + sysMs + " ms" : "")
                 + (NativeAudio.AVAILABLE ? " (AAudio refused)" : "");
@@ -451,6 +455,19 @@ final class AudioEngine {
     static long behind(long written, long heard32) { return (int) (written - heard32); }
 
     /**
+     * AudioTrack path: frames written but not heard yet. The timestamp's position is carried forward to now, but while
+     * the track has run dry (our queue empty: nothing written, Wi-Fi) its play position stands still and that
+     * carrying forward runs past what was written: the Fire TV said "1 ms behind the picture" with an output of
+     * 149 ms. So it never counts less than what is still in the track (written past its head position) plus what the
+     * output adds after the track (mixer and HAL, afterFrames): a frame written now is heard no sooner than that.
+     * heardAt: the timestamp's position carried to now, or null without a timestamp.
+     */
+    static long trackBehind(long written, Long heardAt, long head32, long afterFrames) {
+        long floor = Math.max(0, behind(written, head32)) + Math.max(0, afterFrames);
+        return heardAt == null ? floor : Math.max(floor, behind(written, heardAt));
+    }
+
+    /**
      * The longest output delay (after our queue) a timestamp may report and be believed: a Bluetooth speaker is a few
      * hundred ms. More is a broken timestamp (an emulator's shared output reported minutes, growing), so the figure is
      * unknown rather than absurd.
@@ -512,12 +529,12 @@ final class AudioEngine {
             synchronized (ringLock) { level = ringLevel; }
             long inTrack; // written but not heard yet: from the output's timestamp when it has one (includes the TV's own delay)
             try {
-                if (t.getTimestamp(trackTs)) {
-                    long heard = trackTs.framePosition + (System.nanoTime() - trackTs.nanoTime) * RATE / 1_000_000_000L;
-                    inTrack = behind(trackWritten, heard);
-                } else inTrack = behind(trackWritten, t.getPlaybackHeadPosition());
+                long written = trackWritten;
+                Long heard = t.getTimestamp(trackTs)
+                        ? trackTs.framePosition + (System.nanoTime() - trackTs.nanoTime) * RATE / 1_000_000_000L : null;
+                inTrack = trackBehind(written, heard, t.getPlaybackHeadPosition(), trackAfterFrames);
             } catch (Exception e) { return -1; }
-            return heardMs(level, Math.max(0, inTrack) * 1_000_000L / RATE);
+            return heardMs(level, inTrack * 1_000_000L / RATE);
         }
         synchronized (outLock) {
             if (out == 0) return -1;

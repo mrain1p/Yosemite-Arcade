@@ -94,6 +94,14 @@ final class UpdateFlow {
         openInstaller(s, r, got);
     }
 
+    /**
+     * How the installer is opened: in our own task, never a new one. The file (and so its address) is the same for every
+     * update, so with FLAG_ACTIVITY_NEW_TASK Android found the installer's task left over from the update before, with
+     * the very same intent, and only brought it to the front, where it closed (0.27.51 on the Google TV: "Opening the
+     * installer…" and nothing; the second press worked, the old task gone by then).
+     */
+    static final int INSTALLER_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION;
+
     private static void openInstaller(Screen s, Updates.Result r, File apk) {
         Activity a = s.activity();
         if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
@@ -108,7 +116,7 @@ final class UpdateFlow {
         s.say("Checked: genuine Yosemite Arcade " + r.latest + ". Opening the installer…");
         android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(a, a.getPackageName() + ".files", apk);
         Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                .addFlags(INSTALLER_FLAGS);
         try { a.startActivity(i); }
         catch (Exception e) { s.say(Device.hereCap(a) + " couldn't open the installer: " + e.getMessage()); }
     }

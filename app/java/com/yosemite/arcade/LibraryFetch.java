@@ -108,7 +108,7 @@ final class LibraryFetch {
         long t0 = System.currentTimeMillis();
         LibraryActivity.Data d = new LibraryActivity.Data();
         String r = base + "/api/roms?";
-        HomeFeed.Page played = HomeFeed.page(r + "last_played=true&order_by=last_played&order_dir=desc&limit=30", d.extras);
+        HomeFeed.Page played = HomeFeed.page(r + HomeFeed.playedFirst("") + "&limit=30", d.extras);
         if (!played.ok) d.missed.add("played");
         d.played.addAll(Library.oneEach(played.games));
         for (int i = d.played.size() - 1; i >= 0; i--) if (d.played.get(i).lastPlayed == 0) d.played.remove(i);

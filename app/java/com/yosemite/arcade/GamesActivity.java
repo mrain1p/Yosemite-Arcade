@@ -678,8 +678,13 @@ public class GamesActivity extends TvActivity {
      */
     private int loadPlayed(String b) {
         final String r = b + "/api/roms?" + platformQuery();
-        BrowseData.Page pl = BrowseData.page(r + "&order_by=last_played&order_dir=desc&limit=20");
-        for (Iterator<BrowseData.Hit> it = pl.hits.iterator(); it.hasNext(); ) if (it.next().g.lastPlayed == 0) it.remove();
+        // the copies you played, last first: the same rule as the Consoles card (HomeFeed.playedFirst), one per game
+        BrowseData.Page pl = BrowseData.page(b + "/api/roms?" + HomeFeed.playedFirst("platform_ids=" + platformId) + "&limit=20");
+        List<Library.Game> gs = new ArrayList<>();
+        for (BrowseData.Hit h : pl.hits) if (h.g.lastPlayed != 0) gs.add(h.g);
+        java.util.Set<Library.Game> one = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Library.Game, Boolean>());
+        one.addAll(Library.oneEach(gs));
+        for (Iterator<BrowseData.Hit> it = pl.hits.iterator(); it.hasNext(); ) if (!one.contains(it.next().g)) it.remove();
         final List<BrowseData.Hit> played = pl.hits;
         final int nPlayed = BrowseData.total(r + "&last_played=true");
         StringBuilder key = new StringBuilder().append(nPlayed);
