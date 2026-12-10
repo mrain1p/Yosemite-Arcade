@@ -341,6 +341,7 @@ final class Profiles {
         Store.Server s = new Store(a).active();
         if (s == null) return;
         DebugLog.add(a, DebugLog.EVENT, "Profiles: adding someone");
+        FirstRun.done(a); // a second person means this device is set up: they get none of the first run
         if (Party.in()) Party.leave(); // the picker asked first: signing this person out takes them out of it
         synchronized (LOCK) { // (the person kept as they are in the same step)
             keepCurrent(a, s);

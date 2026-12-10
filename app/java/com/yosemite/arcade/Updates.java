@@ -79,6 +79,9 @@ final class Updates {
 
     static final String REPO = "mrain1p/Yosemite-Arcade";
 
+    /** The latest release's APK, straight to the file (GitHub redirects it; the README links the same): the Tour's QR. */
+    static final String INSTALL_URL = "https://github.com/" + REPO + "/releases/latest/download/YosemiteArcade.apk";
+
     static final class Result {
         boolean newer;
         String latest;      // e.g. "0.5.0"

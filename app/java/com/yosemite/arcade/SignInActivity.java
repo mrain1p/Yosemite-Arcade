@@ -1,19 +1,31 @@
 package com.yosemite.arcade;
 
+import android.animation.ValueAnimator;
 import android.content.Intent;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.method.HideReturnsTransformationMethod;
+import android.text.method.PasswordTransformationMethod;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONObject;
@@ -41,6 +53,10 @@ import org.json.JSONObject;
  * sign-in: PasswordSignIn.register): typed on a phone; on a TV on the phone page (stage MAKE) or with the remote. "Already
  * have an account" is the sign-in. An invite used up or run out opens on the sign-in, saying so, never on a form RomM
  * would refuse.
+ *
+ * Started while the first run is owed (FirstRun.EXTRA; design/first-run-build.md, Piece 2) it is step 2 of the setup:
+ * the step header on top, the boards' layouts (SignIn on a TV, PhoneSignIn in the hand), and never the typed code:
+ * a TV with no home network types with the remote, a server with passwords off goes to RomM's website sign-in.
  */
 public class SignInActivity extends TvActivity {
 
@@ -96,8 +112,38 @@ public class SignInActivity extends TvActivity {
     /** A new account is being made: one at a time (RomM uses the invite up on the first). */
     private boolean making;
 
+    // ---- the first run (FirstRun.EXTRA): step 2 of the setup ----------------------------------------------------------
+    /** Started as part of the first run: the step header, the boards' layouts, never the typed code. */
+    private boolean first;
+    private SetupSteps steps;
+    /** The page under the hints bar; in the hand its scrolling part, and the first run's page in it (header, sect). */
+    private FrameLayout content;
+    private ScrollView scroll;
+    private LinearLayout firstPage;
+    private View header;
+    /** In the hand, the first run's purple button (and the quiet one) at the foot, riding on the keyboard. */
+    private View pinnedBox;
+    /** How high the keyboard stands, in this screen's px (0: down). */
+    private int keyboard;
+    /** The status card's dot and its pulse (a TV in the first run). */
+    private View dot, halo;
+    private ValueAnimator pulse;
+
+    /** The eye in the password field: show it, hide it (drawn like the redesign's icons). */
+    private static final Icons.Icon EYE = new Icons.Icon("M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z",
+            null, 2, false, false);
+    private static final Icons.Icon EYE_OFF = new Icons.Icon("M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0zM4 4l16 16",
+            null, 2, false, false);
+
     @Override
     public boolean turns() { return true; }
+
+    /** In the first run no Back bar upright: the step header is the top of the page (Android's own Back stays). */
+    @Override
+    String backTitle() { return FirstRun.in(getIntent()) ? null : super.backTitle(); }
+
+    /** The first run on a TV: the SignIn board's sizes. */
+    private boolean firstTv() { return first && Device.tv(this); }
 
     /** The phone turned: the same views take the form's arrangement. A code on screen stays (no new code is asked for). */
     @Override
@@ -110,24 +156,61 @@ public class SignInActivity extends TvActivity {
         super.onCreate(b);
         store = new Store(this);
         setup = getIntent().getBooleanExtra(EXTRA_SETUP, false);
+        first = FirstRun.in(getIntent());
         invite = getIntent().getStringExtra(EXTRA_INVITE);
         t = new ToolsUi(this);
         String back = getIntent().getStringExtra(EXTRA_BACK);
         FrameLayout content = t.frame("OK", "Choose", "Back", setup ? (back != null ? back : "Pick another server") : back != null ? back : "Not now");
+        this.content = content;
         sect = new LinearLayout(this);
         sect.setClipChildren(false);
         sect.setClipToPadding(false);
         sect.setPadding(t.px(96), t.px(96), t.px(96), 0);
+        if (first) { // step 2 of the setup: the header with the server as step 1's answer
+            steps = new SetupSteps(this, t.ui);
+            header = steps.bar(SetupSteps.SIGN_IN, serverName(), null);
+        }
         // as tall as the left column: the QR sits centred beside the steps, as on the board
         if (Device.touch(this)) {
             // a phone: the page scrolls (upright the code goes under the steps; typing, the keyboard takes room)
-            android.widget.ScrollView sv = new android.widget.ScrollView(this);
+            ScrollView sv = new ScrollView(this);
             sv.setVerticalScrollBarEnabled(false);
             sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
             sv.setClipChildren(false);
             content.addView(sv, ToolsUi.fill());
-            sv.addView(sect, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        } else content.addView(sect, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            scroll = sv;
+            if (first) { // the header scrolls with the page; the purple button is pinned at the foot and rides the keyboard
+                firstPage = new LinearLayout(this);
+                firstPage.setOrientation(LinearLayout.VERTICAL);
+                firstPage.setClipChildren(false);
+                firstPage.setClipToPadding(false);
+                firstPage.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                firstPage.addView(sect, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                sv.addView(firstPage, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                // Android 11 and later: the window stays put and the button rides on the keyboard (its height is read
+                // from the insets). Below that, a window the keyboard doesn't adjust never learns it is up
+                // (StreamActivity's note), so the window shrinks for it instead and keyboard stays 0
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+                    content.getViewTreeObserver().addOnGlobalLayoutListener(this::keyboardMoved);
+                } else getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+                arrangeFirst();
+            } else sv.addView(sect, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else {
+            if (first) { // the SignIn board: a glow behind, the header in the safe area, the columns from 200 down
+                FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(t.px(900), t.px(900), Gravity.TOP | Gravity.END);
+                gl.rightMargin = t.px(120);
+                gl.topMargin = t.px(90);
+                content.addView(glow(), gl);
+                FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
+                hl.leftMargin = hl.rightMargin = t.px(Look.safeX(this, 96));
+                hl.topMargin = t.px(Look.safeY(this, 54));
+                content.addView(header, hl);
+                sect.setPadding(t.px(Look.safeX(this, 96)), t.px(200), t.px(Look.safeX(this, 96)), 0);
+            }
+            content.addView(sect, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         final Store.Server s = store.active();
         // what the server allows decides the first screen; the code is the fallback for everything
         Work.NET.execute(() -> {
@@ -148,22 +231,118 @@ public class SignInActivity extends TvActivity {
                     if (Device.touch(this)) { if (dead) deadInvite(); else showMake(); return; }
                     if (dead) Toasts.show(this, ServerInvite.words("used"), Toasts.WARN, 6000);
                     if (showPhone()) return;
+                    if (first) { showRemote(!dead); return; } // (the first run: the remote, never the code)
                     showCode(); // (no home network for the phone page: the remote, over the code)
                     if (dead) typeOnTv(); else makeOnTv();
                     return;
                 }
                 if (passwords && Device.touch(this)) { showTyping(); return; } // typing first on a phone
                 if (passwords && showPhone()) return;
+                if (first) { // never the code in the setup: the remote (no home network), or RomM's website (passwords off)
+                    if (passwords) showRemote(false); else otherWay();
+                    return;
+                }
                 showCode();
             });
         });
     }
 
+    // the status card's pulse rests while the screen is hidden (the app in the back, the screensaver)
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (pulse != null) pulse.resume();
+    }
+
+    @Override
+    protected void onStop() {
+        if (pulse != null) pulse.pause();
+        super.onStop();
+    }
+
     @Override
     protected void onDestroy() {
         main.removeCallbacksAndMessages(null);
+        stopPulse();
         stopPhone();
         super.onDestroy();
+    }
+
+    // ---- the first run's frame ------------------------------------------------------------------------------------------
+
+    /** The SignIn board's glow behind the QR (rgba(146,5,242,.20) fading out), in the accent the player picked. */
+    private View glow() {
+        View g = new View(this);
+        GradientDrawable d = new GradientDrawable();
+        d.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        int c = Look.ACCENT & 0x00FFFFFF;
+        d.setColors(new int[]{c | 0x33000000, c});
+        d.setGradientRadius(t.px(450));
+        g.setBackground(d);
+        g.setFocusable(false);
+        return g;
+    }
+
+    /** In the hand: the header Look.edge from the sides; the purple button at the foot, placed for the form. */
+    private void arrangeFirst() {
+        if (firstPage == null) return;
+        boolean n = Look.narrow(this);
+        int edge = t.px(Look.edge(this));
+        LinearLayout.LayoutParams hl = (LinearLayout.LayoutParams) header.getLayoutParams();
+        hl.leftMargin = hl.rightMargin = edge;
+        hl.topMargin = t.px(n ? 88 : 54);
+        header.setLayoutParams(hl);
+        if (steps != null) steps.arrange();
+        placeBottom();
+    }
+
+    /** The first run in the hand: a step's purple button (and a quiet one, or null) pinned at the foot. */
+    private void pin(View primary, View quiet) {
+        dropPinned();
+        if (content == null || scroll == null) return;
+        pinnedBox = SetupSteps.pinned(this, t.ui, primary, quiet);
+        content.addView(pinnedBox);
+        placeBottom();
+    }
+
+    private void dropPinned() {
+        if (pinnedBox != null && pinnedBox.getParent() == content) content.removeView(pinnedBox);
+        pinnedBox = null;
+        placeBottom();
+    }
+
+    /** The pinned buttons sit on the keyboard; the page scrolls in the room above them. */
+    private void placeBottom() {
+        if (scroll == null || !first) return;
+        int room = 0;
+        if (pinnedBox != null) {
+            SetupSteps.arrangePinned(this, t.ui, pinnedBox);
+            FrameLayout.LayoutParams pl = (FrameLayout.LayoutParams) pinnedBox.getLayoutParams();
+            pl.bottomMargin += keyboard;
+            pinnedBox.setLayoutParams(pl);
+            boolean quiet = pinnedBox.getTag() instanceof View[] && ((View[]) pinnedBox.getTag())[1] != null;
+            room = Look.narrow(this) ? t.px(56 + 96 + (quiet ? Look.HAND_N : 0) + 24) : t.px(40 + 76 + 24);
+        }
+        FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) scroll.getLayoutParams();
+        if (sl.bottomMargin == room + keyboard) return;
+        sl.bottomMargin = room + keyboard;
+        scroll.setLayoutParams(sl);
+    }
+
+    /** The keyboard came up or went down (the window doesn't move for it): the button rides on it, the field shows. */
+    private void keyboardMoved() {
+        if (!alive() || scroll == null) return;
+        int k = Math.round(Device.keyboardHeight(getWindow().getDecorView()) / Device.scale(this));
+        if (k == keyboard) return;
+        boolean up = k > keyboard;
+        keyboard = k;
+        placeBottom();
+        final View f = getCurrentFocus();
+        if (up && f instanceof EditText) f.post(() -> {
+            Rect r = new Rect();
+            f.getDrawingRect(r);
+            f.requestRectangleOnScreen(r);
+        });
     }
 
     private String serverName() {
@@ -172,43 +351,69 @@ public class SignInActivity extends TvActivity {
     }
 
     /** Left column (heading + steps) and right column (QR on white + a line under it); returns the left one. */
-    private LinearLayout columns(String heading, String... steps) {
+    private LinearLayout columns(String heading, String... steps) { return page(null, heading, null, steps); }
+
+    /**
+     * The same with the first run's eyebrow (null: "Sign in to" the server) and a line under the heading (null: none).
+     * On a TV in the first run at the SignIn board's sizes: the left column 860 wide, the QR on a 520 plate at x 1120.
+     */
+    private LinearLayout page(String eyebrow, String heading, String body, String... steps) {
         sect.removeAllViews();
         btnRow = null;
+        stopPulse();
+        dot = halo = null;
+        dropPinned();
+        boolean big = firstTv();
         LibraryUi ui = t.ui;
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         left.setClipChildren(false);
         left.setClipToPadding(false);
-        sect.addView(left, new LinearLayout.LayoutParams(t.px(880), ViewGroup.LayoutParams.WRAP_CONTENT));
-        left.addView(ui.eyebrow("Sign in to " + serverName()));
-        TextView h = ui.text(heading, 56, Look.TEXT, 700);
-        Look.lineHeight(h, 1.05f);
-        left.addView(h, ToolsUi.top(t.px(10)));
+        sect.addView(left, new LinearLayout.LayoutParams(t.px(big ? 860 : 880), ViewGroup.LayoutParams.WRAP_CONTENT));
+        left.addView(ui.eyebrow(eyebrow != null ? eyebrow : "Sign in to " + serverName()));
+        TextView h = ui.text(heading, big ? 72 : 56, Look.TEXT, 700);
+        Look.lineHeight(h, big ? 1.04f : 1.05f);
+        left.addView(h, ToolsUi.top(t.px(big ? 14 : 10)));
         this.heading = h;
+        if (body != null) {
+            TextView p = ui.text(body, big ? 24 : 22, Look.MUTED, 400);
+            Look.lineHeight(p, 1.45f);
+            if (big) p.setMaxWidth(t.px(760));
+            left.addView(p, ToolsUi.top(t.px(big ? 20 : 12)));
+        }
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         step2 = null;
-        for (int i = 0; i < steps.length; i++) list.addView(step(i + 1, steps[i]), ToolsUi.top(i == 0 ? 0 : t.px(10)));
-        left.addView(list, ToolsUi.top(t.px(28)));
+        for (int i = 0; i < steps.length; i++) list.addView(step(i + 1, steps[i]), ToolsUi.top(i == 0 ? 0 : t.px(big ? 22 : 10)));
+        left.addView(list, ToolsUi.top(t.px(big ? 40 : 28)));
 
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
-        right.setGravity(Gravity.CENTER);
+        right.setGravity(big ? Gravity.CENTER_HORIZONTAL | Gravity.TOP : Gravity.CENTER);
         qr = new ImageView(this);
-        qr.setBackground(ui.round(Look.WHITE, 27));
-        int qp = t.px(27);
+        qr.setBackground(ui.round(Look.WHITE, big ? 36 : 27));
+        int qp = t.px(big ? 44 : 27);
         qr.setPadding(qp, qp, qp, qp);
-        right.addView(qr, new LinearLayout.LayoutParams(t.px(390), t.px(390)));
-        note = ui.text("", 19, Look.DIM, 400);
+        right.addView(qr, new LinearLayout.LayoutParams(t.px(big ? 520 : 390), t.px(big ? 520 : 390)));
+        note = ui.text("", big ? 21 : 19, big ? Look.MUTED : Look.DIM, 400);
         note.setGravity(Gravity.CENTER);
         note.setMaxLines(2);
         note.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nl.topMargin = t.px(40);
+        LinearLayout.LayoutParams nl;
+        if (big) { // the Wi-Fi mark before the line, the two centred under the plate
+            note.setCompoundDrawables(Icons.draw(Icons.I.WIFI, Look.MUTED, t.px(26)), null, null, null);
+            note.setCompoundDrawablePadding(t.px(12));
+            note.setMaxWidth(t.px(620));
+            nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            nl.topMargin = t.px(34);
+        } else {
+            nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            nl.topMargin = t.px(40);
+        }
         right.addView(note, nl);
-        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-        rl.leftMargin = t.px(56);
+        LinearLayout.LayoutParams rl = big ? new LinearLayout.LayoutParams(t.px(620), ViewGroup.LayoutParams.WRAP_CONTENT)
+                : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        rl.leftMargin = t.px(big ? 1120 - 96 - 860 : 56); // (the board's right column starts at x 1120)
         sect.addView(right, rl);
         this.left = left;
         this.right = right;
@@ -222,11 +427,13 @@ public class SignInActivity extends TvActivity {
      * The typing screen has no code. A TV keeps the board as built.
      */
     private void arrange() {
+        if (first && Device.touch(this)) arrangeFirst();
         if (left == null || !Device.touch(this)) return;
         boolean n = Look.narrow(this);
         int edge = t.px(Look.edge(this));
         sect.setOrientation(n ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        sect.setPadding(edge, t.px(n ? 48 : 96), edge, n ? t.px(60) : 0);
+        // (the first run: the step header is above; the board's 88 between it and the eyebrow upright)
+        sect.setPadding(edge, t.px(first ? (n ? 88 : 48) : (n ? 48 : 96)), edge, n ? t.px(60) : 0);
         LinearLayout.LayoutParams ll = (LinearLayout.LayoutParams) left.getLayoutParams();
         ll.width = n ? ViewGroup.LayoutParams.MATCH_PARENT : t.px(880);
         left.setLayoutParams(ll);
@@ -244,7 +451,7 @@ public class SignInActivity extends TvActivity {
         LinearLayout.LayoutParams nl = (LinearLayout.LayoutParams) note.getLayoutParams();
         nl.topMargin = t.px(n ? 20 : 40);
         note.setLayoutParams(nl);
-        heading.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.px(n ? 44 : 56));
+        heading.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.px(n ? (first ? 64 : 44) : 56));
         if (code != null) code.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.px(n ? 72 : 96));
         if (btnRow == null) return;
         int in = t.ui.inset();
@@ -270,8 +477,19 @@ public class SignInActivity extends TvActivity {
         LinearLayout row = new LinearLayout(this);
         row.setClipChildren(false);
         TextView first = null;
-        for (int i = 0; i + 1 < labelsAndActions.length; i += 2) {
+        boolean board = firstTv();
+        // RomM's website sign-in (orWeb) goes on its own line under the row, a text button: three raised buttons in
+        // one row run past the left column
+        int count = labelsAndActions.length;
+        Runnable web = null;
+        if (count >= 2 && labelsAndActions[count - 2] == WEB) { web = (Runnable) labelsAndActions[count - 1]; count -= 2; }
+        for (int i = 0; i + 1 < count; i += 2) {
             TextView b = ui.button(LibraryUi.SECONDARY, (String) labelsAndActions[i], null, (Runnable) labelsAndActions[i + 1]);
+            if (board) { // the SignIn board's raised button: 68 high, 22 bold, 32 at the sides
+                b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.px(22));
+                b.setPadding(t.px(32) + in, 0, t.px(32) + in, 0);
+                b.getLayoutParams().height = t.px(68) + 2 * in;
+            }
             if (first == null) { first = b; row.addView(b); continue; }
             LinearLayout.LayoutParams ol = (LinearLayout.LayoutParams) b.getLayoutParams();
             ol.leftMargin = t.px(16) - 2 * in;
@@ -281,6 +499,14 @@ public class SignInActivity extends TvActivity {
         bl.width = ViewGroup.LayoutParams.WRAP_CONTENT;
         bl.leftMargin = -in;
         left.addView(row, bl);
+        if (web != null) {
+            TextView w = ui.button(LibraryUi.TERTIARY, "Sign in on RomM's website", null, web);
+            if (board) w.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.px(22));
+            LinearLayout.LayoutParams wl = (LinearLayout.LayoutParams) w.getLayoutParams();
+            wl.topMargin = t.px(12) - 2 * in;
+            wl.leftMargin = -in;
+            left.addView(w, wl);
+        }
         btnRow = row;
         arrange();
         if (first != null) first.requestFocus();
@@ -293,18 +519,22 @@ public class SignInActivity extends TvActivity {
         return status;
     }
 
-    /** A numbered step (.step): number in a 30 px circle, text 22 SOFT, 48 high. */
+    /**
+     * A numbered step (.step): number in a 30 px circle, text 22 SOFT, 48 high. On a TV in the first run the SignIn
+     * board's: a 44 px raised circle with the number 20 bold, text 24.
+     */
     private LinearLayout step(int n, String s) {
+        boolean big = firstTv();
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setMinimumHeight(t.px(48));
-        TextView b = t.ui.text(String.valueOf(n), 16, Look.MUTED, 700);
+        r.setMinimumHeight(t.px(big ? 44 : 48));
+        TextView b = t.ui.text(String.valueOf(n), big ? 20 : 16, big ? Look.TEXT : Look.MUTED, 700);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(Look.oval(Look.KEY));
-        r.addView(b, new LinearLayout.LayoutParams(t.px(30), t.px(30)));
-        TextView x = t.ui.text(s, 22, Look.SOFT, 400);
+        b.setBackground(Look.oval(big ? Look.RAISED : Look.KEY));
+        r.addView(b, new LinearLayout.LayoutParams(t.px(big ? 44 : 30), t.px(big ? 44 : 30)));
+        TextView x = t.ui.text(s, big ? 24 : 22, big ? Look.TEXT : Look.SOFT, 400);
         LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        xl.leftMargin = t.px(18);
+        xl.leftMargin = t.px(big ? 20 : 18);
         r.addView(x, xl);
         if (n == 2) step2 = x;
         return r;
@@ -314,6 +544,66 @@ public class SignInActivity extends TvActivity {
         if (status == null) return;
         status.setText(s);
         status.setTextColor(color);
+        if (dot != null) { // the status card: green while it waits or worked, the colour of a problem otherwise
+            boolean bad = color == Look.RED || color == Look.AMBER;
+            dot.setBackground(Look.oval(bad ? color : Look.GREEN));
+            if (halo != null) halo.setVisibility(bad ? View.INVISIBLE : View.VISIBLE);
+        }
+    }
+
+    /**
+     * The SignIn board's status card (a TV in the first run): a green dot that pulses (1.6 s, easing out), what this
+     * screen waits for, and a line under it. setStatus writes its first line.
+     */
+    private void statusCard(LinearLayout left, String waiting, String line) {
+        LibraryUi ui = t.ui;
+        LinearLayout card = new LinearLayout(this);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setClipChildren(false);
+        card.setClipToPadding(false);
+        card.setBackground(ui.round(Look.CARD, 18));
+        card.setPadding(t.px(26), t.px(22), t.px(26), t.px(22));
+        FrameLayout mark = new FrameLayout(this);
+        mark.setClipChildren(false);
+        View ring = new View(this);
+        ring.setBackground(Look.oval(Look.GREEN));
+        ring.setAlpha(0f);
+        View core = new View(this);
+        core.setBackground(Look.oval(Look.GREEN));
+        mark.addView(ring, new FrameLayout.LayoutParams(t.px(14), t.px(14)));
+        mark.addView(core, new FrameLayout.LayoutParams(t.px(14), t.px(14)));
+        card.addView(mark, new LinearLayout.LayoutParams(t.px(14), t.px(14)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        status = ui.text(waiting, 22, Look.TEXT, 700);
+        words.addView(status);
+        words.addView(ui.text(line, 18, Look.MUTED, 400), ToolsUi.top(t.px(4)));
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        wl.leftMargin = t.px(18);
+        card.addView(words, wl);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(t.px(760), ViewGroup.LayoutParams.WRAP_CONTENT);
+        cl.topMargin = t.px(44);
+        left.addView(card, cl);
+        dot = core;
+        halo = ring;
+        // the board's box-shadow growing from 0 to 16 px around the 14 px dot while it fades from .55 to nothing
+        stopPulse();
+        pulse = ValueAnimator.ofFloat(0f, 1f);
+        pulse.setDuration(1600);
+        pulse.setRepeatCount(ValueAnimator.INFINITE);
+        pulse.setInterpolator(new DecelerateInterpolator());
+        pulse.addUpdateListener(an -> {
+            float f = (float) an.getAnimatedValue(), s = 1f + f * 32f / 14f;
+            ring.setScaleX(s);
+            ring.setScaleY(s);
+            ring.setAlpha(.55f * (1f - f));
+        });
+        pulse.start();
+    }
+
+    private void stopPulse() {
+        if (pulse != null) pulse.cancel();
+        pulse = null;
     }
 
     private void otherWay() {
@@ -356,6 +646,29 @@ public class SignInActivity extends TvActivity {
         phone = fresh;
         mode = Mode.PHONE;
         boolean tv = Device.tv(this);
+        if (firstTv()) { // the first run: the SignIn board (no code to approve)
+            String here = Device.here(this);
+            LinearLayout left = make
+                    ? page("Your account", "Make your account\nwith your phone",
+                            "Pick a name and password on your phone instead of with the remote. " + Device.hereCap(this)
+                                    + " signs itself in the moment you're done.",
+                            "Scan the code with your phone's camera",
+                            "Pick your " + serverName() + " name and password there",
+                            "That's it: " + here + " signs in by itself")
+                    : page("Sign in", "Sign in with\nyour phone",
+                            "Type your name and password on your phone instead of with the remote. " + Device.hereCap(this)
+                                    + " signs itself in the moment you're done.",
+                            "Scan the code with your phone's camera",
+                            "Type your " + serverName() + " name and password there",
+                            "That's it: " + here + " signs in by itself");
+            statusCard(left, "Waiting for your phone", "Your password goes from your phone to " + here + " only");
+            String typeHere = "Type on " + here + " instead";
+            if (make) buttons(left, orWeb(typeHere, (Runnable) this::makeOnTv, "I have an account: sign in", (Runnable) this::typeOnTv));
+            else buttons(left, orWeb(typeHere, (Runnable) this::typeOnTv));
+            qr.setImageBitmap(Ui.qr(link, t.px(432)));
+            note.setText("Your phone needs to be on the same Wi-Fi as " + here);
+            return true;
+        }
         if (make) { // a friend's invite: the account is made on the phone
             LinearLayout left = columns(tv ? "Make your account with your phone" : "Make your account with another phone",
                     tv ? "Scan this code with your phone's camera" : "Scan this code with that phone's camera",
@@ -375,11 +688,45 @@ public class SignInActivity extends TvActivity {
                 Device.hereCap(this) + " signs in by itself");
         statusLine(left, tv ? "Your phone needs to be on the same Wi-Fi as this TV. Nothing is typed or kept on the TV."
                 : "That phone needs to be on the same Wi-Fi as " + Device.here(this) + ". Nothing is typed or kept on it.", 40);
-        buttons(left, "Approve with a code", (Runnable) this::showCode,
+        if (first) buttons(left, orWeb(tv ? "Type it on the TV" : "Type it here", (Runnable) this::typeHere)); // (never the code)
+        else buttons(left, "Approve with a code", (Runnable) this::showCode,
                 tv ? "Type it on the TV" : "Type it here", (Runnable) this::typeHere);
         qr.setImageBitmap(Ui.qr(link, t.px(336)));
         note.setText("Same Wi-Fi only · " + Romm.shortForm(link.substring(0, link.lastIndexOf('/'))));
         return true;
+    }
+
+    /** orWeb's mark in a buttons() list: RomM's website sign-in, on its own line under the row. */
+    private static final Object WEB = new Object();
+
+    /**
+     * The first run's buttons, and RomM's website sign-in after them when the server has its own single sign-on (an
+     * account without a password there has no other way in without the code).
+     */
+    private Object[] orWeb(Object... labelsAndActions) {
+        if (!oidc) return labelsAndActions;
+        Object[] all = java.util.Arrays.copyOf(labelsAndActions, labelsAndActions.length + 2);
+        all[labelsAndActions.length] = WEB;
+        all[labelsAndActions.length + 1] = (Runnable) this::otherWay;
+        return all;
+    }
+
+    /**
+     * The first run on a TV with no home network (the phone page has nowhere to be served): typing with the remote,
+     * never the code. The form opens at once; this stays behind it. In the hand: typing on the screen itself.
+     */
+    private void showRemote(boolean make) {
+        if (Device.touch(this)) { if (make) showMake(); else showTyping(); return; }
+        if (!leave()) return;
+        mode = Mode.TYPING;
+        LinearLayout left = page(make ? "Your account" : "Sign in", make ? "Make your account\nwith the remote" : "Sign in with\nthe remote",
+                Device.hereCap(this) + " isn't on a home network right now, so your phone can't reach it. Type your name and"
+                        + " password with the remote instead.");
+        right.setVisibility(View.GONE);
+        statusLine(left, "They go to " + serverName() + " and aren't kept on " + Device.here(this) + ".", 40);
+        Runnable type = make ? this::makeOnTv : this::typeOnTv;
+        buttons(left, orWeb("Type with the remote", type, "Try your phone again", (Runnable) this::usePhone));
+        if (make) makeOnTv(); else typeOnTv();
     }
 
     private void stopPhone() {
@@ -407,6 +754,7 @@ public class SignInActivity extends TvActivity {
     private void showTyping() {
         if (!leave()) return;
         mode = Mode.TYPING;
+        if (first) { typeFirst(false); return; }
         LinearLayout left = columns("Type your RomM username and password");
         int in = t.ui.inset();
         userField = field("Username", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, EditorInfo.IME_ACTION_NEXT);
@@ -437,6 +785,7 @@ public class SignInActivity extends TvActivity {
     private void showMake() {
         if (!leave()) return;
         mode = Mode.TYPING;
+        if (first) { typeFirst(true); return; }
         LinearLayout left = columns("Make your account");
         int in = t.ui.inset();
         userField = field("Username", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, EditorInfo.IME_ACTION_NEXT);
@@ -462,6 +811,111 @@ public class SignInActivity extends TvActivity {
         go.requestFocus();
     }
 
+    /**
+     * The first run in the hand (board PhoneSignIn): "Make your account" (make) or "Sign in", a name and a password (with
+     * an eye to show it), RomM's refusal on the line under them, and the purple button pinned at the foot, riding on the
+     * keyboard. No email, no code, no other phone. RomM's website sign-in is the quiet button when the server has one.
+     */
+    private void typeFirst(boolean make) {
+        boolean live = invite != null && !"used".equals(inviteState);
+        LinearLayout left = page("Your account", make ? "Make your account" : "Sign in",
+                (make ? "Pick a name and password for " : "Type your name and password for ") + serverName() + ". "
+                        + Device.hereCap(this) + " stays signed in.");
+        int in = t.ui.inset();
+        userField = field("", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, EditorInfo.IME_ACTION_NEXT);
+        passField = field("", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, EditorInfo.IME_ACTION_DONE);
+        emailField = null;
+        passField.setOnEditorActionListener((v, action, e) -> {
+            if (action != EditorInfo.IME_ACTION_DONE) return false;
+            if (make) submitMade(); else submitTyped();
+            return true;
+        });
+        left.addView(fieldLabel("Your name"), ToolsUi.top(0)); // (28 under the line, as the empty list of steps keeps)
+        left.addView(userField, ToolsUi.top(t.px(12)));
+        left.addView(fieldLabel("Password"), ToolsUi.top(t.px(32)));
+        left.addView(withEye(passField), ToolsUi.top(t.px(12)));
+        statusLine(left, "", 20); // RomM's answer: red for a refusal, amber for an invite used up
+        LinearLayout works = new LinearLayout(this);
+        works.setGravity(Gravity.CENTER_VERTICAL);
+        works.addView(t.ui.iconView(Icons.I.CHECK, Look.GREEN, 36));
+        TextView wt = t.ui.text("Messages, parties and every game work", 28, Look.MUTED, 400);
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        wl.leftMargin = t.px(20);
+        works.addView(wt, wl);
+        left.addView(works, ToolsUi.top(t.px(20)));
+        if (make) left.addView(linkLine("Already have an account? ", "Sign in", this::showTyping), linkPlace());
+        else if (live) left.addView(linkLine("No account yet? ", "Make an account", this::showMake), linkPlace());
+        TextView go = t.ui.button(LibraryUi.PRIMARY, make ? "Make my account" : "Sign in", null, make ? this::submitMade : this::submitTyped);
+        TextView web = null;
+        if (oidc) {
+            web = t.ui.button(LibraryUi.TERTIARY, "Sign in on RomM's website", null, this::otherWay);
+            web.getLayoutParams().height = t.px(t.ui.hand(62)) + 2 * in;
+        }
+        if (scroll != null) pin(go, web);
+        else { // (a TV never comes here: it signs in on the phone page or with the remote; kept whole all the same)
+            LinearLayout.LayoutParams gl = (LinearLayout.LayoutParams) go.getLayoutParams();
+            gl.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            gl.topMargin = t.px(28) - in;
+            gl.leftMargin = gl.rightMargin = -in;
+            left.addView(go, gl);
+            if (web != null) left.addView(web);
+        }
+        go.requestFocus(); // with a controller: the purple button first
+    }
+
+    /** A field's name above it (PhoneSignIn: "Your name", "Password"). */
+    private TextView fieldLabel(String s) {
+        return t.ui.text(s, 28, Look.MUTED, 400);
+    }
+
+    /** The password field with an eye at its end: shows the password, or hides it again. */
+    private View withEye(final EditText f) {
+        FrameLayout box = new FrameLayout(this);
+        int eye = t.px(Look.TAP_N);
+        f.setPadding(f.getPaddingLeft(), f.getPaddingTop(), eye, f.getPaddingBottom());
+        box.addView(f, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        final FrameLayout b = new FrameLayout(this);
+        final ImageView icon = t.ui.iconView(EYE, Look.MUTED, 40);
+        b.addView(icon, new FrameLayout.LayoutParams(t.px(40), t.px(40), Gravity.CENTER));
+        b.setBackground(Look.control(this, new GradientDrawable(), LibraryUi.PILL));
+        b.setContentDescription("Show password");
+        t.ui.clickable(b, () -> {
+            boolean shown = (f.getInputType() & InputType.TYPE_MASK_VARIATION) == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD;
+            int at = f.getSelectionEnd();
+            Typeface face = f.getTypeface();
+            f.setInputType(InputType.TYPE_CLASS_TEXT | (shown ? InputType.TYPE_TEXT_VARIATION_PASSWORD : InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD));
+            f.setTransformationMethod(shown ? PasswordTransformationMethod.getInstance() : HideReturnsTransformationMethod.getInstance());
+            f.setTypeface(face);
+            f.setSelection(Math.max(0, Math.min(at, f.length())));
+            icon.setImageDrawable(Icons.draw(shown ? EYE : EYE_OFF, Look.MUTED));
+            b.setContentDescription(shown ? "Show password" : "Hide password");
+        });
+        box.addView(b, new FrameLayout.LayoutParams(eye, eye, Gravity.END | Gravity.CENTER_VERTICAL));
+        return box;
+    }
+
+    /** "Already have an account? Sign in": the sentence quiet, its last words the link (lavender, bold). */
+    private TextView linkLine(String lead, String link, Runnable click) {
+        TextView b = t.ui.button(LibraryUi.TERTIARY, lead + link, null, click);
+        SpannableStringBuilder sb = new SpannableStringBuilder(lead);
+        int at = sb.length();
+        sb.append(link);
+        sb.setSpan(new ForegroundColorSpan(Look.LAVENDER), at, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new StyleSpan(Typeface.BOLD), at, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.setText(sb);
+        b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.px(Look.text(this, 22)));
+        return b;
+    }
+
+    /** Where the link line goes: under the tick line, its text in line with the page (a finger's height upright). */
+    private LinearLayout.LayoutParams linkPlace() {
+        int in = t.ui.inset();
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, t.px(t.ui.hand(62)) + 2 * in);
+        l.topMargin = t.px(8) - in;
+        l.leftMargin = -in - t.px(10);
+        return l;
+    }
+
     /** The invite is used up or ran out: the sign-in, saying so (no form RomM would refuse). */
     private void deadInvite() {
         showTyping();
@@ -469,10 +923,11 @@ public class SignInActivity extends TvActivity {
     }
 
     private void submitMade() {
-        if (userField == null || passField == null || emailField == null) return;
+        if (userField == null || passField == null) return;
+        EditText last = emailField != null ? emailField : passField; // (the first run asks no email)
         android.view.inputmethod.InputMethodManager im = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-        if (im != null) im.hideSoftInputFromWindow(emailField.getWindowToken(), 0);
-        made(userField.getText().toString().trim(), passField.getText().toString(), emailField.getText().toString().trim());
+        if (im != null) im.hideSoftInputFromWindow(last.getWindowToken(), 0);
+        made(userField.getText().toString().trim(), passField.getText().toString(), emailField == null ? "" : emailField.getText().toString().trim());
     }
 
     /** The same with the remote (Ui.showForm: the keyboard waits for OK on a field). */
@@ -581,6 +1036,7 @@ public class SignInActivity extends TvActivity {
     // ---- approve with a code ----------------------------------------------------------------------------
 
     private void showCode() {
+        if (FirstRun.in(getIntent())) { otherWay(); return; } // the first run never shows the typed code: RomM's website instead
         if (!leave()) return;
         mode = Mode.CODE;
         boolean tv = Device.tv(this);
@@ -696,6 +1152,9 @@ public class SignInActivity extends TvActivity {
 
     // ---- signed in --------------------------------------------------------------------------------------
 
+    /** What comes after "Signed in": the library, or in the first run the check of this device (step 3). */
+    private String next() { return first ? "checking " + Device.here(this) : "opening your library"; }
+
     /** token: from the code; null after a password sign-in (PasswordSignIn already kept what RomM gave). */
     private void signedIn(Store.Server s, String token) {
         if (s == null || mode == Mode.SIGNED_IN) return;
@@ -705,7 +1164,7 @@ public class SignInActivity extends TvActivity {
             Auth.replace(this, s, Auth.SignIn.token(token)); // (SI-D13)
             DebugLog.add(this, DebugLog.EVENT, "Signed in with a code (device pairing)");
         }
-        setStatus("Signed in · opening your library", Look.GREEN);
+        setStatus("Signed in · " + next(), Look.GREEN);
         Work.NET.execute(() -> {
             String b = Library.base(s);
             if (b != null && token != null && Auth.webSignedIn(s)) {
@@ -722,7 +1181,7 @@ public class SignInActivity extends TvActivity {
             JSONObject me = b == null ? null : Library.json(b + "/api/users/me");
             String who = me == null ? null : me.optString("username", null);
             runOnUiThread(() -> {
-                if (who != null) setStatus("Signed in as " + who + " · opening your library", Look.GREEN);
+                if (who != null) setStatus("Signed in as " + who + " · " + next(), Look.GREEN);
                 Toasts.show(this, who != null ? "Signed in as " + who : "Signed in", Toasts.OK);
                 // a password sign-in brings RomM's web sign-in: messages and parties can start now
                 Who.person(false); // the hangout carries a name (and a password sign-in can open one now)
