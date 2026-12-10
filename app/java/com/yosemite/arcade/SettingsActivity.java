@@ -33,6 +33,12 @@ public class SettingsActivity extends TvActivity {
     }
 
     static final String EXTRA_SECTION = "section";
+
+    /**
+     * Settings opened on Players & controllers: the top bar's controllers button, the game menus, Play together and the
+     * party screen. Back leaves (upright too: it was opened on that section).
+     */
+    static Intent players(android.content.Context c) { return new Intent(c, SettingsActivity.class).putExtra(EXTRA_SECTION, "players"); }
     /** What Back returns to, for the hints bar (the screen that opened Settings); none: "Leave Settings". */
     static final String EXTRA_BACK = "back";
 
@@ -45,7 +51,7 @@ public class SettingsActivity extends TvActivity {
     }
 
     static final int SERVER = 0, HOME = 1, PLAYERS = 2, STREAMING = 3, WEB = 4, ABOUT = 5;
-    /** The sections' names for EXTRA_SECTION (and PlayersActivity's defaultSection), by index. */
+    /** The sections' names for EXTRA_SECTION, by index. */
     private static final String[] IDS = {"server", "home", "players", "streaming", "web", "about"};
     private static final String[] NAMES = {"Server & sign-in", "Home & library", "Players & controllers",
             "Streaming & picture", "RomM website", "Updates & about"};
@@ -85,9 +91,6 @@ public class SettingsActivity extends TvActivity {
      */
     private boolean picked;
 
-    /** The section shown when the intent names none (PlayersActivity opens on Players & controllers). */
-    protected String defaultSection() { return "server"; }
-
     /** A section's index by its name in IDS, or -1. */
     static int sectionOf(String s) {
         for (int i = 0; s != null && i < IDS.length; i++) if (IDS[i].equals(s)) return i;
@@ -101,14 +104,14 @@ public class SettingsActivity extends TvActivity {
         kit = new SettingsKit(this, this::key);
         ui = kit.ui;
         int s = sectionOf(getIntent().getStringExtra(EXTRA_SECTION));
-        section = s >= 0 ? s : Math.max(0, sectionOf(defaultSection()));
+        section = Math.max(0, s); // (none named: Server & sign-in)
         players = new SettingsPlayers(this);
         pages[SERVER] = new SettingsServer(this);
         pages[HOME] = new SettingsHome(this);
         pages[STREAMING] = new SettingsStreaming(this);
         pages[WEB] = new SettingsWeb(this);
         pages[ABOUT] = new SettingsAbout(this);
-        openedOnSection = s >= 0 || getClass() != SettingsActivity.class;
+        openedOnSection = s >= 0;
         listShown = !openedOnSection;
         picked = openedOnSection;
         buildFrame();
