@@ -21,6 +21,8 @@ final class StreamSession {
     volatile int startSave;    // the in-game save the claim named (save_id), 0 none, SavePicture.START_UNKNOWN not known: SavePictureUpload
     int autosaveSlot = 0;    // the emulator's autosave slot; 0 (unknown: config unread) is RomM's own exit save, the same slot (SP-D5)
     boolean liveStates;      // save/load state while playing
+    boolean noStates;        // RomM's stream config says this console makes no save states at all (Eden, Azahar, Cemu, Vita3K):
+                             // an end keeps only what the game saved itself, and RomM's "saved" is always false. false: not read
     boolean savePicker;      // the game can boot from a chosen in-game save (claim with save_id)
     boolean discSwap, manualDiscSwap; // swap disc through RomM / only from the emulator's own menu
     int maxSlots;            // save-state slots besides the autosave slot (capabilities.max_slots)
@@ -155,6 +157,7 @@ final class StreamSession {
             }
             emulator = RommApi.str(c, "emulator");
             liveStates = c.optBoolean("supports_live_states", false);
+            noStates = !liveStates;
             savePicker = c.optBoolean("supports_save_picker", false);
             if (label == null || label.isEmpty()) label = RommApi.str(c, "label");
             return;
@@ -250,7 +253,8 @@ final class StreamSession {
     /** How ending a game went. */
     static final class End {
         RommApi.Reply reply;  // the last answer to the save (or to the release, when nothing was to be saved)
-        boolean saved;        // RomM stored the game's state
+        boolean saved;        // RomM stored the game's save state (never on a console that makes none: noStates)
+        boolean noStates;     // the console makes no save states (StreamSession.noStates): only the game's own saves are kept
         boolean held;         // the console may still be claimed: no answer to the release either, or a 404 its status doesn't call over
         boolean over;         // RomM ended the claim: it answered the end, or a 404 its status calls over too
         boolean unconfirmed;  // the save was refused only after a try with no answer: it may have been made, nothing was released
@@ -265,10 +269,31 @@ final class StreamSession {
     /**
      * An end that asked for a save tells the player their progress may not be stored, unless the game was over before
      * this end reached it (End.overBefore: another of my devices saved and quit it, or RomM ended it; any save was made
-     * then). A 404 the status doesn't call over is not saved (held).
+     * then). A 404 the status doesn't call over is not saved (held). Judged by what the player keeps: on a console with
+     * save states, the state (saved); on one with none (noStates: Switch, 3DS, Wii U, PS Vita here) RomM's "saved" is
+     * always false and the game's own saves are what the end keeps, so a save and quit RomM answered (answered: 2xx)
+     * kept them, and only a failed one warns. Whether they reached RomM is looked at after the end (checkFiled).
      */
-    static boolean saveMayBeLost(boolean save, boolean saved, boolean overBefore) {
-        return save && !saved && !overBefore;
+    static boolean saveMayBeLost(boolean save, boolean noStates, boolean answered, boolean saved, boolean overBefore) {
+        if (!save || overBefore) return false;
+        return noStates ? !answered : !saved;
+    }
+
+    static boolean saveMayBeLost(boolean save, End e) {
+        return saveMayBeLost(save, e.noStates, e.reply != null && e.reply.ok(), e.saved, e.overBefore);
+    }
+
+    /**
+     * After a save and quit on a console with no save states that RomM answered: look whether the game's own save
+     * reached RomM (SavePictureUpload's looks at its saves), and warn only when none came (notFiledWords).
+     */
+    static boolean checkFiled(boolean save, End e) {
+        return save && e.noStates && e.over && !e.overBefore && e.reply != null && e.reply.ok();
+    }
+
+    /** The late warning when a checked end's save never reached RomM (checkFiled). game: its name, "" not known. */
+    static String notFiledWords(String game) {
+        return (game == null || game.isEmpty() ? "The game's" : game + "'s") + " save didn't reach RomM. Your latest progress may not be stored.";
     }
 
     /**
@@ -276,7 +301,7 @@ final class StreamSession {
      * the reason in a sentence. The one wording for every end (StreamActivity.endOnServer's callers).
      */
     static String notSaved(boolean save, End e) {
-        if (!saveMayBeLost(save, e.saved, e.overBefore)) return null;
+        if (!saveMayBeLost(save, e)) return null;
         int code = e.reply == null ? 0 : e.reply.code;
         return notSavedWords(e.reply != null && e.reply.ok(), code, e.unconfirmed);
     }
@@ -333,6 +358,7 @@ final class StreamSession {
      */
     End end(boolean save) {
         End e = new End();
+        e.noStates = noStates;
         boolean[] unanswered = {false};
         e.reply = insist(save, unanswered);
         RommApi.Reply last = e.reply;

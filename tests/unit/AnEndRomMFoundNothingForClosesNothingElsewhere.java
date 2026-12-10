@@ -28,10 +28,11 @@ public class AnEndRomMFoundNothingForClosesNothingElsewhere {
         T.yes(StreamSession.overBefore(404, Lockout.ENDED), "found nothing, and the status calls it over: over already");
         T.no(StreamSession.overBefore(404, Lockout.MINE), "found nothing, yet still yours: not over");
         T.no(StreamSession.overBefore(200, Lockout.NO_ANSWER), "this end ended it");
-        T.no(StreamSession.saveMayBeLost(true, false, true), "over before this end reached it: saved then, nothing to warn of");
-        T.yes(StreamSession.saveMayBeLost(true, false, false), "not saved, and this end found it running or got no answer");
-        T.no(StreamSession.saveMayBeLost(true, true, false), "saved");
-        T.no(StreamSession.saveMayBeLost(false, false, false), "no save asked for (Quit without saving)");
+        // (a console with save states; one without: ASaveAndQuitWithNoSaveStatesIsJudgedByTheGamesOwnSave)
+        T.no(StreamSession.saveMayBeLost(true, false, false, false, true), "over before this end reached it: saved then, nothing to warn of");
+        T.yes(StreamSession.saveMayBeLost(true, false, false, false, false), "not saved, and this end found it running or got no answer");
+        T.no(StreamSession.saveMayBeLost(true, false, true, true, false), "saved");
+        T.no(StreamSession.saveMayBeLost(false, false, false, false, false), "no save asked for (Quit without saving)");
     }
 
     public static void testA404TheStatusDoesntCallOverLeavesTheGameRunning() {
