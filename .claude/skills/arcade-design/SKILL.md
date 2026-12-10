@@ -28,12 +28,14 @@ Nothing smaller than 17 design px.
 
 **Margins on a TV: the safe area.** TVs that overscan cut the picture's edges, and adb screenshots never show it:
 judge by distance. Anything seen or pressed keeps 40 design px from the sides and 32 from the top and bottom
-(`Look.SAFE_X` / `SAFE_Y`): Michael's LG cuts 16-24 px, measured with the edge ruler (`--ez edges true`, debug mode:
-coloured 8 px bands, he photographs the TV). A new margin from an edge is `Look.safeX` / `safeY`, never a smaller
-literal. The line is a floor, never added on top of a screen's own margin; most designed margins (96 at the sides)
+(`Look.SAFE_X` / `SAFE_Y`, the default): Michael's LG cuts 16-24 px, measured with coloured 8 px bands. A player
+moves the line for their own TV in Settings › Streaming & picture › Screen edges (`ScreenEdgesActivity`; debug hook
+`--ez edges true`): white marks drawn `Look.EDGE_MIN` (8) outside the line, nudged until they touch the screen's edges.
+So the line is a runtime value: read `Look.SAFE_X` / `SAFE_Y` / `HINTS_H` where used, never into a `static final`. A
+new margin from an edge is `Look.safeX` / `safeY`, never a smaller literal. The line is a floor, never added on top of a screen's own margin; most designed margins (96 at the sides)
 are already further in. Don't raise it to Google's 5% (96 / 54): 0.27.49 did, and every page lost room for a fault
 that was one camera tile 14 px from the edge. Only backgrounds, art and the game's picture run to the edge; a
-sideways row may scroll past it. The hints bar is `Look.HINTS_H` (100) high with its keys centred. Check a screen
+sideways row may scroll past it. The hints bar is `Look.HINTS_H` (100 at the default line, taller for a larger one) high with its keys centred. Check a screen
 with `uiautomator dump`: no node with text or focus
 nearer the edge than that. The accent follows the user's accent setting (`Look.applyAccent`); take
 colours from `Look`, never as literals.

@@ -21,6 +21,7 @@ public final class ArcadeApp extends Application {
         CrashLog.install(this); // first: a crash anywhere after this is in the event log
         Prefs.wipeWebIfAsked(this); // (after a Reset: before anything opens a web view)
         try { boolean debug = new Store(this).debug(); watch(debug); PadBridge.fakePads = debug; } catch (Exception ignored) { }
+        try { Look.loadEdges(this); } catch (Exception ignored) { } // a TV's safe line (Screen edges), before any screen is built
         handHeld();
         Versions.region = UiPrefs.preferredRegionName(this);
     }

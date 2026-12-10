@@ -61,8 +61,11 @@ final class CameraPlace {
 
     /** A phone held sideways: the corner's own margins, a gap at the bottom, the bar beside the picture all of it. */
     static final Edges HAND = new Edges(RIGHT, TOP, GAP, 0);
-    /** A TV: its safe area on every side (Look.SAFE_X, SAFE_Y; an overscanned TV cuts what lies nearer), the bar's too. */
-    static final Edges TV = new Edges(Look.SAFE_X, Look.SAFE_Y, Look.SAFE_Y, Look.SAFE_X);
+    /**
+     * A TV: its safe area on every side (Look.SAFE_X, SAFE_Y; an overscanned TV cuts what lies nearer), the bar's too.
+     * Asked each time: the player may have moved the line (Screen edges).
+     */
+    static Edges tv() { return new Edges(Look.SAFE_X, Look.SAFE_Y, Look.SAFE_Y, Look.SAFE_X); }
 
     /** "You" beside a friend's tile. */
     static final float SELF = 0.6f;
@@ -237,12 +240,12 @@ final class CameraPlace {
     }
 
     /**
-     * A TV: as side (nothing on its screen takes a finger), every tile inside the TV-safe area (TV): the bar beside a
+     * A TV: as side (nothing on its screen takes a finger), every tile inside the TV-safe area (tv()): the bar beside a
      * 4:3 picture up to the safe line, the corner and the strip that far in from the right and the top, a column ending
      * that far above the bottom. The picture itself still fills the screen (a strip only shrinks it, as before).
      */
     static Plan onTv(int w, int h, float[] game, float k, int friends, boolean self, boolean overGame) {
-        return sideOnly(w, h, game, k, friends, self, overGame, TV);
+        return sideOnly(w, h, game, k, friends, self, overGame, tv());
     }
 
     private static Plan sideOnly(int w, int h, float[] game, float k, int friends, boolean self, boolean overGame, Edges e) {
@@ -257,7 +260,7 @@ final class CameraPlace {
         float col = fc * TILE_W * k + g + e.right * k;
         // a TV whose bar fits only small tiles, while the picture can slide aside at its own size: a column at fc beside
         // it (a phone keeps its picture where its controller lies around it)
-        boolean slide = e == TV && ff < Math.min(GOOD, fc) && game[2] <= w - col;
+        boolean slide = e != HAND && ff < Math.min(GOOD, fc) && game[2] <= w - col;
         if (ff >= MIN && !slide) return column(out, FREE, game[0] + game[2] + g + room / 2, e.top * k, k, friends, self, ff, true);
         if (!overGame || slide) {
             float aspect = game[2] / game[3];
