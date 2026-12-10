@@ -2,6 +2,14 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.50 (2026-12-09)
+
+**You hear of a new version sooner.** The app now looks for updates every few hours instead of once a day, and when one is out it tells you once, as well as showing the Update chip.
+
+**Updates & about no longer says "newest" when it isn't.** Opening Settings, Updates & about now checks right away and shows "Checking for a newer version…" until it knows, instead of repeating an answer from the day before.
+
+**A server with no streaming says what to do.** If your server doesn't stream any consoles yet, the "can't play" message for a game now says that streaming is set up on the server, with RomM's game streaming, and where to read how.
+
 ## 0.27.49 (2026-12-09)
 
 **Nothing is cut off at the TV's edges.** Many TVs zoom the picture in a little and trim the edges. Everything you read or press on a TV (the top bar, the key hints, the corner cards, camera tiles in a game, the scan card, the game menu) now keeps clear of the edges. The game picture and backgrounds still fill the screen. Phones are unchanged.
