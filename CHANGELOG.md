@@ -6,6 +6,8 @@ Every release, newest first. The app shows new versions under Settings, Updates 
 
 **More room on a TV.** The space kept clear along a TV's edges (so a TV that zooms the picture doesn't cut anything off) is no longer added on top of a screen's own margins. Every page shows a little more above the button hints, and the game menu's rows line up with the rest of the app. Camera tiles still stay well clear of the screen's edge.
 
+**Smaller fixes.** On a phone, chat lines you read in the open chat no longer make the game menu open on the Party tab as if they were new.
+
 ## 0.27.58 (2026-12-10)
 
 **In-browser games keep your progress after streaming.** A game you had streamed and then played in the browser on this TV could start from the stream's save bundle, which the browser player can't use, and then lose the whole session when you saved. It now starts from the newest save or state the browser player can load, or fresh, and Save and quit stores your progress again. If your server ever refuses a save, the TV tells you instead of staying quiet.
