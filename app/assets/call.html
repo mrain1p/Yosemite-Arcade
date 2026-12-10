@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no">
 <!-- The party's voice and cameras (PartyCall): direct WebRTC calls between the party's Yosemite Arcade devices and phones, set up
      through RomM's netplay room (the hangout). Runs in the app's own web view from an https app address, so the
      microphone and camera work without any web server. Shows only the camera tiles; everything else is the app's. -->
@@ -70,6 +70,9 @@ window.callMuted = function (list) { muted = list || []; };
 // the party screen lays the pictures into its member cards (lower-case name, '@me' for this device ->
 // {x, y, w, h, c: avatar colour, i: initial, m: mic on}); null: back to the floating tiles of the other screens
 window.callCards = function (layout) { cards = layout; placeCards(); };
+// One design px in this page's px (PartyCall.pageZoom): the page sizes itself, the web view is never zoomed, so the
+// pictures stay inside the party screen's cards whatever the view went through (resized, moved, back from a game).
+window.callZoom = function (z) { document.documentElement.style.zoom = z > 0 ? String(z) : ''; };
 // The floating strip on an upright phone: its tiles drawn smaller from the top right corner (1: design size).
 window.callShrink = function (f) {
   var t = document.getElementById('tiles');

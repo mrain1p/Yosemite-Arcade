@@ -174,7 +174,10 @@ check (see the `arcade-upstream` skill) before trusting any of this.
 
 - Router: `document.querySelector('#app').__vue_app__.config.globalProperties.$router`.
 - Controller handling in the page (`useGamepad`): D-pad → arrow keys, A → `activeElement.click()`, B → Escape
-  then back, Start = account menu. `padshim.js` hides pads from it while a game runs.
+  then back, Start = account menu. `padshim.js` hides pads from it while a game runs, told by its file in the call's
+  stack (`assets/useGamepad-*.js`). Its loop runs only while a pad is in the page (`usePadRafFn`; with none, a probe in
+  another file asks once a second), and during play (`storePlaying.playing`) it translates nothing but the
+  Select+Start exit hold (5.5.0-beta.3).
 - Stream page `/rom/:id/stream`; in-browser player `/rom/:id/ejs` (COOP/COEP only there). Leaving a player
   page triggers RomM's own save-and-exit; reloading `/rom/ID/ejs` loses the core.
 - RomM hides Play for in-browser games when the browser has no WebGL.

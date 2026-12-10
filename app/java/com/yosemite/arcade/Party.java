@@ -1072,8 +1072,10 @@ final class Party {
     private static final long GRACE_MS = 30_000;
 
     /**
-     * Host: people who closed Yosemite Arcade drop out of the party, after half a minute (a short drop of their
+     * Host: people whose connection is gone drop out of the party, after half a minute (a short drop of their
      * connection, or of ours, keeps everyone in). Nothing is decided while we aren't in the hangout ourselves.
+     * What we see is only that their connection went: a network that dropped and an app that closed look the same
+     * here, so the line says the connection was lost, never why (someone who leaves on purpose sends party-leave).
      */
     private static void people() {
         if (id == null || !Hangout.on()) return;
@@ -1095,7 +1097,7 @@ final class Party {
             }
             else if (now - since >= GRACE_MS) {
                 String h = host.isEmpty() ? "the host" : host;
-                endedBy("The party ended: " + h + " closed Yosemite Arcade");
+                endedBy("The party ended: the connection to " + h + " was lost");
                 touch();
             }
             return;
@@ -1127,7 +1129,7 @@ final class Party {
                 missing.remove(k);
                 remove(n);
                 dropped.put(n, false);
-                shout("", n + " left (Yosemite Arcade closed)");
+                shout("", n + " left (connection lost)");
                 gone = true;
             }
         }

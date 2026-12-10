@@ -45,11 +45,32 @@ final class PlayingWatch {
     private static final Set<String> told = new HashSet<>(); // people + games already shown on a card: once each
 
     /** Another server or another person (Who): what was told and asked was theirs. On the main thread. */
-    static void forget() { told.clear(); lastKeys = ""; shownNotes.clear(); asked.clear(); first = true; askedAt = 0; }
+    static void forget() { told.clear(); given.reset(); shownNotes.clear(); asked.clear(); first = true; askedAt = 0; }
     private static boolean first = true;                     // the first answer after the app starts
     private static Activity front;
     private static Listener listener; // the front screen's: one owner by design, set and cleared with front
-    private static String lastKeys = "";
+    private static final Given given = new Given();
+
+    /**
+     * Plain logic: whether the screen in front is given the list. A screen keeps its own copy, so what counts is what
+     * that screen was given last, never what an earlier screen was: a screen that comes to the front gets the first
+     * answer whatever it says (reset), and after that a list only when it changed. Until 0.27.50 the last list given
+     * was one memory for every screen, so a game that ended while another screen was in front (the party screen, a
+     * game) never reached Play together: its "Playing now ... Join" card stayed until the screen was opened again.
+     */
+    static final class Given {
+        private String keys; // what the screen in front was given last (null: nothing yet)
+
+        /** The screen in front changed: its first answer is given whatever it is. */
+        void reset() { keys = null; }
+
+        /** True when the list with these keys goes to the screen in front (and it is then taken as given). */
+        boolean give(String now) {
+            if (now.equals(keys)) return false;
+            keys = now;
+            return true;
+        }
+    }
     private static long askedAt;
     private static final Runnable tick = PlayingWatch::ask;
 
@@ -58,6 +79,7 @@ final class PlayingWatch {
     static void resume(Activity a, Listener l) {
         front = a;
         listener = l;
+        given.reset(); // (this screen's copy of who plays is its own: the next answer goes to it)
         MAIN.removeCallbacks(tick);
         long since = System.currentTimeMillis() - askedAt;
         // Coming to a screen is a reason to look: Play together at once, any other screen when the last answer is
@@ -247,10 +269,7 @@ final class PlayingWatch {
                 if (front != a || !Ui.alive(a)) return;
                 StringBuilder keys = new StringBuilder();
                 for (LibraryActivity.Playing p : now) keys.append(p.key()).append(';');
-                if (!keys.toString().equals(lastKeys)) {
-                    lastKeys = keys.toString();
-                    if (listener != null) listener.playing(now);
-                }
+                if (listener != null && given.give(keys.toString())) listener.playing(now);
                 // a dialog or a trailer is up: the news waits (nothing marked as shown or read) and is asked for again when it closes
                 if (covered(a)) { newsWaited = true; return; }
                 Set<String> here = new HashSet<>();

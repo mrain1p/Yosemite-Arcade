@@ -462,7 +462,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `Device` (TV or phone / tablet, the window's size, full screen on hand-held; the device's name in player text:
   `here` / `hereCap` / `kind`, never "this TV" written out).
 - `Look` (tokens; `form`, `edge`, `dw`, `grid`, `text`; `anchor` / `restore`), `Ui`, `Dlg` (pop-ups), `Toasts`,
-  `Icons`, `UiSounds` (the native screens' sounds), `IdleScreen`, `SettingsKit` (the Settings screens' cards and
+  `Icons`, `UiSounds` (the native screens' sounds; never played on the main thread: `SoundHandOff` gives each to
+  a thread of its own and drops one while the last is still there, since Android can hold a play for seconds),
+  `IdleScreen`, `SettingsKit` (the Settings screens' cards and
   rows: `tog`, `link`, `choice` / `choiceUnder`, `switchLink`, `fixedRow`, `lined`, `lineUp` / `follows`),
   `ToolsUi`, `ImageCache`.
 
