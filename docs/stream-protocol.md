@@ -216,8 +216,9 @@ RomM never lets an account join its own session. Testing a join needs a second a
   plays on (`StreamInput.seatMap`) and fills free seats in order for new players. **No `js,` message goes out before
   the first seat message** (`StreamInput.seated`): pads are announced once the seat is known. A host that gets no
   readable seat within 3 s takes every index. A host told `slot: null` on a server that once gave a host a slot of its
-  own (`Store.hostHoldsSlot`) gave its slot to a guest (a phone took player 1): it holds none, and its players ask for
-  slots as below.
+  own (`Store.hostHoldsSlot`) gave its slot to a guest (a phone by the TV took player 1): it holds none, and its players
+  ask for slots as below; with nobody playing there it asks for one itself once nobody holds player 1 (its own seat
+  back).
 - **The host's extra local players share its connection.** In the room, the controller (the host) sends
   `{"action": "assign_slot", "viewer_public_id": <our own publicId, the controller line's>, "slot": N}` with the lowest
   N nobody in the room holds (`RoomLink.claimOwn`); the stream socket answers within milliseconds with
@@ -333,7 +334,8 @@ go through this table again then.
   TV take its `0x51`), and only from the TV carrying that number (`PadSeat.menuWord`), as on the phone page. The TV's local
   code (its Wi-Fi page) goes through `PhoneHub`'s own text protocol instead (`PadLan`), never the stream server: its
   words both ways are one table, `LanWords` (phone.html's LAN mode keeps its own copy).
-- A guest arrives with `slot: null`; the host (`RoomLink.seatGuests`) gives the next free slot, skips
+- A guest arrives with `slot: null`; the host (`RoomLink.seatGuests`) gives the next free slot, never one the
+  controller line holds (the TV's own seat, also while nobody plays there; only a phone by that TV may take it), skips
   talk-only people, and unseats someone whose phone has been offline 20 s. A member's `slot` in `state_update` is
   null, a number or a list (a guest's device with several players): every reader takes a list (`RoomLink.slotsOf`).
 - Media frames on the room socket: `[8-byte id][type]...`: 1 VP8 (+ key byte), 2 Opus 48 kHz mono, 3 config,

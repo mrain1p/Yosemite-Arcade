@@ -61,7 +61,7 @@ final class StreamInput implements PadBridge.Direct {
         default boolean asksHost() { return false; }
     }
     private OwnRoom ownRoom;
-    private final OwnSlots own = new OwnSlots();
+    private OwnSlots own = new OwnSlots(); // (a reconnect's new input takes it over: takeOver)
     private boolean forceRemap;
     /**
      * False until the stream server has named our seat (AUTH_SUCCESS / ROLE_UPDATE, setAllowed): no pad message goes
@@ -82,6 +82,21 @@ final class StreamInput implements PadBridge.Direct {
     }
 
     private boolean active(int s) { return external[s] || (lastPads != null && lastPads.present(s)); }
+
+    /**
+     * A reconnect: this new input takes over the one before's seat map, last player numbers and slot books, so every
+     * player here keeps the seat it played on once the new connection's seat list comes (seatMap step 1). A fresh
+     * input's identity map made two players swap seats, or one land on a seat the server no longer gives us. Call
+     * before anything is connected on this input; `before` is closed.
+     */
+    synchronized void takeOver(StreamInput before) {
+        if (before == null || before == this) return;
+        synchronized (before) {
+            map = before.map.clone();
+            System.arraycopy(before.lastSeat, 0, lastSeat, 0, lastSeat.length);
+            own = before.own;
+        }
+    }
 
     /** Players beyond the slots this connection holds get one more: from our room (host), or from the host (guest). */
     synchronized void setOwnRoom(OwnRoom room) { ownRoom = room; }
@@ -168,7 +183,7 @@ final class StreamInput implements PadBridge.Direct {
      */
     private int[] seatMap() {
         int[] a = allowed;
-        if (a == null) return identity();
+        if (a == null) return seated ? identity() : map; // (seat not known yet: the map stays, a reconnect's included)
         int[] m = new int[PadBridge.SLOTS];
         java.util.Arrays.fill(m, -1);
         boolean[] ownUsed = new boolean[a.length];
@@ -190,6 +205,9 @@ final class StreamInput implements PadBridge.Direct {
         java.util.Set<Integer> used = new java.util.HashSet<>();
         for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) { any = true; if (m[s] >= 0) used.add(m[s] + 1); }
         if (!any && a.length > 0) m[0] = a[0];
+        // the host's TV with no seat at all and nobody here (a phone by this TV had player 1 and left): it asks for its
+        // own seat back, the one the remote's fallback pad moves; not while someone in the room holds player 1
+        if (waiting == null && !any && a.length == 0 && !guestP1 && ownRoom != null && !ownRoom.asksHost()) waiting = OWN_SEAT;
         if (ownRoom != null && !closed) {
             long now = android.os.SystemClock.uptimeMillis();
             own.seen(a, used, now);
@@ -203,6 +221,9 @@ final class StreamInput implements PadBridge.Direct {
         }
         return m;
     }
+
+    /** Who asks when the host's device wants its own seat back (seatMap), for the event log. */
+    static final String OWN_SEAT = "our own seat (nobody plays here yet)";
 
     private boolean letGoPending, askPending, closed;
     private final Runnable letGoTask = this::letGo;
@@ -418,6 +439,7 @@ final class StreamInput implements PadBridge.Direct {
         if (held == guestP1) return;
         guestP1 = held;
         if (held) dropFallback();
+        else roomChanged(); // the host's TV left with no seat asks for its own again (seatMap)
     }
 
     // ---- phones as controllers (PhoneHub) --------------------------------------------------------

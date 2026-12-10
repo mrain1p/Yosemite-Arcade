@@ -451,12 +451,33 @@ final class RoomLink implements SelkiesSocket.Listener {
     }
 
     /**
+     * The slot a guest is given (0: none free): the lowest nobody holds (taken), and never one of the host's own
+     * connection (hostSlots: this TV's own seat, kept for it while nobody plays here) unless the guest is a phone by
+     * this TV (it scanned this TV's code): it plays on this screen, so it may take player 1 from a TV with only its
+     * remote. A guest elsewhere took the TV's player 1 that way until this was ruled out (2026-12-10), and the TV was
+     * left with no seat at all.
+     */
+    static int guestSlot(java.util.Set<Integer> taken, java.util.Collection<Integer> hostSlots, boolean byThisTv) {
+        for (int s = 1; s <= PadBridge.SLOTS; s++) {
+            if (taken.contains(s) || (!byThisTv && hostSlots != null && hostSlots.contains(s))) continue;
+            return s;
+        }
+        return 0;
+    }
+
+    /**
      * The host hands each guest player (an invite's participant seat, online, no slot yet) the next free player
      * slot, as the stream server's own page does when the host drags a gamepad onto them. Slots this TV's
-     * controllers and phones use, and other guests' slots, are skipped. A guest with no free slot just watches.
+     * controllers and phones use, and other guests' slots, are skipped, and so is this TV's own seat for anyone but a
+     * phone by this TV (guestSlot). A guest with no free slot just watches.
      */
     private void seatGuests(JSONArray viewers) {
         java.util.Set<Integer> taken = new java.util.HashSet<>(events.localSlots());
+        java.util.List<Integer> hostSlots = new java.util.ArrayList<>(); // (the controller line: our own connection's)
+        for (int i = 0; i < viewers.length(); i++) {
+            JSONObject v = viewers.optJSONObject(i);
+            if (v != null && "controller".equals(v.optString("permission"))) hostSlots.addAll(slotsOf(v));
+        }
         if (claimingNow() > 0) taken.add(claiming); // (being given to our own connection for a player here)
         java.util.Set<Integer> guests = new java.util.HashSet<>();
         long now = android.os.SystemClock.uptimeMillis();
@@ -504,8 +525,7 @@ final class RoomLink implements SelkiesSocket.Listener {
                 if (now - seen < 1500) { later = true; continue; }
                 if (seated.contains(id)) continue; // that page's guest was given a slot once; the host's choice since
             }
-            int slot = 0;
-            for (int s = 1; s <= PadBridge.SLOTS && slot == 0; s++) if (!taken.contains(s)) slot = s;
+            int slot = guestSlot(taken, hostSlots, here.contains(id));
             if (slot == 0) continue;
             taken.add(slot);
             guests.add(slot);
