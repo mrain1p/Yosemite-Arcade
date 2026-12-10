@@ -244,13 +244,27 @@ final class TouchFace {
     }
 
     /**
-     * Sideways, where the chat is a panel beside the game and not a sheet: the keyboard covers this many dp at the
-     * bottom (0: none), and the panel ends above it so its field stays in view. Main thread.
+     * Sideways, where the chat is a panel beside the game and not a sheet, and upright where it is brief (chatBrief):
+     * the keyboard covers this many dp at the bottom (0: none), and the chat ends above it so its field stays in view.
+     * Main thread.
      */
     void keyboardOver(int dp) {
         if (!pageReady || dp == overSent) return;
         overSent = dp;
         web.evaluateJavascript("TP.keyboardOver(" + dp + ")", null);
+    }
+
+    /** The page's chat is brief (chatBrief), as last told; null: not told since the page was (re)loaded. */
+    private Boolean briefSent;
+
+    /**
+     * Upright over a game: the chat's sheet is brief (chatBrief: the whole sheet doesn't fit under the picture), or
+     * whole. Told only when it changes. Main thread.
+     */
+    void chatBrief(boolean on) {
+        if (!pageReady || Boolean.valueOf(on).equals(briefSent)) return;
+        briefSent = on;
+        web.evaluateJavascript("TP.chatBrief(" + on + ")", null);
     }
 
     /** The upright face's lift for a comfort choice (Store.padLift), in px. */
@@ -420,14 +434,41 @@ final class TouchFace {
      * (kb px) that slides over it: so nothing moves when typing starts. It stands in the controller's place (pad px,
      * never shorter than that) and takes the empty room above it, up to the picture's foot (free: px from there to the
      * screen's foot; 0 = not known, or nothing above to keep clear of): what was said gets CHAT_LINES_DP where that
-     * fits, at least CHAT_LINES_MIN_DP. The picture never moves for it; only where even the least doesn't fit under
-     * the picture does the sheet reach over the picture's foot, and never over more than CHAT_MOST of the screen.
+     * fits, at least CHAT_LINES_MIN_DP. Where even the least doesn't fit, the sheet reaches over what is above it
+     * (the controller screen's header), never over more than CHAT_MOST of the screen. Over a game's picture the
+     * sheet is brief there instead (chatBrief, briefSheet; GameLayout.chatSheet), and the picture never moves for it.
      */
     static int chatSheet(float d, int h, int kb, int pad, int free) {
         int fixed = Math.round((BAR_DP + CHAT_TO_DP + CHAT_FIELD_DP) * d) + kb;
-        int least = fixed + Math.round(CHAT_LINES_MIN_DP * d), want = fixed + Math.round(CHAT_LINES_DP * d);
+        int least = chatLeast(d, kb), want = fixed + Math.round(CHAT_LINES_DP * d);
         int sheet = Math.max(least, free > 0 ? Math.min(want, free) : want);
         return Math.min(Math.max(sheet, pad), Math.max(pad, Math.round(h * CHAT_MOST)));
+    }
+
+    /** The least the whole chat sheet takes in px (chatSheet): the bar, who it goes to, a few lines, the field, and the quick pad as tall as the keyboard (kb px). */
+    static int chatLeast(float d, int kb) {
+        return Math.round((BAR_DP + CHAT_TO_DP + CHAT_FIELD_DP) * d) + kb + Math.round(CHAT_LINES_MIN_DP * d);
+    }
+
+    /**
+     * Over a game the whole sheet doesn't fit under the picture (free px from the picture's foot to the screen's foot
+     * is less than its least, chatLeast: an open Fold, whose picture takes the full width, or a picture taller than
+     * wide): the chat is brief there instead (touchpad.html #chat.brief: the reactions in one line above the field, no
+     * phrase pad), in the room under the picture, and never over it while nobody types (briefSheet).
+     */
+    static boolean chatBrief(float d, int kb, int free) {
+        return free > 0 && free < chatLeast(d, kb);
+    }
+
+    /**
+     * The brief chat's height in px, the bar with it: all the room under the picture (free px; never less than the
+     * controller's own, pad px). While the keyboard is up (up px over the screen's foot; 0: down), it ends above the
+     * keyboard with the bar, a few lines and the field (who it goes to and the reactions step aside: TP.keyboardOver),
+     * so only then does it reach over the picture's foot, as far as that needs.
+     */
+    static int briefSheet(float d, int pad, int free, int up) {
+        int rest = Math.max(pad, free);
+        return up > 0 ? Math.max(rest, Math.round((BAR_DP + CHAT_LINES_MIN_DP + CHAT_FIELD_DP) * d) + up) : rest;
     }
 
     /**
@@ -525,6 +566,7 @@ final class TouchFace {
                 loaded = "";
                 barSent = "";
                 overSent = 0;
+                briefSent = null;
                 keepSaid = ""; // (no face in the page yet: it says where its face is once one is in)
                 keep = new float[0][];
                 if (was) sink.chatShown(false); // (the page loaded again: its chat is closed)
