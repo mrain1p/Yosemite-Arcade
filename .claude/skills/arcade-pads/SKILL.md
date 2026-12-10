@@ -77,9 +77,20 @@ how far each hand moves, the same for the phone page, `touchpad.html` (both ways
   `VALUES`; the app's game menu > Controller > Settings and `TouchFace.SIZE_NAMES` etc. use the same words). The app's
   page sends a change through `ArcadePad.pref` (`TouchFace.setPref`), and the owner puts the face in again at once.
   Size (`PadTouch.SIZE`, `TouchFace.SIZE`, `Store.padSize`, `arcade.padSize`): sideways `PadTouch.sideScale`,
-  upright the app's room (`stackedHeight` / `uprightHeight` with the size) and `opts.max` times it.
+  upright the app's room (`stackedHeight` / `uprightHeight` with the size) and `opts.max` times it. Upright Size
+  multiplies the size the window gives (`stackedScale`), so Bigger narrows the picture a little where the room under
+  a full-width picture is what sizes the face (an open Fold); it used to cap only the phone's size, which a Fold never
+  reached: all three sizes drew the same face (owner, 2026-12-10).
+  Height (`Store.padLift`, `TouchFace.LIFT_DP`, upright only): the face is sized for the window less the lift and the
+  lift lies under it inside the controller's room (`TouchFace.stackedRoom`); `touchpad.html` draws the stage on down to
+  the view's foot, so the face's body fills it (it was an empty dark strip). On a phone the whole controller goes up;
+  where the room is tight (a Fold) the face is drawn a little smaller instead.
 - The player's Spread (the settings strip, the app's game menu;
-  `Store.padSpread`, `arcade.padSpread`): 0 Wide (as drawn), 1 Auto (default), 2 Close.
+  `Store.padSpread`, `arcade.padSpread`): 0 Wide (as drawn), 1 Auto (default), 2 Close, 3 Medium (added 2026-12-10,
+  numbered last so kept choices keep their meaning). A tap goes Auto, Wide, Medium, Close (`PadTouch.ORDER` /
+  `PadTouch.next`, `TouchFace.SPREAD_ORDER` / `next`; the unit test `SpreadHasAMediumStepAndKeepsTheOldChoices` keeps
+  the two in step). Medium is halfway between Wide and Close: 17 mm, drawn down to 92.5 % at most; over the game 17.5 mm
+  from the edge and 87.5 %. Auto is a fixed 24 mm target, not a pick between the others.
 - Auto moves each hand in until its main controls' centres (D-pad, sticks, face buttons) are 24 mm in from the
   screen's side (Close 34 mm), never closer than 10 design px to another hand's piece (`room`). Close may also draw
   the face down to 85 % to get there. Held upright Auto may draw it down to 95 % (`TALL_AUTO_SHRINK`): upright faces
@@ -123,7 +134,7 @@ how far each hand moves, the same for the phone page, `touchpad.html` (both ways
 
 ## The pad lab and the reach score
 
-- `node tests/pads/reach.mjs [assets] [--family F] [--set wide|tall|both] [--spread 0|1|2|all] [--pic 4:3|16:9|0] [--json out]`: every
+- `node tests/pads/reach.mjs [assets] [--family F] [--set wide|tall|both] [--spread 0|1|2|3|all] [--pic 4:3|16:9|0] [--json out]`: every
   face on six screen sizes (16:9 phone, phone, long phone, Fold closed and open, tablet) with the real `place` rule,
   in mm: reach (main controls' centres in from the side), span, smallest main control, the move and the scale;
   flags `edge` (< 15 mm), `small` (< 7 mm), `shrunk`. A few seconds, no browser. The last line counts the flags per
