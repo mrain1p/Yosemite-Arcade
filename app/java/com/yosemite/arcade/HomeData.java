@@ -4,36 +4,13 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
-
 /**
- * Two small things the library and the stream player share: which consoles RomM plays in the browser,
- * and decoding a RomM picture through the picture cache.
+ * Decoding a RomM picture through the picture cache (the library and the stream player share it). Which consoles RomM
+ * plays in the browser is Consoles.inBrowser.
  */
 final class HomeData {
 
     private HomeData() { }
-
-    /**
-     * Systems RomM 5.4.1 plays in the browser (EmulatorJS; frontend/src/utils _EJS_CORES_MAP).
-     * Not served by its API. Left out: PSP and DOS, whose cores need multi-threading (https + a
-     * proxy header), which a TV usually doesn't have.
-     */
-    static final Set<String> EJS = new HashSet<>(Arrays.asList(
-            "3do", "acpc", "amiga", "amiga-cd32", "arcade", "neogeoaes", "neogeomvs", "atari2600", "atari-2600-plus",
-            "atari5200", "atari7800", "c-plus-4", "c64", "cpet", "commodore-64c", "c128", "commmodore-128",
-            "colecovision", "doom", "jaguar", "lynx", "atari-lynx-mkii", "neo-geo-pocket", "neo-geo-pocket-color",
-            "nes", "famicom", "fds", "game-televisison", "new-style-nes", "n64", "ique-player", "nds",
-            "nintendo-ds-lite", "nintendo-dsi", "nintendo-dsi-xl", "gb", "game-boy-pocket", "game-boy-light", "gba",
-            "game-boy-adavance-sp", "game-boy-micro", "gbc", "pc-fx", "psx", "philips-cd-i", "segacd", "sega32",
-            "gamegear", "sms", "sega-mark-iii", "sega-game-box-9", "sega-master-system-ii",
-            "master-system-super-compact", "master-system-girl", "genesis", "sega-mega-drive-2-slash-genesis",
-            "sega-mega-jet", "mega-pc", "tera-drive", "sega-nomad", "saturn", "snes", "sfam",
-            "super-nintendo-original-european-version", "super-famicom-shvc-001", "super-famicom-jr-model-shvc-101",
-            "new-style-super-nes-model-sns-101", "tg16", "turbografx-cd", "supergrafx", "vic-20", "virtualboy",
-            "wonderswan", "swancrystal", "wonderswan-color", "zxs"));
 
     /**
      * A RomM picture (a cover path from the API, or a screenshot's download path) through the picture

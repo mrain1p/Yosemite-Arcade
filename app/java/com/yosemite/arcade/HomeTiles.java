@@ -73,18 +73,11 @@ final class HomeTiles {
     /** Quiet hues for tiles without a picture of their own (a console's art backdrop, modes, genres, franchises). */
     static final int[] HUES = {0xFF5B2A86, 0xFF2E6B2A, 0xFF1F5E73, 0xFF233F8C, 0xFF7A2430, 0xFF7A5420, 0xFF6B2A6B};
 
+    /** A tile's colour for a console slug, a mode, a genre or a franchise. */
     static int hue(String key) {
         String k = key == null ? "" : key.toLowerCase(Locale.ROOT);
-        switch (k) {
-            case "ngc": case "snes": case "gbc": case "pokemon-mini": return HUES[0];
-            case "n64": case "gb": case "colecovision": return HUES[1];
-            case "nds": case "wii": case "wiiu": case "vectrex": return HUES[2];
-            case "psx": case "ps2": case "psp": case "gba": case "saturn": return HUES[3];
-            case "3ds": case "nes": case "genesis": case "sms": case "famicom": return HUES[4];
-            case "c64": case "dc": case "neogeoaes": case "neo-geo-cd": case "amiga": return HUES[5];
-            case "arcade": case "sega-pico": return HUES[6];
-            default: return HUES[Math.abs(k.hashCode() % HUES.length)];
-        }
+        int t = Consoles.tile(k); // a console's own (Consoles); a mode, genre or other console by its name
+        return HUES[t >= 0 ? t : Math.abs(k.hashCode() % HUES.length)];
     }
 
     /** A colour mixed toward the page (t = 0: the colour, 1: the page). */
