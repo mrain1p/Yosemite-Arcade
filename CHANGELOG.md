@@ -6,7 +6,7 @@ Every release, newest first. The app shows new versions under Settings, Updates 
 
 **Chat that stays out of the way on a phone.** On a near-square screen like an open Fold, the in-game chat now fits under the picture instead of covering a third of it, and rises above the keyboard only while you type. After turning your phone, the chat still shows the newest line; scrolling back to read holds its place.
 
-**Party screen on a TV.** The game covers no longer slide over the people and chat when you scroll them, and Up from a cover now leads back to the tabs and on to **Start for everyone**. Chat times like "7 min" keep up while the screen is open.
+**Party screen on a TV.** The game covers no longer slide over the people and chat when you scroll them, and Up from a cover now leads back to the tabs and on to **Start for everyone**. Chat times like "7 min" keep up while the screen is open, the quick chat buttons stay inside their card, and the first cover shows its whole focus ring.
 
 **A phone as a controller shows your name.** A phone that joins as a controller by scanning the TV's code is named by its account instead of "Phone", and the TV's player list counts it in its seat right away.
 
