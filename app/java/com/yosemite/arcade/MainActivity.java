@@ -164,7 +164,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         bridge = bridgeTable();
         UiSounds.warm(this); // the website's own focus and press sounds (tv.js) play through these too
         pictures = ImageCache.shared(this);
-        cores = CoreCache.shared(this);
+        keepCores();
         tvJsTemplate = readAsset("tv.js");
         banner = new PageBanner(this, root, new PageBanner.Host() {
             @Override public void connect(String address) { MainActivity.this.connect(address); }
@@ -241,7 +241,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         if (web != null) web.onResume();
         notes.hintAgain(web != null && !currentUrl.isEmpty());
         pictures = ImageCache.shared(this); // picks up a changed size limit
-        cores = CoreCache.shared(this);
+        keepCores();
         if (base() != null && !PageRoutes.isGame(currentUrl)) startMusic();
         String players = store.players().toString();
         if (!players.equals(lastPlayers)) { lastPlayers = players; pads.resetSlots(); } // Players screen changed who's who
@@ -633,6 +633,15 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         root.addView(web, 0, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         web.requestFocus();
+    }
+
+    /**
+     * The app's copy of the emulator cores, with the size the settings give it now. Off the main thread: it reads the
+     * settings and may list and delete files. Until it is there a core is loaded by the web view itself.
+     */
+    private void keepCores() {
+        Context app = getApplicationContext();
+        Work.DISK.execute(() -> cores = CoreCache.shared(app));
     }
 
     /** An emulator core from the app's copy, when the page asking is on this server (null: the web view loads it). */

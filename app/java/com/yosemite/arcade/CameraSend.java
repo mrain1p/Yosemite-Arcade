@@ -181,7 +181,7 @@ final class CameraSend {
         if (quit != null) {
             endFreeWait();
             hold(false); // (nothing open or opening: released already; never left holding others back)
-            quit.quitSafely(); // (what is already posted runs first: the turn's graphics, the drain's end)
+            quit.quitSafely(); // (what is already posted runs first: the turn's graphics, the encoder's last pictures)
         }
     }
 
@@ -291,19 +291,17 @@ final class CameraSend {
         f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2); // a full picture every 2 s: someone new sees us quickly
         final MediaCodec enc = MediaCodec.createEncoderByType("video/x-vnd.on2.vp8");
         venc = enc;
-        enc.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-        vin = enc.createInputSurface();
-        enc.start();
-
         final Handler h2 = h;
-        final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-        // Encoded pictures out to the room; camera thread. false: the encoder broke while still in use (closing it sets
-        // venc to null first, on this thread), and the camera is closed and opened again like any other failure.
-        final java.util.concurrent.Callable<Boolean> drain = () -> {
-            if (venc != enc) return true; // closed: nothing to take out
-            try {
-                int oi;
-                while ((oi = enc.dequeueOutputBuffer(info, 0)) >= 0) {
+        // Encoded pictures out to the room as the encoder has them (its callback, on this camera thread), never by a poll
+        // (RM-C12: every 10 ms for the camera's whole life). A failure while still in use (closing it sets venc to null
+        // first, on this thread) closes the camera and opens it again like any other; posted, never from inside the
+        // encoder's own callback, where it would stop and release it.
+        enc.setCallback(new MediaCodec.Callback() {
+            @Override public void onInputBufferAvailable(MediaCodec c, int i) { } // (its input is a surface)
+            @Override public void onOutputFormatChanged(MediaCodec c, MediaFormat now) { }
+            @Override public void onOutputBufferAvailable(MediaCodec c, int oi, MediaCodec.BufferInfo info) {
+                if (venc != enc) return; // closed: nothing to take out
+                try {
                     if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0) {
                         ByteBuffer ob = enc.getOutputBuffer(oi);
                         byte[] fr = new byte[10 + info.size];
@@ -315,29 +313,32 @@ final class CameraSend {
                         pictured(r);
                     }
                     enc.releaseOutputBuffer(oi, false);
+                } catch (Exception e) {
+                    if (venc == enc) h2.post(() -> fail(r, e, false));
                 }
-                return true;
-            } catch (Exception e) {
-                if (venc != enc) return true; // closed meanwhile
-                // (posted: this may run inside the turn's own frame; a later start's fail ignores this one)
-                h2.post(() -> fail(r, e, false));
-                return false;
             }
-        };
-        // every 10 ms: the encoder's pictures out, and whether they come at all (watch)
-        h2.post(new Runnable() {
+            @Override public void onError(MediaCodec c, MediaCodec.CodecException e) {
+                if (venc == enc) h2.post(() -> fail(r, e, false));
+            }
+        }, h2);
+        enc.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+        vin = enc.createInputSurface();
+        enc.start();
+
+        // every WATCH_MS: whether its pictures come at all (watch)
+        h2.postDelayed(new Runnable() {
             @Override public void run() {
                 try {
-                    if (venc == enc && drain.call() && watch(r)) h2.postDelayed(this, 10);
-                } catch (Exception e) { // (drain catches its own: this is the watch, and it stops here)
-                    DebugLog.add(app, DebugLog.ERROR, "Your camera: its 10 ms check stopped (" + e + ")");
+                    if (venc == enc && watch(r)) h2.postDelayed(this, CameraState.WATCH_MS);
+                } catch (Exception e) {
+                    DebugLog.add(app, DebugLog.ERROR, "Your camera: its watch stopped (" + e + ")");
                 }
             }
-        });
+        }, CameraState.WATCH_MS);
         Integer so = ch.get(CameraCharacteristics.SENSOR_ORIENTATION), facing = ch.get(CameraCharacteristics.LENS_FACING);
         if (turned) {
             CameraTurn t = CameraTurn.start(h2, app, vin, w, hh, so == null ? 0 : so, facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT,
-                    () -> { try { drain.call(); } catch (Exception ignored) { } }, e -> fail(r, e, false));
+                    null, e -> fail(r, e, false)); // (no drain before each picture: the encoder hands its pictures out itself)
             turn = t;
             self.turn(t); // (it draws "You" once the first picture came: pictured)
         }

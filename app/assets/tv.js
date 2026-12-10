@@ -156,12 +156,14 @@
   })();
 
   /* At document start nothing is parsed yet (not even <html>). Run fn now and
-     on every parser step until it succeeds; stop at DOMContentLoaded. */
+     on every parser step until it succeeds; stop at DOMContentLoaded. Done, it leaves nothing behind. */
   function whenParsed(fn) {
     if (fn()) return;
-    var mo = new MutationObserver(function () { if (fn()) mo.disconnect(); });
+    var mo = new MutationObserver(function () { if (fn()) done(); });
+    var last = function () { fn(); done(); };
+    var done = function () { mo.disconnect(); document.removeEventListener('DOMContentLoaded', last); };
     mo.observe(document, { childList: true, subtree: true });
-    document.addEventListener('DOMContentLoaded', function () { fn(); mo.disconnect(); });
+    document.addEventListener('DOMContentLoaded', last);
   }
 
   /* ---- 1. TV layout ------------------------------------------------------- */
@@ -383,6 +385,21 @@
      (Streams play in the app's own player, never on this page.) */
 
   function isPlayer() { return /^\/rom\/\d+\/(ejs|jsdos)\/?$/.test(location.pathname); }
+  /* Route changes: RomM's router moves with pushState / replaceState, Back with popstate (9 tells each), and a full
+     load runs this script afresh. What matters only on an in-browser game's page waits for these instead of polling
+     every page of RomM for the page's whole life. */
+  var routeWatchers = [];
+  function onRoute(fn) { routeWatchers.push(fn); fn(); }
+  function routeChanged() { for (var i = 0; i < routeWatchers.length; i++) try { routeWatchers[i](); } catch (e) { } }
+  /* A poll that runs only while an in-browser game's page is up: started and stopped at route changes, with one last
+     tick after leaving, so whatever it did there comes off. */
+  function whilePlayer(ms, tick) {
+    var t = null;
+    onRoute(function () {
+      if (isPlayer()) { if (!t) t = setInterval(tick, ms); return; }
+      if (t) { clearInterval(t); t = null; tick(); }
+    });
+  }
   function emulator() { var e = window.EJS_emulator; return e && e.started ? e : null; }
   // EmulatorJS's menu bar (RomM relabels some buttons and adds its own "Save and quit" / "Quit").
   // Labels are matched without case; the settings menus reuse the same classes, so only
@@ -687,7 +704,7 @@
       for (var i = 0; i < ds.length; i++) if (!box.contains(ds[i]) && visible(ds[i])) return true;
       return false;
     };
-    setInterval(function () {
+    whilePlayer(300, function () { // (EmulatorJS builds its player some time after the route: polled while there)
       if (!isPlayer()) ejsLoaded = false;
       var sel = isPlayer() && typeof window.EJS_player === 'string' ? window.EJS_player : null;
       var el = null;
@@ -702,7 +719,7 @@
       document.documentElement.classList.add('arcade-ejs-on');
       try { window.dispatchEvent(new Event('resize')); } catch (e) { } // EmulatorJS sizes its canvas on resize
       console.log('[arcade] in-browser game fills the screen');
-    }, 300);
+    });
   })();
 
   /* ---- 6c. Yosemite Arcade's game page starts the game itself ----------------------------
@@ -805,7 +822,7 @@
   };
   // RomM's Quit shuts the emulator down before it leaves: note the game while it runs
   var gameTicks = 0; // 2 s steps of a running game on this page (11. self-check)
-  setInterval(function () {
+  whilePlayer(2000, function () { // (off a game's page ejsWatch has nothing to watch but the route, told below)
     ejsWatch(); // (whether this visit's game started: its play time goes to RomM only then)
     if (!isPlayer()) return;
     noteGame();
@@ -813,7 +830,7 @@
     gameTicks++;
     if (gameTicks === 5) checkEmulator();
     if (gameTicks === 15) checkActivity();
-  }, 2000);
+  });
   window.__arcadeTakeGameRan = function () {
     noteGame();
     var r = gameRan;
@@ -829,11 +846,12 @@
       var before = location.href;
       var r = orig.apply(this, arguments);
       ejsWatch();
+      routeChanged();
       if (m === 'pushState' && location.href !== before) keepFocus(false);
       return r;
     };
   });
-  window.addEventListener('popstate', function () { noteGame(); keepFocus(true); });
+  window.addEventListener('popstate', function () { noteGame(); routeChanged(); keepFocus(true); });
   // a fresh load (start-up, RomM's own reloads): the browser picks a starting point by itself too
   document.addEventListener('DOMContentLoaded', function () { keepFocus(true); });
 
