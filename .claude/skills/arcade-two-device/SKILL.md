@@ -1,6 +1,6 @@
 ---
 name: arcade-two-device
-description: Test anything that needs more than one player — joining a game, invites, messages, parties, voice and camera, phone controllers, extra seats — using the TV as host, an emulator as a second account, and fake phones. Use before releasing a change to streaming seats, Play together, the hangout, parties or phones, and whenever a report involves "the other person".
+description: Test anything that needs more than one player — joining a game, invites, messages, parties, voice and camera, phone controllers, two players on one TV — using the TV as host, an emulator as a second account, and fake phones. Use before releasing a change to streaming seats, Play together, the hangout, parties or phones, and whenever a report involves "the other person".
 ---
 
 # Test with two devices and fake phones
@@ -48,7 +48,7 @@ Pick the rows the change could reach.
 | Host ends the game from the server | Guest gets "Session ended", not a hang |
 | Identity change in a party | Switching profile, signing out, reset: asks first; "Stay in the party" is focused |
 | Phone joins between games, then a game starts | Phone keeps its number, pad changes to the console's, label shows the game seat |
-| Two local players on the host | Second pad or phone gets an extra seat; both reach the game; no `DENIED` |
+| Two local players on the host | Second pad or phone takes one more slot on the TV's own connection (seat log `slot change: 1 -> [1,2]`, one `connected (token, role controller` line from the TV); both reach the game (`sdl_watch.py`: pad0 and pad1); no `DENIED`; 30 s after the second player leaves, `[1,2] -> 1` |
 | Voice and camera | Speech track started on the other device; camera tile appears within ~2 s |
 | The app as a controller (code from the TV's screen) | "Player N · on X's TV" upright; the TV says "<name> joined as player N"; presses reach pad N-1 (`fingers.mjs`); the TV's menu open: the pad moves its focus and nothing reaches the seat; Home on the phone: releases at the seat, back within the wait and presses work; host quits: "The game ended" within ~2 s |
 

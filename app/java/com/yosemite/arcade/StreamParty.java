@@ -375,13 +375,11 @@ final class StreamParty {
             out.add(person(e.getValue(), host ? a.seatOf(e.getKey()) : guestPhoneSeat, "phone"));
             guestPhoneSeat = 0;
         }
-        java.util.Set<Integer> extra = a.input == null ? new java.util.HashSet<>() : a.input.extraSlots();
         if (room != null) for (String r : room.people()) {
             int dot = r.lastIndexOf(" · ");
             String name = dot < 0 ? r : r.substring(0, dot), role = dot < 0 ? "" : r.substring(dot + 3);
             int seat = 0;
             if (role.startsWith("player ")) { try { seat = Integer.parseInt(role.substring(7).trim()); } catch (Exception ignored) { } }
-            if (seat > 0 && extra.contains(seat)) continue; // our own extra seats: already listed as this TV's controllers
             // a guest TV is in the room's list itself (the room leaves out only the host): that's "You" above
             if (!host && seat > 0 && mine.contains(seat)) continue;
             // ...also with no controller here (nothing holds our slot yet): one row, with the seat the room gave us
@@ -695,8 +693,8 @@ final class StreamParty {
                     @Override public boolean isHost() { return !a.guest(); }
                     @Override public boolean padHasKeys() { return StreamParty.this.padHasKeys(); }
                     @Override public java.util.Set<Integer> localSlots() {
-                        // the stream slots this TV plays: our seat while a controller or phone is here (else a phone
-                        // may take player 1: the TV remote is no player), plus the extra seats of players 2-4 here
+                        // the stream slots this TV plays: every slot our connection holds while a controller or phone is
+                        // here (else a phone may take player 1: the TV remote is no player)
                         StreamInput in = a.input;
                         return in == null ? new java.util.HashSet<>() : in.heldSlots();
                     }
@@ -712,12 +710,9 @@ final class StreamParty {
                     @Override public void sessionEnded() { if (a.guest()) a.gameOver.hostOver("the room says the game ended", null, false); }
                     @Override public void seatedHere(java.util.Set<Integer> slots) {
                         // phones by this TV on seats of their own play on this screen too (Auto's cameras); our own
-                        // extra seats are counted already, with the controllers they carry
-                        StreamInput in = a.input;
-                        java.util.Set<Integer> s = new java.util.HashSet<>(slots);
-                        if (in != null) s.removeAll(in.extraSlots());
-                        if (s.size() == seatedHere) return;
-                        seatedHere = s.size();
+                        // slots are the controller line's, never among these
+                        if (slots.size() == seatedHere) return;
+                        seatedHere = slots.size();
                         a.main.post(a::playersChanged);
                     }
                     @Override public void mediaFrame(byte[] data, int len) {
@@ -744,8 +739,6 @@ final class StreamParty {
                     }
                     @Override public void guestSlots(java.util.Set<Integer> slots) {
                         StreamInput in = a.input;
-                        // our own extra seats show up in the room like guests: they're this TV
-                        if (in != null) { slots = new java.util.HashSet<>(slots); slots.removeAll(in.extraSlots()); }
                         boolean freed = !slots.containsAll(guestHeld);
                         boolean took = tookSeat(guestHeld, slots);
                         guestHeld = slots;
@@ -754,6 +747,7 @@ final class StreamParty {
                         // (onPlayerJoined); the room's own line says who
                         if (took) a.main.post(() -> kit().seatTaken(PlayMenu.Kind.ADD_PLAYER, PlayMenu.Kind.PLAYERS));
                         if (in != null && freed) in.seatFreed();
+                        if (in != null) in.roomChanged(); // a player here still waiting for a slot of ours asks again
                         if (freed) Phones.seatFreed(); // a phone waiting without a seat may take it
                         if (in != null) in.setGuestP1(slots.contains(1));
                         a.main.post(a::nobodyNote);

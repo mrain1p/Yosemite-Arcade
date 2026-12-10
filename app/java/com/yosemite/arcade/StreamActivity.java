@@ -134,8 +134,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private WsRoute route;
     private int reconnects;
     private boolean dropLogged; // this outage's "connection lost" line is written
-    /** The connection the server has answered (AUTH_SUCCESS / ROLE_UPDATE): extra seats wait for it. */
-    private volatile SelkiesSocket answered;
     /** When this device lost its network during an outage (uptime ms), 0 while it has one. */
     private long offlineSince;
     /** How long the tries wait for a network that went away (a Wi-Fi dropout) before counting again. */
@@ -489,7 +487,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private void teardown() {
         pads.setDirect(null);
         // runs twice (ending the session, then onDestroy): everything here must be safe to repeat
-        if (input != null) { input.close(); for (ExtraSeat e : input.extraSeats()) e.stop(); }
+        if (input != null) input.close(); // (the slots our connection holds end with the game)
         link.close();
         if (party.room != null) party.room.stop();
         if (party.roomMedia != null) party.roomMedia.stop();
@@ -1678,14 +1676,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         // the seat is this connection's: a message from one a reconnect replaced (before or while it is posted) is
         // not given to the next one's input (SP-D7, rule 10): WsSlot gives it only while `from` is the connection
         // now, and the posted part asks again
-        answered = from; // extra seats may connect now (ExtraSeat.Owner.hostAnswered)
         try {
             JSONObject o = new JSONObject(json);
             int[] allowed;
             // The host is unrestricted only when the server gives it no slot; since the Dec 2026 stream server it
-            // holds one slot like everyone else and other indexes are refused ("DENIED gamepad input"). There a host
-            // with no slot gave its own to a guest (a phone took player 1): it holds none, and players
-            // here get seats of their own (extra seats) instead of driving the guest's.
+            // holds one slot or more like everyone else and other indexes are refused ("DENIED gamepad input"). There
+            // a host with no slot gave its own to a guest (a phone took player 1): it holds none, and players here
+            // take more slots for this connection (StreamInput.OwnRoom) instead of driving the guest's.
             boolean host = "controller".equals(o.optString("role"));
             if (host && (o.isNull("slot") || !o.has("slot"))) allowed = store.hostHoldsSlot(serverId()) ? new int[0] : null;
             else {
@@ -1699,7 +1696,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 in.setAllowed(a);
                 in.onPadsChanged(pads);
                 if (a != null) {
-                    String which = a.length == 0 ? "watching (no player seat yet)" : "player " + (a[0] + 1);
+                    StringBuilder players = new StringBuilder();
+                    for (int i : a) players.append(players.length() == 0 ? "" : ", ").append(i + 1);
+                    String which = a.length == 0 ? "watching (no player seat yet)" : (a.length > 1 ? "players " : "player ") + players;
                     DebugLog.add(this, DebugLog.EVENT, "Native stream: our seat: " + which);
                     if (guest()) seatNotice(a.length == 0 ? 0 : a[0] + 1);
                 }
@@ -2065,36 +2064,32 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     /**
-     * The stream server gives each connection one player seat, so a second controller or phone on this TV takes a
-     * participant seat of its own ({@link ExtraSeat}); the room seats it as the next free player.
+     * The host's TV: a second controller or phone here plays on this same connection. Our room gives the connection one
+     * more gamepad slot (assign_slot with our own publicId) and takes back one nobody here uses (release_slot); the stream
+     * socket's ROLE_UPDATE then names the new list (seats). Room calls on the main thread (StreamInput holds its lock).
      */
-    private final ExtraSeat.Owner seatOwner = new ExtraSeat.Owner() {
-        @Override public String invite() { return party.inviteLink("participant"); }
-        @Override public boolean hostAnswered() { return link.current(answered); }
-        @Override public void seatChanged(ExtraSeat seat) {
+    private final StreamInput.OwnRoom ownRoom = new StreamInput.OwnRoom() {
+        @Override public void claim(String forWhom) {
             main.post(() -> {
                 if (game.ending()) return;
+                RoomLink r = party.room;
+                int got = r == null ? -1 : r.claimOwn();
                 StreamInput in = input;
-                if (in != null) in.seatChanged();
-                if (seat.index >= 0) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: " + seat.name + " has its own seat: player " + (seat.index + 1));
+                if (in != null) in.claimAnswer(got);
+                if (got > 0) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: asked for player " + got + " on our own connection, for " + forWhom);
+                else if (got == 0) {
+                    DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: no free player seat for " + forWhom + " (all four are held)");
+                    Overlays.notice(StreamActivity.this, root, "No free player spot for " + forWhom + " (the game is full)");
+                }
             });
         }
-        @Override public void seatFailed(ExtraSeat seat, String why) {
+        @Override public void release(int slot) {
             main.post(() -> {
-                StreamInput in = input;
-                if (in != null) in.seatFailed(seat);
                 if (game.ending()) return;
-                DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: no seat for " + seat.name + " (" + why + ")");
-                Overlays.notice(StreamActivity.this, root, "No free player spot for " + seat.name + " (" + why + ")");
+                RoomLink r = party.room;
+                if (r != null && r.releaseOwn(slot)) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: gave player " + slot + " back (nobody here played it for " + OwnSlots.LET_GO_MS / 1000 + " s)");
             });
         }
-    };
-
-    private final StreamInput.Seats seatMaker = name -> {
-        if (game.ending()) return null;
-        ExtraSeat e = new ExtraSeat(streamOrigin, directHost, name, seatOwner);
-        new Thread(e::open, "extra-seat").start();
-        return e;
     };
 
     private void connect() {
@@ -2106,12 +2101,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         SelkiesSocket socket = link.open(this); // (the older connection closed first: it must not keep feeding the decoder)
         socket.silenceTimeoutMs = 15_000; // a stream sends picture or sound all the time: 15 s of nothing = reconnect
         StreamInput before = input;
-        if (before != null) before.close(); // its trim of unused extra seats would stop ones the new input keeps
+        if (before != null) before.close(); // its check for unused slots would give back ones the new input uses
         input = new StreamInput(socket);
         input.onSeats = () -> { main.post(Phones::seatsChanged); main.post(this::playersChanged); }; // phones show the player number the game gives them
-        // the host's TV: players beyond our one seat get seats of their own (kept across a reconnect)
-        if (!guest()) input.setSeatMaker(seatMaker, before == null ? null : before.extraSeats());
-        if (!guest() && before != null) for (ExtraSeat x : before.extraSeats()) x.reconnect(); // (the same drop took theirs)
+        // the host's TV: players beyond the slots we hold take more for this connection (the server keeps them for
+        // our token across a reconnect, and AUTH_SUCCESS names them again)
+        if (!guest()) input.setOwnRoom(ownRoom);
         input.setGuestP1(party.guestHeld.contains(1));
         input.onPointer = (x, y, held) -> main.post(() -> showPointer(x, y, held));
         input.setTouchZone(touchZone());
@@ -4234,7 +4229,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private boolean nobodyProbing;
 
     /**
-     * A TV with nobody playing here (no controller, no phone, no extra seat; the remote is no player) shows the phone
+     * A TV with nobody playing here (no controller, no phone; the remote is no player) shows the phone
      * code in the bottom right (Overlays.nobodyCard), so a phone scans it without the menu: quiet, never focused, gone
      * behind a menu or a corner card (a message, an invite: the same corner) and as soon as anyone plays here. Not
      * while a guest on the https page holds a seat (a watch party), and not when this TV has no seat to play on. The code is the menu's own (party.phoneLink); until its

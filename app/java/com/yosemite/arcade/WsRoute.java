@@ -5,7 +5,7 @@ package com.yosemite.arcade;
  * address names none), the host for TLS's name check and the Host header, and at home the direct route (an https name
  * reached straight on the NAS, no router detour: TCP to `direct` while TLS still checks the real name). The direct
  * route is tried once per route; every later connect takes the normal one (`next`). Each connection owner keeps its
- * own route: the stream, an extra seat's stream socket, the room. Hangout and Presence use one with no direct route.
+ * own route: the stream, a controller phone's stream socket, the room. Hangout and Presence use one with no direct route.
  */
 final class WsRoute {
 

@@ -28,7 +28,7 @@ will come back with a counter-observation and be right.
 
 | What you see | What it usually is |
 |---|---|
-| Controller or phone does nothing in a stream; seat log says `DENIED gamepad input ... does not match slot N` | Input sent on a gamepad index the server didn't give this connection. Seats are mapped in `StreamInput`; an extra local player needs its own `ExtraSeat`. |
+| Controller or phone does nothing in a stream; seat log says `DENIED gamepad input ... does not match slot N` | Input sent on a gamepad index the server didn't give this connection. Seats are mapped in `StreamInput`; an extra local player on the host takes one more slot for the TV's own connection (event log `asked for player N on our own connection`, then `our seat: players 1, 2`; seat log `slot change: 1 -> [1,2]`). |
 | Held buttons let go every few seconds; seat log "Neutralizing gamepad slot (heartbeat lost)" | Pad heartbeat (`js,h`) older than 2 s. |
 | "Connection lost" or 401 right at the start when another game is already running | The game was put on the second seat; something used the first seat's path. `StreamSession.station`. |
 | "The game file is missing" before anything is claimed | RomM's `missing_from_fs` is set on the game: the file is gone from the library folder (the 2026-12 Wii U folder was empty). Nothing on the seat to fix. |
