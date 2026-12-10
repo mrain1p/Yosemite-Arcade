@@ -71,6 +71,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     FrameLayout root;
     SurfaceView surfaceView;
+    /** The pointer a phone's trackpad moves on a touch screen (3DS, Switch), over the picture: SeatPointer. */
+    private SeatPointer seatPointer;
     /** Phone or tablet: the controller on the screen, once the game runs (null on a TV, and before). */
     StreamTouchPad touchPad;
     int videoW = 16, videoH = 9; // the stream's picture size (its shape is what counts)
@@ -509,6 +511,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         setContentView(root);
         surfaceView = new SurfaceView(this);
         root.addView(surfaceView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        seatPointer = new SeatPointer(this);
+        root.addView(seatPointer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         surfaceView.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override public void surfaceCreated(SurfaceHolder h) {
                 if (Build.VERSION.SDK_INT >= 30) {
@@ -2108,6 +2112,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (!guest()) input.setSeatMaker(seatMaker, before == null ? null : before.extraSeats());
         if (!guest() && before != null) for (ExtraSeat x : before.extraSeats()) x.reconnect(); // (the same drop took theirs)
         input.setGuestP1(party.guestHeld.contains(1));
+        input.onPointer = (x, y, held) -> main.post(() -> showPointer(x, y, held));
+        input.setTouchZone(touchZone());
         if (party.hub != null) for (java.util.Map.Entry<Integer, String> e : party.hub.players().entrySet()) {
             input.externalConnect(e.getKey(), e.getValue()); // phone players keep their places after a reconnect
         }
@@ -2610,6 +2616,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             DebugLog.add(this, DebugLog.EVENT, "Native stream: the picture is " + w + "x" + h + " now (was " + videoW + "x" + videoH + ")");
             videoW = w; videoH = h;
             placePicture();
+            if (input != null) input.setTouchZone(touchZone());
         });
     }
 
@@ -2620,6 +2627,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             reconnects = 0;
             dropLogged = false;
             if (w > 0 && h > 0) { videoW = w; videoH = h; placePicture(); }
+            if (input != null) input.setTouchZone(touchZone());
             firstFrameAt = System.currentTimeMillis();
             stats.firstPicture(firstFrameAt); // (the first picture of this screen only, not a reconnect's)
             DebugLog.add(this, DebugLog.EVENT, "Native stream: picture " + w + "x" + h + " after "
@@ -3979,6 +3987,29 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     int[] deskSize() {
         if (videoW >= 160 && videoH >= 90) return new int[]{videoW, videoH};
         return askedSize();
+    }
+
+    /**
+     * The console's touch screen in the seat's display {left, top, right, bottom} px (StreamTouchPad.touchScreen in the
+     * game's part of the picture), null for a console without one, and for a guest (the seat hears only its host's
+     * mouse: no ring for a pointer that moves nothing): where a phone's trackpad points (StreamInput).
+     */
+    private int[] touchZone() {
+        String slug = consoleSlug();
+        float[] scr = StreamTouchPad.touchScreen(slug);
+        if (scr == null || guest()) return null;
+        int[] d = deskSize();
+        float[] g = GameLayout.gameIn(StreamTouchPad.shape(slug, false)[0], d[0] / (float) d[1]);
+        int[] a = StreamTouchPad.desk(0, 0, g, scr, d[0], d[1]), b = StreamTouchPad.desk(1, 1, g, scr, d[0], d[1]);
+        return new int[]{a[0], a[1], b[0], b[1]};
+    }
+
+    /** The trackpad's pointer is at x, y (seat px): its ring drawn there over the picture, held or not. Main thread. */
+    private void showPointer(float x, float y, boolean held) {
+        SurfaceView v = surfaceView;
+        if (seatPointer == null || v == null || v.getWidth() <= 0) return;
+        int[] d = deskSize();
+        seatPointer.at(v.getLeft() + x / d[0] * v.getWidth(), v.getTop() + y / d[1] * v.getHeight(), held);
     }
 
     /**

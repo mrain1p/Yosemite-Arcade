@@ -447,7 +447,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `pad_touch.js` `offPicture`, `tuck`). Half folded like a laptop (`Hinge`) the controller takes the half below the
   fold. DS, 3DS and Switch: Touch (`Store.gameTouch`) lays a zone over the touch screen (a DS's lower screen, the
   whole Switch picture) that is the seat's absolute mouse (`touchScreen()`, `desk()`, `StreamInput.pointerAt`); a
-  finger on the face's own controls stays the face's (`StreamTouchPad.onFace`, the face's `keep`). A tap on the game
+  finger on the face's own controls stays the face's (`StreamTouchPad.onFace`, the face's `keep`). A trackpad
+  (the 3DS and Switch faces, a phone beside a TV or on its own screen) moves a pointer the app keeps inside that
+  touch screen and sends as absolute points (`StreamInput.setTouchZone`, `StreamActivity.touchZone`); the seat draws
+  no pointer, so `SeatPointer` draws a ring there over the picture for a few seconds (host only: a guest's mouse moves
+  nothing). A tap on the game
   brings a hidden controller back (`StreamActivity.tapOnGame`; with a Switch's zone up, a tap beside the picture); Back closes an open chat first (`TouchFace.chatOpen`, `closeChat`). Its seat is
   `StreamInput.slotFor`: a guest the host hasn't seated yet only watches (`WAIT`, not "every seat is in use"), and
   the controller comes up by itself when the seat arrives (`StreamTouchPad.seatsChanged`); a guest is told its seat

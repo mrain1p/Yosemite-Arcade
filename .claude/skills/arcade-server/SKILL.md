@@ -133,7 +133,8 @@ and AppRun edit are not needed and not redone.
   `=5` (1.5x: handheld is 1280x720, so 1920x1080; log `Res3_2X`). Today only Café ReMix `010072400E04A000` (no file
   before: marker `<tid>.ini.bak-20261210-handheld.none`; undo = delete the file). Proof: the log lines
   `System.use_docked_mode: Handheld` and `Renderer.resolution_setup: Res3_2X`, and no banner. Clubhouse Games
-  `010047700D540000` crashes itself (2162-0001) on leaving its title screen in either mode on Eden v0.2.1.
+  `010047700D540000` crashed itself (2162-0001) on leaving its title twice one morning, then ran fine twice the same
+  afternoon (see `design/backlog.md`): a crash there is not proof the game is broken on Eden.
 - Eden updates and DLC come from the library, not from an install: `Paths\external_content_dirs\size=1` and
   `Paths\external_content_dirs\1\path=/romm/library/roms/switch` in the same `qt-config.ini` on **every** seat
   (backup `qt-config.ini.bak-20261205-extdirs`). A Switch game is a folder: base file on top, updates in
@@ -184,7 +185,12 @@ and AppRun edit are not needed and not redone.
   (TGDB, Hasheous) joins two different games; a shown name cannot be locked (only `url_cover` / `url_manual`), and
   with `region_mode: prefer_rom_tags` an update scan gives a "(Japan)" file IGDB's Japanese-script title; a 64DD
   `.ndd` does not stream (Mupen64Plus-Next wants cartridge + disk through its subsystem, the broker passes one
-  file). Japanese N64 boxes are portrait, US ones landscape: both are right.
+  file). Japanese N64 boxes are portrait, US ones landscape: both are right. `cover_sheets.py <slug> <folder>`
+  (on the PC) puts every cover on contact sheets: look at each, size and shape cannot tell a PS2 box from a
+  GameCube one. `set_cover.py` stores a picture as a locked cover (`frame:` for a seat picture of a box-less demo).
+  Move library files **inside `$ROMM`**: as the NAS login user, `mv` into a console folder fails. A GameCube
+  developer disc (`NDDEMO`-style id) can lack the magic word `C2 33 9F 3D` at 0x1C and Dolphin exits 1 on it;
+  writing those 4 bytes makes it boot.
 - Renaming a game's folder after RomM saw it leaves the old file name as the title, and no rescan replaces it
   (RomM keeps a stored name that is no longer a placeholder of the current file name). Set its `name` to the new
   `fs_name_no_tags`, then refresh that entry: `scan_platforms([platform], get_enabled_metadata_sources(),

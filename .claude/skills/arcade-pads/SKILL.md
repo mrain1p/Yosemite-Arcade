@@ -47,7 +47,9 @@ send the same thing.
 
 - `"a2+"` etc.: a stick direction held as a button (N64 C buttons, ColecoVision 9 / 0). `"key:<name>"`: a keyboard
   key, which must be in **both** key tables (`StreamInput.keysym` and `phone.html` `KEYSYM`), or it silently sends
-  nothing. `"mouse:1"` left, `"mouse:3"` right. `"pointer"`: a trackpad.
+  nothing. `"mouse:1"` left, `"mouse:3"` right. `"pointer"`: a trackpad. On a console with a touch screen (3DS, Switch:
+  `StreamTouchPad.touchScreen`) the app turns a trackpad into absolute points inside that screen and draws the
+  pointer as a ring (`SeatPointer`): the seat draws none. Elsewhere it is the seat's relative mouse.
 - A D-pad's idx is `[up, down, left, right]`. A stick has `axes` `[0,1]` (left) or `[2,3]` (right), optional
   `click`, optional `digital` (works as a D-pad).
 - A face with any key, mouse or pointer control gets the keyboard-and-mouse seat (`StreamParty.padHasKeys`, which
