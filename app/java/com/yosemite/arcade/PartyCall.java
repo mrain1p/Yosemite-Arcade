@@ -62,10 +62,16 @@ final class PartyCall {
     static final Listeners<Runnable> peopleChanged = new Listeners<>();
     private static JSONObject cards;  // name -> {x, y, w, h, c, i, m} in design px of the screen; null: tiles float top right
     private static Activity cardsFor;
-    /** The floating strip's tiles drawn smaller to fit an upright phone (1: design size). Done in the page: the web
-     *  view's own zoom stays the screen's scale, because changing it while the view changes size could leave the
-     *  page zoomed in (the party screen's pictures then came out half again too big). */
+    /** The floating strip's tiles drawn smaller to fit an upright phone (1: design size). Done in the page. */
     private static float shrink = 1f;
+    /**
+     * One design px in the page's CSS px (the screen's scale over the display's density). The page sizes itself by it
+     * (callZoom); the web view itself is never zoomed and can't be. Zooming the web view to design px
+     * (setInitialScale) left Chrome room to zoom the page again whenever the view changed size or came back: the
+     * party screen's pictures came out too big and shifted over their cards (half again in 0.27.41; still about 5%
+     * after leaving and coming back in 0.27.49).
+     */
+    private static float pageZoom = 1f;
 
     /**
      * The party screen lays camera pictures into its member cards (layout: lower-case name, "@me" for this device ->
@@ -94,6 +100,7 @@ final class PartyCall {
 
     private static void layoutCards() {
         if (!pageReady) return;
+        js("window.callZoom(" + pageZoom + ")");
         js("window.callShrink(" + shrink + ")");
         js("window.callCards(" + (cardMode() ? cards.toString() : "null") + ")");
         js("window.callMuted(" + new JSONArray(muted) + ")");
@@ -256,6 +263,9 @@ final class PartyCall {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
+        s.setSupportZoom(false);        // the page is never zoomed: it sizes itself (pageZoom)
+        s.setUseWideViewPort(false);    // (its CSS px are the display's own dp, the view's width)
+        s.setLoadWithOverviewMode(false);
         final WebViewAssetLoader assets = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(a.getApplicationContext())).build();
         w.setWebViewClient(new WebViewClient() {
@@ -345,7 +355,7 @@ final class PartyCall {
             lp.rightMargin = Math.round(Look.safeX(a, 56) * k);
         }
         root.addView(w, lp);
-        w.setInitialScale(Math.round(100 * k)); // design px, always this one zoom (see shrink)
+        pageZoom = k / a.getResources().getDisplayMetrics().density; // design px in the page's own px (see pageZoom)
         shrink = zoom / k;
         visible();
         layoutCards();

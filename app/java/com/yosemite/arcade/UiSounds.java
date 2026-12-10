@@ -14,19 +14,24 @@ import android.widget.AdapterView;
  * a tick when focus moves (rows, grids, lists), a click when something is pressed, a softer click for Back,
  * and a chime when a pop-up appears (corner cards louder than toasts). Not during play: the game menu and the
  * start screens use it, the running game doesn't.
+ *
+ * Never on the main thread: SoundPool's work (making it, loading, play) is handed to a sound thread of its own
+ * ({@link SoundHandOff}), since Android can hold a play for seconds while the sound output switches. A sound asked
+ * for while the last one is still with that thread is dropped.
  */
 final class UiSounds {
     private UiSounds() { }
 
-    private static SoundPool pool;
+    private static SoundPool pool; // (made and used on the sound thread only)
     private static int move, select, popup;
     private static long lastMove, lastPress, lastPopup;
+    private static final SoundHandOff HAND = new SoundHandOff(Work.pool("arcade-sounds", 1));
 
     private static boolean on(Context c) { return new Store(c).sounds(); }
 
-    private static SoundPool pool(Context c) {
+    /** On the sound thread: the pool, made the first time. */
+    private static SoundPool pool(Context app) {
         if (pool == null) {
-            Context app = c.getApplicationContext();
             pool = new SoundPool.Builder().setMaxStreams(3).setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();
@@ -38,27 +43,43 @@ final class UiSounds {
     }
 
     /** Loads the sounds ahead of the first press (a sound played before it is loaded is silent). */
-    static void warm(Context c) { if (on(c)) pool(c); }
+    static void warm(Context c) {
+        if (!on(c)) return;
+        final Context app = c.getApplicationContext();
+        HAND.offer(() -> pool(app));
+    }
+
+    private static final int MOVE = 0, SELECT = 1, POPUP = 2;
+
+    /** Plays one of the three (its id is read on the sound thread, where the pool is made). */
+    private static void play(Context c, final int which, final float volume, final int priority, final float rate) {
+        final Context app = c.getApplicationContext();
+        HAND.offer(() -> {
+            SoundPool p = pool(app);
+            int id = which == MOVE ? move : which == SELECT ? select : popup;
+            p.play(id, volume, volume, priority, 0, rate);
+        });
+    }
 
     static void move(Context c) {
         long t = SystemClock.uptimeMillis();
         if (t - lastMove < 40 || !on(c)) return;
         lastMove = t;
-        pool(c).play(move, .35f, .35f, 1, 0, 1f);
+        play(c, MOVE, .35f, 1, 1f);
     }
 
     static void select(Context c) {
         long t = SystemClock.uptimeMillis();
         if (t - lastPress < 60 || !on(c)) return;
         lastPress = t;
-        pool(c).play(select, .45f, .45f, 2, 0, 1f);
+        play(c, SELECT, .45f, 2, 1f);
     }
 
     static void back(Context c) {
         long t = SystemClock.uptimeMillis();
         if (t - lastPress < 60 || !on(c)) return;
         lastPress = t;
-        pool(c).play(select, .3f, .3f, 2, 0, .8f);
+        play(c, SELECT, .3f, 2, .8f);
     }
 
     /** A pop-up appeared: a corner card (big) or a toast. */
@@ -66,8 +87,7 @@ final class UiSounds {
         long t = SystemClock.uptimeMillis();
         if (t - lastPopup < 500 || c == null || !on(c)) return;
         lastPopup = t;
-        float v = big ? .55f : .3f;
-        pool(c).play(popup, v, v, 3, 0, 1f);
+        play(c, POPUP, big ? .55f : .3f, 3, 1f);
     }
 
     /**

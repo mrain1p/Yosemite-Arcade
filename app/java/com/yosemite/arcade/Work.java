@@ -28,7 +28,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * and writers), a game's session thread, the hangout's thread, the room media's decoders, a phone's key presses
  * (Phones: input, its own thread), the LAN server's sender, the event log's writer (DebugLog: delayed, low priority,
  * also written from a crash), the LAN search's own pool (Discovery, shut down with it), a manual's page drawer (one
- * per screen, shut down with it), and one-shot threads that wait on the main thread or outlive a screen.
+ * per screen, shut down with it), the screen sounds' thread of one (UiSounds: Android may hold a sound for seconds,
+ * and a sound waits for nothing else), and one-shot threads that wait on the main thread or outlive a screen.
  */
 final class Work {
     private Work() { }

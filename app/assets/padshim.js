@@ -64,20 +64,29 @@
     };
   }
 
-  // RomM's loop is told by its name in the call's stack. A RomM that renamed it would get the controllers in a game
-  // again with no sign: 15 s into a game with no call from it, the event log says so once (tv.js's self-check, WL-C4).
-  var rommLoopSeen = false, gameSince = 0, loopTold = false;
+  // RomM's loop is told by its name in the call's stack (its own file, assets/useGamepad-*.js). RomM runs that loop
+  // only while a pad is in the page (usePadRafFn: with none it pauses, and a probe in another file asks once a
+  // second), so the self-check counts only a game's time with a pad here: 15 s of that with no call from the loop,
+  // and the event log says so once (tv.js's self-check, WL-C4). Counted from the game's start alone, it spoke on every
+  // game played with no controller (0.27.49, RomM 5.5.0-beta.3 unchanged).
+  var rommLoopSeen = false, padGameSince = 0, loopTold = false;
+  function anyPad() {
+    for (var i = 0; i < SLOTS; i++) if (snapshots[i]) return true;
+    return false;
+  }
   function getGamepads() {
     // While an in-browser game runs the controllers are the game's: RomM's own gamepad loop (useGamepad, which
     // opens its account menu on Start and leaves the page on B) gets none; EmulatorJS still gets them all.
     var ejs = window.EJS_emulator;
     if (ejs && ejs.started) {
       if ((new Error().stack || '').indexOf('useGamepad') >= 0) { rommLoopSeen = true; return [null, null, null, null]; }
-      if (!gameSince) gameSince = Date.now();
-      else if (!rommLoopSeen && !loopTold && window.top === window && Date.now() - gameSince > 15000) {
+      if (rommLoopSeen || loopTold || window.top !== window) { /* nothing to check */ }
+      else if (!anyPad()) padGameSince = 0;
+      else if (!padGameSince) padGameSince = Date.now();
+      else if (Date.now() - padGameSince > 15000) {
         loopTold = true;
-        console.log("[arcade] Page layer: RomM's own gamepad loop (useGamepad) wasn't seen in 15 s of a game: if RomM's"
-          + ' menus react to the controller during a game, it was renamed (RomM changed?)');
+        console.log("[arcade] Page layer: RomM's own gamepad loop (useGamepad) wasn't seen in 15 s of a game with a"
+          + " controller: if RomM's menus react to the controller during a game, it was renamed (RomM changed?)");
       }
     }
     var out = [];
