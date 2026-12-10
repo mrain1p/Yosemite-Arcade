@@ -6,6 +6,10 @@ Every release, newest first. The app shows new versions under Settings, Updates 
 
 **Touch a Switch game from a phone beside the TV.** The Switch controller on a phone now has a touch pad and a **Touch** button, as the 3DS one does. Drag on the pad and a small ring moves over the game on the TV to show where you'll touch; tap the pad to touch there, or hold **Touch** while you drag. The 3DS touch pad shows the same ring now, so you no longer point blind.
 
+**Fast games stay smooth on Lowest delay.** Over Wi-Fi, frames often arrive two at a time, and the TV could show only the newer one of each pair: in fast scenes you saw about half the frames and the stats said "Connection poor". Now the second frame of a pair waits one screen refresh instead of being lost, and only while frames are bunching, so calm moments keep no extra delay. On a Google TV Streamer, a fast scene went from about 60% of frames on screen to nearly all of them, for about 2 ms more delay on average.
+
+**Screen edges: fit the app to your TV.** If your TV cuts off text or buttons at the edges of the picture, go to Settings › Streaming & picture › Screen edges. Move the white marks with Left and Right until they just touch the edges of your screen, then press OK. Everything in the app stays inside them. Reset puts them back to the standard place.
+
 ## 0.27.63 (2026-12-10)
 
 **The TV's edge margin, measured instead of guessed.** 0.27.49 kept everything 5% away from a TV's edges, far more than most TVs cut, and every screen lost room for it. It's now about 2%, enough for TVs that zoom the picture a little: the top bar and the button hints are back where they were designed, with the hints centred in their bar, and a game's picture stays centred with the camera tile at a good size beside it, clear of the edge.
