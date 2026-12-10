@@ -1,7 +1,7 @@
 // Reach score: where every controller's main pieces land on real screen sizes, in millimetres, with the same
 // placing rule the app and the phone page use (pad_touch.js PadTouch.place). No browser, no device: a few seconds.
 //
-//   node tests/pads/reach.mjs [assets dir] [--family F] [--set wide|tall|both] [--spread 0|1|2|all] [--pic 4:3|16:9|0]
+//   node tests/pads/reach.mjs [assets dir] [--family F] [--set wide|tall|both] [--spread 0|1|2|3|all] [--pic 4:3|16:9|0]
 //                            [--json out.json]
 //
 // Per face, device and Spread: the main controls' centres in from the nearest side edge (reach, mm), how far apart
@@ -22,8 +22,8 @@ const assets = args[0] && !args[0].startsWith('--') ? args[0] : 'app/assets';
 const fam = opt('--family'), set = opt('--set', 'both'), spreadArg = opt('--spread', 'all'), jsonOut = opt('--json');
 const picArg = opt('--pic', '4:3'), pic = picArg === '0' ? 0 : picArg.split(':').reduce((a, b) => a / b);
 if (!(pic >= 0)) { console.error('bad --pic'); process.exit(2); }
-if (!['wide', 'tall', 'both'].includes(set) || !['0', '1', '2', 'all'].includes(spreadArg)) { console.error('bad argument'); process.exit(2); }
-const spreads = spreadArg === 'all' ? [0, 1, 2] : [+spreadArg];
+if (!['wide', 'tall', 'both'].includes(set) || !['0', '1', '2', '3', 'all'].includes(spreadArg)) { console.error('bad argument'); process.exit(2); }
+const spreads = spreadArg === 'all' ? [0, 3, 1, 2] : [+spreadArg];
 
 // pad_touch.js as the pages load it
 const win = {};

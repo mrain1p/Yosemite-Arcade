@@ -223,11 +223,15 @@
   // leaves the main controls (D-pad, sticks, face buttons) too close to the screen's edges, far from where the thumbs
   // rest. place() moves each hand's pieces toward the middle until their main controls sit a thumb's reach in
   // from the edge, never closer to the other pieces than GAP; with "Close" it may also draw the face a little
-  // smaller to get there. The player's choice (spread): 0 Wide (as drawn), 1 Auto, 2 Close. Same numbers on every
-  // page: the phone page, the app sideways and upright, the controller-only screen, the checks and the pad lab.
+  // smaller to get there. The player's choice (spread): 0 Wide (as drawn), 1 Auto, 2 Close, 3 Medium (Michael,
+  // 2026-12-10: "an intermediate option" between Wide and Close; a number of its own, so a choice kept before means
+  // what it meant). Medium is halfway between Wide and Close: half Close's reach, half its shrinking. Auto stays its
+  // own fixed reach (24 mm). Same numbers on every page: the phone page, the app sideways and upright, the
+  // controller-only screen, the checks and the pad lab.
   var MM = 160 / 25.4;                 // css px per mm (Android: 160 dp to the inch; an iPhone's points are close)
-  var REACH_MM = [0, 24, 34];          // where a main control's centre wants to be, in from its edge (mm)
+  var REACH_MM = [0, 24, 34, 17];      // where a main control's centre wants to be, in from its edge (mm)
   var GAP = 10, SHRINK = 0.85;         // design px kept between pieces of different hands; Close draws at least 85 %
+  var MID_SHRINK = 0.925;              // Medium draws at least 92.5 % (halfway to Close's)
   // Held upright the face is drawn edge to edge for a 390 dp phone, so its hands have no room to come in: Auto may
   // draw it a little smaller (to TALL_AUTO_SHRINK) to get its main controls off the very edge (Michael, 2026-12-09,
   // the backlog's "upright controllers hug the sides": 11 mm on average from the side before, 15 mm after).
@@ -260,7 +264,7 @@
   }
   /**
    * Where a face goes on a W x H css px area: o = {w: the face's design width, h, tall: upright (the spare width
-   * goes between the hands) or sideways (centred), max: largest scale, spread: 0 / 1 / 2, scale: the fitted
+   * goes between the hands) or sideways (centred), max: largest scale, spread: 0 / 1 / 2 / 3, scale: the fitted
    * scale}. Returns {s, ox, sh: {l, c, r}, k}: the scale, the face's left in css px, each hand's move in design px.
    *
    * Sideways the face fills the width the same way (Michael, 2026-12-09: not "shrunk like in MS Paint and left
@@ -289,14 +293,14 @@
       return { s: s1, ox: ox, extra: extra, need: need, free: free, k: Math.min(need, free), near: near };
     }
     r = at(s);
-    // Close (and Auto held upright): draw a little smaller for the rest of the way
-    var lo = spread === 2 ? Math.max(SHRINK, 0.5) : spread === 1 && o.tall ? TALL_AUTO_SHRINK : 1;
+    // Close, Medium (and Auto held upright): draw a little smaller for the rest of the way
+    var lo = spread === 2 ? Math.max(SHRINK, 0.5) : spread === 3 ? MID_SHRINK : spread === 1 && o.tall ? TALL_AUTO_SHRINK : 1;
     if (lo < 1 && r.need > r.free + 1) {
       var f = 1;
       for (var i = 0; i < 8 && f > lo; i++) { f = Math.max(lo, f - 0.025); r = at(s * f); if (r.need <= r.free + 1) break; }
     }
     k = spread ? r.k : 0;
-    if (pic && spread < 2) return offPicture(map, W, o, s, spread, at);
+    if (pic && spread !== 2) return offPicture(map, W, o, s, spread, at);
     var sh = r.extra || o.tall ? { l: k, c: r.extra / 2, r: r.extra - k } : { l: k, c: 0, r: -k };
     return { s: r.s, ox: r.ox, sh: sh, k: k, nearMm: r.near / MM, extra: r.extra };
   };
@@ -309,9 +313,10 @@
   // says which wins. offPicture() gives each hand its own move: in by Spread only as far as the picture's edge; out
   // toward the screen's edge until it is clear of the picture, but no closer than OFF_EDGE_MM[spread] from a main
   // control's centre to the edge; and when that is not enough the face is drawn smaller, to OFF_SHRINK[spread], until
-  // both hands are clear. Wide: the picture first. Auto: halfway. Close: the thumbs first (as on any other screen).
+  // both hands are clear. Wide: the picture first. Medium: a little less so. Auto: halfway. Close: the thumbs first
+  // (as on any other screen).
   // A wide game (16:9, no bars) gets the hands as far out as their Spread lets them, and the face as small: less over it.
-  var OFF_EDGE_MM = [15, 20, Infinity], OFF_SHRINK = [0.85, 0.9, 1], MARGIN = 4, MIN_MM = 7.5; // MARGIN: a piece from the edge, css px
+  var OFF_EDGE_MM = [15, 20, Infinity, 17.5], OFF_SHRINK = [0.85, 0.9, 1, 0.875], MARGIN = 4, MIN_MM = 7.5; // MARGIN: a piece from the edge, css px
   function offPicture(map, W, o, s0, spread, at) {
     var edge = OFF_EDGE_MM[spread] * MM + 0.5, shrink = OFF_SHRINK[spread];
     var pw = Math.min(W, o.H * o.pic), px = (W - pw) / 2, hand = { l: null, r: null }, least = Infinity;
@@ -419,7 +424,7 @@
     });
     return m;
   }
-  window.PadTouch.SPREAD_NAMES = ['Wide', 'Auto', 'Close'];
+  window.PadTouch.SPREAD_NAMES = ['Wide', 'Auto', 'Close', 'Medium'];
 
   // ---- Size: the player's choice of how big the buttons are, one rule for every page (Michael, 2026-12-09) ----
   // Smaller draws the face at SIZE[0] of what it would be; Bigger lets it grow to SIZE[2] where the screen has room
@@ -435,8 +440,18 @@
     look: 'Controller', size: 'Size', spread: 'Spread', lift: 'Height', see: 'Over the game', buzz: 'Vibration'
   };
   window.PadTouch.VALUES = {
-    size: ['Smaller', 'Normal', 'Bigger'], spread: ['Wide', 'Auto', 'Close'], lift: ['Low', 'Middle', 'High'],
+    size: ['Smaller', 'Normal', 'Bigger'], spread: ['Wide', 'Auto', 'Close', 'Medium'], lift: ['Low', 'Middle', 'High'],
     see: ['Faint', 'Normal', 'Solid'], buzz: ['Off', 'Light', 'Strong']
+  };
+  /** The order a tap goes through a setting's values (by number); one not listed goes 0, 1, 2. Spread: Auto, then
+   *  Wide, Medium, Close, outward to inward (Medium is number 3: the numbers kept before keep their meaning). */
+  window.PadTouch.ORDER = { spread: [1, 0, 3, 2] };
+  /** The value a tap on a setting goes to from v (TouchFace.next the same). */
+  window.PadTouch.next = function (key, v) {
+    var o = window.PadTouch.ORDER[key], n = (window.PadTouch.VALUES[key] || [0, 0, 0]).length;
+    if (!o) return ((v | 0) + 1) % n;
+    var i = o.indexOf(v | 0);
+    return o[(i + 1) % o.length];
   };
   var bandCss = '.pt-band{position:absolute;left:0;right:0;display:none;flex-wrap:wrap;gap:8px;padding:8px 10px;'
     + 'scrollbar-width:none;z-index:8;box-sizing:border-box;align-items:stretch;-webkit-overflow-scrolling:touch}'
