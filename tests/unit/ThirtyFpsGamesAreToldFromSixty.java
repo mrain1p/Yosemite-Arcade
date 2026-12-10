@@ -15,7 +15,7 @@ public final class ThirtyFpsGamesAreToldFromSixty {
             @Override public void lostFrame(int id) { }
             @Override public void onFirstFrame(int width, int height) { }
             @Override public void decodePace(int fps, String why) { }
-        }, true);
+        }, true, 0, 0);
         android.os.Handler.forget(); // its start on the screen's refresh clock: there is no screen here
         return p;
     }

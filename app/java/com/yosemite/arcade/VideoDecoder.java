@@ -233,6 +233,7 @@ final class VideoDecoder {
                 c.configure(Decoders.format(mime, w, h, attempt, c.getName()), surface, null, 0);
                 c.setOnFrameRenderedListener((mc, pts, nanoTime) -> {
                     stats.framesShown++;
+                    show.rendered(pts);
                     show.firstOut();
                 }, vsync);
                 c.start();
@@ -276,9 +277,12 @@ final class VideoDecoder {
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             int seenFlush = flushGen;
+            boolean lowest = !show.paced();
             while (running && codec == c) {
                 try {
-                    int idx = c.dequeueOutputBuffer(info, 20_000);
+                    // lowest latency: a frame held for the next refresh goes to the screen when its time comes
+                    int idx = c.dequeueOutputBuffer(info, lowest ? show.waitUs(System.nanoTime(), 20_000) : 20_000);
+                    if (lowest) show.releaseDue(c, System.nanoTime());
                     if (idx < 0) continue;
                     turnedOut(info.presentationTimeUs);
                     long now = System.nanoTime();
@@ -296,7 +300,11 @@ final class VideoDecoder {
                         show.queue(c, idx, now);
                         continue;
                     }
-                    // lowest latency: newest only, drop the older ones already decoded
+                    if (show.holds(now)) { // each frame through the one-frame hold (FrameShow, FrameHold)
+                        show.decided(c, idx, info.presentationTimeUs, now);
+                        continue;
+                    }
+                    // lowest latency, the screen's cut-off not known: newest only, drop the older ones already decoded
                     int next;
                     while ((next = c.dequeueOutputBuffer(info, 0)) >= 0) {
                         turnedOut(info.presentationTimeUs);
