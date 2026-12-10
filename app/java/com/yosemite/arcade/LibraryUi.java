@@ -852,15 +852,23 @@ final class LibraryUi {
      * variant: SEG_COMPACT (inside an option row), SEG_BOX (inside a label box), SEG_TABS (card + hairline).
      */
     LinearLayout seg(final String[] options, int on, int variant, final Ui.ChoiceListener l) {
-        final LinearLayout track = new LinearLayout(a);
+        final int[] chosen = {on};
+        final TextView[] views = new TextView[options.length];
+        final LinearLayout track = new LinearLayout(a) {
+            // focus comes in on the chosen option, not on whichever is nearest the row it came from (SegEntry)
+            @Override public void addFocusables(java.util.ArrayList<View> out, int direction, int mode) {
+                int at = SegEntry.at(direction, findFocus() != null, chosen[0], views.length);
+                View c = at < 0 ? null : views[at];
+                if (c != null && c.getVisibility() == View.VISIBLE && c.isFocusable()) { c.addFocusables(out, direction, mode); return; }
+                super.addFocusables(out, direction, mode);
+            }
+        };
         track.setGravity(Gravity.CENTER_VERTICAL);
         track.setClipChildren(false);
         track.setClipToPadding(false);
         int fill = variant == SEG_COMPACT ? Look.OROW_SEG : variant == SEG_BOX ? Look.PAGE : CARD;
         track.setBackground(sectionTrack(fill, true));
         float h = hand(variant == SEG_COMPACT ? 46 : 48), size = variant == SEG_COMPACT ? 18 : 19, pad = variant == SEG_COMPACT ? 18 : 22;
-        final int[] chosen = {on};
-        final TextView[] views = new TextView[options.length];
         int in = inset();
         for (int i = 0; i < options.length; i++) {
             final int idx = i;
@@ -886,6 +894,21 @@ final class LibraryUi {
     }
 
     private final java.util.Map<View, Boolean> segs = new java.util.WeakHashMap<>();
+
+    /**
+     * Where focus lands when it moves into a row of choices (a seg) from above or below: on the chosen one. Settings'
+     * "Are you still playing?" set to 10 min took Down onto "30 min", the option nearest the row above. Left and Right
+     * inside the row, and a row with nothing chosen, go by Android's nearest as before. Plain Java.
+     */
+    static final class SegEntry {
+        private SegEntry() { }
+
+        /** The option to offer alone to a focus search, or -1 for all of them. */
+        static int at(int direction, boolean focusInside, int chosen, int count) {
+            if (focusInside || chosen < 0 || chosen >= count) return -1;
+            return direction == View.FOCUS_UP || direction == View.FOCUS_DOWN ? chosen : -1;
+        }
+    }
 
     /**
      * Upright on a phone: a choice pill (seg) made as wide as the room it has, when its options fit there: each the

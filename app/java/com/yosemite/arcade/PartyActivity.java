@@ -65,9 +65,6 @@ public class PartyActivity extends TvActivity {
 
     private final Map<String, Tile> tiles = new HashMap<>();
 
-    /** When each chat line was first seen here (Party's lines carry no time). */
-    private static final Map<String[], Long> SEEN = new java.util.WeakHashMap<>();
-
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -1072,8 +1069,6 @@ public class PartyActivity extends TvActivity {
 
     /** A chat line: the name in its seat's colour, what was said, and how long ago it was first seen here. */
     private CharSequence chatLine(String[] c, long now) {
-        Long at = SEEN.get(c);
-        if (at == null) { at = now; SEEN.put(c, at); }
         SpannableStringBuilder sb = new SpannableStringBuilder();
         if (!c[0].isEmpty()) {
             int seat = seatOf(c[0]);
@@ -1086,8 +1081,7 @@ public class PartyActivity extends TvActivity {
         if (c[0].isEmpty()) sb.setSpan(new ForegroundColorSpan(Look.DIM), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         sb.append("  ");
         int ts = sb.length();
-        long min = (now - at) / 60_000L;
-        sb.append(min < 1 ? "now" : min < 60 ? min + " min" : (min / 60) + " h");
+        sb.append(ChatLog.saidAgo(c, now));
         sb.setSpan(new ForegroundColorSpan(Look.DIM), ts, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         sb.setSpan(new Look.FontSpan(Look.font(400), ui.px(Look.text(this, 15))), ts, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return sb;

@@ -94,6 +94,17 @@ final class Hangout {
         thread().post(() -> start(b));
     }
 
+    /**
+     * A screen of ours that is not a TvActivity (the website and in-browser games, a phone's controller screen) keeps
+     * the hangout while it is in front, as every other screen does (PlayingWatch): its person is on Yosemite Arcade, and
+     * others must see that and reach them. Leaving it for a minute used to drop them from everyone's "on now" after 8 s.
+     * onResume: holdWhileUp(this, store); onPause: release(this).
+     */
+    static void holdWhileUp(Context c, Store store) {
+        Store.Server s = store == null ? null : store.active();
+        hold(c, c, s == null ? null : Library.known(s));
+    }
+
     static void release(Object who) {
         holders.remove(who);
         if (!holders.isEmpty()) return;

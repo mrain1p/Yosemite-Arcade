@@ -120,7 +120,7 @@ final class Party {
      *  {rom_id, rom_name, platform, console, cover, by: [names]}. The host picks one to put it up next. */
     static final List<JSONObject> suggested = new ArrayList<>();
     private static final int MAX_SUGGESTED = 12;
-    static final List<String[]> chat = new ArrayList<>();   // {from, text}
+    static final List<String[]> chat = new ArrayList<>();   // {from, text, when it was said here (ms): ChatLog.saidAgo}
     static boolean inGame;         // this TV is in the party's game right now
     private static Runnable gameOver; // a guest's game screen: the host's game ended (its one owner: gameScreenIn)
     static boolean missedGame;     // the host started the game while Yosemite Arcade was in the background
@@ -1164,7 +1164,7 @@ final class Party {
     }
 
     private static void addChat(String from, String text) {
-        chat.add(new String[]{from, text});
+        chat.add(new String[]{from, text, Long.toString(System.currentTimeMillis())});
         while (chat.size() > 30) chat.remove(0);
         ChatStore.partyLine(app, id, host, from, text); // (a phone's chat history; nothing on a TV)
     }
