@@ -24,9 +24,10 @@ import org.json.JSONObject;
  * this class says what it is (layoutIn) and puts its view and the touch zone where the plan says (apply, placeZone).
  * A real controller pressed hides it and gives its seat back; a tap on the picture brings it back.
  *
- * DS and 3DS: the bar's Touch (off by default, kept per console family) shows both screens upright too and lays a
- * see-through zone over the lower screen on the picture: a finger there is the seat's mouse at that point (touchScreen,
- * desk). Host only: a guest doesn't hold the seat's keyboard and mouse.
+ * DS, 3DS and Switch: the bar's Touch (off by default, kept per console family) shows a DS's both screens upright too
+ * and lays a see-through zone over the touch screen on the picture (a DS's lower screen, the whole Switch picture): a
+ * finger there is the seat's mouse at that point (touchScreen, desk), except on the face's own controls, which stay the
+ * face's (onFace). Host only: a guest doesn't hold the seat's keyboard and mouse.
  */
 final class StreamTouchPad implements TouchFace.Sink {
     private final StreamActivity a;
@@ -444,7 +445,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         if (s >= 0 && in != null) in.externalGone(s);
     }
 
-    // ---- the lower screen by finger (DS / 3DS, Touch on) -------------------------------------------------
+    // ---- the touch screen by finger (DS, 3DS, Switch; Touch on) -------------------------------------------------
 
     /** The console has a touch screen and we host the game: a guest doesn't hold the seat's keyboard and mouse. */
     private boolean touchable() {
@@ -461,7 +462,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         if (!touchable()) return;
         touchOn = !touchOn;
         a.store.setGameTouch(consoleFam, touchOn);
-        DebugLog.add(a, DebugLog.EVENT, "Touch controller: lower screen by finger " + (touchOn ? "on" : "off") + " (" + fam + ")");
+        DebugLog.add(a, DebugLog.EVENT, "Touch controller: touch screen by finger " + (touchOn ? "on" : "off") + " (" + fam + ")");
         a.placePicture();
     }
 
@@ -492,9 +493,14 @@ final class StreamTouchPad implements TouchFace.Sink {
         if (zone.getVisibility() != View.VISIBLE) zone.setVisibility(View.VISIBLE);
     }
 
-    /** A finger on the zone: the first one only, kept inside the lower screen. Main thread. */
+    /**
+     * A finger on the zone: the first one only, kept inside the touch screen. One that comes down on the face's own
+     * controls (sideways they may lie over the picture) is the face's: the zone lets it through to the view under it.
+     * Main thread.
+     */
     private boolean onZone(View v, android.view.MotionEvent e) {
         int act = e.getActionMasked();
+        if (act == android.view.MotionEvent.ACTION_DOWN && onFace(v.getLeft() + e.getX(), v.getTop() + e.getY())) return false;
         if (act == android.view.MotionEvent.ACTION_DOWN) {
             if (finger >= 0) letGo(); // (a lift we never heard of)
             Runnable up = upLater;
@@ -514,6 +520,19 @@ final class StreamTouchPad implements TouchFace.Sink {
             letGo();
         }
         return true;
+    }
+
+    /** x, y (px on the game screen) is where a finger works the face as it shows now (TouchFace.keep). Main thread. */
+    private boolean onFace(float x, float y) {
+        if (!visible() || face.view().getVisibility() != View.VISIBLE) return false;
+        return inAny(face.keep(0, viewTop), x, y);
+    }
+
+    /** x, y lies in one of the boxes {left, top, right, bottom}. */
+    static boolean inAny(float[][] boxes, float x, float y) {
+        if (boxes == null) return false;
+        for (float[] b : boxes) if (b != null && x >= b[0] && x < b[2] && y >= b[1] && y < b[3]) return true;
+        return false;
     }
 
     private void send(View v, float x, float y, boolean first) {
@@ -552,8 +571,9 @@ final class StreamTouchPad implements TouchFace.Sink {
 
     /**
      * The console's touch screen inside the game's own picture {left, top, right, bottom} (0..1), as the seats lay it
-     * out (docs/stream-protocol.md): the DS's lower half; the 3DS's centred 320 of the 400 wide lower half. Null for
-     * any other console.
+     * out (docs/stream-protocol.md): the DS's lower half; the 3DS's centred 320 of the 400 wide lower half; the whole
+     * Switch picture (Eden takes a click on its window as a touch, but only a game it runs handheld listens: the seats
+     * run handheld only the games that need touch, skill arcade-server). Null for any other console.
      */
     static float[] touchScreen(String slug) {
         if (slug == null) return null;
@@ -562,6 +582,8 @@ final class StreamTouchPad implements TouchFace.Sink {
                 return new float[]{0f, .5f, 1f, 1f};
             case "3ds": case "new-nintendo-3ds":
                 return new float[]{.1f, .5f, .9f, 1f};
+            case "switch":
+                return new float[]{0f, 0f, 1f, 1f};
             default: return null;
         }
     }

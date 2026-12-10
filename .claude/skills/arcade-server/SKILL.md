@@ -124,6 +124,16 @@ and AppRun edit are not needed and not redone.
   confirms and the bottom one goes back, as on a Switch; L+R answers its "Press SL + SR". Let's Go first asks for
   full controllers, then single Joy-Cons, then disconnects players 1-2 itself; A reconnects player 1 as a Right
   Joy-Con and the game goes on.
+- Switch touch: a click on Eden's window is a touch (`touchscreen_enabled=true`, `mouse_enabled=false`, Eden's
+  defaults), **docked too**: the app's `m,` picks menu items in Pokémon Café ReMix docked (2026-12-10). So no game
+  needs a seat change for touch. Only a handheld-only game is changed (his yes, 2026-12-10; he does not want 720p
+  for games where touch is optional): docked it keeps a "designed to be played only in handheld mode... remove your
+  system from the dock" banner over the top. Such a game gets `custom/<tid>.ini` on **every** seat: `[System]`
+  `use_docked_mode\use_global=false`, `\default=false`, `=0`, and `[Renderer]` `resolution_setup` the same three with
+  `=5` (1.5x: handheld is 1280x720, so 1920x1080; log `Res3_2X`). Today only Café ReMix `010072400E04A000` (no file
+  before: marker `<tid>.ini.bak-20261210-handheld.none`; undo = delete the file). Proof: the log lines
+  `System.use_docked_mode: Handheld` and `Renderer.resolution_setup: Res3_2X`, and no banner. Clubhouse Games
+  `010047700D540000` crashes itself (2162-0001) on leaving its title screen in either mode on Eden v0.2.1.
 - Eden updates and DLC come from the library, not from an install: `Paths\external_content_dirs\size=1` and
   `Paths\external_content_dirs\1\path=/romm/library/roms/switch` in the same `qt-config.ini` on **every** seat
   (backup `qt-config.ini.bak-20261205-extdirs`). A Switch game is a folder: base file on top, updates in
@@ -153,7 +163,8 @@ and AppRun edit are not needed and not redone.
   whose name carries the same `[<id>][v<n>]` tag as the one it writes, language packs named with the game's id
   included (2026-12-09 it deleted Hogwarts Legacy's game and three packs; no recycle bin). The script writes each
   file into its own empty folder, then moves it. Eden v0.2.1 itself refuses an `.nsz` ("missing a Program-type
-  NCA"). `switch_import.sh` reports any `.nsz` left. Downloads also bring things that are not for the library: translation mods
+  NCA"). `switch_import.sh` reports any `.nsz` left. Send scripts to the NAS with `tr -d '' < <file> | ssh yosemite "cat > /tmp/switch-tools/<name>"`: the
+  Windows copies have CRLF endings, which the NAS's bash refuses, and `scp` to the NAS writes nothing. Downloads also bring things that are not for the library: translation mods
   (`atmosphere/` folders plus an older update; Eden ignores both), a game's art book / soundtrack app (its own
   `...000` id), PC tools, music. Move those to `/volume1/Game Library/_removed-switch-<date>/`. A "collection"
   folder of separate games (SEGA AGES) gets one folder per game; before keeping a game, check its title id is
@@ -165,6 +176,15 @@ and AppRun edit are not needed and not redone.
   drops many), else a SteamGridDB 600x900 grid, else the IGDB cover; stored through
   `fs_resource_handler.get_cover(..., overwrite=True)` and `url_cover` / `path_cover_*`. Back up the cover folders
   first. An UPDATE rescan of such an entry can bring the old cover back.
+- Library clean-up, console by console: plan, standard and ledger in `design/library/cleanup-ledger.md`. Tools
+  (run in `$ROMM` with `/src/.venv/bin/python`, from `/backend`): `aside.py` (file to `_not-listed/<kind>/`, entry
+  removed RomM's way, refuses an entry with saves / states / a play record), `set_fields.py` (ids or names
+  through `update_rom`, regroups versions, `scan` refreshes those entries only), `find_match.py` (read-only IGDB /
+  ScreenScraper candidates). Traps: RomM groups "Other versions" by **any** shared source id, so one wrong id
+  (TGDB, Hasheous) joins two different games; a shown name cannot be locked (only `url_cover` / `url_manual`), and
+  with `region_mode: prefer_rom_tags` an update scan gives a "(Japan)" file IGDB's Japanese-script title; a 64DD
+  `.ndd` does not stream (Mupen64Plus-Next wants cartridge + disk through its subsystem, the broker passes one
+  file). Japanese N64 boxes are portrait, US ones landscape: both are right.
 - Renaming a game's folder after RomM saw it leaves the old file name as the title, and no rescan replaces it
   (RomM keeps a stored name that is no longer a placeholder of the current file name). Set its `name` to the new
   `fs_name_no_tags`, then refresh that entry: `scan_platforms([platform], get_enabled_metadata_sources(),
