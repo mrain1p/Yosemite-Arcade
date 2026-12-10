@@ -119,6 +119,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     volatile boolean reattached;
     /** Gone back into a game another device started: whether others can join it isn't known here. */
     volatile boolean opennessUnknown;
+    volatile boolean openToOthers; // this game was started with joining on
+    boolean partyGame;                                  // the party's game (Party): started for it, or joined from it
+    boolean stopped;                                    // off screen (Home, another app)
+    private boolean restarting;                         // finishing to start this same game again (Try again, open / close it)
+    final java.util.List<String> asking = new java.util.ArrayList<>(); // asked to join, not answered yet
     private volatile String noteWho; // the RomM account this device's claim note is kept for ("" unknown)
     /** "Start anyway" after RomM refused to make a save's own memory card the one it restores: not asked again. */
     private volatile boolean cardAnyway;
@@ -601,6 +606,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (ext.isEmpty()) { String n = str(rom, "fs_name"); int d = n.lastIndexOf('.'); ext = d < 0 ? "" : n.substring(d + 1).toLowerCase(java.util.Locale.ROOT); }
         return ext.equals("cia") || ext.endsWith(".cia") || str(rom, "fs_name").toLowerCase(java.util.Locale.ROOT).endsWith(".cia");
     }
+
+    /** The most save archives the start screen reads for its in-game save card, newest first, stopping at the first save (cards are kept). */
+    private static final int START_READ = 12;
 
     private void prepare() {
         JSONObject rom = runnableCopy(session.rom());
@@ -1152,9 +1160,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private static String lower(String when) {
         return when == null || when.isEmpty() ? "" : Character.toLowerCase(when.charAt(0)) + when.substring(1);
     }
-
-    /** The most save archives the start screen reads for its in-game save card, newest first, stopping at the first save (cards are kept). */
-    private static final int START_READ = 12;
 
     /**
      * The in-game save filed at the same quit as this state (RomM writes the state, then the save archive a few
@@ -1730,14 +1735,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         return why.isEmpty() ? m : m + " Reason: " + why;
     }
 
-    volatile boolean openToOthers; // this game was started with joining on
-
     // ---- other Yosemite Arcade devices on the server (the hangout): "can I join?", messages, the party ------------
 
-    boolean partyGame;                                  // the party's game (Party): started for it, or joined from it
-    boolean stopped;                                    // off screen (Home, another app)
-    private boolean restarting;                         // finishing to start this same game again (Try again, open / close it)
-    final java.util.List<String> asking = new java.util.ArrayList<>(); // asked to join, not answered yet
     /** What an asker hears when the phone's player is away and Android can't ask them (notifications off). */
     static final String AWAY_ANSWER = "is away from their game. They'll see your ask when they're back.";
 

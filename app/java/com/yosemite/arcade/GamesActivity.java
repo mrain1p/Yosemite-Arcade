@@ -46,7 +46,7 @@ public class GamesActivity extends TvActivity {
     private static final String X_TITLE = "title", X_SUB = "sub", X_FILTER = "filter", X_SORT = "sort", X_SLUG = "slug",
             X_PLATFORM = "platform", X_COUNT = "count", X_STREAMED = "streamed", X_ROWS = "rows", X_GFILTER = "gfilter",
             X_REMEMBER = "remember", X_FILES = "files", X_RESUME = "resume", X_RESUME_NAME = "resumeName",
-            X_BACK = "back";
+            X_BACK = "back", X_SHAPE = "shape";
     private static final int PAGE = 64, COLS = 8;
     private static final String SORT_RATING = "average_rating";
 
@@ -161,6 +161,9 @@ public class GamesActivity extends TvActivity {
     private int playedCount = -1;
     private double hoursPlayed = -1;
     private JSONObject container;
+    private boolean consoleLoaded;
+    private String playedKey;
+    private Library.Game resumeGame;
 
     private void buildConsole() {
         FrameLayout root = new FrameLayout(this);
@@ -560,10 +563,6 @@ public class GamesActivity extends TvActivity {
                 .putExtra(X_PLATFORM, platformId));
     }
 
-    private boolean consoleLoaded;
-    private String playedKey;
-    private Library.Game resumeGame;
-
     @Override
     protected void onResume() {
         super.onResume();
@@ -922,7 +921,6 @@ public class GamesActivity extends TvActivity {
     private int wideCoverW;     // its width sideways (and on a TV): the board's 194, or as wide as the console's box at 272 high
     private float gridShape;    // its covers' shape (width / height): the console's own box, or the board's 194 x 272
     private String shapeSlug; // the one console this grid shows (its covers share a shape), or null
-    private static final String X_SHAPE = "shape";
     private GameAdapter adapter;
     private int sortIdx, filterIdx;
     // RomM's player counts for the Multiplayer / 1 player filters (one each: a quick switch can't mix them up)
