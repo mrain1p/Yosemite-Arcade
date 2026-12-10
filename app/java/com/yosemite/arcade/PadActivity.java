@@ -188,8 +188,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         message.setVisibility(View.GONE);
         buttons.setVisibility(View.GONE);
         chipRow.setVisibility(View.VISIBLE);
-        String name = Hangout.me();
-        name = name == null || name.isEmpty() ? "Phone" : name;
+        String name = Profiles.myName(this); // (the account's name: the hangout may not be in yet)
+        name = name.isEmpty() ? "Phone" : name;
         if (l.kind == PadLink.LAN) { // the TV's own page: no room, so no cameras or voices
             seat = new PadLan(l, name, this);
             DebugLog.add(this, DebugLog.EVENT, "Controller only: joining through the " + l.devWord() + "'s Wi-Fi page");

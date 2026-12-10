@@ -405,6 +405,13 @@ final class StreamParty {
         return out;
     }
 
+    /** True when `now` (the room's guests' seats) has a seat `before` didn't: someone took one. */
+    static boolean tookSeat(java.util.Set<Integer> before, java.util.Set<Integer> now) {
+        if (now == null) return false;
+        for (Integer s : now) if (before == null || !before.contains(s)) return true;
+        return false;
+    }
+
     /** The seats nobody holds, 1-based: the host can add a player to each (none on a guest's TV). */
     java.util.List<Integer> freeSeats(java.util.List<Person> here) {
         java.util.List<Integer> out = new java.util.ArrayList<>();
@@ -740,7 +747,12 @@ final class StreamParty {
                         // our own extra seats show up in the room like guests: they're this TV
                         if (in != null) { slots = new java.util.HashSet<>(slots); slots.removeAll(in.extraSlots()); }
                         boolean freed = !slots.containsAll(guestHeld);
+                        boolean took = tookSeat(guestHeld, slots);
                         guestHeld = slots;
+                        // someone in the room (a controller-only phone, the https phone page, a person) took a seat:
+                        // a menu waiting for a player goes, as it does for a controller or a phone on this TV's Wi-Fi
+                        // (onPlayerJoined); the room's own line says who
+                        if (took) a.main.post(() -> kit().seatTaken(PlayMenu.Kind.ADD_PLAYER, PlayMenu.Kind.PLAYERS));
                         if (in != null && freed) in.seatFreed();
                         if (freed) Phones.seatFreed(); // a phone waiting without a seat may take it
                         if (in != null) in.setGuestP1(slots.contains(1));
