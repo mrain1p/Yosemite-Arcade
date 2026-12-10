@@ -68,6 +68,12 @@ final class CameraPlace {
     static final float SELF = 0.6f;
     /** Free space that only fits tiles smaller than this (of full size) is no room for them. */
     static final float MIN = 0.4f;
+    /**
+     * A tile in the bar beside the picture smaller than this (of full size) is too small to see a face across a room:
+     * on a TV, when the picture can slide aside, unshrunk, for full-size tiles, it does (sideOnly). Its safe area left a 4:3
+     * game's bar 130 px wide, half a tile.
+     */
+    static final float GOOD = 0.75f;
     /** Quiet: nothing said by that person for this long (ms). An open mic that only sends silence is quiet too. */
     static final long QUIET_MS = 4000;
     /** The most an Opus voice bit carries while nobody talks: variable-rate silence is a few bytes, speech tens. */
@@ -248,9 +254,12 @@ final class CameraPlace {
         // the free bar beside the picture, up to the screen's edge (a TV: its safe line, room enough on that side)
         float bar = w - e.bar * k - (game[0] + game[2]), outer = e.bar > 0 ? 0 : g, room = bar - g - outer;
         float ff = Math.min(fc, room / (TILE_W * k));
-        if (ff >= MIN) return column(out, FREE, game[0] + game[2] + g + room / 2, e.top * k, k, friends, self, ff, true);
-        if (!overGame) {
-            float col = fc * TILE_W * k + g + e.right * k;
+        float col = fc * TILE_W * k + g + e.right * k;
+        // a TV whose bar fits only small tiles, while the picture can slide aside at its own size: a column at fc beside
+        // it (a phone keeps its picture where its controller lies around it)
+        boolean slide = e == TV && ff < Math.min(GOOD, fc) && game[2] <= w - col;
+        if (ff >= MIN && !slide) return column(out, FREE, game[0] + game[2] + g + room / 2, e.top * k, k, friends, self, ff, true);
+        if (!overGame || slide) {
             float aspect = game[2] / game[3];
             float gw = Math.min(game[2], w - col), gh = gw / aspect;
             if (gh > h) { gh = h; gw = gh * aspect; }
