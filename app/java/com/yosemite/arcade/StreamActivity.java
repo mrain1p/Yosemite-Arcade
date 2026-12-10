@@ -330,11 +330,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     /**
      * A chat line from someone else (the party, or everyone in this game): like a message for the tab, but the focus
      * stays put. Menu closed: the next one opens on Party. Open on Game: a dot on Party. Open on Party: the line
-     * shows, the focus where it was. Main thread.
+     * shows, the focus where it was. A phone with its chat open shows the line there: seen, so nothing to open on.
+     * Main thread.
      */
     private void chatIn(String from) {
         String me = Hangout.me();
         if (from == null || from.isEmpty() || "You".equals(from) || me != null && from.equalsIgnoreCase(me)) return;
+        if (touchPad != null && touchPad.chatOpen()) { if (menuTab == 1) redrawChat(); return; } // (read where it came in)
         unread = true; // (unreadFrom stays: the menu starts on "Reply to" only for a private message)
         chatAt = System.currentTimeMillis();
         redrawChat();
