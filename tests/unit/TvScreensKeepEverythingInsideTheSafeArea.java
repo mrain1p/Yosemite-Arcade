@@ -3,7 +3,7 @@ package com.yosemite.arcade;
 /**
  * A TV that zooms its picture (overscan) cuts what lies near the screen's edges: on the owner's TV the other player's
  * camera tile in the top-right corner of a game sat against the panel's edge. So on a TV everything that must be seen
- * or pressed keeps inside one safe area, Look.SAFE_X / SAFE_Y (Google's TV guidance: 5% of 1920 x 1080), defined once
+ * or pressed keeps inside one safe area, Look.SAFE_X / SAFE_Y (measured: Michael's LG cuts 16 to 24 px; 40 / 32), defined once
  * and used by the shared pieces: the hints bar, the top bar, corner cards, the scan card, the stream's stats, the game
  * menu, dialogs in the corner, and the camera tiles (CameraPlace.onTv). Phones and tablets keep their own margins.
  */
@@ -15,10 +15,9 @@ public final class TvScreensKeepEverythingInsideTheSafeArea {
     }
 
     public static void testTheSafeAreaIsFivePercentOfTheScreen() {
-        T.eq(96, Look.SAFE_X, "5% of 1920");
-        T.eq(54, Look.SAFE_Y, "5% of 1080");
-        T.yes(Look.HINTS_H - Look.SAFE_Y >= 38 + 10, "the hints bar's keys (38 high) fit above the safe line, with room above them");
-        T.yes(Look.HINTS_H - Look.SAFE_Y <= 38 + 14, "and stand on it: no empty band under them wider than the safe area");
+        T.eq(40, Look.SAFE_X, "the measured cut (24) and a buffer, not 5% (96: every page lost room)");
+        T.eq(32, Look.SAFE_Y, "the measured cut (24) and a buffer, not 5% (54)");
+        T.yes((Look.HINTS_H - 38) / 2 >= Look.SAFE_Y - 1, "the hints bar's keys (38 high), centred, end inside the safe line");
         T.yes(Look.SCROLL_BOTTOM <= 1080 - Look.HINTS_H, "a focused row stays above the hints bar");
         T.yes(Look.SCROLL_TOP >= Look.SAFE_Y, "and below the safe area's top");
     }
@@ -60,20 +59,28 @@ public final class TvScreensKeepEverythingInsideTheSafeArea {
         }
     }
 
-    /** The safe line left a 4:3 game's bar 130 px wide: half a tile (Michael: "the player camera boxes are too small"). */
-    public static void testA43GameOnATvSlidesAsideForAFullSizeTile() {
+    /**
+     * A 4:3 game's bar beside it on a TV: the tile there, big enough to see a face (GOOD), clear of the edge by the
+     * safe line (0.27.48 put it 14 px from the edge, under the LG's cut; 0.27.49's 96 px squeezed it to half size).
+     */
+    public static void testA43GameOnATvKeepsItsBarTileBigAndClearOfTheEdge() {
         float[] game = {240, 0, 1440, 1080};
         CameraPlace.Plan p = CameraPlace.onTv(1920, 1080, game, 1f, 1, false, true);
-        T.eq(1f, p.s[0], "the friend's tile at full size, not squeezed into the bar");
-        T.eq(CameraPlace.IN_STRIP, p.where, "a column beside the picture, solid");
-        T.eq(1440f, p.picture[2], "the picture keeps its size");
-        T.eq(1080f, p.picture[3], "and its height");
-        T.yes(p.picture[0] + p.picture[2] <= p.x[0] + 0.5f, "beside the picture, not over it");
+        T.eq(CameraPlace.FREE, p.where, "the bar beside the picture");
+        T.yes(p.s[0] >= CameraPlace.GOOD, "big enough to see a face");
+        T.eq(game, p.picture, "the picture stays centred");
         T.yes(p.x[0] + p.s[0] * CameraPlace.TILE_W <= 1920 - Look.SAFE_X + 0.5f, "inside the safe line");
-        // two friends: both still beside it, at the size two may have
-        CameraPlace.Plan two = CameraPlace.onTv(1920, 1080, game, 1f, 2, false, true);
-        T.eq(CameraPlace.size(2, false), two.s[0], "two friends: two tiles' room");
-        T.yes(two.picture[0] + two.picture[2] <= two.x[0] + 0.5f, "beside the picture");
+        T.yes(p.x[0] >= 1680, "beside the picture, not over it");
+    }
+
+    /** A bar too narrow for a good tile, with room to slide: the picture slides aside at its size for a full tile. */
+    public static void testATightBarSlidesThePictureForAFullTile() {
+        float[] game = {200, 0, 1520, 1080}; // a wider picture: its bar fits only a small tile
+        CameraPlace.Plan p = CameraPlace.onTv(1920, 1080, game, 1f, 1, false, true);
+        T.eq(CameraPlace.IN_STRIP, p.where, "a column beside the picture");
+        T.eq(1f, p.s[0], "the tile at full size");
+        T.eq(1520f, p.picture[2], "the picture keeps its size");
+        T.yes(p.picture[0] + p.picture[2] <= p.x[0] + 0.5f, "beside the picture, not over it");
     }
 
     public static void testABarWideEnoughStaysTheBarAndThePictureStays() {
@@ -108,9 +115,9 @@ public final class TvScreensKeepEverythingInsideTheSafeArea {
         T.yes(src("Look.java").contains("static int safeX(Context c, float m) { return Math.round(Device.tv(c) ? Math.max(m, SAFE_X) : m); }"),
                 "Look.safeX: the TV's floor, on a TV only");
         String hints = src("LibraryUi.java");
-        T.yes(hints.contains("bar.setPadding(px(Look.SAFE_X), Math.max(1, px(1)), px(Look.SAFE_X), px(Look.SAFE_Y));")
-                && hints.contains("bar.setGravity(Gravity.BOTTOM);"), "the hints bar's keys stand on the safe line");
-        T.yes(hints.contains("px(2 * (Look.SAFE_Y - 45))"), "the top bar comes down to the safe line on a TV");
+        T.yes(hints.contains("bar.setPadding(px(Look.safeX(a, 96)), Math.max(1, px(1)), px(Look.safeX(a, 96)), 0);"),
+                "the hints bar's keys centred, from its design margin");
+        T.yes(hints.contains("px(2 * Math.max(0, Look.SAFE_Y - 45))"), "the top bar comes down to the safe line on a TV if it must");
         T.yes(src("PlayingWatch.java").contains("Look.safeX(a, 48)"), "a corner card (PLAYING NOW, an invite, a message)");
         String ov = src("Overlays.java");
         T.yes(ov.contains("Look.px(a, Look.safeX(a, 48))"), "the scan card in a game");

@@ -70,10 +70,10 @@ final class CameraPlace {
     static final float MIN = 0.4f;
     /**
      * A tile in the bar beside the picture smaller than this (of full size) is too small to see a face across a room:
-     * on a TV, when the picture can slide aside, unshrunk, for full-size tiles, it does (sideOnly). Its safe area left a 4:3
+     * on a TV, when the picture can slide aside, unshrunk, for full-size tiles, it does (sideOnly). 0.27.49's 96 px safe area left a 4:3
      * game's bar 130 px wide, half a tile.
      */
-    static final float GOOD = 0.75f;
+    static final float GOOD = 0.7f;
     /** Quiet: nothing said by that person for this long (ms). An open mic that only sends silence is quiet too. */
     static final long QUIET_MS = 4000;
     /** The most an Opus voice bit carries while nobody talks: variable-rate silence is a few bytes, speech tens. */

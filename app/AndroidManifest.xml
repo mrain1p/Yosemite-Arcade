@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.yosemite.arcade"
-    android:versionCode="144"
-    android:versionName="0.27.62">
+    android:versionCode="145"
+    android:versionName="0.27.63">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -174,6 +174,11 @@
             android:launchMode="singleTop"
             android:screenOrientation="fullUser"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|fontWeightAdjustment|locale|layoutDirection|colorMode|touchscreen|mcc|mnc" />
+
+        <!-- debug only: coloured bands from every edge, to see how much a TV cuts off (HomeActivity's edges hook) -->
+        <activity android:name=".EdgeRulerActivity" android:exported="false"
+            android:theme="@style/AppTheme" android:screenOrientation="fullUser"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
 
         <activity android:name=".ServersActivity" android:exported="false"
             android:theme="@style/AppTheme" android:screenOrientation="fullUser"
