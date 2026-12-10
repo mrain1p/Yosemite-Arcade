@@ -183,7 +183,7 @@ public class CollectionsActivity extends TvActivity {
         final Store.Server s = store.active();
         Work.NET.execute(() -> {
             String b = Library.base(s);
-            List<JSONObject> got = b == null ? null : HomeFeed.virtual(b, type);
+            List<JSONObject> got = b == null ? null : LibraryFeed.virtual(b, type);
             runOnUiThread(() -> {
                 if (!alive()) return;
                 if (got == null) {

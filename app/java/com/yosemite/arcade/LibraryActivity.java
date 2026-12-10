@@ -48,7 +48,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
 
     Store store;
     LibraryUi ui;
-    HomeTiles tiles;
+    LibraryTiles tiles;
     FrameLayout root, body;
     View topBar, hintsBar;
     LibraryUi.TopBar bar;   // the top bar, and on a phone its upright row and bottom tabs
@@ -81,22 +81,22 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         Future<Data> rowsLater;                               // the game rows, when RomM is slow with them
         final Set<String> missed = new HashSet<>();           // game rows RomM didn't answer for this time (ROWS)
         // the redesign's extra facts
-        final Map<Integer, HomeFeed.Extra> extras = new ConcurrentHashMap<>(); // year, genre, completion, ... per game
+        final Map<Integer, LibraryFeed.Extra> extras = new ConcurrentHashMap<>(); // year, genre, completion, ... per game
         int playedTotal = -1, addedTotal = -1, favTotal = -1;
         Side side;                                            // asked for after the rest (null until it arrives)
         Map<String, Integer> playedKept;                      // games played per console as last known (null: never)
-        final Map<String, HomeFeed.Kind> kinds = new HashMap<>(); // "More ways to browse" (asked when Collections opens)
+        final Map<String, LibraryFeed.Kind> kinds = new HashMap<>(); // "More ways to browse" (asked when Collections opens)
         boolean kindsAsked;
     }
 
     /** The Home rows RomM is asked for on the side: they follow the first picture. */
     static final class Side {
-        final List<HomeFeed.Rec> recs = new ArrayList<>();
+        final List<LibraryFeed.Rec> recs = new ArrayList<>();
         final List<Library.Game> anniversaries = new ArrayList<>();
-        final Map<Integer, HomeFeed.Extra> extras = new ConcurrentHashMap<>();
-        HomeFeed.Detail random;
+        final Map<Integer, LibraryFeed.Extra> extras = new ConcurrentHashMap<>();
+        LibraryFeed.Detail random;
         int[] stats = {-1, -1};
-        HomeFeed.PlayedBy playedBy;
+        LibraryFeed.PlayedBy playedBy;
     }
 
     static final class Console {
@@ -183,7 +183,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         store = new Store(this);
         if (store.active() == null) { startActivity(new Intent(this, HomeActivity.class)); finish(); return; }
         ui = new LibraryUi(this);
-        tiles = new HomeTiles(this, ui, store);
+        tiles = new LibraryTiles(this, ui, store);
         tiles.changed = this::refreshSoon;
         Icons.check(this); // debug mode: logs any icon path that doesn't parse
         if (last != null && store.active().id.equals(last.serverId)) data = last;
@@ -247,7 +247,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         Store.Server act = store.active();
         if (data != null && act != null && (!act.id.equals(data.serverId)
                 || !java.util.Objects.equals(data.profile, Profiles.activeId(this, act.id)))) {
-            HomeFeed.forgetAll(); // (Who.server did already: once more for a library that sat under the switch)
+            LibraryFeed.forgetAll(); // (Who.server did already: once more for a library that sat under the switch)
             data = null;
             last = null;
             loadedAt = 0;
@@ -558,15 +558,15 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     }
 
     /** A sideways row whose items start at the page's edge and scroll off the screen's. */
-    HomeTiles.Strip strip(LinearLayout s) {
-        HomeTiles.Strip st = tiles.strip(ui.edge(), 24);
+    LibraryTiles.Strip strip(LinearLayout s) {
+        LibraryTiles.Strip st = tiles.strip(ui.edge(), 24);
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         l.topMargin = ui.px(4);
         s.addView(st.scroll, l);
         return st;
     }
 
-    static String num(int n) { return HomeFeed.num(n); }
+    static String num(int n) { return LibraryFeed.num(n); }
 
     // ---- people playing (Home's row) --------------------------------------------------------------
 
@@ -584,7 +584,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             is.add(p.key());
             Long t = since.get(p.host + '|' + p.romId);
             if (t != null && p.since <= 0) p.since = t;
-            if (p.since <= 0 || HomeFeed.cachedDetail(p.romId) == null) missing.add(p);
+            if (p.since <= 0 || LibraryFeed.cachedDetail(p.romId) == null) missing.add(p);
         }
         d.playing.clear();
         d.playing.addAll(now);
@@ -597,8 +597,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     private void people(final Data d, final List<Playing> who) {
         final String base = d.base;
         Work.FEED.execute(() -> {
-            HomeFeed.since(base, who);
-            for (Playing p : who) HomeFeed.detail(base, p.romId);
+            LibraryFeed.since(base, who);
+            for (Playing p : who) LibraryFeed.detail(base, p.romId);
             runOnUiThread(() -> { if (data == d && tab == 0 && alive() && !loading) renderLater(); });
         });
     }
@@ -717,7 +717,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 }
                 if (d.needsSignIn) { signInNeeded(); return; }
                 needSignIn = false;
-                for (Library.Game g : d.played) HomeFeed.seen(g); // played again: its billboard facts are read anew
+                for (Library.Game g : d.played) LibraryFeed.seen(g); // played again: its billboard facts are read anew
                 loadedAt = System.currentTimeMillis();
                 loadedChanges = changesAsked;
                 boolean had = data != null;
@@ -741,7 +741,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                         final Data late = rows;
                         runOnUiThread(() -> {
                             if (late == null || data != d || !alive()) return;
-                            for (Library.Game g : late.played) HomeFeed.seen(g);
+                            for (Library.Game g : late.played) LibraryFeed.seen(g);
                             LibraryFetch.merge(d, late);
                             renderLater(); // where you are stays where you are
                         });
@@ -796,7 +796,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     /** What a refresh keeps from the last answer until its own arrives: the side rows, the browse counts, play-time starts. */
     private static void carry(Data d, Data old) {
         if (d.side == null) d.side = old.side;
-        if (old.side != null) for (Map.Entry<Integer, HomeFeed.Extra> e : old.side.extras.entrySet()) {
+        if (old.side != null) for (Map.Entry<Integer, LibraryFeed.Extra> e : old.side.extras.entrySet()) {
             if (!d.extras.containsKey(e.getKey())) d.extras.put(e.getKey(), e.getValue());
         }
         d.kinds.putAll(old.kinds);
@@ -817,24 +817,24 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (sideAsking) return;
         sideAsking = true;
         final String base = d.base;
-        final HomeFeed.Detail keepRandom = d.side == null ? null : d.side.random;
+        final LibraryFeed.Detail keepRandom = d.side == null ? null : d.side.random;
         new Thread(() -> {
             final Side s = new Side();
-            Future<List<HomeFeed.Rec>> recs = Work.FEED.submit(() -> HomeFeed.recommendations(base, 50));
-            Future<HomeFeed.Found> ann = Work.FEED.submit(() -> HomeFeed.anniversaries(base));
-            Future<HomeFeed.Detail> rnd = keepRandom != null ? null : Work.FEED.submit(() -> HomeFeed.random(base, null));
-            Future<int[]> stats = Work.FEED.submit(() -> HomeFeed.stats(base));
-            Future<HomeFeed.PlayedBy> pb = Work.FEED.submit(() -> HomeFeed.playedBy(base));
+            Future<List<LibraryFeed.Rec>> recs = Work.FEED.submit(() -> LibraryFeed.recommendations(base, 50));
+            Future<LibraryFeed.Found> ann = Work.FEED.submit(() -> LibraryFeed.anniversaries(base));
+            Future<LibraryFeed.Detail> rnd = keepRandom != null ? null : Work.FEED.submit(() -> LibraryFeed.random(base, null));
+            Future<int[]> stats = Work.FEED.submit(() -> LibraryFeed.stats(base));
+            Future<LibraryFeed.PlayedBy> pb = Work.FEED.submit(() -> LibraryFeed.playedBy(base));
             try { s.recs.addAll(recs.get(90, java.util.concurrent.TimeUnit.SECONDS)); } catch (Exception ignored) { }
             try {
-                HomeFeed.Found f = ann.get(90, java.util.concurrent.TimeUnit.SECONDS);
+                LibraryFeed.Found f = ann.get(90, java.util.concurrent.TimeUnit.SECONDS);
                 s.anniversaries.addAll(f.games);
                 s.extras.putAll(f.extras);
             } catch (Exception ignored) { }
             try { s.random = rnd == null ? keepRandom : rnd.get(60, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) { }
             try { s.stats = stats.get(60, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) { }
             try { s.playedBy = pb.get(90, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) { }
-            for (HomeFeed.Rec r : s.recs) if (r.extra != null) s.extras.put(r.game.id, r.extra);
+            for (LibraryFeed.Rec r : s.recs) if (r.extra != null) s.extras.put(r.game.id, r.extra);
             if (s.random != null && s.random.extra != null) s.extras.put(s.random.game.id, s.random.extra);
             runOnUiThread(() -> {
                 sideAsking = false;
@@ -856,10 +856,10 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 boolean also = now != null && now != d && now.serverId != null && now.serverId.equals(d.serverId);
                 for (Data t : also ? new Data[]{d, now} : new Data[]{d}) {
                     t.side = s;
-                    for (Map.Entry<Integer, HomeFeed.Extra> e : s.extras.entrySet()) {
-                        HomeFeed.Extra have = t.extras.get(e.getKey());
+                    for (Map.Entry<Integer, LibraryFeed.Extra> e : s.extras.entrySet()) {
+                        LibraryFeed.Extra have = t.extras.get(e.getKey());
                         if (have == null) t.extras.put(e.getKey(), e.getValue());
-                        else HomeFeed.fill(have, e.getValue());
+                        else LibraryFeed.fill(have, e.getValue());
                     }
                 }
                 if ((data == d || also) && (tab == 0 || tab == 1) && !loading) renderLater();

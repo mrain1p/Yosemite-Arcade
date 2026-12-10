@@ -649,7 +649,7 @@ public class HomeActivity extends TvActivity {
     private Addr addressRow(LinearLayout box, String label, int scheme, String hint) {
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ll.topMargin = Look.px(this, 14);
-        box.addView(Ui.text(this, label, 13, Ui.MUTED), ll);
+        box.addView(Ui.text(this, label, 13, Look.MUTED), ll);
         final Addr a = new Addr();
         a.which = scheme;
         LinearLayout row = new LinearLayout(this);
@@ -675,12 +675,12 @@ public class HomeActivity extends TvActivity {
     private void typeAddress() {
         LinearLayout box = Ui.dialogBox(this);
         box.addView(Ui.text(this, "Fill in one or both. At home Yosemite Arcade uses the home address whenever it answers. "
-                + "Without http:// or https:// it tries both.", 15, Ui.MUTED));
+                + "Without http:// or https:// it tries both.", 15, Look.MUTED));
         final Addr home = addressRow(box, "Home-network address", 0, "192.168.1.20:8080");
         final Addr away = addressRow(box, "Away address (on the internet)", 1, "romm.example.com");
         LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nl.topMargin = Look.px(this, 14);
-        box.addView(Ui.text(this, "Name (optional)", 13, Ui.MUTED), nl);
+        box.addView(Ui.text(this, "Name (optional)", 13, Look.MUTED), nl);
         final EditText name = Ui.input(this, "Like Living room or Yosemite", "");
         name.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
         box.addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

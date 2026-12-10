@@ -60,7 +60,7 @@ final class Who {
         Presence.forgetMe();
         QuickActions.forget(); // (and the favourites)
         ServerCheck.forget();
-        HomeFeed.forgetAll();
+        LibraryFeed.forgetAll();
         TogetherData.forget();
         PlayingWatch.forget();
         SearchFilters.forget();

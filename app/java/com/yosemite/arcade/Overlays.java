@@ -94,7 +94,7 @@ final class Overlays {
     static TextView badge(Activity a, FrameLayout root, TextView existing, String text) {
         TextView b = existing;
         if (b == null) {
-            b = Ui.text(a, "", 13, Ui.TEXT);
+            b = Ui.text(a, "", 13, Look.TEXT);
             b.setPadding(Look.dp(a, 14), Look.dp(a, 8), Look.dp(a, 14), Look.dp(a, 8));
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(Look.BADGE_BG);

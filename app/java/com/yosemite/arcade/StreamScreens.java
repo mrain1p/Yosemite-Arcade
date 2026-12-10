@@ -1265,7 +1265,7 @@ final class StreamScreens {
         java.util.Calendar now = java.util.Calendar.getInstance(), c = java.util.Calendar.getInstance();
         c.setTimeInMillis(t);
         String time = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(c.getTime());
-        int days = (int) HomeFeed.calendarDaysAgo(t);
+        int days = (int) LibraryFeed.calendarDaysAgo(t);
         if (days == 0) return "Today, " + time;
         if (days == 1) return (c.get(java.util.Calendar.HOUR_OF_DAY) >= 18 && now.get(java.util.Calendar.HOUR_OF_DAY) < 12
                 ? "Last night, " : "Yesterday, ") + time;

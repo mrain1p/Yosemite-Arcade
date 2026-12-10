@@ -28,7 +28,7 @@ final class LibraryCollections {
         for (LibraryActivity.Coll c : a.data.mine) if (c.smart) smart++;
         String hint = a.data.mine.isEmpty() ? "make one here" : LibraryActivity.num(a.data.mine.size()) + (smart > 0 ? " · " + smart + " smart" : "");
         a.title(s, a.tiles.head(Icons.I.BOOKMARKS, Look.LAVENDER, "Your collections", hint));
-        HomeTiles.Strip st = a.strip(s);
+        LibraryTiles.Strip st = a.strip(s);
         first = null;
         for (final LibraryActivity.Coll c : a.data.mine) {
             View t = a.tiles.collectionHero(c, () -> openColl(c), () -> collMenu(c));
@@ -57,10 +57,10 @@ final class LibraryCollections {
         cardLines.setOrientation(LinearLayout.VERTICAL);
         cardLines.setClipChildren(false);
         String[][] kinds = {{"collection", "Series"}, {"developer", "Developers"}, {"publisher", "Publishers"}, {"company", "Companies"}};
-        Icons.Icon[] icons = {HomeTiles.SERIES, HomeTiles.DEV, HomeTiles.PUB, HomeTiles.COMPANY};
+        Icons.Icon[] icons = {LibraryTiles.SERIES, LibraryTiles.DEV, LibraryTiles.PUB, LibraryTiles.COMPANY};
         for (int i = 0; i < kinds.length; i++) {
             final String[] k = kinds[i];
-            HomeFeed.Kind info = a.data.kinds.get(k[0]);
+            LibraryFeed.Kind info = a.data.kinds.get(k[0]);
             View c = a.tiles.browse(icons[i], k[1], info == null ? -1 : info.count, info == null ? null : info.names,
                     () -> a.startActivity(CollectionsActivity.of(a, k[0], k[1])));
             if (narrow && i > 0 && i % 2 == 0) {
@@ -90,7 +90,7 @@ final class LibraryCollections {
         int all = total == null ? items.size() : total;
         LinearLayout s = a.section(col, 20);
         a.title(s, a.tiles.head(icon, Look.LAVENDER, name, LibraryActivity.num(all)));
-        HomeTiles.Strip st = a.strip(s);
+        LibraryTiles.Strip st = a.strip(s);
         for (int i = 0; i < Math.min(max, items.size()); i++) {
             final LibraryActivity.Coll c = items.get(i);
             View t = "franchise".equals(type) ? a.tiles.franchise(c, () -> openColl(c), () -> collMenu(c))
@@ -129,8 +129,8 @@ final class LibraryCollections {
         d.kindsAsked = true;
         final String base = d.base;
         Work.FEED.execute(() -> {
-            final Map<String, HomeFeed.Kind> got = new HashMap<>();
-            for (String k : new String[]{"collection", "developer", "publisher", "company"}) got.put(k, HomeFeed.kind(base, k));
+            final Map<String, LibraryFeed.Kind> got = new HashMap<>();
+            for (String k : new String[]{"collection", "developer", "publisher", "company"}) got.put(k, LibraryFeed.kind(base, k));
             a.runOnUiThread(() -> {
                 if (!Ui.alive(a)) return;
                 d.kinds.putAll(got);

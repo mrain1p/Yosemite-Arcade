@@ -124,7 +124,7 @@ final class PagePhoneSignIn {
         LinearLayout c = PageBanner.card(a);
         c.setGravity(Gravity.CENTER_HORIZONTAL);
         c.setPadding(Look.dp(a, 20), Look.dp(a, 18), Look.dp(a, 20), Look.dp(a, 18));
-        TextView title = Ui.text(a, "Sign in from your phone", 20, Ui.TEXT);
+        TextView title = Ui.text(a, "Sign in from your phone", 20, Look.TEXT);
         title.setGravity(Gravity.CENTER);
         c.addView(title);
         ImageView qr = new ImageView(a);
@@ -135,7 +135,7 @@ final class PagePhoneSignIn {
         c.addView(qr, qrLp);
         TextView hint = Ui.text(a, Device.tv(a) ? "Scan with your phone's camera and enter your RomM login there.\n"
                 + "Or sign in on screen with the remote. Back hides this." : "Scan with another phone's camera and enter your RomM login there.\n"
-                + "Or sign in right here on the page. Back hides this.", 13, Ui.MUTED);
+                + "Or sign in right here on the page. Back hides this.", 13, Look.MUTED);
         hint.setGravity(Gravity.CENTER);
         c.addView(hint);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Look.dp(a, 300), ViewGroup.LayoutParams.WRAP_CONTENT,

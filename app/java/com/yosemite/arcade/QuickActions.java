@@ -185,7 +185,7 @@ final class QuickActions {
                     if (name.isEmpty()) { Toasts.show(a, "Give it a name first.", Toasts.WARN); return; }
                     Work.NET.execute(() -> {
                         String b = Library.base(s);
-                        RommApi.Reply r = b == null ? null : HomeFeed.makeCollection(b, name);
+                        RommApi.Reply r = b == null ? null : LibraryFeed.makeCollection(b, name);
                         JSONObject made = r != null && r.ok() ? r.json() : null;
                         int id = made == null ? 0 : made.optInt("id");
                         RommApi.Reply add = id > 0 && romId > 0 ? Library.send(s, "POST", "/api/collections/" + id + "/roms", "{\"rom_ids\":[" + romId + "]}") : null;

@@ -11,7 +11,7 @@ import java.util.Map;
  *     maker).</li>
  * <li>hue: its colour on the boards, in degrees (a console's page and grid, GamesActivity; others from the name,
  *     BrowseUi.nameHue).</li>
- * <li>tile: one of HomeTiles.HUES for its art tiles (Home, Consoles; others by the name's hash). Two colours for one
+ * <li>tile: one of LibraryTiles.HUES for its art tiles (Home, Consoles; others by the name's hash). Two colours for one
  *     console, the board's and the tiles' palette: kept as they were drawn, not made one (a change players would
  *     see).</li>
  * <li>web: RomM plays it in the browser (EmulatorJS; RomM 5.4.1 frontend/src/utils _EJS_CORES_MAP, not served by its
@@ -173,7 +173,7 @@ final class Consoles {
     /** The board's hue in degrees, or -1. */
     static int hue(String slug) { Row r = of(slug); return r == null ? -1 : r.hue; }
 
-    /** The tile palette's index (HomeTiles.HUES), or -1. */
+    /** The tile palette's index (LibraryTiles.HUES), or -1. */
     static int tile(String slug) { Row r = of(slug); return r == null ? -1 : r.tile; }
 
     /** RomM plays it in the browser (EmulatorJS). */

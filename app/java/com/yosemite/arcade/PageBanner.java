@@ -43,7 +43,7 @@ final class PageBanner {
 
     void showStatus(String text) {
         hideStatus();
-        TextView t = Ui.text(a, text, 20, Ui.MUTED);
+        TextView t = Ui.text(a, text, 20, Look.MUTED);
         t.setGravity(Gravity.CENTER);
         status = t;
         root.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -62,7 +62,7 @@ final class PageBanner {
         LinearLayout card = card(a);
         card.addView(Ui.title(a, title));
         String where = base == null ? "" : Romm.shortForm(base);
-        card.addView(Ui.text(a, where + (detail == null || detail.isEmpty() ? "" : "\n" + detail), 15, Ui.MUTED));
+        card.addView(Ui.text(a, where + (detail == null || detail.isEmpty() ? "" : "\n" + detail), 15, Look.MUTED));
         View spacer = new View(a);
         card.addView(spacer, new LinearLayout.LayoutParams(1, Look.dp(a, 16)));
         TextView retry = Ui.button(a, "Try again", v -> host.connect(null));
