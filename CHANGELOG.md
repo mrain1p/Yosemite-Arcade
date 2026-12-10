@@ -2,6 +2,10 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.60 (2026-12-10)
+
+**Talk in the party room from anywhere.** Voice and cameras on the party page, before a game and between games, now connect between people in different homes on any RomM server, with nothing for the server's owner to set up. Before, a server that set no call helpers (RomM's default) only connected people on the same Wi-Fi. Someone on mobile data may still not connect there; once the game starts, voice and cameras go through the game and work everywhere.
+
 ## 0.27.59 (2026-12-10)
 
 **More room on a TV.** The space kept clear along a TV's edges (so a TV that zooms the picture doesn't cut anything off) is no longer added on top of a screen's own margins. Every page shows a little more above the button hints, and the game menu's rows line up with the rest of the app. Camera tiles still stay well clear of the screen's edge.

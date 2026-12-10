@@ -195,7 +195,8 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   live and never stored. So a room cannot hold mail for someone who is away; only a member that stays in
   the room can. (Read from RomM `master`, 2026-12-06, `backend/handler/netplay_handler.py` and
   `backend/endpoints/sockets/netplay.py`; not tested on this server's version.)
-- `GET /api/config`: `EJS_NETPLAY_ICE_SERVERS` (used for party calls).
+- `GET /api/config`: `EJS_NETPLAY_ICE_SERVERS` (used for party calls). RomM's default is an empty list
+  (`emulatorjs.netplay.ice_servers`, `config_manager.py`, read in 5.5); then `PartyCall` uses public STUN (`PUBLIC_ICE`).
 
 ## The website (v2 UI), for the WebView layer
 
