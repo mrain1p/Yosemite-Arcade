@@ -2,6 +2,14 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.55 (2026-12-10)
+
+**The phone's controller settings do what they say.** Held upright, **Size** now really makes the buttons bigger or smaller, also on a near-square screen like an open Fold. **Height: High** lifts the controls without leaving an empty strip under the controller. **Spread** has a new **Medium** step between Wide and Close; Auto and your current choice stay as they were.
+
+**No false "didn't confirm the save" on Switch.** Switch, 3DS, Wii U and PS Vita keep their progress in the game's own save, not a save state, so Save and quit no longer warns every time. The app checks that the save reached your server and only speaks up if it didn't.
+
+**Smaller fixes.** Video calls use less of the phone's battery: the camera no longer checks for new pictures a hundred times a second. The page layer for in-browser games only watches the game while one is open. Moving the mouse wheel on a phone's touch pad reaches the game on every path. Plenty of tidying inside the app.
+
 ## 0.27.54 (2026-12-10)
 
 **Got an invite to a friend's server?** On a phone or tablet, press **I have an invite** on the first screen, or **Use an invite** in Settings › Server & sign-in › Add a server, or share the message to Yosemite Arcade. It shows the server's address large before anything is saved (only add servers from people you know), then you sign in. New there? **Make my account** opens the invite in your browser first. A server you already have is used as it is, and one you have under its home address only is asked about.
