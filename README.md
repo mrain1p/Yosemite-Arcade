@@ -72,8 +72,8 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   for the console you are playing: a Genesis pad for Genesis, an N64 pad for N64, close to fifty layouts
   in all. Nothing to install, any phone with a browser. It vibrates for its own player, holds its D-pad,
   and works the TV's menus between games too.
-- **More than buttons.** Home computers get the phone's keyboard and a mouse; DS and 3DS games get the
-  touch screen. The phone shows the game's cover and the party chat, and has **Mic and Camera buttons**,
+- **More than buttons.** Home computers get the phone's keyboard and a mouse; DS, 3DS and Switch games get
+  the touch screen. The phone shows the game's cover and the party chat, and has **Mic and Camera buttons**,
   so someone playing on a phone can talk and be seen without installing anything
   ([needs the phone page on your server](#the-phone-page-on-your-server)).
 - **Phone mode: play on the phone itself.** Install the app on an Android phone or tablet and it becomes
