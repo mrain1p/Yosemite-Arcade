@@ -200,7 +200,7 @@ final class PageGameMenu {
 
     private void playersScreen() {
         host.closeAll();
-        a.startActivity(new Intent(a, PlayersActivity.class));
+        a.startActivity(SettingsActivity.players(a));
     }
 
     /**

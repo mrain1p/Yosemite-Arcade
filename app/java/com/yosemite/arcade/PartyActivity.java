@@ -903,7 +903,7 @@ public class PartyActivity extends TvActivity {
         int color = Look.SEATS[seat % 4];
         final boolean here = whose.equalsIgnoreCase(Hangout.me());
         TogetherUi.Card c = TogetherUi.card(ui, tileW, tileH, 22, TogetherUi.cardFace(ui, 22), () -> {
-            if (here) startActivity(new android.content.Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "players"));
+            if (here) startActivity(SettingsActivity.players(this));
             else memberMenu(whose, false); // someone else's phone: its TV's person is who you can reach
         });
         LinearLayout col = new LinearLayout(this);

@@ -196,7 +196,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             @Override public void closeAll() { MainActivity.this.closeAll(); }
             @Override public void library() { closeAll(); goHome(); }
             @Override public void settings() { closeAll(); goSettings(); }
-            @Override public void players() { closeAll(); startActivity(new Intent(MainActivity.this, PlayersActivity.class)); }
+            @Override public void players() { closeAll(); startActivity(SettingsActivity.players(MainActivity.this)); }
             @Override public void settingChanged() { life.settingChanged(); }
             @Override public boolean inGame() { return PageRoutes.isGame(currentUrl); }
         });

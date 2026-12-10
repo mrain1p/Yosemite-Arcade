@@ -477,7 +477,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 ### Settings and tools
 - `ArcadeApp`: the process's first class. While Debug mode is on, Android logs main-thread network, unclosed
   streams and leaked screens (`adb logcat -s StrictMode`); log only.
-- `SettingsActivity` is the frame (rail, keys, focus, rebuilding a section); each section is a page of its own
+- `SettingsActivity` is the frame (rail, keys, focus, rebuilding a section; opened on a section by `EXTRA_SECTION`, Players &
+  controllers by `SettingsActivity.players`); each section is a page of its own
   (`SettingsPage`): `SettingsServer`, `SettingsHome`, `SettingsPlayers`, `SettingsStreaming`, `SettingsWeb`,
   `SettingsAbout`. A page builds its rows with `SettingsKit`, never by hand. `ServerCheck`: the server in use's
   check. `NetState`: the device's network, and the one ladder for a Wi-Fi signal and band.
