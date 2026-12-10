@@ -346,9 +346,11 @@ public class GameActivity extends TvActivity {
                 + " runs it there, picture and sound come to " + Device.here(this)
                 + (Device.tv(this) ? ", your controller goes back." : ", your controls go back.");
         if (onTv()) return "Plays on " + Device.here(this) + ": the game runs right here in RomM's browser player, nothing is streamed.";
-        if (Library.playsOnTv(slug())) return "This console is too big for " + Device.here(this) + "'s browser, and your server doesn't stream it.";
+        String server = Store.Server.inSentence(store.active());
+        String hint = Library.streamsNothing() ? How.noStreamsHint(server) : "";
+        if (Library.playsOnTv(slug())) return "This console is too big for " + Device.here(this) + "'s browser, and your server doesn't stream it." + hint;
         return (Device.tv(this) ? "This console doesn't play on a TV yet:" : "This console doesn't play here yet:")
-                + " your server doesn't stream it and there's no browser player for it.";
+                + " your server doesn't stream it and there's no browser player for it." + hint;
     }
 
     // ---- page ---------------------------------------------------------------------------------------

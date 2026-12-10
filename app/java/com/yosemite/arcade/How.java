@@ -53,6 +53,16 @@ enum How {
         }
     }
 
+    /**
+     * Said after "can't play" when the server streams no console at all: that's set up on the server, not in this app.
+     * Points at RomM's own documentation, the one place that explains its streaming.
+     */
+    static String noStreamsHint(String server) {
+        return " " + Character.toUpperCase(server.charAt(0)) + server.substring(1)
+                + " doesn't stream any consoles yet. Streaming is set up on the server, with RomM's game streaming"
+                + " (docs.romm.app); then the bigger consoles play here too.";
+    }
+
     /** The same as one line ("Streams from your server with Dolphin", "Plays on this TV"); null when not known. */
     String line(String here, String server, String emu) {
         String[] p = parts(here, server, emu);

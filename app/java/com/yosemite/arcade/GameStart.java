@@ -50,7 +50,7 @@ final class GameStart {
             label = "Can't play here";
             sub = null;
             role = LibraryUi.SECONDARY;
-            go = () -> Toasts.show(a, a.howLine(), Toasts.INFO, 3500);
+            go = () -> Toasts.show(a, a.howLine(), Toasts.INFO, Library.streamsNothing() ? 8000 : 3500); // (the no-streams hint is longer)
         }
         TextView b = a.ui.button(role, label, st || tv ? Icons.I.PLAY : Icons.I.LOCK, LibraryUi.S_76, go);
         playWords(b, label, sub);

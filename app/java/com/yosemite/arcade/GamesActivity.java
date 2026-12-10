@@ -536,6 +536,7 @@ public class GamesActivity extends TvActivity {
         } else if (h == How.NOWHERE) {
             sb.append("Nothing here can play these games yet: no stream on your server and no player on ")
                     .append(Device.here(this)).append(".");
+            if (Library.streamsNothing()) sb.append(How.noStreamsHint(Store.Server.inSentence(store.active())));
         }
         return sb.toString();
     }
