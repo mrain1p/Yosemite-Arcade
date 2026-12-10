@@ -39,9 +39,8 @@ final class ChatStore {
         if (c == null || Device.tv(c)) return null;
         Store.Server s = new Store(c).active();
         if (s == null || s.id == null) return null;
-        Profiles.Profile p = Profiles.active(c);
-        String me = p != null && p.name != null && !p.name.isEmpty() ? p.name : Hangout.me();
-        if (me == null || me.isEmpty()) return null;
+        String me = Profiles.myName(c);
+        if (me.isEmpty()) return null;
         return s.id + "|" + me.toLowerCase(Locale.ROOT);
     }
 

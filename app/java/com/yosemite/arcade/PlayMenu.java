@@ -66,6 +66,11 @@ final class PlayMenu extends FrameLayout {
     private View firstRow;
     private boolean closed;
     Runnable onClose;
+    /**
+     * The sidebar is in front again (Back closed the last panel). What it shows may have changed under the panel (who
+     * is here: a change is drawn only while no panel covers it), so its owner looks again. The focus is in place.
+     */
+    Runnable onSide;
     /** The sidebar's name, as a panel's crumb and its Back hint say it ("‹ Game menu"). */
     String home = "Game menu";
 
@@ -687,6 +692,7 @@ final class PlayMenu extends FrameLayout {
         }
         View back = p.opener != null && p.opener.isShown() ? p.opener : firstRow;
         if (back != null) back.requestFocus();
+        if (stack.isEmpty() && onSide != null) onSide.run();
         return true;
     }
 

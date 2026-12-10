@@ -2964,6 +2964,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         // a phone or tablet held upright: the menu is a sheet in the controller's place, the picture above it
         if (Device.touch(this) && root.getHeight() > root.getWidth()) m.sheet(menuHeight());
         m.onClose = () -> { if (panel == m) panel = null; statsShown(); panels.rowsGone(); micRow = null; camRow = null; pads.setSuspended(false); root.requestFocus(); placePicture(); };
+        m.onSide = this::peopleChanged; // (back from Add player: a phone took the seat meanwhile)
         return m;
     }
 

@@ -101,6 +101,23 @@ final class Profiles {
         return null;
     }
 
+    /**
+     * This device's person on the server in use, by account name, as others see it: the person in use (their profile,
+     * kept on the device: known at once, before any connection), else the name the hangout came in under; "" when
+     * neither is known yet. One answer for whatever names us: a phone as a controller (PadActivity), a phone's chat
+     * history (ChatStore.who). A controller phone opened from a code once said "Phone": the hangout wasn't in yet.
+     */
+    static String myName(Context c) {
+        Profile p = c == null ? null : active(c);
+        return nameOf(p == null ? null : p.name, Hangout.me());
+    }
+
+    /** myName's choice, plain: the profile's name, else the hangout's, else "". */
+    static String nameOf(String profile, String hangout) {
+        if (profile != null && !profile.trim().isEmpty()) return profile.trim();
+        return hangout == null ? "" : hangout.trim();
+    }
+
     /** Each person's own colour on this TV: by their place in the list, so two people never share one. */
     static int colour(Context c, Profile p) {
         List<Profile> l = list(c);

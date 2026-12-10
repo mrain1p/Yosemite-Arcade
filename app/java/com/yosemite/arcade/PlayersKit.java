@@ -101,6 +101,15 @@ final class PlayersKit {
      */
     boolean joined(int seat, String name, boolean rejoined, PlayMenu.Kind... closes) {
         h.notice("Player " + seat + (rejoined ? " is back" : " joined") + "  ·  " + name);
+        return seatTaken(closes);
+    }
+
+    /**
+     * A seat was taken where the room says so itself (a phone or person on a seat of their own in the stream room:
+     * the room's own line names them): only the menu waiting on one of `closes` goes, back to the game. True when it
+     * closed.
+     */
+    boolean seatTaken(PlayMenu.Kind... closes) {
         PlayMenu m = h.menu();
         if (m == null || !m.topIs(closes)) return false;
         h.backToGame();
