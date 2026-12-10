@@ -222,6 +222,14 @@ final class GameMore {
             });
             return;
         }
+        if (s.failed) { // not kept: picking the row again asks again, and a failed read is never shown as "none"
+            a.shelves.remove(tab[1]);
+            moreHint.setText(tab[2]);
+            TextView none = a.ui.text("Your server didn't answer. Pick this row again to try once more.", 19, LibraryUi.MUTED, 400);
+            none.setPadding(a.in, a.ui.px(20), 0, a.ui.px(20));
+            moreItems.addView(none);
+            return;
+        }
         int total = s.total > 0 ? Math.max(0, s.total - 1) : s.games.size(); // not counting this game
         moreHint.setText(tab[2] + " · " + LibraryUi.games(total));
         if (s.games.isEmpty()) {

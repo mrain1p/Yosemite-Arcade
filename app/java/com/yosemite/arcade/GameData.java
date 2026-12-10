@@ -272,12 +272,15 @@ final class GameData {
     static final class Shelf {
         final List<Library.Game> games = new ArrayList<>();
         int total = -1;
+        /** RomM didn't answer: not "no games" (GameMore asks again the next time the row is picked). */
+        boolean failed;
     }
 
     static Shelf shelf(String base, String filter, int skipId) {
         Shelf s = new Shelf();
         String url = base + "/api/roms?" + filter + "&" + Library.GROUPED + "&limit=9&offset=0&order_by=name&order_dir=asc";
         String body = Library.get(url);
+        s.failed = body == null;
         s.games.addAll(parseList(body, url, skipId, 8));
         s.total = total(body);
         return s;

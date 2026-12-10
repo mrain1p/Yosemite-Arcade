@@ -386,6 +386,13 @@ final class PartyCall {
         layoutCards();
     }
 
+    /** The screen the call is on set its page again (TvActivity.setContentView), which took the call's view off: back on. */
+    static void replaced(Activity a) {
+        WebView w = web;
+        if (w == null || a != on || w.getParent() != null) return;
+        place(a);
+    }
+
     /** A screen of ours that turns was turned (TvActivity.onResize): the floating strip is placed again for its form. */
     static void resized(Activity a) {
         WebView w = web;
