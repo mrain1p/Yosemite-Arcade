@@ -49,17 +49,36 @@ public class SignInActivity extends TvActivity {
     private LinearLayout sect;
     private TextView code, status, step2, note;
     private ImageView qr;
-    private String deviceCode;
+    private String deviceCode;  // CODE: the code RomM gave (null while it is asked for)
     private long expiresAt;
     private int intervalMs = 5000;
-    private boolean done, setup;
+    private boolean setup;
     /** New code was pressed: say the new code in a toast once it's here. */
     private boolean announce;
     /** What the server allows: passwords (phone page, typing on the TV), its own single sign-on. */
     private boolean passwords = true, oidc;
-    private PhoneLogin phone;
-    /** "phone", "code" or "typing": the screen showing. */
-    private String mode;
+    private PhoneLogin phone;   // PHONE: the page another phone signs in on
+
+    /**
+     * The screen showing. Each way's own state lives only while its mode does (PHONE: phone; CODE: code, deviceCode and
+     * the timers on main), and leave() ends it. SIGNED_IN is the last: nothing replaces "Signed in" (a key pressed
+     * meanwhile must not drop the screen's close, SI-D2); the code's timers stop and the screen closes itself.
+     */
+    private enum Mode { NONE, PHONE, CODE, TYPING, SIGNED_IN }
+    private Mode mode = Mode.NONE;
+
+    /**
+     * Leaves the way showing for another: its phone page stops, its code and timers go. False once signed in: then
+     * nothing may change the screen.
+     */
+    private boolean leave() {
+        if (mode == Mode.SIGNED_IN) return false;
+        main.removeCallbacksAndMessages(null);
+        deviceCode = null;
+        code = null;
+        stopPhone();
+        return true;
+    }
     /** The screen's two columns, its heading and its row of buttons (placed again when the phone turns). */
     private LinearLayout left, right, btnRow;
     private TextView heading;
@@ -189,7 +208,7 @@ public class SignInActivity extends TvActivity {
         rl.leftMargin = n ? 0 : t.px(56);
         rl.topMargin = n ? t.px(40) : 0;
         right.setLayoutParams(rl);
-        right.setVisibility("typing".equals(mode) ? View.GONE : View.VISIBLE);
+        right.setVisibility(mode == Mode.TYPING ? View.GONE : View.VISIBLE);
         LinearLayout.LayoutParams ql = (LinearLayout.LayoutParams) qr.getLayoutParams();
         ql.width = ql.height = t.px(n ? 300 : 390);
         qr.setLayoutParams(ql);
@@ -279,11 +298,9 @@ public class SignInActivity extends TvActivity {
 
     /** The phone page and its QR; false when this TV has no home-network address to serve it on. */
     private boolean showPhone() {
-        if (done) return true; // (signed in: nothing to show, and no "not on a home network" either)
-        stopCode();
-        stopPhone();
+        if (mode == Mode.SIGNED_IN) return true; // (nothing to show, and no "not on a home network" either)
         final PhoneLogin[] self = new PhoneLogin[1];
-        phone = self[0] = new PhoneLogin(this, new PhoneLogin.Handler() {
+        PhoneLogin fresh = self[0] = new PhoneLogin(this, new PhoneLogin.Handler() {
             @Override public String signIn(String user, String pass) {
                 return PasswordSignIn.signIn(SignInActivity.this, store.active(), user, pass);
             }
@@ -292,16 +309,18 @@ public class SignInActivity extends TvActivity {
             }
             @Override public void onExpired(boolean timedOut) {
                 main.post(() -> {
-                    if (phone != self[0] || !alive() || done) return;
+                    if (phone != self[0] || !alive() || mode == Mode.SIGNED_IN) return;
                     showPhone(); // a fresh link, never a dead QR on screen
                     if (!timedOut) setStatus("Too many tries with the wrong password. Scan the new code to try again.", Look.RED);
                 });
             }
         });
-        phone.setServerName(serverName());
-        String link = phone.start();
-        if (link == null) { phone = null; return false; }
-        mode = "phone";
+        fresh.setServerName(serverName());
+        String link = fresh.start();
+        if (link == null) return false; // (no home network: the way showing stays, its code still running)
+        leave();
+        phone = fresh;
+        mode = Mode.PHONE;
         boolean tv = Device.tv(this);
         LinearLayout left = columns(tv ? "Sign in with your phone" : "Sign in with another phone",
                 tv ? "Scan this code with your phone's camera" : "Scan this code with that phone's camera",
@@ -339,10 +358,8 @@ public class SignInActivity extends TvActivity {
      * phone. The page for another phone isn't served until that is picked.
      */
     private void showTyping() {
-        if (done) return; // signed in already: a key pressed meanwhile must not drop the screen's close (SI-D2)
-        stopCode();
-        stopPhone();
-        mode = "typing";
+        if (!leave()) return;
+        mode = Mode.TYPING;
         LinearLayout left = columns("Type your RomM username and password");
         int in = t.ui.inset();
         userField = field("Username", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, EditorInfo.IME_ACTION_NEXT);
@@ -404,14 +421,14 @@ public class SignInActivity extends TvActivity {
     }
 
     private void typed(final String user, final String pass) {
-        if (done) return;
+        if (mode == Mode.SIGNED_IN) return;
         if (user.isEmpty() || pass.isEmpty()) { Toasts.show(this, "Type both your username and password", Toasts.WARN); return; }
         final Store.Server s = store.active();
         setStatus("Signing in…", Look.MUTED);
         Work.NET.execute(() -> {
             final String r = PasswordSignIn.signIn(this, s, user, pass);
             runOnUiThread(() -> {
-                if (!alive() || done) return;
+                if (!alive() || mode == Mode.SIGNED_IN) return;
                 if ("ok".equals(r)) { stopPhone(); signedIn(s, null); return; }
                 String why = "denied".equals(r) ? "Wrong username or password." : "Couldn't sign in (" + r.substring(r.indexOf(':') + 1) + ").";
                 setStatus(why, Look.RED);
@@ -423,9 +440,8 @@ public class SignInActivity extends TvActivity {
     // ---- approve with a code ----------------------------------------------------------------------------
 
     private void showCode() {
-        if (done) return;
-        stopPhone();
-        mode = "code";
+        if (!leave()) return;
+        mode = Mode.CODE;
         boolean tv = Device.tv(this);
         LinearLayout left = columns(tv ? "Approve this TV from your phone" : "Approve " + Device.here(this) + " with a code",
                 tv ? "Open RomM on a phone or computer where you're signed in" : "Open RomM on another phone or a computer where you're signed in",
@@ -449,14 +465,9 @@ public class SignInActivity extends TvActivity {
         newCode();
     }
 
-    private void stopCode() {
-        main.removeCallbacksAndMessages(null);
-        deviceCode = null;
-        code = null;
-    }
-
+    /** A code (again) for the code screen: its timers and the old code go first. */
     private void newCode() {
-        if (done) return;
+        if (mode != Mode.CODE) return;
         main.removeCallbacksAndMessages(null);
         deviceCode = null;
         if (code == null) return;
@@ -473,7 +484,7 @@ public class SignInActivity extends TvActivity {
             final RommApi.Reply got = r;
             final String base = b;
             runOnUiThread(() -> {
-                if (!alive() || !"code".equals(mode) || code == null) return;
+                if (!alive() || mode != Mode.CODE || code == null) return;
                 boolean say = announce;
                 announce = false;
                 if (got == null || !got.ok()) {
@@ -506,7 +517,7 @@ public class SignInActivity extends TvActivity {
     private final Runnable ticker = this::tick;
 
     private void tick() {
-        if (done || deviceCode == null) return;
+        if (mode != Mode.CODE || deviceCode == null) return;
         long left = Math.max(0, expiresAt - System.currentTimeMillis()) / 1000;
         setStatus(String.format(java.util.Locale.US, "Good for %d:%02d more. Yosemite Arcade signs in by itself once you approve.",
                 left / 60, left % 60), Look.MUTED);
@@ -515,7 +526,7 @@ public class SignInActivity extends TvActivity {
     }
 
     private void poll() {
-        if (done || deviceCode == null || !alive()) return;
+        if (mode != Mode.CODE || deviceCode == null || !alive()) return;
         if (System.currentTimeMillis() > expiresAt) { newCode(); return; }
         final String dc = deviceCode;
         final Store.Server s = store.active();
@@ -524,7 +535,7 @@ public class SignInActivity extends TvActivity {
             RommApi.Reply r = b == null ? null
                     : RommApi.call("POST", b + "/api/auth/device/token", "{\"device_code\":\"" + dc + "\"}");
             runOnUiThread(() -> {
-                if (!alive() || done || !dc.equals(deviceCode)) return;
+                if (!alive() || mode != Mode.CODE || !dc.equals(deviceCode)) return;
                 if (r != null && r.ok() && !r.json().optString("access_token").isEmpty()) {
                     signedIn(s, r.json().optString("access_token"));
                     return;
@@ -546,8 +557,8 @@ public class SignInActivity extends TvActivity {
 
     /** token: from the code; null after a password sign-in (PasswordSignIn already kept what RomM gave). */
     private void signedIn(Store.Server s, String token) {
-        if (done || s == null) return;
-        done = true;
+        if (s == null || mode == Mode.SIGNED_IN) return;
+        mode = Mode.SIGNED_IN; // (the phone page, if any, stays until the screen goes: it tells its phone it worked)
         main.removeCallbacksAndMessages(null);
         if (token != null) {
             Auth.replace(this, s, Auth.SignIn.token(token)); // (SI-D13)

@@ -95,14 +95,14 @@ final class Overlays {
         TextView b = existing;
         if (b == null) {
             b = Ui.text(a, "", 13, Ui.TEXT);
-            b.setPadding(Ui.dp(a, 14), Ui.dp(a, 8), Ui.dp(a, 14), Ui.dp(a, 8));
+            b.setPadding(Look.dp(a, 14), Look.dp(a, 8), Look.dp(a, 14), Look.dp(a, 8));
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(Look.BADGE_BG);
-            bg.setCornerRadius(Ui.dp(a, 12));
+            bg.setCornerRadius(Look.dp(a, 12));
             b.setBackground(bg);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-            lp.setMargins(0, Math.max(Ui.dp(a, 20), Look.px(a, Look.safeY(a, 0))), Math.max(Ui.dp(a, 24), Look.px(a, Look.safeX(a, 0))), 0);
+            lp.setMargins(0, Math.max(Look.dp(a, 20), Look.px(a, Look.safeY(a, 0))), Math.max(Look.dp(a, 24), Look.px(a, Look.safeX(a, 0))), 0);
             root.addView(b, lp);
         }
         b.setText(text);

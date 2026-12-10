@@ -62,7 +62,7 @@ final class Updates {
         if (now - store.lastUpdateCheck() < CHECK_EVERY_MS || now < store.updateRetryAt()) return;
         // (the time of the next try, not of a check: "last checked" only ever names a check that got an answer)
         store.setUpdateRetryAt(now + 2 * 60 * 60 * 1000L); // also keeps two screens from both asking
-        new Thread(() -> {
+        Work.NET.execute(() -> {
             Result r = check();
             if (r.error != null) return; // offline or GitHub unreachable: no message, ask again in two hours
             store.setLastUpdateCheck(System.currentTimeMillis());
@@ -74,7 +74,7 @@ final class Updates {
                 Toasts.show(a, "Yosemite Arcade " + r.latest + " is out. Get it in Settings, Updates & about.", Toasts.INFO, 6000);
                 if (found != null) found.run();
             });
-        }, "arcade-updates").start();
+        });
     }
 
     static final String REPO = "mrain1p/Yosemite-Arcade";
@@ -98,7 +98,7 @@ final class Updates {
     static void tidy(final android.content.Context c) {
         final java.io.File dir = new java.io.File(c.getCacheDir(), "updates");
         if (downloading || !dir.exists()) return;
-        new Thread(() -> {
+        Work.DISK.execute(() -> {
             java.io.File[] files = dir.listFiles();
             if (files != null) for (java.io.File f : files) {
                 boolean stale = System.currentTimeMillis() - f.lastModified() > CHECK_EVERY_MS;
@@ -113,7 +113,7 @@ final class Updates {
                 }
                 if (stale && !downloading) f.delete();
             }
-        }, "arcade-update-tidy").start();
+        });
     }
 
     /** A release's notes as plain lines: no markdown marks, no checksum line. */

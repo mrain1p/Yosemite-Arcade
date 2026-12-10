@@ -570,8 +570,8 @@ public class HomeActivity extends TvActivity {
     /** In the background: the server's name on the network ("RomM on Yosemite") and how many consoles it has. */
     private void describe(final Choice c) {
         final Romm.Probe p = c.probe;
-        // a thread of its own: a reverse name lookup can take seconds and mustn't hold up the shared workers
-        new Thread(() -> {
+        // a reverse name lookup can take seconds: the slow pool, never NET's queue
+        Work.SLOW.execute(() -> {
             String host = hostName(p.base);
             int consoles = consoleCount(p.base);
             runOnUiThread(() -> {
@@ -586,7 +586,7 @@ public class HomeActivity extends TvActivity {
                     c.subView.setText(c.sub);
                 }
             });
-        }, "arcade-describe").start();
+        });
     }
 
     /** The name the network gives the server's address (Yosemite), or null when it has none. */
@@ -713,7 +713,7 @@ public class HomeActivity extends TvActivity {
         }
         final Dlg wait = Ui.dialog(this, "Checking…").setMessage(Romm.clean((home != null ? home : away)[0]))
                 .setCancelable(false).show();
-        new Thread(() -> {
+        Work.SOON.execute(() -> { // (what a press asks, as the server form in Settings)
             final ServerForm.Result hr = check(home), ar = check(away);
             runOnUiThread(() -> {
                 if (!alive()) return;
@@ -729,7 +729,7 @@ public class HomeActivity extends TvActivity {
                 }
                 typed(hr, ar, name == null ? "" : name.trim());
             });
-        }, "arcade-check").start();
+        });
     }
 
     /** A checked address: the row it matches (found or saved) gets it, or a new row is added. */

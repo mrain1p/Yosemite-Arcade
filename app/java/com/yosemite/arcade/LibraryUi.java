@@ -36,8 +36,6 @@ final class LibraryUi {
     // the old names, now the redesign's palette (Look)
     static final int BG = Look.PAGE, CARD = Look.CARD, CHIP = Look.RAISED, KEY = Look.KEY, TEXT = Look.TEXT,
             SOFT = Look.SOFT, MUTED = Look.MUTED, DIM = Look.DIM, GREEN = Look.GREEN, DARK_TEXT = Look.PAGE_DARK_TEXT;
-    // follow the accent colour setting (Look.applyAccent keeps them in step)
-    static int EYEBROW = Look.LAVENDER, ACCENT = Look.ACCENT;
 
     /** A radius that makes any rectangle a pill (drawables clamp it to half the height). */
     static final float PILL = 999;
@@ -608,7 +606,7 @@ final class LibraryUi {
             b.badge.setGravity(Gravity.CENTER);
             b.badge.setSingleLine(true);
             int ring = px(3);
-            LayerDrawable bg = new LayerDrawable(new Drawable[]{round(Look.PAGE, 14), round(ACCENT, 11)});
+            LayerDrawable bg = new LayerDrawable(new Drawable[]{round(Look.PAGE, 14), round(Look.ACCENT, 11)});
             bg.setLayerInset(1, ring, ring, ring, ring);
             b.badge.setBackground(bg);
             b.badge.setPadding(px(6) + ring, 0, px(6) + ring, 0);
