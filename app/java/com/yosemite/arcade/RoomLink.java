@@ -31,6 +31,14 @@ final class RoomLink implements SelkiesSocket.Listener {
         default boolean padHasKeys() { return false; }
         /** Host only: the 1-based player slots guests hold now (any thread). */
         default void guestSlots(java.util.Set<Integer> slots) { }
+        /** Host only: the game's most players (0: not known); a guest is given no slot past it (any thread). */
+        default int mostPlayers() { return 0; }
+        /** Host only: a guest's device was given one more player seat (name, slot 1-based). On the main thread. */
+        default void guestAdded(String name, int slot) { }
+        /** Guest only: the host has no seat for one more player here (every slot held, or the game takes no more). Any thread. */
+        default void seatRefused() { }
+        /** Guest only: someone in the room gave a seat up (left, or gave one back): a player here waiting may ask again. Any thread. */
+        default void seatsFreed() { }
         /** Who's in the room by media id (their voice / camera frames carry it). Any thread. */
         default void mediaPeople(Map<String, RoomMedia.Person> people) { }
         /**
@@ -126,6 +134,8 @@ final class RoomLink implements SelkiesSocket.Listener {
     private volatile String hostMedia = ""; // the controller's (the host's) media id, once the list shows it
     private final Map<String, String> online = new HashMap<>(); // publicId -> name, people seen online
     private final Map<String, String> roles = new HashMap<>();  // publicId -> "player" / "watching"
+    private final Map<String, java.util.List<Integer>> seatsOf = new HashMap<>(); // publicId -> the player slots it holds
+    private int seatsHeld = -1; // a guest: how many player slots the room's list showed last (fewer: one came free)
     private final java.util.Set<String> seated = new java.util.HashSet<>(); // guests we already gave a slot
     // What Yosemite Arcade's phone page asked for (publicId -> 1 talk only, 2 a controller), sent as a 1-2 px
     // "screen size" (client_resolution) since the room has no message for it. Other guests (the stream
@@ -223,11 +233,26 @@ final class RoomLink implements SelkiesSocket.Listener {
     /** What goes after "&tv=" in this TV's own phone links. */
     static String localKey() { return String.valueOf(LOCAL); }
 
-    /** People in the room besides this TV: "name · player" / "name · watching". */
+    /**
+     * People in the room besides this TV: "name · player 2" / "name · watching". A guest's device with several seats
+     * (GuestSeats) is one line per seat, "name · player 2" and "name · player 3": each is a player in the game.
+     */
     synchronized java.util.List<String> people() {
         java.util.List<String> out = new java.util.ArrayList<>();
-        for (Map.Entry<String, String> e : online.entrySet()) out.add(e.getValue() + " · " + roles.get(e.getKey()));
+        for (Map.Entry<String, String> e : online.entrySet()) {
+            java.util.List<Integer> s = seatsOf.get(e.getKey());
+            if (s == null || s.isEmpty()) out.add(e.getValue() + " · " + roles.get(e.getKey()));
+            else for (int n : s) out.add(e.getValue() + " · player " + n);
+        }
         return out;
+    }
+
+    /** "player 2", "players 2 and 3", "players 2, 3 and 4". */
+    static String playerWords(java.util.List<Integer> seats) {
+        if (seats.size() == 1) return "player " + seats.get(0);
+        StringBuilder b = new StringBuilder("players ");
+        for (int i = 0; i < seats.size(); i++) b.append(i == 0 ? "" : i == seats.size() - 1 ? " and " : ", ").append(seats.get(i));
+        return b.toString();
     }
 
     RoomLink(String streamOrigin, String station, String directHost, String userToken, Events events) {
@@ -335,6 +360,7 @@ final class RoomLink implements SelkiesSocket.Listener {
             if (keyAskFor(data, len, myMedia)) events.keyframeWanted();
             return;
         }
+        if (len >= 9 && (data[8] & 0xFF) == StreamParty.FRAME_SEAT) { seatWord(data, len); return; } // seats for a guest's players
         if (len >= 9 && (data[8] & 0xFF) == StreamParty.FRAME_END) { // the host ends the game (the server stamps who sent it)
             if (!fromMe(data, len, hostMedia)) return; // only the controller's word counts
             final JSONObject word = endWord(data, len);
@@ -437,8 +463,8 @@ final class RoomLink implements SelkiesSocket.Listener {
         boolean recheck = false;
         for (int i = 0; i < viewers.length(); i++) {
             JSONObject v = viewers.optJSONObject(i);
-            if (v == null || "controller".equals(v.optString("permission")) || v.isNull("slot")) continue;
-            int s = v.optInt("slot");
+            java.util.List<Integer> held = slotsOf(v); // (a guest's device may hold several: GuestSeats)
+            if (v == null || "controller".equals(v.optString("permission")) || held.isEmpty()) continue;
             String id = v.optString("publicId");
             Integer w = wants.get(id);
             if (w != null && w == 1 && !"".equals(id)) { // moved to talking: give the controller back
@@ -458,14 +484,15 @@ final class RoomLink implements SelkiesSocket.Listener {
                     continue;
                 } else recheck = true;
             } else offlineSince.remove(id);
-            taken.add(s);
-            if (v.optBoolean("online")) guests.add(s);
+            taken.addAll(held);
+            if (v.optBoolean("online")) guests.addAll(held);
         }
+        taken.addAll(given.givingNow(now)); // (being given to a guest's device for one more player there)
         if (recheck) main.postDelayed(() -> { synchronized (RoomLink.this) { if (lastViewers != null && !stopped) seatGuests(lastViewers); } }, OFFLINE_GRACE_MS + 500);
         boolean later = false;
         for (int i = 0; i < viewers.length(); i++) {
             JSONObject v = viewers.optJSONObject(i);
-            if (v == null || !v.optBoolean("online") || !"participant".equals(v.optString("permission")) || !v.isNull("slot")) continue;
+            if (v == null || !v.optBoolean("online") || !"participant".equals(v.optString("permission")) || !slotsOf(v).isEmpty()) continue;
             String id = v.optString("publicId");
             if (id.isEmpty()) continue;
             if (!firstSeen.containsKey(id)) firstSeen.put(id, now);
@@ -521,6 +548,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         if (stopped || !events.isHost() || s == null || !s.isOpen() || id == null || id.isEmpty() || lastViewers == null) return -1;
         java.util.Set<Integer> taken = new java.util.HashSet<>();
         for (int i = 0; i < lastViewers.length(); i++) taken.addAll(slotsOf(lastViewers.optJSONObject(i))); // (ours too)
+        taken.addAll(given.givingNow(android.os.SystemClock.uptimeMillis())); // (being given to a guest's device)
         int slot = OwnSlots.next(taken, claimingNow()); // (an ask not answered yet is sent again, never a second slot)
         if (slot == 0) return 0;
         try {
@@ -542,6 +570,120 @@ final class RoomLink implements SelkiesSocket.Listener {
             return true;
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    // ---- a guest's device with more players than seats (FRAME_SEAT) -----------------------------------------------
+    //
+    // Only the host (the room's controller) may give or take a gamepad slot, so a guest's TV or phone asks it over the
+    // room: [8 id the server stamps][FRAME_SEAT][op][slot][for: a media id, 8 bytes, only in SEAT_NONE]. The host gives
+    // one with assign_slot and the guest's publicId (its stream socket's ROLE_UPDATE names the longer list), or answers
+    // SEAT_NONE to that guest alone. The host knows who asked by the media id the server stamped (state_update's
+    // mediaId), never by anything written in the frame. Older apps, the phone page and RomM's web player skip the type:
+    // a host that never answers leaves the guest's extra player waiting (OwnSlots.TRIES).
+
+    static final int SEAT_ASK = 1, SEAT_GIVE_BACK = 2, SEAT_NONE = 3;
+    /** Host: the slots it is giving guests' devices (GuestSeats). */
+    private final GuestSeats given = new GuestSeats();
+
+    /** [8 bytes id the server stamps][FRAME_SEAT][op][slot] and, for SEAT_NONE, the media id of the guest it answers. */
+    static byte[] seatFrame(int op, int slot, String forMedia) {
+        boolean to = forMedia != null && forMedia.length() == 8;
+        byte[] f = new byte[to ? 19 : 11];
+        f[8] = (byte) StreamParty.FRAME_SEAT;
+        f[9] = (byte) op;
+        f[10] = (byte) slot;
+        if (to) for (int i = 0; i < 8; i++) f[11 + i] = (byte) forMedia.charAt(i);
+        return f;
+    }
+
+    /** Is this SEAT_NONE for the device whose media id is myMedia? */
+    static boolean seatNoneFor(byte[] data, int len, String myMedia) {
+        if (len < 19 || (data[9] & 0xFF) != SEAT_NONE || myMedia == null || myMedia.length() != 8) return false;
+        for (int i = 0; i < 8; i++) if (data[11 + i] != (byte) myMedia.charAt(i)) return false;
+        return true;
+    }
+
+    /**
+     * Guest: asks the host for one more gamepad slot for a player here (OwnSlots: one ask at a time). Returns 1 when it
+     * went out (the host's assign_slot brings ROLE_UPDATE, or it answers SEAT_NONE), -1 when it can't be asked now (the
+     * room isn't open, or the host isn't in it).
+     */
+    synchronized int askSeat() {
+        SelkiesSocket s = socket;
+        if (stopped || events.isHost() || s == null || !s.isOpen() || hostMedia.isEmpty()) return -1;
+        return s.sendBinary(seatFrame(SEAT_ASK, 0, null)) ? 1 : -1;
+    }
+
+    /** Guest: asks the host to take back a slot no player here uses (it keeps the others). False when not sent. */
+    synchronized boolean giveBack(int slot) {
+        SelkiesSocket s = socket;
+        if (stopped || events.isHost() || s == null || !s.isOpen() || hostMedia.isEmpty() || slot < 1) return false;
+        return s.sendBinary(seatFrame(SEAT_GIVE_BACK, slot, null));
+    }
+
+    /** A FRAME_SEAT from the room: a guest's ask (the host), or the host's "none" (a guest). */
+    private void seatWord(byte[] data, int len) {
+        if (len < 11) return;
+        if (!events.isHost()) {
+            if (fromMe(data, len, hostMedia) && seatNoneFor(data, len, myMedia)) events.seatRefused();
+            return;
+        }
+        synchronized (this) { seatAsk(data, len); }
+    }
+
+    /** Host: a guest's device asks for one more slot, or gives one back. Its line is found by the media id the server stamped. */
+    private void seatAsk(byte[] data, int len) {
+        int op = data[9] & 0xFF, slot = data[10] & 0xFF;
+        SelkiesSocket sock = socket;
+        if (lastViewers == null || sock == null || stopped) return;
+        JSONObject who = null;
+        for (int i = 0; i < lastViewers.length() && who == null; i++) {
+            JSONObject v = lastViewers.optJSONObject(i);
+            String mid = v == null || v.isNull("mediaId") ? "" : v.optString("mediaId");
+            if (!mid.isEmpty() && fromMe(data, len, mid)) who = v;
+        }
+        if (who == null || "controller".equals(who.optString("permission"))) return;
+        String id = who.optString("publicId"), name = RommApi.str(who, "username", "A guest");
+        java.util.List<Integer> held = slotsOf(who);
+        Integer w = wants.get(id);
+        if (id.isEmpty() || !who.optBoolean("online") || !"participant".equals(who.optString("permission")) || (w != null && w == 1)) {
+            events.log("Room: " + name + " asked about a player seat, but isn't a player here: ignored");
+            return;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        try {
+            if (op == SEAT_ASK) {
+                if (held.isEmpty()) return; // its first seat is seatGuests' (each state update)
+                java.util.Set<Integer> taken = new java.util.HashSet<>(events.localSlots());
+                for (int i = 0; i < lastViewers.length(); i++) taken.addAll(slotsOf(lastViewers.optJSONObject(i)));
+                if (claimingNow() > 0) taken.add(claiming); // (being given to our own connection)
+                int most = events.mostPlayers();
+                int before = given.givingTo(id, now);
+                int s = given.ask(id, held, taken, most, now);
+                if (s > 0) {
+                    sock.sendText(new JSONObject().put("action", "assign_slot").put("viewer_public_id", id).put("slot", s).toString());
+                    if (s == before) return; // (the same ask again: the room's list hasn't shown it yet)
+                    events.log("Room: gave " + name + " one more player seat, player " + s + " (" + name + " holds " + held + ")");
+                    final int added = s;
+                    main.post(() -> events.guestAdded(name, added));
+                    return;
+                }
+                java.util.Set<Integer> busy = new java.util.HashSet<>(taken);
+                busy.addAll(given.givingNow(now));
+                events.log("Room: no player seat for one more player with " + name + " (" + GuestSeats.noneWhy(busy, most) + ")");
+                String mid = who.isNull("mediaId") ? "" : who.optString("mediaId");
+                sock.sendBinary(seatFrame(SEAT_NONE, 0, mid));
+            } else if (op == SEAT_GIVE_BACK) {
+                if (!GuestSeats.mayGiveBack(held, slot)) {
+                    events.log("Room: " + name + " gave back player " + slot + ", which isn't one of its spare seats " + held + ": ignored");
+                    return;
+                }
+                sock.sendText(new JSONObject().put("action", "release_slot").put("slot", slot).toString());
+                events.log("Room: " + name + " gave player " + slot + " back (its player there left)");
+            }
+        } catch (Exception e) {
+            events.log("Room: couldn't answer " + name + "'s seat ask (" + e + ")");
         }
     }
 
@@ -607,7 +749,7 @@ final class RoomLink implements SelkiesSocket.Listener {
             String pid = v.optString("publicId");
             // never ourselves among the others; a guest TV hears the host too
             if (isMe(events.isHost(), me, v.optString("permission"), pid)) { mine = mid; continue; }
-            if (here.contains(pid) && !v.isNull("slot") && v.optInt("slot") > 0) seatedHere.add(v.optInt("slot"));
+            if (here.contains(pid)) seatedHere.addAll(slotsOf(v));
             if (mid.isEmpty()) continue;
             out.put(mid, new RoomMedia.Person(RommApi.str(v, "username", "Someone"), here.contains(pid)));
         }
@@ -643,6 +785,8 @@ final class RoomLink implements SelkiesSocket.Listener {
         if (viewers == null) return false;
         Map<String, String> now = new HashMap<>();
         Map<String, String> what = new HashMap<>();
+        Map<String, java.util.List<Integer>> seatsNowOf = new HashMap<>();
+        int seatsNow = 0;
         for (int i = 0; i < viewers.length(); i++) {
             JSONObject v = viewers.optJSONObject(i);
             if (v == null || !v.optBoolean("online")) continue;
@@ -651,13 +795,17 @@ final class RoomLink implements SelkiesSocket.Listener {
             if ("controller".equals(perm)) { // that's this TV (a guest: the host)
                 myId = id;
                 hostMedia = v.isNull("mediaId") ? "" : v.optString("mediaId");
+                seatsNow += slotsOf(v).size();
                 continue;
             }
             if (isMe(false, me, perm, id)) continue; // a guest's own line: never among the others, nor told it joined
             now.put(id, RommApi.str(v, "username", "Someone"));
             Integer w = wants.get(id);
+            java.util.List<Integer> held = slotsOf(v);
             what.put(id, "readonly".equals(perm) ? "watching" : w != null && w == 1 ? "talking"
-                    : !v.isNull("slot") ? "player " + v.optInt("slot") : "joined");
+                    : !held.isEmpty() ? playerWords(held) : "joined");
+            seatsNowOf.put(id, held);
+            seatsNow += held.size();
         }
         long at = android.os.SystemClock.uptimeMillis();
         for (Map.Entry<String, String> e : now.entrySet()) {
@@ -695,7 +843,7 @@ final class RoomLink implements SelkiesSocket.Listener {
                     events.onPeople(line);
                 }, BACK_MS);
                 // gone: what they asked for goes too (a returning guest starts fresh and is seated again)
-                wants.remove(e.getKey()); firstSeen.remove(e.getKey()); here.remove(e.getKey());
+                wants.remove(e.getKey()); firstSeen.remove(e.getKey()); here.remove(e.getKey()); given.gone(e.getKey());
                 if (marks.remove(e.getKey()) != null) gone = true;
                 if (!offlineSince.containsKey(e.getKey())) seated.remove(e.getKey());
             }
@@ -707,6 +855,11 @@ final class RoomLink implements SelkiesSocket.Listener {
         online.putAll(now);
         roles.clear();
         roles.putAll(what);
+        seatsOf.clear();
+        seatsOf.putAll(seatsNowOf);
+        // a guest: a seat came free (someone left or gave one back): a player here waiting for one may ask again
+        if (!events.isHost() && seatsHeld >= 0 && seatsNow < seatsHeld) events.seatsFreed();
+        seatsHeld = seatsNow;
         return gone;
     }
 }

@@ -50,8 +50,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
    whether in-browser play is shared.
 10. **Guests send guest messages only.** A joined player, or one in from a friend's invite link, never sends the
     host-only stream messages (`CLIENT_FRAME_ACK`, `LOST_FRAME`, `DECODE_PACE`, the picture size: SETTINGS'
-    `initialClientWidth` / `Height` and `r,`, the absolute mouse `m,`) and only uses the gamepad index of the seat it
-    was given. In `StreamActivity` that is one question, `guest()`, which asks `StreamRole`. Checks:
+    `initialClientWidth` / `Height` and `r,`, the absolute mouse `m,`) and only uses the gamepad indexes of the seats it
+    was given. It never gives or takes a slot itself: for one more it asks the host (`RoomLink.askSeat`, below). In
+    `StreamActivity` that is one question, `guest()`, which asks `StreamRole`. Checks:
     `NoPadGoesOutBeforeOurSeatIsKnown`, `AGamesPhaseMovesOnlyThroughItsMoves`.
 11. **Private things are sent privately.** Every hangout kind has one row in `Kinds`: whether it may come through
     the room, whether it waits for a screen, who may send it, and whether its `host` is its sender. Only a
@@ -328,7 +329,21 @@ These are the invariants. A change that breaks one is wrong even when it works.
   host's token, so they outlive a reconnect and the app (the next `AUTH_SUCCESS` names them; unused ones go back 30 s
   later). `assign_slot` adds on this server, so it is only ever sent for a free slot; nothing moves a player by it.
   A player whose slot went (ROLE_UPDATE without it) sends nothing there (the server let that pad go) and asks again.
-  Phones as controllers (`PadSeat`) and guests elsewhere keep connections of their own: they are other devices.
+  **A guest's device too, through the host.** Only the host (the room's controller) may give or take a slot, so a
+  guest's TV or phone with more players than seats asks it over the room (`FRAME_SEAT`, `RoomLink.askSeat`; the same
+  `OwnSlots` books, `StreamInput.OwnRoom.asksHost`), and only once it holds a seat: its first is `RoomLink.seatGuests`'
+  doing, as before. The host (`RoomLink.seatAsk`, books in `GuestSeats`, plain Java) knows who asked by the media id
+  the server stamped, gives the lowest free slot the game reads (`GameFacts.maxPlayers`; none past it) with
+  `assign_slot` and that guest's publicId, one ask one slot, or answers "none" to that guest alone; the guest's
+  `ROLE_UPDATE` names the longer list. A slot the guest's players left 30 s ago goes back the same way (`giveBack`; the
+  host sends `release_slot` only for a spare slot that guest holds, never its last). The host never takes a guest's
+  slot on its own: only when the guest leaves (the server frees a member's slots when its room socket closes;
+  `seatGuests` unseats one offline for 20 s). Its own give-backs (`OwnSlots`, a reconnect, a restart) only ever count
+  the slots of its own connection. A host that never answers (an older app, RomM's web player) leaves the extra
+  player waiting: three asks, then one a minute (`OwnSlots.TRIES`), and the event log says why. Every reader of a
+  room `slot` reads a list (`RoomLink.slotsOf`): a guest with two seats is two players in the people lists
+  ("Sam · player 2", "Sam · player 3"; `RoomLink.people`), "players 2 and 3" in its join line and its own game menu.
+  Phones as controllers (`PadSeat`) and the https phone page keep connections of their own: they are other devices.
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it), `PlayMenu` (the game menu: Game and
   Party tabs; an open Party tab is drawn again when who is here changes, `StreamActivity.peopleChanged`,
   `StreamParty.shownAs`, the focus kept by label, `PlayMenu.focusSpot` / `placeAgain`; which panel is open is its

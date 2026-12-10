@@ -118,7 +118,10 @@ final class StreamParty {
     //     [id 8][0x53][0][that camera's media id, 8 bytes]; only that device answers, at most once a second per asker
     // And the end of the game, from the host as it quits (RoomLink.sayEnding; heeded only from the controller's id):
     //   FRAME_END: [id 8][0x54][0][a JSON word: {pid, party_host, party_game} when the host is in a party, else {}]
-    static final int FRAME_MENU = 0x50, FRAME_PAD = 0x51, FRAME_HOME = 0x52, FRAME_KEY = 0x53, FRAME_END = 0x54;
+    // And seats for a guest's device with more players than seats (RoomLink.askSeat; only the host gives or takes them):
+    //   FRAME_SEAT: [id 8][0x55][op][slot]: 1 a guest asks for one more, 2 a guest gives slot back; from the host,
+    //     3 none for you: [id 8][0x55][3][0][that guest's media id, 8 bytes]
+    static final int FRAME_MENU = 0x50, FRAME_PAD = 0x51, FRAME_HOME = 0x52, FRAME_KEY = 0x53, FRAME_END = 0x54, FRAME_SEAT = 0x55;
     private boolean menuSaid;
     private long menuSaidAt;
 
@@ -348,17 +351,18 @@ final class StreamParty {
     java.util.List<Person> whoIsHere() {
         java.util.List<Person> out = new java.util.ArrayList<>();
         boolean host = !a.guest();
-        // in a friend's game the player number is the seat the host gave us
+        // in a friend's game the player numbers are the seats the host gave us (one more for each player here that the
+        // host had room for, GuestSeats): each player shows the one it plays on, 0 while it waits for one
         java.util.Set<Integer> mine = a.input == null ? new java.util.HashSet<>() : a.input.heldSlots();
         int guestSeat = 0;
         for (int s : mine) if (guestSeat == 0 || s < guestSeat) guestSeat = s;
         for (int s = 0; s < PadBridge.SLOTS; s++) {
             if (!a.pads.present(s)) continue;
-            out.add(local(host ? a.seatOf(s) : out.isEmpty() ? guestSeat : 0, a.pads.name(s)));
+            out.add(local(host ? a.seatOf(s) : a.input == null ? 0 : a.input.seatNow(s), a.pads.name(s)));
         }
         // a phone or tablet playing by finger (StreamTouchPad): its seat is this device's own, so it is "You" too
         int touch = a.touchPad == null ? -1 : a.touchPad.slot();
-        if (touch >= 0) out.add(local(host ? a.seatOf(touch) : out.isEmpty() ? guestSeat : 0, "touch controller"));
+        if (touch >= 0) out.add(local(host ? a.seatOf(touch) : a.input == null ? 0 : a.input.seatNow(touch), "touch controller"));
         if (out.isEmpty()) {
             // a guest's TV keeps the seat the host's game gives it (the room list below names it); its words never
             // become "player 2 · watching". A phone or tablet with its finger controller hidden watches, as before.
@@ -369,11 +373,9 @@ final class StreamParty {
         }
         if (!out.isEmpty()) { out.get(0).you = true; out.get(0).name = "You"; }
         java.util.Map<Integer, String> phones = hub == null ? new java.util.TreeMap<>() : hub.players();
-        // a guest TV's one seat goes to the phone that plays it when nothing here does
-        int guestPhoneSeat = !host && out.get(0).seat == 0 ? guestSeat : 0;
+        // a guest's phones on this TV's Wi-Fi: each the seat it plays (0 while it waits for one)
         for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) {
-            out.add(person(e.getValue(), host ? a.seatOf(e.getKey()) : guestPhoneSeat, "phone"));
-            guestPhoneSeat = 0;
+            out.add(person(e.getValue(), host ? a.seatOf(e.getKey()) : a.input == null ? 0 : a.input.seatNow(e.getKey()), "phone"));
         }
         if (room != null) for (String r : room.people()) {
             int dot = r.lastIndexOf(" · ");
@@ -697,6 +699,19 @@ final class StreamParty {
                         // here (else a phone may take player 1: the TV remote is no player)
                         StreamInput in = a.input;
                         return in == null ? new java.util.HashSet<>() : in.heldSlots();
+                    }
+                    @Override public int mostPlayers() { return GameFacts.maxPlayers(a.romJson); }
+                    @Override public void guestAdded(String name, int slot) {
+                        Overlays.notice(a, a.root, name + " added player " + slot);
+                        DebugLog.add(a, DebugLog.EVENT, "Stream room: " + name + " added player " + slot);
+                    }
+                    // a guest: the host has no seat for one more player here; a seat came free in the room
+                    @Override public void seatRefused() { a.main.post(a::guestSeatRefused); }
+                    @Override public void seatsFreed() {
+                        StreamInput in = a.input;
+                        if (in == null || !a.guest()) return;
+                        in.seatFreed();
+                        in.roomChanged(); // a player here still waiting for a seat asks again
                     }
                     @Override public void mediaPeople(java.util.Map<String, RoomMedia.Person> people) { rm.setPeople(people); }
                     // who is in the room (each state update): an open Party tab shows it now, not once it is reopened
