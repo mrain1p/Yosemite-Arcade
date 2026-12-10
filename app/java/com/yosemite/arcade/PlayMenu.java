@@ -1201,6 +1201,16 @@ final class PlayMenu extends FrameLayout {
         return c;
     }
 
+    /** The open bigQr dialog, if any (closeBigQr). */
+    private static java.lang.ref.WeakReference<android.app.Dialog> bigQrOpen;
+
+    /** Closes the bigger QR if one is open: the player it was for has joined (PlayersKit.seatTaken). Main thread. */
+    static void closeBigQr() {
+        android.app.Dialog d = bigQrOpen == null ? null : bigQrOpen.get();
+        bigQrOpen = null;
+        if (d != null && d.isShowing()) { try { d.dismiss(); } catch (RuntimeException ignored) { } } // (its window may be gone)
+    }
+
     /** A bigger QR in a dialog ("Show bigger"). */
     static void bigQr(Activity a, String title, String link) {
         ImageView q = new ImageView(a);
@@ -1211,7 +1221,7 @@ final class PlayMenu extends FrameLayout {
         LinearLayout box = new LinearLayout(a);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.addView(q, new LinearLayout.LayoutParams(Look.px(a, 480), Look.px(a, 480)));
-        Ui.dialog(a, title).setView(box).setPositiveButton("Done", null).show();
+        bigQrOpen = new java.lang.ref.WeakReference<>(Ui.dialog(a, title).setView(box).setPositiveButton("Done", null).show());
     }
 
     private Drawable mirrored(final Drawable d) {

@@ -112,6 +112,7 @@ final class PlayersKit {
     boolean seatTaken(PlayMenu.Kind... closes) {
         PlayMenu m = h.menu();
         if (m == null || !m.topIs(closes)) return false;
+        PlayMenu.closeBigQr(); // (the bigger code shown from that menu: its player is in)
         h.backToGame();
         return true;
     }
