@@ -546,7 +546,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
 
     /** A tab with nothing to show says so: one muted line at the page's edge, under what is above it. */
     void emptyNote(LinearLayout col, String words) {
-        title(section(col, 40), ui.text(words, 22, Look.MUTED, 400));
+        title(section(col, 40), ui.emptyNote(words));
     }
 
     /** A row's title at the page's 96 px edge. */

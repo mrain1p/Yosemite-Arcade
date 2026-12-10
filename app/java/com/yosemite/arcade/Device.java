@@ -166,6 +166,19 @@ final class Device {
     }
 
     /**
+     * A list page's grid by finger (BrowseUi.AutoGrid), room px across inside its padding: {columns, each column's
+     * width, the space between two columns, the tiles' width (-1: sideways, the owner's own)}. Sideways (family
+     * null): as many colW columns as fit gap apart, at least two. Upright: tiles of the family fill the line at s px
+     * per design px (grid), each column the tile plus ring px of room on each side, so the family's gap lies
+     * between the tiles themselves.
+     */
+    static int[] cells(int room, int colW, int gap, int[] family, int ring, float s) {
+        if (family == null) return new int[]{grid(room, colW, gap, 2)[0], colW, gap, -1};
+        int[] g = grid(room - 2 * ring, family, s);
+        return new int[]{g[0], g[1] + 2 * ring, Math.round(family[1] * s) - 2 * ring, g[1]};
+    }
+
+    /**
      * A finger's move across a page of pages (a manual, screenshots), from where it went down, in px: 1 (it went
      * left: the next one), -1 (it went right: the one before), or 0 (shorter than min, or more up and down than across).
      */
