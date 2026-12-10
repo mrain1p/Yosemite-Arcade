@@ -20,6 +20,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
     private Updates.Result upd;     // the last check made on this screen (null: none yet, or it failed)
     private String updError;        // that check failed: why
     private boolean checking;
+    private boolean quiet;          // this check was started by opening the screen: no "newest version" toast
     private String updStatus = "";
     private TextView updStatusView, cacheSub;
     private View cacheBar;
@@ -61,8 +62,10 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
         boolean own = Updates.own(a); // false in a store's copy: the store updates it
         String found = own ? store.updateFound() : "";
         boolean knownNewer = upd == null && Updates.newer(found);
-        if (knownNewer && !checking && updError == null)
-            a.getWindow().getDecorView().post(() -> { if (a.section == SettingsActivity.ABOUT && Ui.alive(a)) checkUpdates(); });
+        // Opening this screen asks GitHub itself, once per visit: it never says "newest" from an older check
+        // (the background one runs only every few hours, and releases can come several a day).
+        if (own && upd == null && !checking && updError == null)
+            a.getWindow().getDecorView().post(() -> { if (a.section == SettingsActivity.ABOUT && Ui.alive(a)) checkUpdates(true); });
         if (!own) {
             LinearLayout c = kit.card(28, 30, null);
             c.addView(kit.title("Yosemite Arcade " + BuildInfo.VERSION, 26));
@@ -129,12 +132,13 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
         } else {
             LinearLayout c = kit.card(28, 30, null);
             long last = store.lastUpdateCheck();
-            // "newest" only from a check that worked (this one, or an earlier one that found nothing newer)
+            // "newest" only from this visit's own check that worked; until it answers: "Checking…"
             boolean failed = updError != null;
-            boolean newest = !failed && (upd != null ? !upd.newer : last > 0 && found.isEmpty());
+            boolean newest = !failed && upd != null && !upd.newer;
             c.addView(kit.title(failed ? "Couldn't check for updates" : newest ? "You have the newest version" : "Yosemite Arcade " + BuildInfo.VERSION, 26));
             String sub = !updStatus.isEmpty() ? updStatus : failed ? updError
                     : newest ? "Yosemite Arcade " + BuildInfo.VERSION + (last > 0 ? " · checked " + SettingsKit.time(a, last) : "")
+                    : checking || upd == null ? "Checking for a newer version…"
                     : "Not checked yet: Check for updates asks GitHub for a newer version";
             updStatusView = kit.sub(sub, 18);
             LinearLayout.LayoutParams l2 = LibraryUi.wrap();
@@ -283,11 +287,15 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
     // ---- the check for a newer version (this screen's own; the download is UpdateFlow's) ------------------------
 
     /** Asks GitHub for a newer version, and shows what it found here. */
-    void checkUpdates() {
+    void checkUpdates() { checkUpdates(false); }
+
+    /** auto: started by opening the screen, so "You have the newest version" stays on the card, not in a toast. */
+    private void checkUpdates(boolean auto) {
         if (!Updates.own(a)) return;
         if (a.section != SettingsActivity.ABOUT) a.show(SettingsActivity.ABOUT, false);
         if (checking) return;
         checking = true;
+        quiet = auto;
         say("Checking…");
         new Thread(() -> {
             Updates.Result r = Updates.check();
@@ -307,7 +315,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
                     store.setUpdateFound("");
                     updStatus = "";
                     if (a.section == SettingsActivity.ABOUT) a.renderBody(a.focusedKey(), false);
-                    Toasts.show(a, "You have the newest version (" + BuildInfo.VERSION + ")", Toasts.OK);
+                    if (!quiet) Toasts.show(a, "You have the newest version (" + BuildInfo.VERSION + ")", Toasts.OK);
                     return;
                 }
                 store.setUpdateFound(r.latest);

@@ -33,16 +33,19 @@ final class Updates {
         return own;
     }
 
-    private static final long CHECK_EVERY_MS = 24L * 60 * 60 * 1000;
+    // Every few hours, not once a day: releases come often, and a day-old "nothing newer" left people a few versions
+    // behind with no sign of it. One small request to GitHub each time.
+    private static final long CHECK_EVERY_MS = 6L * 60 * 60 * 1000;
 
     /**
-     * Once a day, from whichever screen the app starts on: says when a newer Yosemite Arcade is out.
+     * Every few hours, from the library (each time it comes back to the front) and the RomM website: says when a
+     * newer Yosemite Arcade is out.
      * (It used to run only from the RomM web view, which library-only users never open.)
      */
     static void autoCheck(final android.app.Activity a) { autoCheck(a, null); }
 
     /**
-     * At most once a day, in the background, and quiet when there's no connection (then it tries again in a
+     * At most every CHECK_EVERY_MS, in the background, and quiet when there's no connection (then it tries again in a
      * couple of hours, not on every screen). What it finds is remembered (Store.updateFound), so the library
      * can show an "Update" chip until the new version is installed; found: run on the main thread when a newer
      * version turns up during this visit.
@@ -65,7 +68,12 @@ final class Updates {
             store.setLastUpdateCheck(System.currentTimeMillis());
             String was = store.updateFound();
             store.setUpdateFound(r.newer ? r.latest : "");
-            if (r.newer && !r.latest.equals(was) && found != null) a.runOnUiThread(found);
+            if (r.newer && !r.latest.equals(was)) a.runOnUiThread(() -> {
+                if (!Ui.alive(a)) return;
+                // once per new version: the chip alone was easy to miss
+                Toasts.show(a, "Yosemite Arcade " + r.latest + " is out. Get it in Settings, Updates & about.", Toasts.INFO, 6000);
+                if (found != null) found.run();
+            });
         }, "arcade-updates").start();
     }
 
