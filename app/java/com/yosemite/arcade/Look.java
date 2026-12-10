@@ -39,7 +39,8 @@ final class Look {
             FAINT = 0xFF5C536B, RADIO_RING = 0xFF6A5A88, WHITE = 0xFFFFFFFF;
 
     // ---- accents
-    // the accent family follows Settings > Home & library > Accent colour (applyAccent): not final on purpose
+    // the accent family follows Settings > Home & library > Accent colour (applyAccent): not final on purpose, and read
+    // from here where it is used (a copy in another class's static would keep the old colour)
     static int ACCENT = 0xFF9205F2, LAVENDER = 0xFFC08CFF, PRIMARY_A = 0xFFB13BFF, PRIMARY_B = 0xFF9205F2,
             PRIMARY_C = 0xFF7A03CF, PRIMARY_GLOW = 0x739205F2;
     static final int PRIMARY_HILITE = 0x38FFFFFF, GREEN = 0xFF3DDC97,
@@ -218,6 +219,15 @@ final class Look {
     static int px(Context c, float v) { return Math.round(v * k(c)); }
 
     /**
+     * Android's own dp, not design px: for what lies over a web page, the game's picture or the camera (the website
+     * view's notes and banners, a phone's note strip, the controller and scanner screens), sized for the glass like
+     * Android's own controls rather than for the 1920 grid. Everything on a native screen is px().
+     */
+    static int dp(Context c, float v) {
+        return Math.round(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics()));
+    }
+
+    /**
      * Sets the accent family from the stored accent colour (purple keeps the board's exact values; the others
      * get the same lighter / darker steps). Called when a screen is made and on resume: screens built before a
      * change keep their colours until they are made again.
@@ -227,7 +237,6 @@ final class Look {
         if (a == ACCENT) return;
         if (a == 0xFF9205F2) {
             ACCENT = PRIMARY_B = a; LAVENDER = 0xFFC08CFF; PRIMARY_A = 0xFFB13BFF; PRIMARY_C = 0xFF7A03CF; PRIMARY_GLOW = 0x739205F2;
-            copies();
             return;
         }
         ACCENT = PRIMARY_B = a;
@@ -235,12 +244,6 @@ final class Look {
         PRIMARY_C = blend(a, 0xFF000000, .16f);
         PRIMARY_GLOW = 0x73000000 | (a & 0xFFFFFF);
         LAVENDER = blend(a, WHITE, .5f);
-        copies();
-    }
-
-    private static void copies() {
-        LibraryUi.ACCENT = Ui.ACCENT = ACCENT;
-        LibraryUi.EYEBROW = LAVENDER;
     }
 
     /** 400 regular, 500 medium, 700 bold, 800 extra bold (bold before Android 9). */

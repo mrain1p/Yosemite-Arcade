@@ -711,6 +711,13 @@ final class BrowseUi {
         private TextView bubble;
 
         /**
+         * The letters' sizes in design px, the chosen one larger: a TV's 14 / 17, by thumb 20 / 23. Not through
+         * Look.text on purpose (its exception for the letter slider): 26 letters must fit the strip's height, and the
+         * hand floor would make them all 24 or more.
+         */
+        private static final float TV_OFF = 14, TV_ON = 17, HAND_OFF = 20, HAND_ON = 23;
+
+        /**
          * Upright on a phone the strip is made for a thumb: bigger letters, a touch that reaches the screen's edge
          * and a little to the left of the strip, and the letter under the thumb shown large beside it (bubble).
          * Sideways and on a TV it is as drawn. Called when the list is arranged for the way the phone is held.
@@ -756,7 +763,7 @@ final class BrowseUi {
             if (bubble == null) {
                 bubble = ui.text("", 52, Look.WHITE, 700);
                 bubble.setGravity(Gravity.CENTER);
-                bubble.setBackground(ui.round(LibraryUi.ACCENT, 32));
+                bubble.setBackground(ui.round(Look.ACCENT, 32));
                 FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(px(112), px(112), Gravity.TOP | Gravity.END);
                 bl.rightMargin = getWidth() + px(4);
                 ((FrameLayout) getParent()).addView(bubble, bl);
@@ -825,8 +832,8 @@ final class BrowseUi {
                 boolean on = i == letter;
                 TextView t = cells[i];
                 t.setTextColor(on ? Look.WHITE : have[i] ? LibraryUi.DIM : Look.FAINT);
-                t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(hand ? (on ? 23 : 20) : on ? 17 : 14));
-                t.setBackground(on ? ui.round(LibraryUi.ACCENT, 16) : null);
+                t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(hand ? (on ? HAND_ON : HAND_OFF) : on ? TV_ON : TV_OFF));
+                t.setBackground(on ? ui.round(Look.ACCENT, 16) : null);
             }
         }
 

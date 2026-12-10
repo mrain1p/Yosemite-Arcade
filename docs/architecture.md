@@ -80,7 +80,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
     server takes them). A new file, per-person setting or per-server key is added there. Check:
     `EachSettingHasOneOwner`.
 13. **One look.** Colours, sizes and type come from `Look`; sizes are design pixels at 1920 wide, scaled
-    (`Look.k`, from `Device.width`). Only a TV is 1080 design px tall: a page takes the height there is, and layout
+    (`Look.k`, from `Device.width`); Android's own dp (`Look.dp`) only for what lies over a web page, the game or the
+    camera. The accent family (`Look.applyAccent`) is read from `Look` where it is used, never copied into a static. Only a TV is 1080 design px tall: a page takes the height there is, and layout
     never reads the display's own size (`Device.width` / `Device.height` instead). A screen that turns with the
     phone has a design pixel of fixed size on the glass (`Device.kFor`: density x `Device.HAND_DP`) and one of two
     forms (`Look.form`): NARROW upright on a phone, and on a window tall as well as wide (an open Fold, a tablet

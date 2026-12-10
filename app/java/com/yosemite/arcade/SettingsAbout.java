@@ -240,7 +240,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
             store.setPictureCacheMb(Store.PICTURE_CACHE[i]);
             // a smaller size deletes the oldest pictures now: thousands of files on a slow TV, so on a worker (ST-D5)
             Work.SOON.execute(() -> {
-                ImageCache.shared(a);
+                ImageCache.limitChanged(a);
                 CoreCache.shared(a); // Off keeps no emulator files either
                 a.runOnUiThread(() -> { if (Ui.alive(a)) showCacheUse(); });
             });
@@ -297,7 +297,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
         checking = true;
         quiet = auto;
         say("Checking…");
-        new Thread(() -> {
+        Work.SOON.execute(() -> { // (a press, or opening the screen)
             Updates.Result r = Updates.check();
             if (r.error == null) store.setLastUpdateCheck(System.currentTimeMillis()); // (a check that failed is not a check)
             a.runOnUiThread(() -> {
@@ -322,7 +322,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
                 updStatus = "";
                 if (a.section == SettingsActivity.ABOUT) a.renderBody(r.apkUrl != null ? "install" : a.focusedKey(), false);
             });
-        }, "arcade-updates").start();
+        });
     }
 
     /** First line of the release notes as the title, the rest under it. */

@@ -602,7 +602,7 @@ public class SearchActivity extends TvActivity {
         tl.leftMargin = ui.px(12);
         f.addView(fieldText, tl);
         View caret = new View(this);
-        caret.setBackground(ui.round(LibraryUi.ACCENT, 2));
+        caret.setBackground(ui.round(Look.ACCENT, 2));
         LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(ui.px(3), ui.px(36));
         kl.leftMargin = ui.px(6);
         f.addView(caret, kl);
@@ -652,7 +652,7 @@ public class SearchActivity extends TvActivity {
         face.setStroke(Math.max(1, ui.px(1)), LibraryUi.KEY);
         f.setBackground(Look.control(this, face, LibraryUi.PILL));
         Look.noShadow(f);
-        f.addView(ui.iconView(Icons.I.FILTER, LibraryUi.EYEBROW, 22), new LinearLayout.LayoutParams(ui.px(22), ui.px(22)));
+        f.addView(ui.iconView(Icons.I.FILTER, Look.LAVENDER, 22), new LinearLayout.LayoutParams(ui.px(22), ui.px(22)));
         TextView t = ui.text("Filters", 19, LibraryUi.TEXT, 700);
         t.setSingleLine(true);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
@@ -662,7 +662,7 @@ public class SearchActivity extends TvActivity {
         filtersCount.setGravity(Gravity.CENTER);
         filtersCount.setMinWidth(ui.px(28));
         filtersCount.setPadding(ui.px(8), 0, ui.px(8), 0);
-        filtersCount.setBackground(ui.round(LibraryUi.ACCENT, 14));
+        filtersCount.setBackground(ui.round(Look.ACCENT, 14));
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(28));
         cl.leftMargin = ui.px(10);
         f.addView(filtersCount, cl);

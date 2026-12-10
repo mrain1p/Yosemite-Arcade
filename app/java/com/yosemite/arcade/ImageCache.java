@@ -219,17 +219,20 @@ final class ImageCache {
 
     private static ImageCache shared;
 
-    /** One cache for the whole app (player and settings share it). */
+    /** One cache for the whole app (player and settings share it), made with the size setting's limit. */
     static synchronized ImageCache shared(android.content.Context c) {
-        Store st = new Store(c);
-        if (shared == null) {
-            shared = new ImageCache(new File(c.getApplicationContext().getCacheDir(), "pictures"),
-                    st.pictureCacheMb() * 1024L * 1024L);
-        } else {
-            shared.setMaxBytes(st.pictureCacheMb() * 1024L * 1024L);
-        }
+        if (shared == null) shared = new ImageCache(new File(c.getApplicationContext().getCacheDir(), "pictures"), limit(c));
         return shared;
     }
+
+    /**
+     * The size setting changed (Settings, "Keep up to"): the cache takes the new limit now, and a smaller one deletes
+     * the oldest pictures (thousands of files on a slow TV: not on the main thread). The one place the setting is read
+     * again; a Reset or a profile switch starts a new process.
+     */
+    static void limitChanged(android.content.Context c) { shared(c).setMaxBytes(limit(c)); }
+
+    private static long limit(android.content.Context c) { return new Store(c).pictureCacheMb() * 1024L * 1024L; }
 
     /** Response headers for a hit: same caching RomM gives, so the WebView's own cache agrees. */
     static Map<String, String> headers(Hit h) {

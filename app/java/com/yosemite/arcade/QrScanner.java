@@ -609,5 +609,5 @@ final class QrScanner extends FrameLayout {
         return b;
     }
 
-    private int dp(float v) { return Ui.dp(a, v); }
+    private int dp(float v) { return Look.dp(a, v); }
 }

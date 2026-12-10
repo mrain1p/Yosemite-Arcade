@@ -7,7 +7,6 @@ import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -22,7 +21,6 @@ final class Ui {
     // One palette for the whole app (Look). These names stay for the settings screens.
     static final int BG = Look.PAGE;
     static final int PANEL = Look.CARD;
-    static int ACCENT = Look.ACCENT; // follows the accent colour setting (Look.applyAccent)
     static final int TEXT = Look.TEXT;
     static final int MUTED = Look.MUTED;
 
@@ -59,10 +57,6 @@ final class Ui {
         return got[0];
     }
 
-    static int dp(Context c, float v) {
-        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics()));
-    }
-
     /** Scrollable page: returns the column to add content to. */
     static LinearLayout page(Activity a) {
         ScrollView sv = new ScrollView(a);
@@ -74,8 +68,8 @@ final class Ui {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClipToPadding(false);
         // the library's margins (96 design px), and rows no wider than is comfortable to read
-        col.setPadding(dp(a, 48), dp(a, 36), dp(a, 48), dp(a, 48));
-        sv.addView(col, new ScrollView.LayoutParams(dp(a, 760), ViewGroup.LayoutParams.WRAP_CONTENT));
+        col.setPadding(Look.dp(a, 48), Look.dp(a, 36), Look.dp(a, 48), Look.dp(a, 48));
+        sv.addView(col, new ScrollView.LayoutParams(Look.dp(a, 760), ViewGroup.LayoutParams.WRAP_CONTENT));
         a.setContentView(sv);
         return col;
     }
@@ -88,11 +82,11 @@ final class Ui {
     }
 
     static TextView heading(Context c, String s) {
-        TextView t = text(c, s, 9.5f, LibraryUi.EYEBROW);
+        TextView t = text(c, s, 9.5f, Look.LAVENDER);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setAllCaps(true);
         t.setLetterSpacing(0.16f);
-        t.setPadding(0, dp(c, 22), 0, dp(c, 8));
+        t.setPadding(0, Look.dp(c, 22), 0, Look.dp(c, 8));
         return t;
     }
 
@@ -100,7 +94,7 @@ final class Ui {
     static TextView note(Context c, String s) {
         TextView t = text(c, s, 11.5f, MUTED);
         t.setLineSpacing(0, 1.2f);
-        t.setPadding(dp(c, 10), dp(c, 2), dp(c, 10), dp(c, 14));
+        t.setPadding(Look.dp(c, 10), Look.dp(c, 2), Look.dp(c, 10), Look.dp(c, 14));
         return t;
     }
 
@@ -128,17 +122,17 @@ final class Ui {
         b.setClickable(true);
         b.setGravity(Gravity.CENTER_VERTICAL);
         int gap = Look.px(c, 3), ring = Look.px(c, gapColor == Look.PAGE ? 4 : 3), in = gap + ring;
-        b.setPadding(dp(c, 18) + in, dp(c, 13) + in, dp(c, 18) + in, dp(c, 13) + in);
+        b.setPadding(Look.dp(c, 18) + in, Look.dp(c, 13) + in, Look.dp(c, 18) + in, Look.dp(c, 13) + in);
         GradientDrawable face = new GradientDrawable();
         face.setColor(PANEL);
-        face.setCornerRadius(dp(c, 11));
-        b.setBackground(Look.control(c, face, dp(c, 11) / Look.k(c), gapColor, gap, ring));
+        face.setCornerRadius(Look.dp(c, 11));
+        b.setBackground(Look.control(c, face, Look.dp(c, 11) / Look.k(c), gapColor, gap, ring));
         b.setOutlineProvider(null);
         Look.lift(b, gapColor == Look.CARD ? 1f : Look.FOCUS_SCALE); // (no growing inside a dialog, as its own buttons)
         b.setOnClickListener(click);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(c, 8) - 2 * in; // the ring's room on both rows is part of the gap
+        lp.bottomMargin = Look.dp(c, 8) - 2 * in; // the ring's room on both rows is part of the gap
         b.setLayoutParams(lp);
         return b;
     }
@@ -164,7 +158,7 @@ final class Ui {
             if (d == null) return;
             d.setBounds(0, 0, d.getIntrinsicWidth(), d.getIntrinsicHeight());
             setCompoundDrawablesRelative(null, null, d, null);
-            setCompoundDrawablePadding(dp(getContext(), 12));
+            setCompoundDrawablePadding(Look.dp(getContext(), 12));
         }
     }
 
@@ -226,7 +220,7 @@ final class Ui {
         if (Device.touch(c)) e.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI); // sideways phone: type in our field, not in a full-screen box
         e.setTextColor(TEXT);
         e.setHintTextColor(Look.DIM);
-        e.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
+        e.setBackgroundTintList(ColorStateList.valueOf(Look.ACCENT));
         return e;
     }
 
