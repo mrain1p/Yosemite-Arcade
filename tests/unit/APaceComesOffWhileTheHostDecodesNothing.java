@@ -30,7 +30,6 @@ public final class APaceComesOffWhileTheHostDecodesNothing {
         DecodePace p = pacedAt37();
         T.yes(p.rest(), "the server held 37: tell it 0");
         T.eq(0, p.stated(), "the server holds nothing now");
-        T.eq(37, p.cap(), "what was learnt is kept");
         T.no(p.rest(), "a second rest has nothing to take off");
     }
 
@@ -69,10 +68,19 @@ public final class APaceComesOffWhileTheHostDecodesNothing {
         DecodePace p = pacedAt37();
         p.rest();
         for (int i = 0; i < 20; i++) T.eq(DecodePace.UNCHANGED, keepingUp(p), "keeping up, nothing said");
-        T.eq(41, p.cap(), "the kept pace rose after 20 s keeping up");
         behind(p, 50);
         behind(p, 50);
         T.eq(37, behind(p, 50), "behind within 10 s of that rise: it is taken back, and said");
+    }
+
+    public static void testAKeptPaceThatRoseIsSaidRisen() {
+        DecodePace p = pacedAt37();
+        p.rest();
+        for (int i = 0; i < 20; i++) keepingUp(p); // the kept pace rises to 41, not said
+        for (int i = 0; i < 11; i++) T.eq(DecodePace.UNCHANGED, p.second(), "a still screen, past the 10 s to take a rise back");
+        behind(p, 50);
+        behind(p, 50);
+        T.eq(41, behind(p, 50), "behind again: the kept pace as it rose (lower than 93% of 50)");
     }
 
     public static void testSecondsBeforeTheRestDontCountAfterIt() {
@@ -87,7 +95,9 @@ public final class APaceComesOffWhileTheHostDecodesNothing {
         DecodePace p = pacedAt37();
         p.rest();
         T.no(p.reset(), "a new picture size: the server already holds nothing");
-        T.eq(0, p.cap(), "and nothing is kept");
+        behind(p, 50);
+        behind(p, 50);
+        T.eq(46, behind(p, 50), "and nothing is kept: three seconds behind say 93% of 50, not 37");
     }
 
     public static void testAResetWhilePacedSaysSo() {

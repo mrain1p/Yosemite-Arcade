@@ -57,11 +57,6 @@ final class PadLink {
     /** The host's device word for text read on this phone ("the TV's menu"): the code's d=, "TV" when it doesn't say. */
     String devWord() { return dev.isEmpty() ? "TV" : dev; }
 
-    /** The plain player link for the same seat ("origin/streaming/?invite=..."): a join with the picture. Null for LAN. */
-    String playerLink() {
-        return invite == null ? null : origin + station + "/?invite=" + encode(invite);
-    }
-
     /**
      * A TV's own controller code in the text (its https code with the TV's number, or its Wi-Fi page), else null. Join
      * with a link sends these to the controller screen; a friend's player link (or the phone page's form of it without
@@ -182,10 +177,6 @@ final class PadLink {
         if (c >= 'a' && c <= 'f') return c - 'a' + 10;
         if (c >= 'A' && c <= 'F') return c - 'A' + 10;
         return -1;
-    }
-
-    private static String encode(String s) {
-        try { return java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20"); } catch (Exception e) { return s; }
     }
 
     private static String or(String s) { return s == null ? "" : s; }

@@ -80,11 +80,6 @@ final class DecodePace {
         return held;
     }
 
-    /** The pace learnt, also while resting; 0 for none. */
-    synchronized int cap() {
-        return cap;
-    }
-
     /** The pace the server holds from us now; 0 for none. What a new connection says again. */
     synchronized int stated() {
         return stated;

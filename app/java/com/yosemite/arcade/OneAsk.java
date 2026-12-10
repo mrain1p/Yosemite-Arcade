@@ -49,9 +49,4 @@ final class OneAsk<K> {
         }
         return true;
     }
-
-    /** True while key is being asked. */
-    boolean asking(K key) {
-        synchronized (waiting) { return waiting.containsKey(key); }
-    }
 }
