@@ -2,6 +2,16 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.61 (2026-12-10)
+
+**Chat that stays out of the way on a phone.** On a near-square screen like an open Fold, the in-game chat now fits under the picture instead of covering a third of it, and rises above the keyboard only while you type. After turning your phone, the chat still shows the newest line; scrolling back to read holds its place.
+
+**Party screen on a TV.** The game covers no longer slide over the people and chat when you scroll them, and Up from a cover now leads back to the tabs and on to **Start for everyone**. Chat times like "7 min" keep up while the screen is open.
+
+**A phone as a controller shows your name.** A phone that joins as a controller by scanning the TV's code is named by its account instead of "Phone", and the TV's player list counts it in its seat right away.
+
+**Smaller fixes.** On a phone, the list under **Menu › Controller** no longer scrolls under its heading.
+
 ## 0.27.60 (2026-12-10)
 
 **Talk in the party room from anywhere.** Voice and cameras on the party page, before a game and between games, now connect between people in different homes on any RomM server, with nothing for the server's owner to set up. Before, a server that set no call helpers (RomM's default) only connected people on the same Wi-Fi. Someone on mobile data may still not connect there; once the game starts, voice and cameras go through the game and work everywhere.
