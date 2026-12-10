@@ -492,13 +492,52 @@ final class StreamInput implements PadBridge.Direct {
         if (mouseMask != 0) { mouseMask = 0; send("m2,0,0,0,0"); }
     }
 
+    /**
+     * A console whose touch screen is the seat's mouse (DS, 3DS, Switch): that screen in the seat's display
+     * {left, top, right, bottom} px, else null. With one, a trackpad's movement moves a pointer kept here (SeatPointer)
+     * and goes out as an absolute point: the seat draws no pointer, so the app shows it (onPointer) where it is.
+     */
+    private int[] touchZone;
+    private float ptrX = -1, ptrY = -1;
+    /** Told (holding this object's lock: post, don't wait) where the pointer is now, in seat px, and whether touch is held. */
+    interface PointerShown { void at(float x, float y, boolean held); }
+    volatile PointerShown onPointer;
+
+    synchronized void setTouchZone(int[] zone) {
+        if (java.util.Arrays.equals(zone, touchZone)) return;
+        touchZone = zone;
+        if (zone == null) ptrX = ptrY = -1;
+        else if (ptrX >= 0) { float[] p = SeatPointer.step(ptrX, ptrY, 0, 0, zone); ptrX = p[0]; ptrY = p[1]; }
+    }
+
     synchronized void mouse(int dx, int dy) {
+        if (touchZone != null) {
+            float[] p = SeatPointer.step(ptrX, ptrY, dx, dy, touchZone);
+            ptrX = p[0];
+            ptrY = p[1];
+            pointerOut();
+            return;
+        }
         send("m2," + dx + "," + dy + "," + mouseMask + ",0");
     }
 
     synchronized void mouseButtons(int mask) {
         mouseMask = mask & 31;   // 1 left, 2 middle, 4 right, 8 wheel up, 16 wheel down
+        if (touchZone != null) {
+            mouseMask &= 7; // (no wheel on a touch screen)
+            if (ptrX < 0) { float[] p = SeatPointer.step(-1, -1, 0, 0, touchZone); ptrX = p[0]; ptrY = p[1]; }
+            pointerOut();
+            return;
+        }
         send("m2,0,0," + mouseMask + "," + ((mouseMask & 24) != 0 ? 1 : 0));
+    }
+
+    /** The trackpad's pointer goes to the seat where it is, with the buttons held, and is shown there. */
+    private void pointerOut() {
+        int x = Math.round(ptrX), y = Math.round(ptrY);
+        send("m," + x + "," + y + "," + mouseMask + ",0");
+        PointerShown s = onPointer;
+        if (s != null) s.at(x, y, (mouseMask & 1) != 0);
     }
 
     /**

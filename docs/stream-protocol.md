@@ -178,8 +178,10 @@ RomM never lets an account join its own session. Testing a join needs a second a
   `m,` / `m2,` / `kd,` go nowhere. The pointer's shape comes back as a `cursor` message for the client to
   draw; it is not part of the video. (Read from the seat's code, 2026-12-06; live taps 2026-12-10: `seatpad/pad.mjs`
   as host picked a menu item in a DS game and in a Switch game, docked and handheld.)
-  The app sends `m,` for one thing only: a finger on a DS / 3DS lower screen or a Switch picture on a phone, with Touch on,
-  as host (`StreamTouchPad`, `StreamInput.pointerAt`). The point is mapped to the stream's picture size (the seat's
+  The app sends `m,` for two things only, as host: a finger on a DS / 3DS lower screen or a Switch picture on a phone,
+  with Touch on (`StreamTouchPad`, `StreamInput.pointerAt`), and a trackpad on a console with a touch screen, whose
+  pointer the app keeps inside that screen and draws itself (`StreamInput.setTouchZone`, `SeatPointer`; the seat's
+  `cursor` message is still ignored). Other trackpads (DOS, ScummVM, computers) send `m2,`. The point is mapped to the stream's picture size (the seat's
   display; before the first frame the size SETTINGS asked for), and a tap is held at least 80 ms, as buttons are.
   Eden takes a click on its window as a touch (`touchscreen_enabled=true`, `mouse_enabled=false`), docked too; a
   handheld-only game docked keeps a "remove your system from the dock" banner over the top (skill `arcade-server`).
