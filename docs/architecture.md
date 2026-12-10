@@ -289,7 +289,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `SelkiesSocket`: the websocket client; where each connection goes is `WsRoute`'s (plain Java). A socket ends once
   (`SelkiesSocket.ended`). **One connection at a time:** a connection is closed when it is replaced, and its owner
   hears only the current one (`StreamActivity.current`, `SeatLink`); a new `StreamInput` closes the old one first
-  (`StreamInput.close`). With no network (`Reach.offline`) the stream's tries wait for it.
+  (`StreamInput.close`) and takes over its seat map, last player numbers and slot books (`StreamInput.takeOver`), so
+  each player here keeps the seat it played on through a reconnect (a fresh map swapped two players' characters); until
+  the new connection names its seats the map stays as it was. With no network (`Reach.offline`) the stream's tries wait for it.
 - Video: `FrameAck` (plain Java, the host's frame acks in the web client's four fields, `StreamActivity.ackTick`),
   `VideoPipe` (what each frame is and the pacing, on the network thread), `FrameFeed` (plain Java, frames waiting
   for the decoder), `VideoDecoder` (the decoder and its two threads), `FrameShow`, `VideoStats` (lock order: decoder,
@@ -324,7 +326,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
   TV's own stream connection: the host's room gives that connection one more gamepad slot (`assign_slot` with our own
   publicId, `RoomLink.claimOwn`; the lowest slot nobody in the room holds, one ask at a time) and the stream socket's
   `ROLE_UPDATE` names the new list; a slot no player here has used for 30 s goes back (`release_slot`,
-  `RoomLink.releaseOwn`), one kept while nobody plays here (the TV's own seat). The books are `OwnSlots`' (plain Java);
+  `RoomLink.releaseOwn`), one kept while nobody plays here (the TV's own seat). **The TV's own seat is never a guest's
+  elsewhere** (`RoomLink.guestSlot`: a guest gets the next free slot besides the controller line's, even while
+  nobody plays at the TV); only a phone by this TV (it scanned this TV's code, `scannedHere`: it plays on this screen)
+  may take it. A host left with no seat and nobody here (that phone left) asks for its own again as soon as nobody in
+  the room holds player 1 (`StreamInput.OWN_SEAT`). Until 2026-12-10 a guest elsewhere was given the TV's player 1 and
+  the TV never got a seat back. The books are `OwnSlots`' (plain Java);
   `StreamInput.OwnRoom` is the hook, the host's only (a guest's slots are the host's to give). The slots belong to the
   host's token, so they outlive a reconnect and the app (the next `AUTH_SUCCESS` names them; unused ones go back 30 s
   later). `assign_slot` adds on this server, so it is only ever sent for a free slot; nothing moves a player by it.

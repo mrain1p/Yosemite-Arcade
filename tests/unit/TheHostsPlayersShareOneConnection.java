@@ -315,9 +315,10 @@ public final class TheHostsPlayersShareOneConnection {
             Line line = new Line();
             Room room = new Room();
             StreamInput in = host(line, room, 10_000);           // slot null on a server that gave hosts a slot
+            T.eq(Arrays.asList(StreamInput.OWN_SEAT), room.claims, "no seat and nobody holds player 1: the TV asks for its own");
             in.externalConnect(0, "Ana");
             T.eq(NOTHING, line.sent(), "nothing before a slot");
-            T.eq(Arrays.asList("Phone: Ana"), room.claims, "asks for one");
+            T.eq(Arrays.asList(StreamInput.OWN_SEAT), room.claims, "one ask at a time: Ana plays on the seat it brings");
             in.setAllowed(new int[]{1});
             T.eq(Arrays.asList(connect(1, "Phone: Ana")), line.sent(), "player 2, the one the room had free");
         } finally { android.os.SystemClock.set(-1); }

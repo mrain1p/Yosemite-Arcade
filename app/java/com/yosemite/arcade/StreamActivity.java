@@ -1704,6 +1704,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 }
                 // a phone's controller that waited for a seat (a guest the host hadn't seated yet) comes up on it
                 if (touchPad != null) touchPad.seatsChanged();
+                joinedLate();
             });
         } catch (Exception e) {
             main.post(() -> unrestricted("its seat message couldn't be read"));
@@ -2146,6 +2147,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         StreamInput before = input;
         if (before != null) before.close(); // its check for unused slots would give back ones the new input uses
         input = new StreamInput(socket);
+        input.takeOver(before); // everyone here keeps the seat they played on (the new connection's seats follow)
         input.onSeats = () -> { main.post(Phones::seatsChanged); main.post(this::playersChanged); }; // phones show the player number the game gives them
         // players beyond the slots we hold take more for this connection: the host's from its room (the server keeps them
         // for our token across a reconnect, and AUTH_SUCCESS names them again), a guest's from the host
@@ -2370,7 +2372,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                     main.post(() -> tp.rumble(strong, weak, ms));
                 } catch (Exception ignored) { }
             }
-            if (party.hub != null) {
+            if (party.hub != null && store.rumble()) { // (Rumble: "On all controllers", phones on this TV's Wi-Fi page too)
                 try { party.hub.rumble(local, Math.round(Float.parseFloat(f[4]))); } catch (Exception ignored) { }
             }
             return;
@@ -4186,13 +4188,41 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         }
     }
 
+    /** Controllers that joined before a player spot was theirs (a slot asked for): "Player N joined" waits for it. */
+    private final boolean[] joinWaits = new boolean[PadBridge.SLOTS];
+
     @Override
     public void onPlayerJoined(int slot, String name, boolean rejoined) {
         main.post(() -> {
+            // the new pad is placed on its seat now: the frame's own pass (PadBridge.publishNow) comes after this
+            // notice, and until then its number was guessed as local slot + 1 (a guest's second pad, player 3 here,
+            // read "Player 2 joined")
+            StreamInput in = input;
+            if (in != null) in.onPadsChanged(pads);
+            int seat = in == null ? slot + 1 : in.seatNow(slot);
             playersChanged();
+            // a slot is being asked for (the room, or the host for a guest): said once it comes (joinedLate); a menu
+            // waiting for someone stays until then
+            joinWaits[slot] = seat == 0;
+            if (seat == 0) return;
             // waiting in Add player or Players & invites for someone: they're in, back to the game
-            party.kit().joined(seatOf(slot), name, rejoined, PlayMenu.Kind.ADD_PLAYER, PlayMenu.Kind.PLAYERS);
+            party.kit().joined(seat, name, rejoined, PlayMenu.Kind.ADD_PLAYER, PlayMenu.Kind.PLAYERS);
         });
+    }
+
+    /** The seats changed: a controller that joined while its player spot was being asked for has it now. Main thread. */
+    private void joinedLate() {
+        StreamInput in = input;
+        if (in == null) return;
+        for (int s = 0; s < PadBridge.SLOTS; s++) {
+            if (!joinWaits[s]) continue;
+            String name = pads.name(s);
+            if (name == null) { joinWaits[s] = false; continue; } // it went meanwhile
+            int seat = in.seatNow(s);
+            if (seat == 0) continue;
+            joinWaits[s] = false;
+            party.kit().joined(seat, name, false, PlayMenu.Kind.ADD_PLAYER, PlayMenu.Kind.PLAYERS);
+        }
     }
 
     @Override

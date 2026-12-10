@@ -39,7 +39,7 @@ Pick the rows the change could reach.
 | Flow | Pass |
 |---|---|
 | Host starts a game open to others | Guest's Play together shows the person card within ~10 s; corner card "PLAYING NOW" on other screens |
-| Guest joins | Seated as the next free player (player 1 when the host has no controller or phone: the remote is never a player); guest's game menu has Resume and Leave only; the seat's log has no `DENIED` |
+| Guest joins | Seated as the next free player, never the TV's own seat: player 2 when the TV holds player 1, also with nobody playing there (only a phone that scanned the TV's code may take player 1); the TV's log keeps `our seat: player 1`; guest's game menu has Resume and Leave only; the seat's log has no `DENIED` |
 | Ask to join a closed game | Host sees "Let X in"; after it, the guest joins by itself (about 11 s when the game must reopen) |
 | Invite from the game menu | INVITE card on the guest; hold OK joins |
 | Message both ways | MESSAGE card; hold OK replies; the listener saw only `here` notes |
