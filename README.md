@@ -37,6 +37,21 @@ games, no system files, no catalogue and no store, and it keeps no games on the 
 shows only what is on the server whose address you enter. An unofficial community app, not affiliated with
 the RomM project or with any console maker.
 
+> ### ⚠️ Before you install: what you need
+>
+> | | Needed for | |
+> |---|---|---|
+> | **A [RomM](https://github.com/rommapp/romm) server** you run yourself (5.4.1 or newer; 5.5 for everything), with your own games in it | Everything. Without it the app shows nothing. | **Required** |
+> | **A RomM account for each person** | Signing in, and playing together: RomM never lets one account join its own game | **Required** |
+> | **An Android TV, Google TV or Fire TV** (Android 7 or newer), **or an Android phone or tablet** | Running the app | **Required** |
+> | **Stream seats on the server** (RomM's game streaming, set up on the server; see [below](#what-streaming-needs)) | Streamed games (on the TV and on a phone), joining a friend's game, voice and cameras during a game | **Needed for most of the app** |
+> | **An https address** for your server (a domain with a certificate, usually through a reverse proxy) | Streaming, and anything from outside your home | Needed for streaming |
+> | A game controller, or any phone with a browser | Playing (the TV remote only works the menus) | Recommended |
+> | 5 GHz Wi-Fi or a network cable for the TV | Smooth streams | Recommended |
+>
+> **No stream seats?** You still get the whole library, and the games RomM's own browser player can run on the TV,
+> with controllers and phones. Every other console shows **Can't play here yet**. [What works without one](#without-stream-seats).
+
 <img src="docs/img/home.png" alt="Home: continue playing, jump back in, your consoles" width="100%">
 
 <sub>Every game, cover, studio, console name and person in these pictures is made up for the pictures. The phone,
@@ -68,8 +83,9 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   sideways. The bar has Menu, Chat, Mic and Camera, and your friends' cameras fill the room above the
   picture. Foldables keep everything running when they open or close. A Bluetooth or clip-on controller
   works too.
-- **Comfort for the on-screen controller.** Sit it higher, pick the buzz of a press, and how see-through it
-  is over the game.
+- **An on-screen controller that fits your hands.** One settings strip, the same in the app and on the phone
+  page: the console's own look or a plain pad, size, spread, height, how see-through it is over the game, and
+  how strong the vibration is.
 - **Phones count as players.** A phone takes a real seat (P1 to P4), and everyone in the party sees it.
 
 ### Parties and playing together
@@ -82,10 +98,8 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   decides: Open lets friends straight in; Closed means they ask first, and the host gets a card to let
   them in.
 - **Parties.** Invite friends and a party starts. The party screen shows the four seats, who has which,
-  and the controllers and phones behind them. Anyone can suggest a game from the library, the host picks,
-  and the whole party goes in together. Save and go back to the party room, and everyone comes with you.
-  Parties stay open when you leave the app, and someone dropped by a connection gap comes back in by
-  themselves.
+  and the controllers and phones behind them. Parties stay open when you leave the app, and someone dropped by
+  a connection gap comes back in by themselves.
 - **Messages and quick reactions.** Private messages, invites and party chat, with a row of one-press
   reactions (👍 😂 🎉 😮 ❤️ GG). A message during a game arrives as a corner card, and the game menu opens
   on it with Reply ready.
@@ -93,6 +107,25 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   plays the others' voices and shows their cameras. Your microphone and camera: an Android phone with the
   app, a phone controller, or a USB mic or webcam on the TV box.
 - **Hidden when you want.** Keep playing without showing up in anyone's list.
+
+#### How a party goes
+
+1. **Invite.** From Play together or a person's card, invite someone on your server. Whoever invites is the
+   **host**. They get a card, accept, and land in the party room with you.
+2. **The party room.** Everyone sees the four seats, everyone's camera and the chat. Anyone can suggest a game
+   from the library; the host picks one.
+3. **Everyone in.** The host presses Start for everyone. The game starts on the host's stream seat, and every
+   TV and phone in the party joins it with a real player seat (P1 to P4: controllers and phones together).
+4. **Back to the room.** Save and quit takes the whole party back to the party room for the next game.
+
+- **Who may join.** The host sets the game: **Open** (anyone on your server walks in), **Closed** (people ask,
+  the host gets a card to let them in) or **Invited people only**.
+- **Four players a game.** Seats are P1 to P4, the same four on every TV in the party.
+- **Friends with only a phone** install the app and play on the phone; friends with no app at all can still
+  play on a phone controller beside a TV that is in the party.
+- **One game per person per console.** RomM runs one game per person on each console: you can't run two
+  GameCube games yourself at the same time. Different people can each stream GameCube at once, one seat each,
+  as long as the server has a free seat for it.
 
 <img src="docs/img/tv-game.png" alt="A game on the TV with the party in it: Sam, Alex and Jo on camera in the top-right corner, Sam talking, and Sam's message in a card at the bottom right" width="100%">
 
@@ -113,6 +146,10 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   A save that fails tells you so. Tidy up clears the old copies RomM keeps.
 - **Are you still playing?** A game nobody has touched for a while asks, then saves and closes by itself,
   so a console left running is free for others and your place is kept. You choose how long, or never.
+- **Pick a version.** A game with several releases (regions, revisions) starts the one you prefer, or pick
+  another from its menu.
+- **RomM's own website too.** Everything RomM's site has that the app's screens don't, inside the app and
+  working with the remote. Hold Back for the Yosemite Arcade menu there too.
 - **Multi-disc games.** Start on any disc or disk, and change discs in a PlayStation game while you play
   without losing your memory card.
 
@@ -135,7 +172,8 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   **Consoles**, **Collections** and **Search**, with filters and sorting.
 - **Box art in its own shape.** Wide N64 boxes, square Game Boy ones, tall GameCube ones, or equal tiles
   if you prefer.
-- **A game page** with play time, save states, in-game saves, manuals and screenshots. Favourite any game
+- **A game page** with play time, save states and in-game saves (each with its own picture), manuals,
+  screenshots and trailers. Favourite any game
   with one button from anywhere.
 - **Your own collections**, made on the TV.
 
@@ -147,8 +185,9 @@ party and in-game pictures are drawn from the app's own screens and controllers.
 - **Sign in without typing on the TV.** Scan a code and type your password on your phone, or approve the
   TV from a device that is already signed in.
 - **Finds your server.** The app looks for RomM on your network, or you enter its address.
-- **Updates itself.** The app checks this repository's releases and installs a new version only after
-  checking it (see [Safety and privacy](#safety-and-privacy)).
+- **Updates itself.** The app looks for a new version every few hours and each time you open
+  Settings, Updates & about, tells you when one is out, and installs it only after checking it (see
+  [Safety and privacy](#safety-and-privacy)).
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -169,12 +208,9 @@ Each step adds to the one before.
 | **3. One stream seat** (RomM's game streaming, with one streaming container) | Streamed games: the server runs the game, the TV or phone shows it.<br>Joining: a friend on their own TV or phone plays in your game.<br>Voice and cameras during a game.<br>**One game at a time on the whole server.** The next person sees "The console is in use". |
 | **4. More stream seats** | One game per seat at the same time: two TVs can play two different games. Each seat is set up the same way. |
 
-- **RomM version.** Built and tested against RomM 5.4.1 to 5.5. Messages to someone whose app is closed,
+- **RomM version.** Built and tested against RomM 5.4.1 to 5.5.x. Messages to someone whose app is closed,
   "Because you played" and the library filters need 5.5. Signing in with a code needs 5.4 or newer.
-- **Streaming is RomM's feature, not this app's.** Which consoles stream and what runs them is set up on
-  the server, in RomM's `config.yml` and on the stream seats. Follow
-  [RomM's documentation](https://docs.romm.app) for that; Yosemite Arcade reads from RomM which consoles
-  stream and shows those games with a Play button.
+- More detail on streaming: [What streaming needs](#what-streaming-needs).
 - **A few bigger systems in the browser** (PSP, DOS and 3DS at the time of writing) need three things
   together: an https address, a recent Android System WebView on the TV (version 156 or newer), and a
   `Document-Isolation-Policy` header that your proxy adds to RomM's player pages. Without them the app
@@ -182,6 +218,51 @@ Each step adds to the one before.
 - **Account.** An ordinary RomM user is enough for everything on this page. One thing needs an
   administrator account: a message to someone whose app is closed. Each person who plays together needs
   **their own RomM account**.
+
+### What streaming needs
+
+Streaming is RomM's feature, not this app's. Yosemite Arcade has no emulator; it shows what your server's stream
+seats send and sends your controller back.
+
+- **A stream seat** is a container next to RomM that runs the emulators and streams the picture and sound. The
+  app is built and tested against the `ghcr.io/romm-streaming/romm-webstation` image (Selkies streaming). Set it
+  up with [RomM's documentation](https://docs.romm.app): which consoles stream, and which emulator runs each, is
+  set in RomM's `config.yml` and on the seat.
+- **One seat runs one game at a time.** One seat: one game on the whole server. Two seats: two games at once, and
+  so on. RomM also runs at most one game per person on each console.
+- **Your server does the work.** The games run on the server, so it needs the power for them. Older consoles
+  need little; GameCube, Wii, PS2, Switch and the like need a strong processor, more so with several seats.
+- **Only what the seats are set up for.** A console streams when its emulator is installed and set up on the
+  seat, with any system files it needs. Some (PS Vita, for one) need an emulator the image doesn't bring.
+- The app reads from RomM which consoles stream and gives those games a **Play** button. Nothing to set in the
+  app.
+
+### Without stream seats
+
+| Works | Doesn't |
+|---|---|
+| The whole library: Home, Consoles, Collections, Search, game pages, favourites | Consoles RomM's browser player doesn't cover: they show **Can't play here yet** |
+| Games RomM's browser player covers (mostly older consoles), on the TV or on a phone with the app | Joining a friend's game from another TV or phone: in-browser games are for the people in front of that screen |
+| Up to four players on one TV, with controllers and phones | Bigger consoles (GameCube, PS2, Switch and the like) |
+| Profiles, messages, invites, parties and party calls | |
+
+A console that can't play says so on its tile and its games, and Play explains why ("your server doesn't stream
+it and there's no browser player for it"). The app doesn't walk you through setting up streaming: that's done on
+the server, with RomM's documentation.
+
+### Consoles with an on-screen controller
+
+The phone controller has a layout for each of these, upright and sideways. Any other console gets a plain pad.
+Which of them you can **play** depends on your server: what its stream seats are set up for, and what RomM's
+browser player covers.
+
+3DO · Amiga · Arcade · Arcadia 2001 · Atari 2600 · Atari 5200 · Atari 7800 · Atari ST · Atari Jaguar ·
+Atari Lynx · ColecoVision · Dreamcast · Fairchild Channel F ·
+Game Boy / Color · Game Boy Advance · GameCube · Genesis / Mega Drive · Intellivision · Master System ·
+MSX · N64 · Neo Geo · Neo Geo Pocket · NES · Nintendo DS · Nintendo 3DS · Odyssey 2 · PC Engine ·
+PlayStation · PS4 · PSP · PS Vita · Sega Pico · Pokémon Mini · Saturn · SG-1000 · Super Cassette Vision · SNES · Supervision · Switch ·
+Vectrex · Virtual Boy · Wii · Wii U · WonderSwan · Xbox · ZX Spectrum · Commodore and Amstrad home computers
+(keyboard) · DOS and ScummVM (mouse)
 
 ### The TV
 
@@ -305,15 +386,17 @@ Get-FileHash YosemiteArcade.apk -Algorithm SHA256
    "Who's playing?".
 5. **Play together.** In the top bar: who is playing, invites, messages and parties.
 
-**Updating:** the app looks once a day and shows an **Update** chip in the library when a new version is
-out, or check yourself in **Settings › Updates &
-about › Check for updates**. It shows what's new before you install.
+**Updating:** the app looks every few hours. When a new version is out it says so once, and an **Update** chip
+stays in the library until you install it. **Settings › Updates & about** checks again every time you open it.
+It shows what's new before you install.
 
 **Removing:** uninstall it like any other app. Nothing else is left on the device: games, saves and
 favourites live on your RomM server.
 
 ## Good to know
 
+- **Limits to know.** One game per seat, and one per person per console. In-browser games are for the people
+  in front of that TV. A phone on mobile data may not get through.
 - **A stream has no pause.** The game runs on the server; Save and quit keeps your place.
 - **Sound late or choppy?** Set the TV box's sound to Stereo or PCM instead of surround / Dolby, and
   switch on the TV's Game mode. Settings › Streaming & picture has a 720p stream for slow connections.
