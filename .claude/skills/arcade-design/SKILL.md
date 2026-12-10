@@ -107,7 +107,8 @@ tiles. Bands (People are playing, Random pick) line their items up with the page
   default: the end of a game others were in ("Sam ended the game" / "Played with Sam and Alex": Back first and
   focused, Stay together or Join the party, Message; `Dlg.Builder.setCorner`, a sheet upright on a phone). It
   never blocks: Back or 10 s goes back to where the game was started.
-- **Empty is a state**: say what would fill it ("It's quiet on your server").
+- **Empty is a state**: say what would fill it ("It's quiet on your server"). In the library its note is
+  `LibraryUi.emptyNote` (shown and hidden with `LibraryUi.say`), never a hand-made line.
 - A waiting or loading screen says what it is waiting for, and anything over a few seconds shows steps.
 
 ## Wording
