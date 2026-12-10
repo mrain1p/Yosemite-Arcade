@@ -28,9 +28,11 @@ Nothing smaller than 17 design px.
 
 **Margins on a TV: the safe area.** TVs that overscan cut the picture's edges, and adb screenshots never show it:
 judge by distance. Anything seen or pressed keeps 96 design px from the sides and 54 from the top and bottom
-(`Look.SAFE_X` / `SAFE_Y`); a new margin from an edge is `Look.safeX` / `safeY`, never a smaller literal. Only
+(`Look.SAFE_X` / `SAFE_Y`); a new margin from an edge is `Look.safeX` / `safeY`, never a smaller literal. The line is
+a floor, never added on top of a margin a screen already has (0.27.49 did that to the game menu and the hints bar:
+"too much padding"); a button's or row's face sits on it, its focus ring may lie over it. Only
 backgrounds, art and the game's picture run to the edge; a sideways row may scroll past it. The hints bar is
-`Look.HINTS_H` high so its keys end on that line. Check a screen with `uiautomator dump`: no node with text or focus
+`Look.HINTS_H` high so its keys stand on that line, nothing empty under them but the safe area. Check a screen with `uiautomator dump`: no node with text or focus
 nearer the edge than that. The accent follows the user's accent setting (`Look.applyAccent`); take
 colours from `Look`, never as literals.
 
