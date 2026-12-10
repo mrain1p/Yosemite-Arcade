@@ -324,6 +324,22 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
     if (over()) $('stat').hidden = true;
   }
 
+  /**
+   * The game's picture is on this phone (opts.noPad, StreamTouchPad): the touch screen is touched on the picture itself
+   * (the bar's Touch toggle, off until tapped), so the face's own touch pad and its Touch key, there for a phone beside
+   * a TV, are left out (Michael, 2026-12-10). Which ones, and the face's height without them (opts.h), are the app's:
+   * TouchFace.screenPad, TouchFace.faceHeight.
+   */
+  function leaveOutScreenPad(f) {
+    var gone = f.controls.filter(function (c) { return (c.t === 'trackpad' && c.idx === 'pointer') || (c.t === 'key' && /^mouse:/.test(String(c.idx))); });
+    f.controls = f.controls.filter(function (c) { return gone.indexOf(c) < 0; });
+    gone.forEach(function (c) { Array.prototype.forEach.call(f.el.querySelectorAll('[data-c="' + c.n + '"]'), function (e) { e.remove(); }); });
+    // the pad's "Touch screen" words are drawn apart from it, at its place (an aria-hidden span)
+    if (gone.some(function (c) { return c.t === 'trackpad'; }))
+      Array.prototype.forEach.call(f.el.querySelectorAll('span[aria-hidden]'), function (e) { if (/^touch screen$/i.test(e.textContent.trim())) e.remove(); });
+    if (opts.tall && opts.h > 0) f.h = opts.h;
+  }
+
   var wantChat = false; // Chat was tapped on the bar over the open game menu: it opens once the menu has closed
   window.TP = {
     /** The controller's settings strip, opened (the app's menu has a row for it) or closed. */
@@ -340,6 +356,7 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
       if (opts.solid) document.body.classList.add('solid');
       face = touch.load(html.replace(/Space Grotesk, Inter, /g, 'Roboto, '), map);
       face.w = face.w || 844; face.h = face.h || 390;
+      if (opts.noPad) leaveOutScreenPad(face);
       drawBar();
       layout();
       if ($('sets').classList.contains('on')) { setsDraw(); setsPlace(); } // (a change put the face in again)

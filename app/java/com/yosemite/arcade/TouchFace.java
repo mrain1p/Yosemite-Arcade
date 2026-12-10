@@ -350,10 +350,46 @@ final class TouchFace {
     // ---- sizes ------------------------------------------------------------------------------------------
 
     /** The upright face's height in design px (from its touch map; 272 when it says nothing). */
-    static int faceHeight(Context c, String fam) {
+    static int faceHeight(Context c, String fam) { return faceHeight(c, fam, false); }
+
+    /**
+     * The same, and with noPad the face's touch pad and Touch key left out (the game's picture is on this phone: its
+     * touch screen is touched on the picture, the bar's Touch; touchpad.html leaves them out of the drawing): the face
+     * then ends where its last control does (withoutScreenPad).
+     */
+    static int faceHeight(Context c, String fam, boolean noPad) {
         int h = 272;
-        try { h = new JSONObject(asset(c, "pad_" + fam + "_tall.json")).optInt("h", h); } catch (Exception ignored) { }
+        try {
+            JSONObject m = new JSONObject(asset(c, "pad_" + fam + "_tall.json"));
+            h = m.optInt("h", h);
+            if (!noPad) return h;
+            org.json.JSONArray cs = m.optJSONArray("controls");
+            java.util.List<Integer> kept = new java.util.ArrayList<>();
+            boolean any = false;
+            for (int i = 0; cs != null && i < cs.length(); i++) {
+                JSONObject k = cs.getJSONObject(i);
+                if (screenPad(k.optString("t"), k.optString("idx"))) { any = true; continue; }
+                double size = k.has("s") ? k.optDouble("s") : k.has("B") ? k.optDouble("B") : k.has("d") ? k.optDouble("d") : k.optDouble("h", 0);
+                kept.add((int) Math.ceil(k.optDouble("y") + size / 2));
+            }
+            if (any) h = withoutScreenPad(h, kept);
+        } catch (Exception ignored) { }
         return h;
+    }
+
+    /** A face's control that is there for touching a console's touch screen from a phone beside a TV: its pad, its Touch key. */
+    static boolean screenPad(String type, String idx) {
+        return ("trackpad".equals(type) && "pointer".equals(idx)) || ("key".equals(type) && idx != null && idx.startsWith("mouse:"));
+    }
+
+    /** Below the last control the Switch face kept 43 design px before it had a touch row (398 tall, controls ending at 355). */
+    static final int BELOW_LAST = 43;
+
+    /** An upright face h tall without its touch row: it ends BELOW_LAST under the lowest bottom left, never taller than it was. */
+    static int withoutScreenPad(int h, java.util.List<Integer> bottoms) {
+        int last = 0;
+        for (int b : bottoms) last = Math.max(last, b);
+        return last <= 0 ? h : Math.min(h, last + BELOW_LAST);
     }
 
     /** Upright on a screen w px wide: the bar and the face, in px. */

@@ -492,8 +492,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `pad_touch.js` `offPicture`, `tuck`). Half folded like a laptop (`Hinge`) the controller takes the half below the
   fold. DS, 3DS and Switch: Touch (`Store.gameTouch`) lays a zone over the touch screen (a DS's lower screen, the
   whole Switch picture) that is the seat's absolute mouse (`touchScreen()`, `desk()`, `StreamInput.pointerAt`); a
-  finger on the face's own controls stays the face's (`StreamTouchPad.onFace`, the face's `keep`). A trackpad
-  (the 3DS and Switch faces, a phone beside a TV or on its own screen) moves a pointer the app keeps inside that
+  finger on the face's own controls stays the face's (`StreamTouchPad.onFace`, the face's `keep`). Touch is off until
+  the bar's button turns it on, per console. With the picture on the phone the face leaves out its touch pad and
+  Touch key (`TouchFace.screenPad`; touchpad.html `leaveOutScreenPad`) and an upright face ends under its last
+  control (`TouchFace.faceHeight(.., noPad)`): the picture is what is touched. A trackpad
+  (the 3DS and Switch faces on a phone beside a TV) moves a pointer the app keeps inside that
   touch screen and sends as absolute points (`StreamInput.setTouchZone`, `StreamActivity.touchZone`); the seat draws
   no pointer, so `SeatPointer` draws a ring there over the picture for a few seconds (host only: a guest's mouse moves
   nothing). A tap on the game

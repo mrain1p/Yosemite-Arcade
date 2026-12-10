@@ -80,10 +80,10 @@ final class StreamTouchPad implements TouchFace.Sink {
         this.a = a;
         consoleFam = TouchFace.family(a, slug);
         fam = TouchFace.shown(a.store, consoleFam);
-        faceH = TouchFace.faceHeight(a, fam);
+        screen = touchScreen(slug);
+        faceH = TouchFace.faceHeight(a, fam, screen != null);
         face = new TouchFace(a, a.store.debug(), this);
         hinge = Hinge.make(a, a::placePicture);
-        screen = touchScreen(slug);
         touchOn = screen != null && a.store.gameTouch(consoleFam);
         kb = Math.round((a.store.padKeyboard() > 0 ? a.store.padKeyboard() : TouchFace.KEYBOARD_DP) * a.getResources().getDisplayMetrics().density);
         face.buzz = a.store.padBuzz();
@@ -379,6 +379,8 @@ final class StreamTouchPad implements TouchFace.Sink {
             face.load(fam, tall, TouchFace.prefs(a, a.store, consoleFam, new JSONObject()).put("tall", tall).put("max", TouchFace.MAX * TouchFace.size(a.store.padSize()))
                     .put("lift", tall && !folded() ? TouchFace.LIFT_DP[a.store.padLift()] : 0)
                     .put("see", TouchFace.SEE[a.store.padSee()]).put("spread", a.store.padSpread())
+                    // the picture is here: its touch screen is touched on it (the bar's Touch), not on a pad (touchpad.html)
+                    .put("noPad", screen != null).put("h", faceH)
                     // sideways over the game: the picture's shape, so the hands keep to the bars beside it
                     .put("pic", tall ? 0 : picShape(sideways(a.consoleSlug()))));
         } catch (Exception e) {
@@ -690,7 +692,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         if (!TouchFace.setPref(a.store, key, v)) return;
         DebugLog.add(a, DebugLog.EVENT, "Touch controller: " + key + " " + v);
         fam = TouchFace.shown(a.store, consoleFam);
-        faceH = TouchFace.faceHeight(a, fam);
+        faceH = TouchFace.faceHeight(a, fam, screen != null);
         face.buzz = a.store.padBuzz();
         if ("buzz".equals(key)) face.buzz(12);
         a.placePicture();
