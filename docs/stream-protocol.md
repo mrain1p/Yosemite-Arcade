@@ -261,6 +261,12 @@ go through this table again then.
   only when it joins, and `LOCAL` is new per app run, so the game's claim note keeps both (`tvs`, `phones`): a run
   that goes back into the game takes the earlier numbers too (`RoomLink.keep`) and the phones' markers
   (`RoomLink.seed`), and sends its menu frame once per number.
+- An emulator that exits on its own (a crash, exit code -6) is only logged by the seat ("emulator watch: session ...:
+  dolphin exited while the session was open"): no room message, the session context still answers, RomM still calls
+  the game active, and the seat's status route that says `emulator_alive` needs the broker secret. The stream socket
+  stays open (the server keeps talking) and the seat's empty desktop sends nothing: 0 frames, 0 sound packets
+  (2026-12-09, 115 s). A running emulator draws every frame, so a still picture sends copies; ScummVM draws only on a
+  change. The app ends such a game itself (`EmulatorStop`, `StreamGameOver.stopped`).
 - `session_ended` on the room socket: the host quit (the phone page and the app's controller screen end there, and a
   guest's game screen: `StreamGameOver.hostOver`). The seat sends it only once the game's exit has run (its save
   included), after which it closes every room socket; so the host also says so itself first (`0x54`, below).

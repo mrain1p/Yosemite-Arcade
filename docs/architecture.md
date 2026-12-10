@@ -231,7 +231,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `game-over`, `session_ended`, a 404, a drop asked about, `game-ended`) moves it once; later ways only add what
   they know; the one end that waits a moment for its word is kept there too (`waitWith`, `takeWaiting`).
   `StreamGameOver` (one per game screen) acts on it: the hangout's `game-over`, `game-moved` and `game-ended`, a
-  heartbeat's 404 (`own`), the ask after a drop (`ask`), the host's word to the room (`word`). Its waits are its constants (`HOST_WORD_MS`, `OWN_WORD_MS`, `ASK_ANSWER_MS`, `ASK_EVERY_MS`); a fault
+  heartbeat's 404 (`own`), the ask after a drop (`ask`), the host's word to the room (`word`), and your own game's
+  emulator stopped on the seat (`stopped`: `EmulatorStop`, plain Java, judges it from the picture: nothing at all, no
+  frame and no sound, with the connection up, while a still picture of a running game keeps sending copies; the console
+  is freed without a save state and the problem page says "The game stopped"). Its waits are its constants (`HOST_WORD_MS`, `OWN_WORD_MS`, `ASK_ANSWER_MS`, `ASK_EVERY_MS`); a fault
   that ends a running game is saved and quit like any end (`problemPage`). An end counts (`End.over`: `game-ended`
   sent, `Lockout.over` kept) only when RomM answered it, or answered 404 and its status calls the game over too;
   otherwise the game is left running (`End.held`).

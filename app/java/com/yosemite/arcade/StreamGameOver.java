@@ -193,6 +193,29 @@ final class StreamGameOver {
         a.main.postDelayed(r, GameEnd.OWN_WORD_MS);
     }
 
+    // ---- your own game's emulator stopped on the seat ------------------------------------------------------------
+
+    /** The problem page's words when the game's emulator stopped on the seat. */
+    static final String STOPPED_HEADING = "The game stopped";
+    static final String STOPPED_WORDS = "The game stopped on your server. Nothing was saved since your last save.";
+
+    /**
+     * Your own game's emulator stopped on the seat (EmulatorStop: no picture and no sound for a while, the connection
+     * up). RomM still calls the game running and the seat tells nobody, so this screen ends it: a save and quit would
+     * wait for an emulator that is gone ("The emulator didn't confirm the save."), so the console is freed without a
+     * save state (what the game wrote itself before it stopped is kept: RomM files the save files on every end), and
+     * the problem page says so, with its next steps. quietMs: how long nothing came; moved: the game had shown.
+     */
+    void stopped(long quietMs, boolean moved) {
+        if (a.guest() || !Ui.alive(a) || !end.stopped(a.game.ending())) return;
+        DebugLog.add(a, DebugLog.ERROR, "Native stream: no picture and no sound for " + quietMs / 1000
+                + " s while the seat kept the connection (" + (moved ? "after the game showed" : "since its first picture")
+                + ", emulator " + (a.session.emulator.isEmpty() ? "?" : a.session.emulator) + "): the game stopped on the server");
+        a.stopReconnecting();
+        clearScreen();
+        a.stoppedOnServer(STOPPED_HEADING, STOPPED_WORDS);
+    }
+
     // ---- the ask after a drop -------------------------------------------------------------------------------------
 
     /**

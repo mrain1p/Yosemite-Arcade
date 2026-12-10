@@ -160,6 +160,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     final StreamEndCard endCard = new StreamEndCard(this);
     /** A game that ended without this screen ending it: the host's, RomM, my other device; the ask after a drop. */
     final StreamGameOver gameOver = new StreamGameOver(this);
+    /** Whether the game's emulator stopped on the seat: no picture and no sound with the connection up (EmulatorStop). */
+    private final EmulatorStop emulatorStop = new EmulatorStop();
     /** The picture for the in-game save the game files as it ends (the host's). */
     final StreamSavePicture savePicture = new StreamSavePicture(this);
     /** The numbers: the stats overlay, Debug mode's start log and the summary line at the end (made in onCreate). */
@@ -2187,6 +2189,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             if (!guest()) main.postDelayed(seatFallback, 3000);
             main.removeCallbacks(pictureWatchdog);
             pictureSince = System.currentTimeMillis();
+            emulatorStop.connected(pictureSince);
             pictureAsks = 0;
             pictureSoundSaid = false;
             if (!gotPicture) main.postDelayed(pictureWatchdog, PictureWait.FIRST_MS);
@@ -2365,6 +2368,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         main.post(() -> {
             if (game.ending() || gameOver.over() || !link.current(from)) return; // (replaced meanwhile: the new one is under way)
             pads.setDirect(null);
+            emulatorStop.dropped();
             newAudio();
             if (openedAt == 0 && triedDirect() && reconnects == 0) { // direct route refused: normal route (not a drop)
                 if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: direct route refused (" + why + "), using the normal route");
@@ -2877,6 +2881,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (!Ui.alive(this)) return;
         if (reattached) detach(heading); // a game gone back into: left running, Try again goes back in
         else endSession(false, heading);
+        problemPage(heading, message, false); // (fail() would say nothing: the game is ending now)
+    }
+
+    /**
+     * The game's emulator stopped on the seat (StreamGameOver.stopped): the console is freed without a save state
+     * (there is no emulator left to make one; a game gone back into is not left running either, nothing runs), and
+     * the problem page says so.
+     */
+    void stoppedOnServer(String heading, String message) {
+        if (!Ui.alive(this)) return;
+        endSession(false, "The game stopped on the server");
         problemPage(heading, message, false); // (fail() would say nothing: the game is ending now)
     }
 
@@ -4138,6 +4153,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             statsShown();
             stats.startLog(now);
             idle.tick();
+            // the game's emulator stopped on the seat: nothing comes any more, the connection still up (EmulatorStop)
+            if (emulatorStop.tick(now, video.framesIn, video.framesNew(), audio.packetsIn,
+                    !guest() && gotPicture && !away() && !game.ending() && !launch.showingProblem(), session.emulator))
+                gameOver.stopped(emulatorStop.quietMs(now), emulatorStop.moved());
             main.postDelayed(this, 1000);
         }
     };
