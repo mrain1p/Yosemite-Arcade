@@ -98,12 +98,18 @@ final class Seats {
         return d != null && (PadBridge.isController(d) || PadBridge.fakePads && d.isVirtual());
     }
 
-    /** The controllers switched on now, by descriptor (one pad that shows as several devices once). */
+    /**
+     * The controllers switched on now, by descriptor (one pad that shows as several devices once). Real ones only:
+     * Debug mode's fake controller (a computer's `adb shell input`, Android's always-present "Virtual" device) is never
+     * switched on or off, so it would hold a remembered seat for good: a phone between games was shown as player 2 and
+     * then played as player 1, since the fake one takes a seat in a game only with a press. Like the TV remote it holds
+     * no seat until it plays (Debug mode's presses still count as a controller's: counts).
+     */
     static java.util.Map<String, android.view.InputDevice> controllersOn() {
         java.util.Map<String, android.view.InputDevice> on = new java.util.LinkedHashMap<>();
         for (int id : android.view.InputDevice.getDeviceIds()) {
             android.view.InputDevice d = android.view.InputDevice.getDevice(id);
-            if (counts(d)) on.put(d.getDescriptor(), d);
+            if (PadBridge.isController(d)) on.put(d.getDescriptor(), d);
         }
         return on;
     }
