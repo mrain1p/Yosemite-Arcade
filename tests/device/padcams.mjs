@@ -139,7 +139,7 @@ const PUT = c => `(function () {
 
 // what the strip covers: its shown tiles (screen px), and every problem found against the face
 const CHECK = `JSON.stringify((function () {
-  var box = document.getElementById('padCams'), st = document.getElementById('stage'), sr = st.getBoundingClientRect(), s = sr.width / 844;
+  var box = document.getElementById('padCams'), st = document.getElementById('stage'), sr = st.getBoundingClientRect(), s = sr.width / st.offsetWidth; // (the stage is 844 + the spare width, less on a phone narrower than the face)
   var bar = document.getElementById('bar').getBoundingClientRect(), W = innerWidth, H = innerHeight, tall = H > W, bad = [];
   var shown = [].filter.call(box.children, function (e) { return getComputedStyle(e).display !== 'none'; }).map(function (e) {
     var r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, me: e.classList.contains('me') };

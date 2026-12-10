@@ -1231,7 +1231,7 @@
   // Controller pads: pad_<Family>.html (the face) + pad_<Family>.json (touch map), chosen by console.
   // The touch rules are pad_touch.js, shared with the app's own game screen on a phone.
   // =====================================================================================================
-  var padIndex = null, pad = null, scale = 1, offX = 0, offY = 0;
+  var padIndex = null, pad = null, scale = 1, offX = 0, offY = 0, stageW = 844;
   // the controller's settings, kept on this phone (the strip under the bar, menu below): vibration was on / off
   // before it had a strength ('on' is Light)
   var vibWas = localStorage.getItem('arcade.vibrate');
@@ -1243,7 +1243,7 @@
   function getJSON(u) { return fetch(asset(u)).then(function (r) { if (!r.ok) throw 0; return r.json(); }); }
   function buzz(ms) { if (prefs.buzz) try { navigator.vibrate(Math.min(60, prefs.buzz > 1 ? ms * 2 + 8 : ms)); } catch (e) { } }
   var touch = PadTouch({ surface: $('pad'), stage: $('stage'), out: function () { return out; }, buzz: buzz,
-    skip: function (t) { return t.closest('#bar,#chatbox,#menu'); } });
+    skip: function (t) { return t.closest('#bar,#chatbox,#menu,#portrait'); } }); // (#portrait: upright the face is hidden and takes no touch)
   function releaseAll() { if (touch) touch.releaseAll(); }
 
   function build(slug) {
@@ -1272,7 +1272,9 @@
     var p = pad ? PadTouch.place(pad, W, { w: 844, h: 390, scale: s0, spread: prefs.spread }) : { s: Math.min(s0, W / 844), ox: 0, sh: { l: 0, c: 0, r: 0 }, extra: 0 };
     scale = p.s; offX = p.ox; offY = Math.max(0, H - 390 * scale);
     if (!pad) offX = (W - 844 * scale) / 2;
-    st.style.width = (844 + (p.extra || 0)) + 'px';
+    stageW = 844 + (p.extra || 0);
+    st.style.width = stageW + 'px';
+    camGrid = null; // (the cameras' map follows the face's size, place and Spread)
     st.style.setProperty('--tl', p.sh.l + 'px'); st.style.setProperty('--tc', p.sh.c + 'px'); st.style.setProperty('--tr', p.sh.r + 'px');
     st.style.transform = 'translate(' + offX + 'px,' + offY + 'px) scale(' + scale + ')';
     touch.frame(scale, offX, offY, p.sh);
@@ -1372,7 +1374,7 @@
   function freeMap() {
     var key = window.innerWidth + 'x' + window.innerHeight;
     if (camGrid && camGrid.pad === pad && camGrid.key === key) return camGrid;
-    var G = 4, C = 211, R = 98, C1 = C + 1, no = new Uint8Array(C * R), pts = new Uint8Array(C1 * (R + 1)), r, c;
+    var G = 4, C = Math.ceil(stageW / G), R = 98, C1 = C + 1, no = new Uint8Array(C * R), pts = new Uint8Array(C1 * (R + 1)), r, c;
     function mark(c0, r0, c1, r1) {
       for (var y = Math.max(0, r0); y <= Math.min(R - 1, r1); y++) for (var x = Math.max(0, c0); x <= Math.min(C - 1, c1); x++) no[y * C + x] = 1;
     }
@@ -1383,6 +1385,10 @@
     faceBoxes().forEach(function (b) { mark(Math.floor(b[0] / G), Math.floor(b[1] / G), Math.ceil(b[2] / G) - 1, Math.ceil(b[3] / G) - 1); });
     mark(0, 0, C - 1, Math.ceil((Math.max(36, 44 * scale) / scale + 6) / G) - 1); // the bar, 6 to spare
     mark(0, 0, 1, R - 1); mark(C - 2, 0, C - 1, R - 1); mark(0, R - 2, C - 1, R - 1); // the face's edges
+    // and the window's: a face wider than a small phone has its hands brought in, its sides off the screen
+    var x0 = Math.ceil(((8 - offX) / scale) / G), x1 = Math.floor(((window.innerWidth - 8 - offX) / scale) / G) - 1;
+    if (x0 > 0) mark(0, 0, x0 - 1, R - 1);
+    if (x1 < C - 1) mark(x1 + 1, 0, C - 1, R - 1);
     var S = new Int32Array(C1 * (R + 1));
     for (r = 0; r < R; r++) for (c = 0; c < C; c++) S[(r + 1) * C1 + c + 1] = no[r * C + c] + S[r * C1 + c + 1] + S[(r + 1) * C1 + c] - S[r * C1 + c];
     return (camGrid = { pad: pad, key: key, G: G, C: C, R: R, S: S });

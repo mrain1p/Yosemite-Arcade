@@ -1,5 +1,6 @@
 package com.yosemite.arcade;
 
+import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.pm.PackageInfo;
@@ -129,8 +130,7 @@ public class DeviceCheckActivity extends TvActivity {
         long maxKhz = 0;
         for (int i = 0; i < cores; i++) maxKhz = Math.max(maxKhz, readLong("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq"));
         String hw = Build.VERSION.SDK_INT >= 31 && !Build.SOC_MODEL.equals(Build.UNKNOWN) ? Build.SOC_MODEL + " · " : "";
-        if (!is64) advice.add(Device.hereCap(this) + " runs 32-bit apps only: in-browser games have less memory to work with, and the bigger "
-                + "systems can't run in its browser. Yosemite Arcade streams those from your server instead.");
+        if (!is64) advice.add(only32Bit(this));
         if (cores <= 4 && maxKhz > 0 && maxKhz < 1_600_000) advice.add("The processor is on the slow side for in-browser "
                 + "games: streaming them from the server will be smoother.");
         ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
@@ -145,17 +145,42 @@ public class DeviceCheckActivity extends TvActivity {
         t.set(cpu, is64 ? "64-bit" : "32-bit", sub, ToolsUi.PLAIN);
     }
 
-    private void fillScreen() {
-        Display d = getWindowManager().getDefaultDisplay();
+    /** A device that runs 32-bit apps only, in the player's words (the advice here, first run's Check). */
+    static String only32Bit(Context c) {
+        return Device.hereCap(c) + " runs 32-bit apps only: in-browser games have less memory to work with, and the bigger "
+                + "systems can't run in its browser. Yosemite Arcade streams those from your server instead.";
+    }
+
+    /**
+     * The screen in a few words: the widest picture it takes and its refresh rate now ("4K · 60 Hz"). The Screen card
+     * here and first run's Check. Main thread, one call to the display service.
+     */
+    static String screenLine(Activity a) {
+        Display d = a.getWindowManager().getDefaultDisplay();
         android.util.DisplayMetrics m = new android.util.DisplayMetrics();
         d.getRealMetrics(m);
+        int[] most = widestMode(d);
+        int widest = most[0], tallest = most[1];
+        String kind = widest >= 3840 ? "4K" : widest >= 2560 ? "1440p" : widest >= 1920 ? "1080p" : widest >= 1280 ? "720p"
+                : widest > 0 ? widest + " × " + tallest : m.widthPixels + " × " + m.heightPixels;
+        return kind + " · " + Math.round(d.getRefreshRate()) + " Hz";
+    }
+
+    /** The widest mode the display takes: {width, height} (0, 0 when it lists none). */
+    private static int[] widestMode(Display d) {
         int widest = 0, tallest = 0;
         for (Display.Mode mode : d.getSupportedModes()) {
             if (mode.getPhysicalWidth() > widest) { widest = mode.getPhysicalWidth(); tallest = mode.getPhysicalHeight(); }
         }
-        String kind = widest >= 3840 ? "4K" : widest >= 2560 ? "1440p" : widest >= 1920 ? "1080p" : widest >= 1280 ? "720p"
-                : widest > 0 ? widest + " × " + tallest : m.widthPixels + " × " + m.heightPixels;
-        String value = kind + " · " + Math.round(d.getRefreshRate()) + " Hz";
+        return new int[]{widest, tallest};
+    }
+
+    private void fillScreen() {
+        Display d = getWindowManager().getDefaultDisplay();
+        android.util.DisplayMetrics m = new android.util.DisplayMetrics();
+        d.getRealMetrics(m);
+        int widest = widestMode(d)[0];
+        String value = screenLine(this);
         String sub;
         boolean tv = Device.tv(this); // the 1080p picture setting is a TV's (Ui.applyDisplayMode, Settings)
         if (tv && widest > 1920 && store.hd1080()) sub = "Yosemite Arcade shows 1080p for quicker menus";

@@ -717,6 +717,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 }
                 if (d.needsSignIn) { signInNeeded(); return; }
                 needSignIn = false;
+                // signed in while the first run is owed (RomM's website sign-in, a Share before the app was ever
+                // opened, the start after a profile switch): its steps after the sign-in, over this screen, once
+                if (!firstRunAsked) { firstRunAsked = true; FirstRun.open(this, true); }
                 for (Library.Game g : d.played) LibraryFeed.seen(g); // played again: its billboard facts are read anew
                 loadedAt = System.currentTimeMillis();
                 loadedChanges = changesAsked;
@@ -868,6 +871,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     }
 
     private boolean askedSignIn;
+    /** This screen has looked once whether the first run's steps are owed (FirstRun.open). */
+    private boolean firstRunAsked;
 
     /**
      * Not signed in to RomM on this TV: the old library goes (nothing of it may come back over the prompt with a tab
@@ -879,7 +884,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         last = null;
         render(false);
         // (not by itself over a party: the page's own Sign in button asks about the party first)
-        if (!askedSignIn && !Party.in()) { askedSignIn = true; startActivity(new Intent(this, SignInActivity.class)); }
+        if (!askedSignIn && !Party.in()) { askedSignIn = true; startActivity(FirstRun.tag(this, new Intent(this, SignInActivity.class))); }
     }
 
     private void signInBox() {
@@ -892,7 +897,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = ui.px(14);
         box.addView(t, tl);
-        TextView go = ui.button(LibraryUi.PRIMARY, "Sign in", null, LibraryUi.S_64, () -> Party.askFirst(this, "Signing in as someone else", "sign in", () -> startActivity(new Intent(this, SignInActivity.class))));
+        TextView go = ui.button(LibraryUi.PRIMARY, "Sign in", null, LibraryUi.S_64, () -> Party.askFirst(this, "Signing in as someone else", "sign in", () -> startActivity(FirstRun.tag(this, new Intent(this, SignInActivity.class)))));
         LinearLayout.LayoutParams gl = (LinearLayout.LayoutParams) go.getLayoutParams();
         gl.topMargin = ui.px(30) - ui.inset();
         box.addView(go, gl);

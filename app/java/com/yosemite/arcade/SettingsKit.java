@@ -15,6 +15,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.function.IntConsumer;
+
 /**
  * Building blocks of the Settings screens (boards Settings*, ServerEdit): cards, the rows a page is made of (toggle,
  * link, a choice, a switch that opens a dialog, a fixed row), a column that keeps the boards' gaps while focusable
@@ -557,6 +559,66 @@ final class SettingsKit {
             r.addView(m, LibraryUi.wrap());
         }
         return r;
+    }
+
+    // ---- the accent colours --------------------------------------------------------------------------------
+
+    /**
+     * The accent colours (Settings › Home & library, the first run's Make it yours): one focusable circle each, `size`
+     * design px across, keyed key_0, key_1...; the chosen one is ringed in white with a clear gap (what is behind). pick
+     * hears the one picked: the caller saves it and builds its screen again, so the new accent shows on everything.
+     * swatchesAt lays the row out again (a turn: another size, or spread across the card).
+     */
+    LinearLayout swatches(String key, float size, final IntConsumer pick) {
+        LinearLayout row = hrow();
+        for (int i = 0; i < UiPrefs.ACCENT_COLORS.length; i++) {
+            final int idx = i;
+            View sw = new View(a);
+            sw.setTag(idx);
+            sw.setContentDescription(UiPrefs.ACCENT_NAMES[i]);
+            Look.noShadow(sw);
+            ui.clickable(sw, () -> { if (pick != null) pick.accept(idx); });
+            ui.lift(sw);
+            row.addView(key(key + "_" + i, sw));
+        }
+        swatchesAt(row, size, false);
+        return row;
+    }
+
+    /**
+     * The circles of swatches() at `size` design px: 14 apart, or (spread) shared out across the row, which the caller
+     * then makes as wide as its card.
+     */
+    void swatchesAt(LinearLayout row, float size, boolean spread) { swatchesAt(row, size, spread, Look.CARD); }
+
+    /** The same, with behind: the colour under the row while one of them has the focus (the focus ring's gap). */
+    void swatchesAt(LinearLayout row, float size, boolean spread, int behind) {
+        java.util.List<View> circles = new java.util.ArrayList<>();
+        for (int i = 0; i < row.getChildCount(); i++) if (row.getChildAt(i).getTag() instanceof Integer) circles.add(row.getChildAt(i));
+        row.removeAllViews();
+        int on = UiPrefs.accent(a), face = px(size + 12), cell = face + 2 * in;
+        for (int i = 0; i < circles.size(); i++) {
+            View sw = circles.get(i);
+            int c = (Integer) sw.getTag();
+            Drawable colour = Look.oval(UiPrefs.ACCENT_COLORS[c]);
+            LayerDrawable l;
+            if (c == on) { // a white ring, a clear gap (whatever is behind shows), then the colour
+                android.graphics.drawable.GradientDrawable ring = Look.oval(0);
+                ring.setStroke(px(3), Look.TEXT);
+                l = new LayerDrawable(new Drawable[]{ring, colour});
+                l.setLayerInset(1, px(6), px(6), px(6), px(6));
+            } else {
+                l = new LayerDrawable(new Drawable[]{colour});
+                l.setLayerInset(0, px(6), px(6), px(6), px(6));
+            }
+            sw.setBackground(Look.control(a, l, (size + 12) / 2f, behind, px(3), px(4)));
+            if (i > 0 && spread) {
+                row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
+            }
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(cell, cell);
+            if (i > 0 && !spread) sl.leftMargin = px(2) - 2 * in; // the colours 14 apart
+            row.addView(sw, sl);
+        }
     }
 
     /** A small round dot. */

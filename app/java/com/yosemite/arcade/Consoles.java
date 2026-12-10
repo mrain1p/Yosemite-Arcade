@@ -1,6 +1,10 @@
 package com.yosemite.arcade;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -169,6 +173,29 @@ final class Consoles {
     static String tag(String slug) { Row r = of(slug); return r == null ? null : r.tag; }
 
     static String chip(String slug) { Row r = of(slug); return r == null ? null : r.chip; }
+
+    /** The consoles a sentence or a row of chips names first: the big ones people know, in this order. */
+    private static final String[] HEADLINE = { "switch", "ps2", "ngc", "wii", "ps3", "wiiu", "3ds", "psp", "n64", "psx", "dc", "saturn" };
+
+    /**
+     * Streamed consoles by their short names, the best known first (HEADLINE), then the rest by name. A console with no
+     * short name (a slug only) is left out: a list of names never shows a raw slug.
+     */
+    static List<String> named(Collection<String> slugs) {
+        List<String> first = new ArrayList<>(), rest = new ArrayList<>();
+        if (slugs == null) return first;
+        for (String h : HEADLINE) if (slugs.contains(h) && chip(h) != null) first.add(chip(h));
+        for (String s : slugs) {
+            String c = chip(s);
+            if (c == null || c.isEmpty() || first.contains(c) || rest.contains(c)) continue;
+            boolean head = false;
+            for (String h : HEADLINE) if (h.equals(s)) head = true;
+            if (!head) rest.add(c);
+        }
+        Collections.sort(rest, String.CASE_INSENSITIVE_ORDER);
+        first.addAll(rest);
+        return first;
+    }
 
     /** The board's hue in degrees, or -1. */
     static int hue(String slug) { Row r = of(slug); return r == null ? -1 : r.hue; }

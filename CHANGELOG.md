@@ -2,11 +2,17 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
-## 0.27.57 (2026-12-10)
+## 0.27.58 (2026-12-10)
 
 **In-browser games keep your progress after streaming.** A game you had streamed and then played in the browser on this TV could start from the stream's save bundle, which the browser player can't use, and then lose the whole session when you saved. It now starts from the newest save or state the browser player can load, or fresh, and Save and quit stores your progress again. If your server ever refuses a save, the TV tells you instead of staying quiet.
 
 **Smaller fixes.** Play time on a console's games list is read in full again on big libraries. Tidying inside the library screens.
+
+## 0.27.57 (2026-12-10)
+
+**A new first run.** Setting up a new TV or phone now goes step by step: pick your server, sign in with your phone (nothing to type on the TV), then a quick **Check** of your server, its streamed games, this device, its Wi-Fi and, on a TV, the picture, sound and controllers, with a tip where something could be better. **Make it yours** gathers the few choices that matter (Visibility, Others can join, accent colour, cover shape, menu sounds), and a short tour shows parties, playing on your phone and phones as controllers. Skip it any time; it never shows again once done, and updating the app never shows it.
+
+**Camera tiles stay clear of the controller.** On a narrow phone held upright beside a TV, your friends' camera tiles on the phone page no longer sit over the controller's buttons.
 
 ## 0.27.56 (2026-12-10)
 
