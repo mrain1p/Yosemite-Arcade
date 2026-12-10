@@ -256,14 +256,17 @@ final class Notify {
      * Someone asks to join our game while the phone's player stepped away from it (the game's 5-minute wait):
      * Allow (the game comes forward and lets them in, as the menu's "Let them in": a closed game saves and opens to
      * others) or Not now (they hear "can't let you in right now"). Its own channel, made the first time one is needed.
+     * False: Android won't show it (the app's notifications are off, or this channel is), so nobody is asked: the
+     * caller tells the asker, who would otherwise wait for an answer that never comes.
      */
-    static void askToJoin(Context c, String name, String game, boolean open, boolean dropsRoom) {
-        if (c == null || Device.tv(c) || name == null || name.isEmpty()) return;
+    static boolean askToJoin(Context c, String name, String game, boolean open, boolean dropsRoom) {
+        if (c == null || Device.tv(c) || name == null || name.isEmpty()) return false;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = nm(c);
             if (nm != null && nm.getNotificationChannel(CH_ASK) == null)
                 nm.createNotificationChannel(new NotificationChannel(CH_ASK, "Asks to join your game", NotificationManager.IMPORTANCE_HIGH));
         }
+        if (!shows(c, CH_ASK)) return false;
         String tag = askTag(name), g = game == null || game.isEmpty() ? "your game" : game;
         Notification.Builder b = builder(c, CH_ASK, false, "Ask to join");
         b.setContentTitle(name + " asks to join " + g)
@@ -283,6 +286,24 @@ final class Notify {
         int pf = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
         b.addAction(button(c, "Not now", PendingIntent.getBroadcast(c, ("notnow|" + tag).hashCode(), no, pf | PendingIntent.FLAG_UPDATE_CURRENT)));
         show(c, tag, ID_ASK, b);
+        return true;
+    }
+
+    /**
+     * Android shows this channel's notifications: the app's are on (Android 13+: the permission was given) and, from
+     * Android 8, the channel isn't switched off. When Android can't say, true.
+     */
+    static boolean shows(Context c, String channel) {
+        NotificationManager nm = nm(c);
+        if (nm == null) return false;
+        try {
+            if (!nm.areNotificationsEnabled()) return false;
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel ch = nm.getNotificationChannel(channel);
+                if (ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+            }
+        } catch (Exception ignored) { }
+        return true;
     }
 
     /** That ask was answered (here, in the game's menu, or the game ended): its notification goes. */

@@ -1736,6 +1736,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     boolean stopped;                                    // off screen (Home, another app)
     private boolean restarting;                         // finishing to start this same game again (Try again, open / close it)
     final java.util.List<String> asking = new java.util.ArrayList<>(); // asked to join, not answered yet
+    /** What an asker hears when the phone's player is away and Android can't ask them (notifications off). */
+    static final String AWAY_ANSWER = "is away from their game. They'll see your ask when they're back.";
 
     final Hangout.Listener hang = (type, from, m) -> {
         // a phone's player stepped away: it waits for them (an ask to join becomes a notification with Allow / Not now)
@@ -1762,7 +1764,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 if (!asking.contains(from)) asking.add(from);
                 DebugLog.add(this, DebugLog.EVENT, who + " asks to join");
                 if (away()) { // (a phone, the game waiting for its player): Android's notification asks them
-                    Notify.askToJoin(this, from, gameName, openToOthers, party.roomHasOthers());
+                    if (Notify.askToJoin(this, from, gameName, openToOthers, party.roomHasOthers())) return true;
+                    // notifications are off for the app: nobody can be asked now. They hear so at once (never left
+                    // waiting), and the ask stays: the game's card and menu offer it when the player is back, and a
+                    // yes then lets them in by themselves (later: their ask still stands)
+                    try {
+                        Hangout.send("answer", new JSONObject().put("rom_id", romId).put("ok", false).put("later", true)
+                                .put("text", AWAY_ANSWER), from);
+                    } catch (Exception ignored) { }
+                    DebugLog.add(this, DebugLog.EVENT, who + " asks to join: notifications are off, told they're seen on return");
                     return true;
                 }
                 // (an ask can reach an open game: the asker's list of joinable games lags behind its start)

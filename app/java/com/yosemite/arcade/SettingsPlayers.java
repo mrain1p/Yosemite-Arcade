@@ -208,7 +208,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             s.options = store.padOptions(d);
             out[slot] = s;
         }
-        // (debug mode: the seat a computer's fake controller took is drawn too, so it can be freed again)
+        // (Debug mode's fake controller is never switched on: its remembered seat stays out of sight, as a controller's
+        // that is off, and holds nothing; Seats.controllersOn)
         for (java.util.Map.Entry<String, InputDevice> on : Seats.controllersOn().entrySet()) {
             for (Seat s : out) if (s != null && s.descriptor.equals(on.getKey())) s.device = on.getValue();
         }

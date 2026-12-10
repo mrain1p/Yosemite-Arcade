@@ -496,12 +496,37 @@
   /* Play time: RomM sends it with a keepalive POST /api/play-sessions as you leave an in-browser game,
      during its own page reload, and this TV's WebView fails that request ("Failed to fetch"). Keep a
      failed one and send it again, normally, once the page is back (only when it really failed). */
+  /* Play time only for a game that ran: RomM's EmulatorJS page starts its play-time clock when Play is pressed, not
+     when the game starts, and sends it as the page is left; RomM then marks the game played (first in Continue
+     playing). A game that never started here (N64 on a 32-bit TV, refused below and streamed instead; left before
+     START GAME) sent one all the same. So a play session from an EmulatorJS visit whose emulator never started is
+     not sent. Other players (DOS, Flash, ...) are left as RomM has them. */
+  var ejsVisit = null; // the latest EmulatorJS player visit: {rom, ran, left}
+  function ejsWatch() {
+    var m = location.pathname.match(/^\/rom\/(\d+)\/ejs\/?$/);
+    if (!m) { if (ejsVisit) ejsVisit.left = true; return; }
+    if (!ejsVisit || ejsVisit.rom !== m[1] || ejsVisit.left) ejsVisit = { rom: m[1], ran: false, left: false };
+    if (emulator()) ejsVisit.ran = true;
+  }
+  function neverRan(body) {
+    ejsWatch();
+    var v = ejsVisit, s = null;
+    if (!v || v.ran) return false;
+    try { s = sessionIn(JSON.parse(String(body)), 0); } catch (e) { }
+    return !!s && String(s.rom_id) === v.rom;
+  }
+  window.addEventListener('popstate', ejsWatch);
   try {
     var KEY = 'arcade.playSessions', realFetch = window.fetch;
     window.fetch = function (input, init) {
       var url = typeof input === 'string' ? input : (input && input.url) || '';
+      var session = /\/api\/play-sessions$/.test(url.split('?')[0]) && init && String(init.method || '').toUpperCase() === 'POST' && init.body;
+      if (session && neverRan(init.body)) {
+        console.log('[arcade] play time not sent: the game never started on this page');
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
       var p = realFetch.apply(this, arguments);
-      if (/\/api\/play-sessions$/.test(url.split('?')[0]) && init && init.keepalive && init.body) {
+      if (session && init.keepalive) {
         return p.catch(function (err) {
           try { localStorage.setItem(KEY, JSON.stringify({ body: String(init.body), at: Date.now() })); } catch (e) { }
           throw err;
@@ -781,6 +806,7 @@
   // RomM's Quit shuts the emulator down before it leaves: note the game while it runs
   var gameTicks = 0; // 2 s steps of a running game on this page (11. self-check)
   setInterval(function () {
+    ejsWatch(); // (whether this visit's game started: its play time goes to RomM only then)
     if (!isPlayer()) return;
     noteGame();
     if (!emulator()) return;
@@ -799,8 +825,10 @@
     var orig = history[m];
     history[m] = function () {
       noteGame();
+      ejsWatch();
       var before = location.href;
       var r = orig.apply(this, arguments);
+      ejsWatch();
       if (m === 'pushState' && location.href !== before) keepFocus(false);
       return r;
     };

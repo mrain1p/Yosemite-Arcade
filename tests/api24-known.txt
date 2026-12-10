@@ -47,7 +47,9 @@ Notify.java | cannot find symbol | class NotificationChannel | class Notify
 Notify.java | cannot find symbol | class NotificationChannel | class Notify
 Notify.java | cannot find symbol | class NotificationChannel | class Notify
 Notify.java | cannot find symbol | class NotificationChannel | class Notify
+Notify.java | cannot find symbol | class NotificationChannel | class Notify
 Notify.java | cannot find symbol | class NotificationChannel | package android.app
+Notify.java | cannot find symbol | method getNotificationChannel(String) | variable nm of type NotificationManager
 Notify.java | cannot find symbol | method getNotificationChannel(String) | variable nm of type NotificationManager
 Notify.java | cannot find symbol | method getNotificationChannel(String) | variable nm of type NotificationManager
 Notify.java | cannot find symbol | method getNotificationChannel(String) | variable nm of type NotificationManager
