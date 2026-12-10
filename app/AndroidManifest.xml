@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.yosemite.arcade"
-    android:versionCode="135"
-    android:versionName="0.27.53">
+    android:versionCode="136"
+    android:versionName="0.27.54">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -127,6 +127,13 @@
             android:screenOrientation="fullUser"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
         <activity
+            android:name=".InviteActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="fullUser"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+        <activity
             android:name=".JoinActivity"
             android:exported="false"
             android:screenOrientation="fullUser"
@@ -200,7 +207,7 @@
         <receiver android:name=".NotifyReceiver" android:exported="false" />
         <!-- a friend's invite link shared or tapped in another app (phones). Off here; ArcadeApp switches it on in
              the hand only, so a TV never offers it. Join stays one tap on the Join screen. -->
-        <activity android:name=".LinkActivity" android:enabled="false" android:exported="true"
+        <activity android:name=".LinkActivity" android:enabled="true" android:exported="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

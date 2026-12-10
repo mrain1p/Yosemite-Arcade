@@ -126,6 +126,8 @@ final class ServerForm {
      * One address that answers is enough: the other is saved as typed and tried again later.
      */
     static Decision decide(Result home, Result away, List<Store.Server> savedServers, boolean adding) {
+        // an internet address typed as the home one, the away one left empty: it is the away address (adding only)
+        if (adding && away == null && home != null && !Romm.isLocalUrl(saved(home))) { away = home; home = null; }
         Decision d = new Decision();
         d.home = home;
         d.away = away;

@@ -98,16 +98,14 @@ final class SettingsServer extends SettingsPage {
         // OK on the server in use edits it; OK on another switches to it (gaps.md §9), then OK again edits it
         LinearLayout c = kit.card(28, 30, () -> {
             if (isActive) { a.startActivity(new Intent(a, ServersActivity.class).putExtra(ServersActivity.EXTRA_EDIT, s.id)); return; }
-            Party.askFirst(a, "Using " + s.displayName() + " instead", "switch servers", () -> useServer(s));
+            Who.serverAsked(a, store, s, () -> useServer(s), null); // (never under a game; a party asked first)
         });
         c.setOrientation(LinearLayout.HORIZONTAL);
         return serverCardBody(c, s, isActive);
     }
 
-    /** Switches this TV to another of its servers (a party on the last one can't come along). */
+    /** This TV was switched to another of its servers (Who.serverAsked: a party on the last one can't come along). */
     private void useServer(Store.Server s) {
-        if (Party.in()) Party.leave();
-        Who.server(a, store, s.id); // (that server's own code sign-in, before the card asks who is signed in)
         a.signInShown();
         Toasts.show(a, "Using " + s.displayName() + " · " + Device.say(a, "OK again to edit it", "Tap again to edit it"), Toasts.OK);
         a.renderBody("srv_" + s.id, false);

@@ -99,4 +99,31 @@ public final class AServerIsAddedTheSameWayFromEitherScreen {
         T.eq(null, ServerForm.address("  ", null), "nothing typed");
         T.eq(null, ServerForm.saved(null), "not filled in");
     }
+
+    /** An internet address typed in the home field, the away one empty: it is saved as the away address (invite plan A1). */
+    public static void testAnInternetAddressTypedAsHomeIsTheAwayOne() {
+        ServerForm.Decision d = ServerForm.decide(answers(AWAY, "a"), null, NONE_SAVED, true);
+        T.eq(ServerForm.SAVE, d.kind, "saved");
+        T.eq(null, d.local, "no home address");
+        T.eq(AWAY, d.remote, "the away address");
+        T.eq(AWAY, ServerForm.decide(answers(AWAY, "a"), null, NONE_SAVED, false).local, "an edit keeps what was typed where");
+    }
+
+    /** An invite to a server saved here by its home address only: asked, never merged by itself; Add to it keeps its profiles. */
+    public static void testAnInviteToAHomeOnlyCopyIsAskedAbout() {
+        Store.Server homeOnly = saved(HOME, null, "a");
+        List<Store.Server> one = new ArrayList<>(Arrays.asList(homeOnly));
+        ServerForm.Decision d = ServerForm.decide(null, answers(AWAY, "a"), one, true);
+        T.eq(ServerForm.SAME, d.kind, "the same RomM by its answer: asked");
+        T.eq(null, homeOnly.remote, "with no answer from the person, its away address stays empty");
+        T.yes(ServerForm.adds(d), "Add to it would give it the away address");
+    }
+
+    /** An invite to a server saved here under that very address: used as it is, not renamed. */
+    public static void testAnInviteToASavedServerUsesIt() {
+        Store.Server both = saved(HOME, AWAY, "a");
+        ServerForm.Decision d = ServerForm.decide(null, answers(AWAY, "a"), new ArrayList<>(Arrays.asList(both)), true);
+        T.eq(ServerForm.KNOWN, d.kind, "known");
+        T.eq(both, d.server, "that server");
+    }
 }

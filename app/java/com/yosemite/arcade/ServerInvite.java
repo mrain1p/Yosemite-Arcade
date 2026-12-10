@@ -1,0 +1,168 @@
+package com.yosemite.arcade;
+
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * An invite to someone's RomM server (design/invite-plan.md), found in any text: a chat message pasted or shared, a
+ * link typed. It is RomM's own invite link, https://host[/sub-folder]/register?token=X: RomM makes it (an owner's
+ * "Invite" in RomM, later our own Invite someone), checks it and uses it up; the app only reads the address from it,
+ * plus what the token says about itself (who sent it, until when), shown as "says": nothing in it is trusted until
+ * RomM accepts the sign-in.
+ * <ul>
+ * <li>https only; plain http only for a home-network address (Romm.isLocalUrl).</li>
+ * <li>Never an address with a user name or password in it, never anything but http(s).</li>
+ * <li>A game's invite (?invite=, InviteLinks) and a TV's controller code (tv=, PadLink) are not server invites,
+ *     and those two never take a server invite for theirs.</li>
+ * </ul>
+ * The token is never logged or shown: DebugLog.scrub strips token= anyway, and the app logs only the host.
+ * Plain Java (no Android): the unit tests read it on the PC.
+ */
+final class ServerInvite {
+
+    /** Where the server is: scheme, host, port and RomM's sub-folder, if any, without a slash at the end. */
+    final String base;
+    /** RomM's invite (a signed token): null for an address on its own (address()). */
+    final String token;
+    /** The RomM user the token says sent it ("" when it doesn't say). */
+    final String from;
+    /** When the token says it runs out, in seconds since 1970 (0: it doesn't say). */
+    final long expires;
+
+    private ServerInvite(String base, String token, String from, long expires) {
+        this.base = base;
+        this.token = token;
+        this.from = from;
+        this.expires = expires;
+    }
+
+    /** The server's host as people read it (no scheme, no port unless it has one). */
+    String host() {
+        String h = Romm.host(base);
+        try {
+            int port = new java.net.URI(base).getPort();
+            return port >= 0 ? h + ":" + port : h;
+        } catch (Exception e) {
+            return h;
+        }
+    }
+
+    /** The token says it ran out before now (seconds since 1970). An invite that says nothing never has. */
+    boolean expired(long nowS) { return expires > 0 && expires <= nowS; }
+
+    /** The first server invite in the text, or null when there is none. */
+    static ServerInvite find(String text) {
+        if (text == null) return null;
+        int from = 0;
+        while (true) {
+            int at = text.indexOf("http", from);
+            if (at < 0) return null;
+            int end = at;
+            while (end < text.length() && !Character.isWhitespace(text.charAt(end)) && "<>\"'".indexOf(text.charAt(end)) < 0) end++;
+            ServerInvite i = one(trim(text.substring(at, end)), true);
+            if (i != null) return i;
+            from = at + 4;
+        }
+    }
+
+    /**
+     * What was pasted or typed into the invite field: an invite, else a server address on its own (https, or http
+     * at home), as a friend who only has the address would have it. Never a game's invite or a controller code.
+     * null for anything else.
+     */
+    static ServerInvite address(String text) {
+        ServerInvite i = find(text);
+        if (i != null) return i;
+        if (text == null) return null;
+        String t = trim(text.trim());
+        if (t.isEmpty() || t.indexOf(' ') >= 0 || InviteLinks.find(t) != null || PadLink.controllerCode(t) != null) return null;
+        if (!t.regionMatches(true, 0, "http://", 0, 7) && !t.regionMatches(true, 0, "https://", 0, 8)) t = "https://" + t;
+        return one(t, false);
+    }
+
+    /** One candidate with no spaces: an invite (invite true), or a plain server address (false). */
+    private static ServerInvite one(String s, boolean invite) {
+        int hash = s.indexOf('#');
+        if (hash >= 0) s = s.substring(0, hash); // (nothing after # is ever read)
+        java.net.URI u;
+        try { u = new java.net.URI(s); } catch (Exception e) { return null; }
+        String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
+        String host = u.getHost();
+        if (host == null || host.isEmpty() || u.getRawUserInfo() != null) return null;
+        if (!scheme.equals("https") && !(scheme.equals("http") && Romm.isLocalUrl(s))) return null;
+        String path = u.getRawPath() == null ? "" : u.getRawPath();
+        String query = u.getRawQuery();
+        if (param(query, "tv") != null || param(query, "invite") != null) return null; // a controller code, a game's invite
+        String origin = scheme + "://" + host.toLowerCase(Locale.ROOT) + (u.getPort() >= 0 ? ":" + u.getPort() : "");
+        if (!invite) {
+            if (query != null) return null;
+            String sub = path.replaceAll("/+$", "");
+            if (!sub.isEmpty() && !InviteLinks.station(sub)) return null;
+            return new ServerInvite(origin + sub, null, "", 0);
+        }
+        if (!path.endsWith("/register")) return null;
+        String sub = path.substring(0, path.length() - "/register".length());
+        if (!sub.isEmpty() && !InviteLinks.station(sub)) return null;
+        String token = param(query, "token");
+        if (token == null || !token.matches("[A-Za-z0-9._~-]{8,4096}")) return null;
+        String[] says = says(token);
+        long exp = 0;
+        try { exp = Long.parseLong(says[1]); } catch (Exception ignored) { }
+        return new ServerInvite(origin + sub, token, says[0], exp);
+    }
+
+    /**
+     * What a signed token says about itself, unchecked ({sender, expiry} as text, "" when it doesn't say): the middle
+     * of its three parts is JSON in base64url. Only "sub" and "exp" are read; RomM checks the rest.
+     */
+    static String[] says(String token) {
+        String[] r = {"", ""};
+        String[] parts = token.split("\\.");
+        if (parts.length != 3) return r;
+        String json;
+        try { json = new String(base64url(parts[1]), "UTF-8"); } catch (Exception e) { return r; }
+        Matcher sub = Pattern.compile("\"sub\"\\s*:\\s*\"([^\"\\\\]{1,64})\"").matcher(json);
+        if (sub.find()) r[0] = sub.group(1);
+        Matcher exp = Pattern.compile("\"exp\"\\s*:\\s*(\\d{1,12})").matcher(json);
+        if (exp.find()) r[1] = exp.group(1);
+        return r;
+    }
+
+    /** base64url without padding, our own (java.util.Base64 is Android 8 and later). */
+    static byte[] base64url(String s) {
+        String abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        int buf = 0, bits = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '=') break;
+            int v = abc.indexOf(c == '+' ? '-' : c == '/' ? '_' : c);
+            if (v < 0) throw new IllegalArgumentException("not base64url");
+            buf = (buf << 6) | v;
+            bits += 6;
+            if (bits >= 8) {
+                bits -= 8;
+                out.write((buf >> bits) & 0xFF);
+            }
+        }
+        return out.toByteArray();
+    }
+
+    /** Punctuation a sentence puts after a link is not part of it. */
+    private static String trim(String s) {
+        int e = s.length();
+        while (e > 0 && ".,;:!?)]}'’”»*".indexOf(s.charAt(e - 1)) >= 0) e--;
+        return s.substring(0, e);
+    }
+
+    private static String param(String query, String name) {
+        if (query == null) return null;
+        for (String kv : query.split("&")) {
+            int i = kv.indexOf('=');
+            String k = i >= 0 ? kv.substring(0, i) : kv;
+            if (k.equals(name)) return i >= 0 ? PadLink.decode(kv.substring(i + 1)) : "";
+        }
+        return null;
+    }
+}
