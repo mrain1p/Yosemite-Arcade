@@ -1064,7 +1064,7 @@ public class PartyActivity extends TvActivity {
         TogetherUi.put(ui, page, lines, x + 20, y + 18, w - 40, 0, false);
 
         // quick lines
-        TogetherUi.put(ui, page, quickLines(), x + 20, y + h - 18 - 50 - 10 - 46, 0, 46, true);
+        TogetherUi.put(ui, page, fit(quickLines(), ui.px(w - 40), 5), x + 20, y + h - 18 - 50 - 10 - 46, 0, 46, true);
 
         // say something (your mic state next to it)
         boolean micOn = LocalMedia.micOn(this);
@@ -1131,6 +1131,20 @@ public class PartyActivity extends TvActivity {
         sb.setSpan(new ForegroundColorSpan(Look.DIM), ts, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         sb.setSpan(new Look.FontSpan(Look.font(400), ui.px(Look.text(this, 15))), ts, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return sb;
+    }
+
+    /**
+     * A row of chips kept inside `width` px: trailing chips go until it fits, never fewer than `keep` (a device whose
+     * emoji are wider, as on a Fire TV, would push the last reactions out of the chat's card). Returns the row.
+     */
+    private static LinearLayout fit(LinearLayout row, int width, int keep) {
+        int unbound = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        row.measure(unbound, unbound);
+        while (row.getChildCount() > keep && row.getMeasuredWidth() > width) {
+            row.removeViewAt(row.getChildCount() - 1);
+            row.measure(unbound, unbound);
+        }
+        return row;
     }
 
     /** The quick lines: Ready, One more?, Brb, GG and four reactions (Ready also says you're ready). */
@@ -1442,9 +1456,12 @@ public class PartyActivity extends TvActivity {
         lp.topMargin = ui.px(524) - in;
         page.addView(head, lp);
 
-        picks = newPicks(in, ui.px(96));
+        // the row clips (newPicks): its left room holds the focused cover's ring and its lift (Look.FOCUS_SCALE), not only
+        // the ring; the covers stay on RIGHT_X
+        int room = in + ui.px(8);
+        picks = newPicks(room, ui.px(96));
         FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-        pl.leftMargin = ui.px(RIGHT_X) - in;
+        pl.leftMargin = ui.px(RIGHT_X) - room;
         pl.topMargin = ui.px(590);
         page.addView(picks, pl);
         fillPicks(false);
@@ -1464,8 +1481,10 @@ public class PartyActivity extends TvActivity {
         s.setClipToPadding(false);
         // the page doesn't clip its children (focus rings, lifted tiles): covers scrolled off the row's left end would
         // draw over the people and the chat beside it. The row keeps them inside itself; its padding holds the rings.
+        // Only there: inside, the covers' rings and lifts may reach into that padding (the row itself would cut them)
         s.setOutlineProvider(android.view.ViewOutlineProvider.BOUNDS);
         s.setClipToOutline(true);
+        s.setClipChildren(false);
         s.setPadding(left, ui.px(18), right, ui.px(10));
         LinearLayout row = new LinearLayout(this);
         row.setClipChildren(false);
