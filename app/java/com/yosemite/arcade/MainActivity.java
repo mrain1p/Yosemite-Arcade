@@ -680,6 +680,13 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                     String[] f = m.text.split(":", 2);
                     if (f.length == 2) offerStreamInstead(f[0], f[1]);
                 })
+                // RomM refused an in-browser game's save or state (tv.js, once nothing was stored after it): said here,
+                // since RomM's own note is on a page Save and quit is leaving
+                .on("savefail", PageBridge.From.SERVER_MAIN_FRAME, m -> {
+                    String code = m.text.matches("\\d{3}") ? m.text : "?";
+                    DebugLog.add(this, DebugLog.EVENT, "In-browser game: RomM refused the save (" + code + ")");
+                    Toasts.show(this, "RomM couldn't save the game (" + code + "). Your latest progress may not be stored.", Toasts.WARN, 5000);
+                })
                 // RomM's focus is on a text field: a controller's A opens the keyboard
                 .on("edit", PageBridge.From.SERVER_MAIN_FRAME, m -> pageEditing = m.text.endsWith("1"))
                 // navigation sound cues
