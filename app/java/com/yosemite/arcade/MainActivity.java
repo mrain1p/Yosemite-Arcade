@@ -141,7 +141,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         store = new Store(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         root = new FrameLayout(this);
-        root.setBackgroundColor(Ui.BG);
+        root.setBackgroundColor(Look.PAGE);
         setContentView(root);
         pads = new PadBridge(this, store.slots());
         notes = new PageNotes(this, root, pads, main, new PageNotes.Host() {
@@ -465,7 +465,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         // Debug mode: lets desktop Chrome inspect this TV's pages (chrome://inspect over adb).
         WebView.setWebContentsDebuggingEnabled(store.debug());
         web = new WebView(this);
-        web.setBackgroundColor(Ui.BG);
+        web.setBackgroundColor(Look.PAGE);
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
 

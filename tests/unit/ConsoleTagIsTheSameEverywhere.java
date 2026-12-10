@@ -36,7 +36,7 @@ public final class ConsoleTagIsTheSameEverywhere {
 
     /** No screen makes its own console tag: the Home and Library code ask BrowseUi.shortName. */
     public static void testNoSecondTable() throws Exception {
-        for (String name : new String[]{"HomeTiles", "LibraryActivity", "LibraryUi", "BrowseUi"}) {
+        for (String name : new String[]{"LibraryTiles", "LibraryActivity", "LibraryUi", "BrowseUi"}) {
             File f = new File(T.repo(), "app/java/com/yosemite/arcade/" + name + ".java");
             T.yes(f.isFile(), "found " + f);
             String src = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);

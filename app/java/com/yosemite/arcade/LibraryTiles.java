@@ -25,7 +25,7 @@ import java.util.Locale;
  * library numbers, collection tiles, franchise banners, mode and genre tiles, browse cards and "All N" end tiles.
  * Sizes are the boards' design px. Pictures and covers draw their focus ring as a foreground (inside the tile).
  */
-final class HomeTiles {
+final class LibraryTiles {
 
     final Activity a;
     final LibraryUi ui;
@@ -33,7 +33,7 @@ final class HomeTiles {
     /** Run after a quick-menu change (favorite, collection) on a tile: the library refreshes. */
     Runnable changed;
 
-    HomeTiles(Activity a, LibraryUi ui, Store store) {
+    LibraryTiles(Activity a, LibraryUi ui, Store store) {
         this.a = a;
         this.ui = ui;
         this.store = store;
@@ -117,7 +117,7 @@ final class HomeTiles {
     }
 
     /** The cover's language line as set in Settings: "🇺🇸 EN", "EN" or "". */
-    String lang(HomeFeed.Extra x) {
+    String lang(LibraryFeed.Extra x) {
         if (x == null) return "";
         int how = UiPrefs.coverLanguage(a);
         if (how == UiPrefs.LANG_OFF) return "";
@@ -307,7 +307,7 @@ final class HomeTiles {
      * A game's cover (194x272): tag top left ("Today", "33 years"), console code top right, completion bar along
      * the bottom, name and language · how below (when names is on). open / y may be null.
      */
-    View cover(Library.Game g, HomeFeed.Extra x, String leftTag, boolean names, Runnable open, Runnable y) {
+    View cover(Library.Game g, LibraryFeed.Extra x, String leftTag, boolean names, Runnable open, Runnable y) {
         final float W = 194, H = 272;
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -608,7 +608,7 @@ final class HomeTiles {
         gl.topMargin = px(12);
         right.addView(game, gl);
         String state = p.joinable ? "Open" : p.streamed ? "Closed" : Device.tv(a) ? "On their TV" : "Not streamed";
-        String mins = p.since > 0 ? HomeFeed.duration(Math.max(60_000, System.currentTimeMillis() - p.since)) : "";
+        String mins = p.since > 0 ? LibraryFeed.duration(Math.max(60_000, System.currentTimeMillis() - p.since)) : "";
         TextView st = line(join("  ·  ", state, mins), 17, p.joinable ? Look.GREEN : Look.MUTED, 700);
         GradientDrawable dot = Look.oval(p.joinable ? Look.GREEN : Look.DIM);
         dot.setBounds(0, 0, px(8), px(8));
@@ -635,7 +635,7 @@ final class HomeTiles {
     // ---- recommendations, random pick, numbers ------------------------------------------------------------------
 
     /** A recommendation (357x200 card + its reason below). */
-    View rec(HomeFeed.Rec r, Runnable open, Runnable y) {
+    View rec(LibraryFeed.Rec r, Runnable open, Runnable y) {
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClipChildren(false);
@@ -1005,7 +1005,7 @@ final class HomeTiles {
         SpannableStringBuilder sb = new SpannableStringBuilder(title);
         if (count >= 0) {
             int st = sb.length();
-            sb.append(" · ").append(HomeFeed.num(count));
+            sb.append(" · ").append(LibraryFeed.num(count));
             sb.setSpan(new ForegroundColorSpan(Look.MUTED), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             sb.setSpan(new Look.FontSpan(Look.font(400), px(22)), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }

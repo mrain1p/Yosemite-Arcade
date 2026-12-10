@@ -316,7 +316,7 @@ public class GamesActivity extends TvActivity {
     private void resumeLabel() {
         if (resumeBtn == null || resumeGame == null) return;
         TextView b = (TextView) resumeBtn;
-        String word = HomeFeed.startWord(resumeGame.id);
+        String word = LibraryFeed.startWord(resumeGame.id);
         if (Look.narrow(this)) {
             b.setMaxWidth(Integer.MAX_VALUE);
             ui.buttonUnder(b, word, resumeGame.name);
@@ -677,8 +677,8 @@ public class GamesActivity extends TvActivity {
      */
     private int loadPlayed(String b) {
         final String r = b + "/api/roms?" + platformQuery();
-        // the copies you played, last first: the same rule as the Consoles card (HomeFeed.playedFirst), one per game
-        BrowseData.Page pl = BrowseData.page(b + "/api/roms?" + HomeFeed.playedFirst("platform_ids=" + platformId) + "&limit=20");
+        // the copies you played, last first: the same rule as the Consoles card (LibraryFeed.playedFirst), one per game
+        BrowseData.Page pl = BrowseData.page(b + "/api/roms?" + LibraryFeed.playedFirst("platform_ids=" + platformId) + "&limit=20");
         List<Library.Game> gs = new ArrayList<>();
         for (BrowseData.Hit h : pl.hits) if (h.g.lastPlayed != 0) gs.add(h.g);
         java.util.Set<Library.Game> one = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Library.Game, Boolean>());
@@ -775,7 +775,7 @@ public class GamesActivity extends TvActivity {
             return;
         }
         int in = ui.inset();
-        TextView b = ui.button(LibraryUi.PRIMARY, HomeFeed.startWord(g.id), Icons.I.PLAY, LibraryUi.S_76,
+        TextView b = ui.button(LibraryUi.PRIMARY, LibraryFeed.startWord(g.id), Icons.I.PLAY, LibraryUi.S_76,
                 () -> { if (resumeGame != null) Library.play(this, store, resumeGame); });
         Hands.guard(b, "Resume on a console's page", () -> resumeGame == null ? 0 : resumeGame.id); // by finger: it arrives late, in front of All games
         resumeBtn = b;
@@ -786,16 +786,16 @@ public class GamesActivity extends TvActivity {
         arrangeButtons(); // (by finger: for the way the phone is held)
     }
 
-    /** Resume or Play, as the game's page would say (HomeFeed.resumes): read once, then the button's word follows. */
+    /** Resume or Play, as the game's page would say (LibraryFeed.resumes): read once, then the button's word follows. */
     private void startWordFor(final Library.Game g) {
-        if (HomeFeed.cachedResumes(g.id) != null) return;
+        if (LibraryFeed.cachedResumes(g.id) != null) return;
         final String known = baseOrNull();
-        final String was = HomeFeed.startWord(g.id);
+        final String was = LibraryFeed.startWord(g.id);
         Work.FEED.execute(() -> {
             String b = known != null ? known : Library.base(store.active());
             if (b == null || !alive()) return;
-            HomeFeed.resumes(b, g.id);
-            if (was.equals(HomeFeed.startWord(g.id))) return;
+            LibraryFeed.resumes(b, g.id);
+            if (was.equals(LibraryFeed.startWord(g.id))) return;
             runOnUiThread(() -> afterHandsOff(null, () -> {
                 if (!alive() || resumeGame != g || resumeBtn == null) return;
                 resumeLabel();

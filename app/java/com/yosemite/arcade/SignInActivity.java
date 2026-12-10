@@ -407,7 +407,7 @@ public class SignInActivity extends TvActivity {
         pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         LinearLayout box = Ui.dialogBox(this);
         box.addView(Ui.text(this, "Your RomM username and password. They go to " + serverName()
-                + (Device.tv(this) ? " and aren't kept on the TV." : " and aren't kept on " + Device.here(this) + "."), 15, Ui.MUTED));
+                + (Device.tv(this) ? " and aren't kept on the TV." : " and aren't kept on " + Device.here(this) + "."), 15, Look.MUTED));
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         fl.topMargin = Look.px(this, 14);
         box.addView(user, fl);

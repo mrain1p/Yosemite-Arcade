@@ -55,7 +55,7 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   without provider data and letters; a search of 38 is 1,247 KB against 169 KB. Everything else in the answer is
   the same (compared field by field; `rom_user`'s dates are "now" for a game with no row of yours and differ on
   every call). `RommApi.lean` sends every list without letters and provider data unless its caller names them
-  (`RommApi.withProviders`: `HomeFeed.page` with extras and `TogetherData.gamesOrNull` read LaunchBox's
+  (`RommApi.withProviders`: `LibraryFeed.page` with extras and `TogetherData.gamesOrNull` read LaunchBox's
   `max_players` and IGDB's `total_rating` first; the two sources disagree in about one game in seven).
   **Leave `with_rom_id_index` alone**: RomM keeps the id list of a query it has just answered and cuts later
   pages from it; off, with nothing kept, a second page took 0.73 s against 0.51 s (Argosy saw two to four times

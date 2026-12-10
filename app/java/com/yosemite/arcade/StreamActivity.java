@@ -637,7 +637,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                     : "Reserving " + BrowseUi.aOrAn(platformName) + " " + platformName + " console");
             if (!emulator.isEmpty()) launch.rename(1, "Starting " + emulator);
         });
-        coverArt = HomeData.image(this, apiOrigin, str(rom, "path_cover_large"), 400, 600);
+        coverArt = RommPictures.image(this, apiOrigin, str(rom, "path_cover_large"), 400, 600);
         final String slug = str(rom, "platform_slug");
         main.post(() -> launch.setCover(coverArt, slug));
 
@@ -820,12 +820,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         boolean standInRead = false;
         for (int i = 0; i < states.size(); i++) {
             StreamScreens.Choice c = states.get(i);
-            c.picture = HomeData.image(this, apiOrigin, c.picUrl, i == 0 ? 980 : 330, i == 0 ? 380 : 160);
+            c.picture = RommPictures.image(this, apiOrigin, c.picUrl, i == 0 ? 980 : 330, i == 0 ? 380 : 160);
             if (c.picture != null) continue;
             if (!standInRead) {
                 standInRead = true;
                 String p = GameData.standIn(GameData.shots(romJson));
-                if (p != null) standIn = HomeData.image(this, apiOrigin, p, 980, 380);
+                if (p != null) standIn = RommPictures.image(this, apiOrigin, p, 980, 380);
             }
             c.picture = standIn;
             c.standIn = true;

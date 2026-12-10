@@ -5,9 +5,9 @@ import java.util.SimpleTimeZone;
 import java.util.TimeZone;
 
 /**
- * HomeFeed.ago / dayTag and BrowseUi.addedTag (the tag on new covers): "today", "yesterday", "3 days ago" go by the
+ * LibraryFeed.ago / dayTag and BrowseUi.addedTag (the tag on new covers): "today", "yesterday", "3 days ago" go by the
  * calendar day on the TV's clock, not by 24-hour spans: something from 11 pm last night is "yesterday" at 1 am.
- * StreamScreens.when ("Yesterday, 2:32 PM") counts with the same HomeFeed.calendarDaysAgo; StreamScreens itself
+ * StreamScreens.when ("Yesterday, 2:32 PM") counts with the same LibraryFeed.calendarDaysAgo; StreamScreens itself
  * can't load here (its colours come from Look, which is Android).
  */
 public final class DaysAgoAreCalendarDays {
@@ -31,20 +31,20 @@ public final class DaysAgoAreCalendarDays {
 
     public static void testTodayAndTonight() {
         in(TimeZone.getTimeZone("UTC"), () -> {
-            T.eq("today", HomeFeed.ago(at(0, 9)), "this morning");
-            T.eq("tonight", HomeFeed.ago(at(0, 19)), "this evening");
-            T.eq("Today", HomeFeed.dayTag(at(0, 9)), "arrived today");
-            T.eq(0L, HomeFeed.calendarDaysAgo(at(0, 9)), "this morning is 0 days ago");
+            T.eq("today", LibraryFeed.ago(at(0, 9)), "this morning");
+            T.eq("tonight", LibraryFeed.ago(at(0, 19)), "this evening");
+            T.eq("Today", LibraryFeed.dayTag(at(0, 9)), "arrived today");
+            T.eq(0L, LibraryFeed.calendarDaysAgo(at(0, 9)), "this morning is 0 days ago");
             T.eq("Today", BrowseUi.addedTag(at(0, 9)), "added this morning");
         });
     }
 
     public static void testYesterdayIsTheDayBeforeHoweverFewHoursAgo() {
         in(TimeZone.getTimeZone("UTC"), () -> {
-            T.eq("yesterday", HomeFeed.ago(at(1, 23)), "late last night");
-            T.eq("yesterday", HomeFeed.ago(at(1, 0)), "early yesterday");
-            T.eq("Yesterday", HomeFeed.dayTag(at(1, 23)), "arrived yesterday");
-            T.eq(1L, HomeFeed.calendarDaysAgo(at(1, 0)), "early yesterday is 1 day ago");
+            T.eq("yesterday", LibraryFeed.ago(at(1, 23)), "late last night");
+            T.eq("yesterday", LibraryFeed.ago(at(1, 0)), "early yesterday");
+            T.eq("Yesterday", LibraryFeed.dayTag(at(1, 23)), "arrived yesterday");
+            T.eq(1L, LibraryFeed.calendarDaysAgo(at(1, 0)), "early yesterday is 1 day ago");
             T.eq("Yesterday", BrowseUi.addedTag(at(1, 23)), "added late last night");
             T.eq(null, BrowseUi.addedTag(at(20, 12)), "added too long ago for a tag");
             T.eq(null, BrowseUi.addedTag(0), "no arrival day");
@@ -53,20 +53,20 @@ public final class DaysAgoAreCalendarDays {
 
     public static void testDaysThenWeeks() {
         in(TimeZone.getTimeZone("UTC"), () -> {
-            T.eq("2 days ago", HomeFeed.ago(at(2, 12)), "two days");
-            T.eq("6 days ago", HomeFeed.ago(at(6, 12)), "six days");
-            T.eq("last week", HomeFeed.ago(at(7, 12)), "a week");
-            T.eq("last week", HomeFeed.ago(at(13, 12)), "thirteen days");
-            T.eq("2 weeks ago", HomeFeed.ago(at(14, 12)), "two weeks");
-            T.eq("4 weeks ago", HomeFeed.ago(at(30, 12)), "thirty days");
-            String older = HomeFeed.ago(at(40, 12));
+            T.eq("2 days ago", LibraryFeed.ago(at(2, 12)), "two days");
+            T.eq("6 days ago", LibraryFeed.ago(at(6, 12)), "six days");
+            T.eq("last week", LibraryFeed.ago(at(7, 12)), "a week");
+            T.eq("last week", LibraryFeed.ago(at(13, 12)), "thirteen days");
+            T.eq("2 weeks ago", LibraryFeed.ago(at(14, 12)), "two weeks");
+            T.eq("4 weeks ago", LibraryFeed.ago(at(30, 12)), "thirty days");
+            String older = LibraryFeed.ago(at(40, 12));
             T.yes(!older.isEmpty() && !older.contains("ago") && !older.contains("week"), "older: a date like Nov 3, was " + older);
         });
     }
 
     public static void testNeverIsNothing() {
-        T.eq("", HomeFeed.ago(0), "never played");
-        T.eq(null, HomeFeed.dayTag(0), "no arrival day");
+        T.eq("", LibraryFeed.ago(0), "never played");
+        T.eq(null, LibraryFeed.dayTag(0), "no arrival day");
     }
 
     /**
@@ -81,10 +81,10 @@ public final class DaysAgoAreCalendarDays {
         int month = y.get(Calendar.MONTH), day = y.get(Calendar.DAY_OF_MONTH), twoAm = 2 * 60 * 60 * 1000;
         // UTC in winter; summer time starts on yesterday's date at 2 am and ends half a year later
         in(new SimpleTimeZone(0, "Test/ClocksWentForwardYesterday", month, day, 0, twoAm, (month + 6) % 12, 1, 0, twoAm), () -> {
-            T.eq("yesterday", HomeFeed.ago(at(1, 12)), "yesterday noon");
-            T.eq("Yesterday", HomeFeed.dayTag(at(1, 12)), "arrived yesterday");
-            T.eq("2 days ago", HomeFeed.ago(at(2, 12)), "the day before");
-            T.eq(1L, HomeFeed.calendarDaysAgo(at(1, 12)), "yesterday noon is 1 day ago (last played)");
+            T.eq("yesterday", LibraryFeed.ago(at(1, 12)), "yesterday noon");
+            T.eq("Yesterday", LibraryFeed.dayTag(at(1, 12)), "arrived yesterday");
+            T.eq("2 days ago", LibraryFeed.ago(at(2, 12)), "the day before");
+            T.eq(1L, LibraryFeed.calendarDaysAgo(at(1, 12)), "yesterday noon is 1 day ago (last played)");
             T.eq("Yesterday", BrowseUi.addedTag(at(1, 12)), "added yesterday noon");
         });
     }

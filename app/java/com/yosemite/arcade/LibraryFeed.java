@@ -18,8 +18,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * reason, anniversaries, a random pick, library numbers, play time and who has been playing for how long.
  * Everything here blocks: call it off the main thread.
  */
-final class HomeFeed {
-    private HomeFeed() { }
+final class LibraryFeed {
+    private LibraryFeed() { }
 
     // (the library's side queries run side by side on Work.FEED, never waiting on Work.NET; what a button press asks,
     // Random game or another random pick, on Work.SOON, never behind them)

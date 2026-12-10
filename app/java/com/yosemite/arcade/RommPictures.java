@@ -5,12 +5,12 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 
 /**
- * Decoding a RomM picture through the picture cache (the library and the stream player share it). Which consoles RomM
- * plays in the browser is Consoles.inBrowser.
+ * A RomM picture (a cover, a screenshot) decoded through the picture cache (ImageCache), for the library, the game
+ * screen and the idle screen alike.
  */
-final class HomeData {
+final class RommPictures {
 
-    private HomeData() { }
+    private RommPictures() { }
 
     /**
      * A RomM picture (a cover path from the API, or a screenshot's download path) through the picture

@@ -69,7 +69,7 @@ Logic worth testing that can't be reached from the PC today.
 | `Profiles.colour` | needs a `Context` | static `colourOf(name)` |
 | Controller side of `StreamInput`'s seat mapping | `InputDevice` (phones cover the same `seatMap`; the remote goes through `remoteKey`) | the pad's source passed as ints |
 | `PadBridge` option bits, dead zone | inside `InputDevice` handling | static helpers |
-| `TogetherData.ago` | reads the clock itself (`HomeFeed.calendarDaysAgo` is tested by setting the zone and counting back from now: `DaysAgoAreCalendarDays`) | pass `now` and the zone in |
+| `TogetherData.ago` | reads the clock itself (`LibraryFeed.calendarDaysAgo` is tested by setting the zone and counting back from now: `DaysAgoAreCalendarDays`) | pass `now` and the zone in |
 | `Updates.plain`, `SettingsAbout.splitNotes`, `SearchActivity.plain / rank` | private (tested by reflection) | make package-private |
 | `StreamSession.station`, `PageRoutes` | `android.net.Uri` (tested through the stand-in) | `java.net.URI` would drop the stand-in |
 

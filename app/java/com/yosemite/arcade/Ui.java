@@ -15,14 +15,13 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Shared look for the app's own TV screens: big, D-pad friendly, clear focus. */
+/**
+ * Screen and window helpers every screen uses (alive, callAndWait, the display mode, immersive, the Wi-Fi lock, a QR),
+ * and the plain widgets in Android dp of what lies over a web page or the game (banners, notes, the first-run form,
+ * forms in dialogs). Not the look: colours, type and sizes are Look's; the native screens' widgets are LibraryUi's,
+ * the tool screens' ToolsUi's, Settings' SettingsKit's.
+ */
 final class Ui {
-
-    // One palette for the whole app (Look). These names stay for the settings screens.
-    static final int BG = Look.PAGE;
-    static final int PANEL = Look.CARD;
-    static final int TEXT = Look.TEXT;
-    static final int MUTED = Look.MUTED;
 
     private Ui() { }
 
@@ -60,7 +59,7 @@ final class Ui {
     /** Scrollable page: returns the column to add content to. */
     static LinearLayout page(Activity a) {
         ScrollView sv = new ScrollView(a);
-        sv.setBackgroundColor(BG);
+        sv.setBackgroundColor(Look.PAGE);
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
         sv.setClipToPadding(false);
@@ -75,7 +74,7 @@ final class Ui {
     }
 
     static TextView title(Context c, String s) {
-        TextView t = text(c, s, 26, TEXT);
+        TextView t = text(c, s, 26, Look.TEXT);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setLetterSpacing(-0.01f);
         return t;
@@ -92,7 +91,7 @@ final class Ui {
 
     /** The explanation under a setting: small, quiet, with room before the next row. */
     static TextView note(Context c, String s) {
-        TextView t = text(c, s, 11.5f, MUTED);
+        TextView t = text(c, s, 11.5f, Look.MUTED);
         t.setLineSpacing(0, 1.2f);
         t.setPadding(Look.dp(c, 10), Look.dp(c, 2), Look.dp(c, 10), Look.dp(c, 14));
         return t;
@@ -113,7 +112,7 @@ final class Ui {
 
     /** gapColor: what the ring's gap shows (Look.CARD inside dialogs, the panel's colour in a panel). */
     static TextView button(Context c, String label, View.OnClickListener click, int gapColor) {
-        return style(c, text(c, label, 14, TEXT), click, gapColor);
+        return style(c, text(c, label, 14, Look.TEXT), click, gapColor);
     }
 
     private static TextView style(Context c, TextView b, View.OnClickListener click, int gapColor) {
@@ -124,7 +123,7 @@ final class Ui {
         int gap = Look.px(c, 3), ring = Look.px(c, gapColor == Look.PAGE ? 4 : 3), in = gap + ring;
         b.setPadding(Look.dp(c, 18) + in, Look.dp(c, 13) + in, Look.dp(c, 18) + in, Look.dp(c, 13) + in);
         GradientDrawable face = new GradientDrawable();
-        face.setColor(PANEL);
+        face.setColor(Look.CARD);
         face.setCornerRadius(Look.dp(c, 11));
         b.setBackground(Look.control(c, face, Look.dp(c, 11) / Look.k(c), gapColor, gap, ring));
         b.setOutlineProvider(null);
@@ -166,12 +165,12 @@ final class Ui {
         SideText t = new SideText(c);
         t.setText(label);
         t.setTextSize(14);
-        t.setTextColor(TEXT);
+        t.setTextColor(Look.TEXT);
         style(c, t, null, gapColor);
         return t;
     }
 
-    /** Label left, its value right (MUTED); OK cycles through the choices. */
+    /** Label left, its value right (Look.MUTED); OK cycles through the choices. */
     static TextView choice(Context c, String label, String[] names, int current, ChoiceListener l) {
         return choice(c, label, names, current, l, Look.PAGE);
     }
@@ -180,7 +179,7 @@ final class Ui {
     static TextView choice(Context c, String label, String[] names, int current, ChoiceListener l, int gapColor) {
         final int[] idx = {Math.max(0, Math.min(current, names.length - 1))};
         final SideText b = side(c, label, gapColor);
-        b.value = new Look.TextDrawable(names[idx[0]], MUTED, b.getTextSize() * 18f / 22f, Look.font(400));
+        b.value = new Look.TextDrawable(names[idx[0]], Look.MUTED, b.getTextSize() * 18f / 22f, Look.font(400));
         b.refresh();
         b.setOnClickListener(v -> {
             idx[0] = (idx[0] + 1) % names.length;
@@ -218,7 +217,7 @@ final class Ui {
         e.setText(value == null ? "" : value);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         if (Device.touch(c)) e.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI); // sideways phone: type in our field, not in a full-screen box
-        e.setTextColor(TEXT);
+        e.setTextColor(Look.TEXT);
         e.setHintTextColor(Look.DIM);
         e.setBackgroundTintList(ColorStateList.valueOf(Look.ACCENT));
         return e;

@@ -195,7 +195,7 @@ final class LibraryUi {
 
     /**
      * Over an unplayable game's cover (the grids', the rows', the game page's): a thin edge round it and
-     * "Can't play here yet" with a lock along the bottom. (Home's covers have their own, a size up: HomeTiles.cover.)
+     * "Can't play here yet" with a lock along the bottom. (Home's covers have their own, a size up: LibraryTiles.cover.)
      */
     void veilMarks(FrameLayout over) {
         GradientDrawable edge = new GradientDrawable();

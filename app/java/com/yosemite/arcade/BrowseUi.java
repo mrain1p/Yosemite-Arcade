@@ -232,7 +232,7 @@ final class BrowseUi {
     /** The same for a moment in ms. */
     static String addedTag(long t) {
         if (t <= 0) return null;
-        long days = HomeFeed.calendarDaysAgo(t);
+        long days = LibraryFeed.calendarDaysAgo(t);
         if (days <= 0) return "Today";
         if (days == 1) return "Yesterday";
         if (days < 14) return new java.text.SimpleDateFormat("MMM d", Locale.getDefault()).format(new java.util.Date(t));
@@ -433,7 +433,7 @@ final class BrowseUi {
         if (hint != null && !hint.isEmpty()) {
             TextView t = ui.text(hint, 19, LibraryUi.DIM, 400);
             t.setSingleLine(true);
-            if (Device.touch(a)) t.setEllipsize(TextUtils.TruncateAt.END); // as Home's rows (HomeTiles.head)
+            if (Device.touch(a)) t.setEllipsize(TextUtils.TruncateAt.END); // as Home's rows (LibraryTiles.head)
             LinearLayout.LayoutParams tl = LibraryUi.wrap();
             tl.leftMargin = px(18);
             tl.topMargin = px(6);
