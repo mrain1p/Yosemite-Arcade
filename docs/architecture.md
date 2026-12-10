@@ -355,12 +355,17 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `ServerInvite` (plain Java): an invite to someone's server, RomM's own `https://host/register?token=...` link, found
   in any text (or a server's address on its own, in the invite field). https only (http for a home address), never
   with a user name in it, never a game's invite or a controller code (and those readers never take one). What the
-  token says about itself (sender, expiry) is shown as "says", never trusted. `InviteActivity` (phones and tablets):
-  the one screen for every way in (first run's "I have an invite", Add a server's "Use an invite", Share, Join's
-  Paste): the host shown large, then saving as `ServerForm.decide` says (a server saved under that address is used,
-  never renamed; a home-only copy is asked about), then the switch (never under a game, the party asked first;
-  Back from the sign-in returns to the server in use; signed in there already: Add someone). The app keeps only the
-  address: the token goes only to RomM's own sign-up page (Make my account), never to the log or the store.
+  token says about itself (sender, expiry) is shown as "says", never trusted; it also holds RomM's account rules
+  (`accountProblem`) and reads RomM's register answers into words. `InviteActivity`: the one screen for every way in
+  (first run's "I have an invite", Add a server's "Use an invite", Share, Join's Paste): the host shown large, then
+  saving as `ServerForm.decide` says (a server saved under that address is used, never renamed; a home-only copy is
+  asked about), then the switch (`Who.serverAsked`: never under a game, the party asked first; Back before signing
+  in returns to the server in use; signed in there already: Add someone), then the account. A phone: `SignInActivity`
+  with `EXTRA_INVITE` opens on "Make your account" (`PasswordSignIn.register`: RomM's register, then the password
+  sign-in) while RomM says the invite is good (`PasswordSignIn.inviteState`), else on the sign-in. A TV: a QR to
+  `PhoneLogin`'s page, which takes the pasted invite (stage PASTE), waits while the TV shows the host (WAIT), then
+  makes the account or signs in (MAKE / SIGNIN): one page, one scan. The app keeps only the address: the token goes
+  only to RomM's register, never to the log or the store.
 - A phone's chat (nothing on a TV): `ChatStore` (history per server and person; `Hangout.deliver` keeps every
   incoming message), `ChatLog` (plain Java, limits and unread), `ChatActivity` (the chat screen; a person's line
   through the hangout or `Outbox`, a party's through `Party.say`). A chat message that goes at once asks for a `got`

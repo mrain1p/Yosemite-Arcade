@@ -35,12 +35,20 @@ import org.json.JSONObject;
  * Servers that turned passwords off (OIDC only) get the code, and RomM's own website sign-in as the other way.
  * Started by the first-run screen with EXTRA_SETUP: then it answers RESULT_OK when signed in, RESULT_WEB for the
  * website sign-in, and the first-run screen goes on from there.
+ *
+ * With RomM's invite (EXTRA_INVITE, from InviteActivity; design/invite-plan.md A2) it first asks RomM whether the invite
+ * is still good (PasswordSignIn.inviteState) and opens on "Make your account" (RomM's register, then the password
+ * sign-in: PasswordSignIn.register): typed on a phone; on a TV on the phone page (stage MAKE) or with the remote. "Already
+ * have an account" is the sign-in. An invite used up or run out opens on the sign-in, saying so, never on a form RomM
+ * would refuse.
  */
 public class SignInActivity extends TvActivity {
 
     static final String EXTRA_SETUP = "setup";
     /** What Back goes back to, for the hints bar ("Server & sign-in" from Settings); "Not now" when not given. */
     static final String EXTRA_BACK = "back";
+    /** RomM's invite for the server in use (its token): a new account can be made with it. Never logged. */
+    static final String EXTRA_INVITE = "invite";
     static final int RESULT_WEB = RESULT_FIRST_USER + 1;
 
     private Store store;
@@ -82,7 +90,11 @@ public class SignInActivity extends TvActivity {
     /** The screen's two columns, its heading and its row of buttons (placed again when the phone turns). */
     private LinearLayout left, right, btnRow;
     private TextView heading;
-    private EditText userField, passField;
+    private EditText userField, passField, emailField;
+    /** RomM's invite (EXTRA_INVITE) and what RomM says of it: "live", "used" or "unknown" (asked in onCreate). */
+    private String invite, inviteState = "unknown";
+    /** A new account is being made: one at a time (RomM uses the invite up on the first). */
+    private boolean making;
 
     @Override
     public boolean turns() { return true; }
@@ -98,6 +110,7 @@ public class SignInActivity extends TvActivity {
         super.onCreate(b);
         store = new Store(this);
         setup = getIntent().getBooleanExtra(EXTRA_SETUP, false);
+        invite = getIntent().getStringExtra(EXTRA_INVITE);
         t = new ToolsUi(this);
         String back = getIntent().getStringExtra(EXTRA_BACK);
         FrameLayout content = t.frame("OK", "Choose", "Back", setup ? (back != null ? back : "Pick another server") : back != null ? back : "Not now");
@@ -120,9 +133,25 @@ public class SignInActivity extends TvActivity {
         Work.NET.execute(() -> {
             String base = s == null ? null : Library.base(s);
             Romm.Probe p = base == null ? null : Romm.probe(base, 4000);
+            // the invite: run out by its own word, else RomM is asked (servers that check it first: no account is made)
+            final String st = invite == null ? null : ServerInvite.ranOut(invite, System.currentTimeMillis() / 1000) ? "used"
+                    : PasswordSignIn.inviteState(base, invite, p == null ? null : p.version);
             runOnUiThread(() -> {
                 if (!alive()) return;
                 if (p != null && p.isRomm) { passwords = p.passwordLogin; oidc = p.oidc; }
+                if (st != null) {
+                    inviteState = st;
+                    DebugLog.add(this, DebugLog.EVENT, "Invite: RomM says it is " + st);
+                }
+                if (invite != null && passwords) { // a friend's invite: the account first, while the invite is good
+                    boolean dead = "used".equals(inviteState);
+                    if (Device.touch(this)) { if (dead) deadInvite(); else showMake(); return; }
+                    if (dead) Toasts.show(this, ServerInvite.words("used"), Toasts.WARN, 6000);
+                    if (showPhone()) return;
+                    showCode(); // (no home network for the phone page: the remote, over the code)
+                    if (dead) typeOnTv(); else makeOnTv();
+                    return;
+                }
                 if (passwords && Device.touch(this)) { showTyping(); return; } // typing first on a phone
                 if (passwords && showPhone()) return;
                 showCode();
@@ -304,6 +333,9 @@ public class SignInActivity extends TvActivity {
             @Override public String signIn(String user, String pass) {
                 return PasswordSignIn.signIn(SignInActivity.this, store.active(), user, pass);
             }
+            @Override public String register(String user, String pass, String email) {
+                return PasswordSignIn.register(SignInActivity.this, store.active(), invite, user, pass, email);
+            }
             @Override public void onSignedIn() {
                 main.post(() -> { if (phone == self[0]) signedIn(store.active(), null); });
             }
@@ -316,12 +348,27 @@ public class SignInActivity extends TvActivity {
             }
         });
         fresh.setServerName(serverName());
+        boolean make = invite != null && !"used".equals(inviteState);
+        if (invite != null) fresh.stage(make ? PhoneLogin.MAKE : PhoneLogin.SIGNIN, make ? null : ServerInvite.words("used"));
         String link = fresh.start();
         if (link == null) return false; // (no home network: the way showing stays, its code still running)
         leave();
         phone = fresh;
         mode = Mode.PHONE;
         boolean tv = Device.tv(this);
+        if (make) { // a friend's invite: the account is made on the phone
+            LinearLayout left = columns(tv ? "Make your account with your phone" : "Make your account with another phone",
+                    tv ? "Scan this code with your phone's camera" : "Scan this code with that phone's camera",
+                    "Pick a username and a password there",
+                    Device.hereCap(this) + " makes your account and signs in by itself");
+            statusLine(left, tv ? "Your phone needs to be on the same Wi-Fi as this TV. Already have an account there? The page has Sign in."
+                    : "That phone needs to be on the same Wi-Fi as " + Device.here(this) + ".", 40);
+            if (tv) buttons(left, "Type it on the TV", (Runnable) this::makeOnTv, "I have an account: sign in", (Runnable) this::typeOnTv);
+            else buttons(left, "Type it here", (Runnable) this::showMake);
+            qr.setImageBitmap(Ui.qr(link, t.px(336)));
+            note.setText("Same Wi-Fi only · " + Romm.shortForm(link.substring(0, link.lastIndexOf('/'))));
+            return true;
+        }
         LinearLayout left = columns(tv ? "Sign in with your phone" : "Sign in with another phone",
                 tv ? "Scan this code with your phone's camera" : "Scan this code with that phone's camera",
                 "Type your RomM username and password there",
@@ -378,8 +425,102 @@ public class SignInActivity extends TvActivity {
         gl.leftMargin = gl.rightMargin = -in;
         left.addView(go, gl);
         statusLine(left, "They go to " + serverName() + " and aren't kept on " + Device.here(this) + ".", 16);
-        buttons(left, "Approve with a code instead", (Runnable) this::showCode, "Use another phone", (Runnable) this::usePhone);
+        if (invite != null && !"used".equals(inviteState)) // (from Make your account: the way back to it)
+            buttons(left, "Make an account instead", (Runnable) this::showMake, "Approve with a code instead", (Runnable) this::showCode);
+        else buttons(left, "Approve with a code instead", (Runnable) this::showCode, "Use another phone", (Runnable) this::usePhone);
         go.requestFocus(); // with a controller: Sign in, between the fields and the other ways
+    }
+
+    // ---- a new account from a friend's invite (EXTRA_INVITE) ---------------------------------------------------------
+
+    /** On a phone or tablet: username, password and an optional email typed here; RomM makes the account. */
+    private void showMake() {
+        if (!leave()) return;
+        mode = Mode.TYPING;
+        LinearLayout left = columns("Make your account");
+        int in = t.ui.inset();
+        userField = field("Username", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, EditorInfo.IME_ACTION_NEXT);
+        passField = field("Password (6 characters or more)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, EditorInfo.IME_ACTION_NEXT);
+        emailField = field("Email (you can leave it empty)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, EditorInfo.IME_ACTION_DONE);
+        emailField.setOnEditorActionListener((v, action, e) -> {
+            if (action != EditorInfo.IME_ACTION_DONE) return false;
+            submitMade();
+            return true;
+        });
+        left.addView(userField, ToolsUi.top(t.px(4)));
+        left.addView(passField, ToolsUi.top(t.px(12)));
+        left.addView(emailField, ToolsUi.top(t.px(12)));
+        TextView go = t.ui.button(LibraryUi.PRIMARY, "Make my account", null, this::submitMade);
+        LinearLayout.LayoutParams gl = (LinearLayout.LayoutParams) go.getLayoutParams();
+        gl.width = ViewGroup.LayoutParams.MATCH_PARENT;
+        gl.topMargin = t.px(28) - in;
+        gl.leftMargin = gl.rightMargin = -in;
+        left.addView(go, gl);
+        statusLine(left, "Letters, numbers, _ and - in the username. They go to " + serverName() + " and aren't kept on "
+                + Device.here(this) + ".", 16);
+        buttons(left, "I have an account: sign in", (Runnable) this::showTyping, "Use another phone", (Runnable) this::usePhone);
+        go.requestFocus();
+    }
+
+    /** The invite is used up or ran out: the sign-in, saying so (no form RomM would refuse). */
+    private void deadInvite() {
+        showTyping();
+        setStatus(ServerInvite.words("used"), Look.AMBER);
+    }
+
+    private void submitMade() {
+        if (userField == null || passField == null || emailField == null) return;
+        android.view.inputmethod.InputMethodManager im = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (im != null) im.hideSoftInputFromWindow(emailField.getWindowToken(), 0);
+        made(userField.getText().toString().trim(), passField.getText().toString(), emailField.getText().toString().trim());
+    }
+
+    /** The same with the remote (Ui.showForm: the keyboard waits for OK on a field). */
+    private void makeOnTv() {
+        final EditText user = Ui.input(this, "Username", "");
+        user.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        final EditText pass = Ui.input(this, "Password (6 characters or more)", "");
+        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        final EditText mail = Ui.input(this, "Email (you can leave it empty)", "");
+        mail.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        LinearLayout box = Ui.dialogBox(this);
+        box.addView(Ui.text(this, "Pick a username (letters, numbers, _ and -) and a password. They go to " + serverName()
+                + " and aren't kept on " + Device.here(this) + ".", 15, Look.MUTED));
+        for (EditText e : new EditText[]{user, pass, mail}) {
+            LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            fl.topMargin = Look.px(this, e == user ? 14 : 10);
+            box.addView(e, fl);
+        }
+        Ui.showForm(Ui.dialog(this, "Make your account on " + serverName()).setView(box)
+                .setPositiveButton("Make my account", (d, w) -> made(user.getText().toString().trim(), pass.getText().toString(), mail.getText().toString().trim()))
+                .setNegativeButton("Cancel", null));
+        user.requestFocus();
+    }
+
+    private void made(final String user, final String pass, final String email) {
+        if (mode == Mode.SIGNED_IN || making) return;
+        String bad = ServerInvite.accountProblem(user, pass, email);
+        if (bad != null) { setStatus(bad, Look.RED); Toasts.show(this, bad, Toasts.WARN, 3500); return; }
+        final Store.Server s = store.active();
+        making = true;
+        setStatus("Making your account…", Look.MUTED);
+        Work.NET.execute(() -> {
+            final String r = PasswordSignIn.register(this, s, invite, user, pass, email);
+            runOnUiThread(() -> {
+                making = false;
+                if (!alive() || mode == Mode.SIGNED_IN) return;
+                if ("ok".equals(r)) { stopPhone(); signedIn(s, null); return; }
+                if ("used".equals(r) || r.startsWith("made:")) { // nothing more to make: the sign-in, saying why
+                    inviteState = "used";
+                    if (Device.touch(this)) showTyping(); else typeOnTv();
+                    setStatus(ServerInvite.words(r), Look.AMBER);
+                    return;
+                }
+                String why = ServerInvite.words(r);
+                setStatus(why, Look.RED);
+                Toasts.show(this, why, Toasts.WARN, 3500);
+            });
+        });
     }
 
     /** A field of the typing screen, as tall as a finger. */

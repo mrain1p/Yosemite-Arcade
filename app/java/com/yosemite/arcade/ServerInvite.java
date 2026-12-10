@@ -165,4 +165,119 @@ final class ServerInvite {
         }
         return null;
     }
+
+    /** The token alone says it ran out before now (seconds since 1970); false when it doesn't say. */
+    static boolean ranOut(String token, long nowS) {
+        if (token == null) return false;
+        String e = says(token)[1];
+        try { return !e.isEmpty() && Long.parseLong(e) <= nowS; } catch (NumberFormatException x) { return false; }
+    }
+
+    // ---- making an account with it (release A2): RomM's own rules and answers, in words -----------------------------
+
+    /** RomM checks the invite before anything else (and doesn't use it up on a refusal) from 5.3.1 on: only there does
+     *  an empty try say whether the invite is still good (docs/romm-api.md, "Invites"). */
+    static boolean probeable(String version) {
+        int[] v = version(version);
+        return v != null && (v[0] > 5 || v[0] == 5 && (v[1] > 3 || v[1] == 3 && v[2] >= 1));
+    }
+
+    /** "5.5.0-beta.3" as {5, 5, 0}; null when it doesn't start with a number. */
+    static int[] version(String s) {
+        if (s == null) return null;
+        Matcher m = Pattern.compile("^v?(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?").matcher(s.trim());
+        if (!m.find()) return null;
+        return new int[]{Integer.parseInt(m.group(1)), m.group(2) == null ? 0 : Integer.parseInt(m.group(2)),
+                m.group(3) == null ? 0 : Integer.parseInt(m.group(3))};
+    }
+
+    /** What is wrong with a new account's username, password and email by RomM's own rules (utils/validation.py), in
+     *  words; null when RomM should take them. The email may be empty. */
+    static String accountProblem(String user, String pass, String email) {
+        if (user == null || user.trim().isEmpty()) return "Pick a username.";
+        if (!ascii(user)) return "Use only English letters and numbers in the username.";
+        if (user.length() < 3) return "The username needs at least 3 characters.";
+        if (user.length() > 255) return "That username is too long.";
+        if (!user.matches("[A-Za-z0-9_-]+")) return "The username can have letters, numbers, _ and - only (no spaces).";
+        if (pass == null || pass.trim().isEmpty()) return "Pick a password.";
+        if (!ascii(pass)) return "Use only English letters, numbers and symbols in the password.";
+        if (pass.length() < 6) return "The password needs at least 6 characters.";
+        if (pass.length() > 255) return "That password is too long.";
+        if (email != null && !email.isEmpty()) {
+            if (!ascii(email) || email.length() > 255 || !email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+"))
+                return "That email doesn't look right. It can also stay empty.";
+        }
+        return null;
+    }
+
+    private static boolean ascii(String s) {
+        for (int i = 0; i < s.length(); i++) if (s.charAt(i) > 127) return false;
+        return true;
+    }
+
+    /** RomM's answer to making the account (POST /api/users/register): "ok", "used" (the invite is used up, ran out or
+     *  isn't RomM's), "taken:<RomM's words>" (the username or email), "bad:<RomM's words>" (a field it refused) or
+     *  "error:<status>". body is RomM's reply ({"detail": ...}). */
+    static String registered(int code, String body) {
+        if (code == 200 || code == 201) return "ok";
+        String d = detail(body);
+        if (code == 400 && d != null) {
+            if (spent(d)) return "used";
+            if (d.contains("already exists")) return "taken:" + d;
+            return "bad:" + d;
+        }
+        if (code == 422) return "bad:RomM refused one of the fields.";
+        return "error:" + (code == 0 ? "no answer" : String.valueOf(code));
+    }
+
+    /** The empty try's answer (probeable servers only): "live" (RomM checked the invite and then wanted a username),
+     *  "used" or "unknown". */
+    static String probed(int code, String body) {
+        String d = detail(body);
+        if (code != 400 || d == null) return "unknown";
+        if (spent(d)) return "used";
+        if (d.startsWith("Username cannot be empty")) return "live";
+        return "unknown";
+    }
+
+    private static boolean spent(String d) {
+        return d.contains("already been used or is invalid") || d.startsWith("Invalid token");
+    }
+
+    /** RomM's own words for an outcome of registered(), for a person reading the screen or the phone's page. */
+    static String words(String outcome) {
+        if (outcome == null) return "Something went wrong. Try again.";
+        if (outcome.equals("used")) return "This invite was used or is no longer valid. Made your account already? Sign in. "
+                + "No account yet? Ask the person who invited you for a new invite.";
+        if (outcome.startsWith("taken:")) return outcome.startsWith("taken:User with email") ? "That email is already used there. Use another, or leave it empty."
+                : "That username is taken there. Pick another.";
+        if (outcome.startsWith("bad:")) return outcome.substring(4);
+        if (outcome.startsWith("made:")) {
+            String in = outcome.substring(5);
+            in = in.startsWith("error:") ? in.substring(6) : "denied".equals(in) ? "RomM refused the password" : in;
+            return "Your account is made, but signing in with it didn't work (" + in + "). Sign in with it.";
+        }
+        if (outcome.startsWith("error:")) return "Couldn't reach RomM (" + outcome.substring(6) + "). Try again.";
+        return outcome;
+    }
+
+    /** The "detail" string of RomM's error reply, or null (a list of field errors, or no detail). */
+    static String detail(String body) {
+        if (body == null) return null;
+        Matcher m = Pattern.compile("\"detail\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(body);
+        if (!m.find()) return null;
+        String raw = m.group(1);
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c != '\\' || i + 1 >= raw.length()) { b.append(c); continue; }
+            char n = raw.charAt(++i);
+            if (n == 'u' && i + 4 < raw.length()) {
+                try { b.append((char) Integer.parseInt(raw.substring(i + 1, i + 5), 16)); i += 4; continue; }
+                catch (NumberFormatException e) { b.append(n); continue; }
+            }
+            b.append(n == 'n' ? '\n' : n == 't' ? '\t' : n);
+        }
+        return b.toString();
+    }
 }

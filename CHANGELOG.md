@@ -2,6 +2,12 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.56 (2026-12-10)
+
+**Make your account right in the app.** Got an invite to a friend's server? After **Add this server**, the app checks that the invite is still good and opens on **Make your account**: a username, a password, and an email if you like. It makes the account on your friend's RomM and signs you in, with no browser needed. Already have an account there? **Sign in** is one press away. An invite that was used or ran out says so and goes to the sign-in instead.
+
+**Invites on a TV.** **I have an invite** (on the first screen, or Settings › Server & sign-in › Add a server › **Use an invite**) now works on a TV: scan the code with your phone, paste the invite on the page that opens, check the server's address on the TV, then make your account on the same phone page. One code to scan; nothing to type on the TV. No phone handy? **Type it on the TV** works with the remote.
+
 ## 0.27.55 (2026-12-10)
 
 **The phone's controller settings do what they say.** Held upright, **Size** now really makes the buttons bigger or smaller, also on a near-square screen like an open Fold. **Height: High** lifts the controls without leaving an empty strip under the controller. **Spread** has a new **Medium** step between Wide and Close; Auto and your current choice stay as they were.

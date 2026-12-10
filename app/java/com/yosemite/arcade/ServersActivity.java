@@ -179,7 +179,7 @@ public class ServersActivity extends TvActivity {
         col.v.setPadding(0, kit.px(96), kit.px(96), kit.px(60));
         this.col = col.v;
 
-        if (target == null && !Device.tv(this)) { // a friend's invite link (or their address): its own screen, one rule
+        if (target == null) { // a friend's invite link (or their address): its own screen, one rule (a TV: a code to scan)
             TextView inv = ui.button(LibraryUi.SECONDARY, "Use an invite", null, () -> {
                 startActivity(new Intent(this, InviteActivity.class));
                 finish();
@@ -195,7 +195,7 @@ public class ServersActivity extends TvActivity {
             kit.add(found, head, false);
             foundStatus = ui.text("Looking for RomM…", 19, Look.MUTED, 400);
             kit.add(found, foundStatus, false, 6);
-            kit.add(col, found.v, false, Device.tv(this) ? 0 : 28); // (below Use an invite)
+            kit.add(col, found.v, false, 28); // (below Use an invite)
             TextView typed = ui.text("Or type it", 18, Look.LAVENDER, 700);
             Look.caps(typed, .14f);
             kit.add(col, typed, false, 28);

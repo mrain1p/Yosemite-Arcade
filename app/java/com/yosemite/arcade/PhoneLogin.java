@@ -18,6 +18,11 @@ import java.nio.charset.StandardCharsets;
  * sign-in), and the phone page shows the outcome. Credentials are never stored
  * or logged; the server stops after a successful sign-in, after 10 minutes, or
  * after a handful of attempts.
+ *
+ * With a friend's server invite (design/invite-plan.md, A2) the same page goes through steps the device sets (stage):
+ * PASTE (the phone pastes the invite; the device shows the server and asks), WAIT (the page looks again every two
+ * seconds), MAKE (a new account from the invite, or "Already have an account? Sign in"), SIGNIN, DONE. One page and one
+ * address for all of it: nothing to scan twice. The invite, like the password, is never stored or logged here.
  */
 final class PhoneLogin {
 
@@ -28,23 +33,37 @@ final class PhoneLogin {
         void onSignedIn();
         /** The link stopped by itself, so the QR code is dead: timedOut (10 minutes) or too many attempts. */
         void onExpired(boolean timedOut);
+        /** Stage MAKE, on a server thread: make the account from the invite and sign in (PasswordSignIn.register's answer). */
+        default String register(String user, String pass, String email) { return "error:no invite here"; }
+        /** Stage PASTE, on a server thread: text pasted on the phone. null when the device took it (it shows the server and
+         *  asks there, then sets the next stage), else why not, in words for the page. */
+        default String invite(String text) { return "This page doesn't take invites."; }
     }
+
+    /** The page's steps (stage()): paste an invite, wait for the device, make an account, sign in, done. */
+    static final int PASTE = 0, WAIT = 1, SIGNIN = 2, MAKE = 3, DONE = 4;
+    /** More pasted texts than this and the page stops (a phone pasting in a loop, not a person). */
+    private static final int MAX_PASTES = 20;
 
     private static final int MAX_ATTEMPTS = 5;
     private static final long LIFETIME_MS = 10 * 60 * 1000;
     private static final int MAX_CLIENTS = 8;
 
     private final android.content.Context context;
-    private final Handler handler;
+    private volatile Handler handler;
     private final String secret;
     private final Object signInLock = new Object();
     private final java.util.concurrent.atomic.AtomicInteger clients = new java.util.concurrent.atomic.AtomicInteger();
     private ServerSocket server;
     private Thread thread;
     private volatile boolean running;
-    private int attempts;
-    private long startedAt;
+    private int attempts, pastes;
+    private volatile long startedAt;
     private volatile String serverName;
+    private volatile int stage = SIGNIN;
+    /** A line for the next page: what to do on the device (WAIT), why the page is back at a step (PASTE, SIGNIN, MAKE), what
+     *  happened (DONE). */
+    private volatile String note;
 
     PhoneLogin(android.content.Context context, Handler handler) {
         this.context = context.getApplicationContext();
@@ -57,6 +76,25 @@ final class PhoneLogin {
 
     /** The server's name for the page's heading ("Sign in to Yosemite"). */
     void setServerName(String name) { serverName = name; }
+
+    /** The step the page shows from its next request on, with a line for it (may be null). Each step gets the page's
+     *  full lifetime again: a person is at it. */
+    void stage(int st, String line) {
+        note = line;
+        stage = st;
+        startedAt = System.currentTimeMillis();
+    }
+
+    /** The page starts over (the device shows its code again): a fresh lifetime and fresh tries. */
+    void renew() {
+        synchronized (signInLock) { attempts = 0; pastes = 0; }
+        startedAt = System.currentTimeMillis();
+    }
+
+    int stage() { return stage; }
+
+    /** Another screen carries on with this page (the phone keeps it open: nothing to scan again). */
+    void setHandler(Handler h) { handler = h; }
 
     /** Starts the server; returns the phone URL, or null when there is no home-network address. */
     String start() {
@@ -139,7 +177,9 @@ final class PhoneLogin {
         String[] firstLine = head.split("\r\n", 2)[0].split(" ");
         if (firstLine.length < 2) return;
         String method = firstLine[0];
-        String path = firstLine[1];
+        String path = firstLine[1], query = "";
+        int qi = path.indexOf('?');
+        if (qi >= 0) { query = path.substring(qi + 1); path = path.substring(0, qi); }
         OutputStream out = s.getOutputStream();
 
         if (!path.equals("/" + secret)) {
@@ -147,7 +187,7 @@ final class PhoneLogin {
             return;
         }
         if ("GET".equals(method)) {
-            respond(out, 200, form(null));
+            respond(out, 200, current("signin".equals(query)));
             return;
         }
         if (!"POST".equals(method)) {
@@ -155,7 +195,7 @@ final class PhoneLogin {
             return;
         }
         int len = Lan.contentLength(head);
-        if (len <= 0 || len > 4096) { respond(out, 400, form("Something went wrong. Try again.")); return; }
+        if (len <= 0 || len > 8192) { respond(out, 400, current(false)); return; }
         byte[] body = new byte[len];
         int read = 0;
         while (read < len) {
@@ -163,7 +203,7 @@ final class PhoneLogin {
             if (n < 0) break;
             read += n;
         }
-        String user = "", pass = "";
+        String user = "", pass = "", email = "", act = "", text = "";
         for (String pair : new String(body, 0, read, StandardCharsets.UTF_8).split("&")) {
             int eq = pair.indexOf('=');
             if (eq < 0) continue;
@@ -171,11 +211,18 @@ final class PhoneLogin {
             String v = URLDecoder.decode(pair.substring(eq + 1), "UTF-8");
             if (k.equals("u")) user = v.trim(); // a phone keyboard's autofill adds a space; the typed path trims too (SI-D10)
             else if (k.equals("p")) pass = v;
+            else if (k.equals("e")) email = v.trim();
+            else if (k.equals("a")) act = v;
+            else if (k.equals("t")) text = v;
         }
+        if ("invite".equals(act)) { pasted(out, text); return; }
+        if ("make".equals(act)) { make(out, user, pass, email); return; }
+        if (stage != SIGNIN && stage != MAKE) { respond(out, 200, current(false)); return; } // (a sign-in sent to another step)
         String result;
         boolean tooMany;
         synchronized (signInLock) { // one sign-in at a time
             if (!running) { respond(out, 404, page("Not found", "<p>This sign-in link has expired. Scan the code on the " + kind() + " again.</p>")); return; }
+            if (stage != SIGNIN && stage != MAKE) { respond(out, 200, current(false)); return; } // (moved while waiting)
             attempts++;
             result = handler.signIn(user, pass);
             pass = null; // drop our reference as soon as RomM has it
@@ -199,15 +246,105 @@ final class PhoneLogin {
         }
     }
 
+    /** Stage PASTE: the invite the phone pasted goes to the device, which shows the server and asks there. */
+    private void pasted(OutputStream out, String text) throws Exception {
+        String why;
+        synchronized (signInLock) {
+            if (!running) { respond(out, 404, page("Not found", "<p>This link has expired. Scan the code on the " + kind() + " again.</p>")); return; }
+            if (stage != PASTE) { respond(out, 200, current(false)); return; }
+            if (++pastes > MAX_PASTES) {
+                respond(out, 200, page("Too many tries", "<p>Too many tries. Use the code on the " + kind() + " to start again.</p>"));
+                expire(false);
+                return;
+            }
+            // waiting first: the device may answer (on its own thread) before handler.invite returns
+            stage(WAIT, "Look at the " + kind() + ": check the server's address there, then add it.");
+            why = handler.invite(text == null ? "" : text.trim());
+            if (why != null) stage(PASTE, null);
+        }
+        respond(out, 200, why == null ? current(false) : pasteForm(why));
+    }
+
+    /** Stage MAKE: a new account from the invite, then the sign-in as it (the same tries as a password). */
+    private void make(OutputStream out, String user, String pass, String email) throws Exception {
+        String result;
+        boolean tooMany;
+        synchronized (signInLock) {
+            if (!running) { respond(out, 404, page("Not found", "<p>This link has expired. Scan the code on the " + kind() + " again.</p>")); return; }
+            if (stage != MAKE) { respond(out, 200, current(false)); return; }
+            attempts++;
+            result = handler.register(user, pass, email);
+            pass = null;
+            tooMany = !"ok".equals(result) && attempts >= MAX_ATTEMPTS;
+            // (only if the device didn't move the page meanwhile: a TV that stepped back keeps its step)
+            if (("used".equals(result) || result.startsWith("made:")) && stage == MAKE) stage(SIGNIN, ServerInvite.words(result));
+        }
+        if ("ok".equals(result)) {
+            try {
+                respond(out, 200, page("Done", "<p class=ok>&#10003; Your account is made and your " + kind()
+                        + " is signed in to RomM.</p><p>Look at the " + kind() + ". You can close this page.</p>"));
+            } finally {
+                stop();
+                handler.onSignedIn();
+            }
+        } else if (tooMany) {
+            respond(out, 200, page("Too many attempts", "<p>Too many attempts. Use the code on the " + kind() + " to start again.</p>"));
+            expire(false);
+        } else if (stage == SIGNIN) {
+            respond(out, 200, current(false));
+        } else {
+            respond(out, 200, makeForm(ServerInvite.words(result), user, email));
+        }
+    }
+
     private static void respond(OutputStream out, int code, String html) throws Exception {
         Lan.respond(out, code, "text/html; charset=utf-8", html);
     }
 
     // ---- pages --------------------------------------------------------------
 
+    /** The page for the step the device set (signin: the sign-in asked for from the account step). */
+    private String current(boolean signin) {
+        String n = note;
+        switch (stage) {
+            case PASTE: return pasteForm(n);
+            case WAIT: return page("Look at the " + kind(), "<p>" + esc(n == null ? "Look at the " + kind() + "." : n) + "</p>"
+                    + "<p class=note>This page moves on by itself.</p>", true);
+            case MAKE: return signin ? form(null) : makeForm(n, "", "");
+            case DONE: return page("Done", "<p>" + esc(n == null ? "Look at the " + kind() + "." : n) + "</p>");
+            default: return form(null);
+        }
+    }
+
+    private String pasteForm(String error) {
+        return page("Got an invite?", (error == null ? "" : "<p class=err>" + esc(error) + "</p>")
+                + "<p>Paste the invite link your friend sent you.</p>"
+                + "<form method=post action=\"/" + secret + "\" autocomplete=off><input type=hidden name=a value=invite>"
+                + "<textarea name=t rows=4 required autocapitalize=none spellcheck=false "
+                + "placeholder=\"https://romm.example.com/register?token=...\"></textarea>"
+                + "<button type=submit>Next</button></form>"
+                + "<p class=note>Your phone must be on the same Wi-Fi as the " + kind() + ". A server's address works too.</p>");
+    }
+
+    private String makeForm(String error, String user, String email) {
+        return page(serverName == null ? "Make your account" : "Make your account on " + serverName,
+                (error == null ? "" : "<p class=err>" + esc(error) + "</p>")
+                        + "<form method=post action=\"/" + secret + "\" autocomplete=on><input type=hidden name=a value=make>"
+                        + "<label>Username<input name=u autocomplete=username autocapitalize=none required minlength=3 "
+                        + "pattern=\"[A-Za-z0-9_\\-]+\" value=\"" + esc(user) + "\"></label>"
+                        + "<label>Password<input name=p type=password autocomplete=new-password required minlength=6></label>"
+                        + "<label>Email (you can leave it empty)<input name=e type=email autocomplete=email value=\"" + esc(email) + "\"></label>"
+                        + "<button type=submit>Make my account</button></form>"
+                        + "<p class=note>Letters, numbers, _ and - in the username; 6 characters or more in the password. They go "
+                        + "from this page to your " + kind() + ", which makes your account on RomM. Nothing is saved on the " + kind() + ".</p>"
+                        + "<p><a href=\"/" + secret + "?signin\">Already have an account there? Sign in</a></p>");
+    }
+
     private String form(String error) {
+        String n = stage == SIGNIN ? note : null; // why the page is at the sign-in (an invite used up)
         return page(serverName == null ? "Sign in to Yosemite Arcade" : "Sign in to " + serverName,
                 (error == null ? "" : "<p class=err>" + esc(error) + "</p>")
+                        + (n == null ? "" : "<p>" + esc(n) + "</p>")
                         + "<form method=post action=\"/" + secret + "\" autocomplete=on>"
                         + "<label>Username<input name=u autocomplete=username autocapitalize=none required></label>"
                         + "<label>Password<input name=p type=password autocomplete=current-password required></label>"
@@ -216,23 +353,28 @@ final class PhoneLogin {
                         + "which signs in to RomM with them. They aren't saved anywhere.</p>");
     }
 
-    private static String page(String title, String body) {
+    private static String page(String title, String body) { return page(title, body, false); }
+
+    /** again: the phone's browser asks for the page again every two seconds (it waits on the device). */
+    private static String page(String title, String body, boolean again) {
         return "<!doctype html><html lang=en><head><meta charset=utf-8>"
+                + (again ? "<meta http-equiv=refresh content=2>" : "")
                 + "<meta name=viewport content=\"width=device-width,initial-scale=1\">"
                 + "<title>" + esc(title) + "</title><style>"
                 + "body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#120320;color:#f3ecff;"
                 + "display:flex;min-height:100vh;align-items:center;justify-content:center}"
                 + "main{width:min(92vw,380px);padding:28px;border-radius:16px;background:#1f0838}"
                 + "h1{font-size:22px;margin:0 0 16px}label{display:block;margin:12px 0;font-size:14px;color:#cbb8ea}"
-                + "input{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border-radius:10px;"
+                + "input,textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border-radius:10px;"
                 + "border:1px solid #4b2a74;background:#12051f;color:#fff;font-size:16px}"
                 + "button{width:100%;margin-top:14px;padding:13px;border:0;border-radius:10px;background:#9205f2;"
                 + "color:#fff;font-size:16px;font-weight:600}.err{color:#ff8a9a}.ok{color:#7be3a8;font-size:18px}"
-                + ".note{font-size:13px;color:#9d88bd}</style></head><body><main><h1>" + esc(title) + "</h1>"
+                + ".note{font-size:13px;color:#9d88bd}a{color:#d9b8ff}textarea{font:15px/1.4 monospace;word-break:break-all}</style></head><body><main><h1>" + esc(title) + "</h1>"
                 + body + "</main></body></html>";
     }
 
     private static String esc(String s) {
+        if (s == null) return "";
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
 }
