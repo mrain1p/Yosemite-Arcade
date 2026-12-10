@@ -1,6 +1,7 @@
 package com.yosemite.arcade;
 
 import android.media.MediaCodec;
+import android.os.Build;
 import android.os.Handler;
 import android.view.Choreographer;
 
@@ -15,8 +16,12 @@ import java.util.function.BooleanSupplier;
  *    small clumps; handing them over as they come made two land in one refresh (one lost) and the next refresh repeat
  *    (measured: 45-53 of 60 frames really shown). Costs about one refresh of delay; QueueWait counts it for the end
  *    line and says why the second frame is not let go early.
- *  - lowest latency: the newest decoded frame goes to the screen at once (the decoder's output thread drops the
- *    older ones, {@link VideoDecoder}).
+ *  - lowest latency: each decoded frame goes to the screen at once, except the second of two that came for the same
+ *    refresh, which waits until just after the first is taken and is shown one refresh later instead of being lost
+ *    ({@link FrameHold}: the rule, and when it lets a held frame go). The refresh thread tells it each refresh and the
+ *    screen's cut-off. A device that says no cut-off (none from Android 13's frame timeline, no presentation deadline)
+ *    holds nothing: the decoder's output thread then drops the older decoded frames, as before
+ *    ({@link VideoDecoder}).
  * In Auto frame rate a 30 fps game whose copies are tiny has them left out, and each game frame stays on screen
  * exactly 2 refreshes (even pacing, no 1-3 judder).
  */
@@ -40,13 +45,31 @@ final class FrameShow {
     private int vsyncsSinceRelease = 9;
     private final AtomicBoolean firstShown = new AtomicBoolean();
 
-    /** vsync: the picture's refresh thread; onFirst: the first frame went to the screen (any thread, no lock). */
-    FrameShow(Handler vsync, boolean paced, VideoStats stats, BooleanSupplier evenOut, Runnable onFirst) {
+    // ---- lowest latency's one-frame hold: all under the hold's lock ----
+    private final FrameHold hold = new FrameHold();
+    /** Before Android 13: the display's app vsync offset and presentation deadline (ns; 0 unknown). */
+    private final long appVsyncOffset, presentationDeadline;
+    private MediaCodec heldCodec;            // the decoder the held frame is of (null: none held)
+    private int heldIdx;
+    private long heldPts;
+    /** By pts slot: a frame that was held a refresh, until the screen reports it shown. */
+    private final boolean[] wasHeld = new boolean[64];
+
+    /**
+     * vsync: the picture's refresh thread; onFirst: the first frame went to the screen (any thread, no lock);
+     * appVsyncOffset, presentationDeadline: the display's (Display), for the screen's cut-off before Android 13.
+     */
+    FrameShow(Handler vsync, boolean paced, VideoStats stats, BooleanSupplier evenOut, Runnable onFirst,
+              long appVsyncOffset, long presentationDeadline) {
         this.paced = paced;
         this.stats = stats;
         this.evenOut = evenOut;
         this.onFirst = onFirst;
+        this.appVsyncOffset = appVsyncOffset;
+        this.presentationDeadline = presentationDeadline;
         if (paced) vsync.post(() -> Choreographer.getInstance().postFrameCallback(onRefresh));
+        else if (Build.VERSION.SDK_INT >= 33) vsync.post(() -> Timeline.start(this));
+        else vsync.post(() -> Choreographer.getInstance().postFrameCallback(onGrid));
     }
 
     boolean paced() { return paced; }
@@ -63,6 +86,7 @@ final class FrameShow {
     /** What waits is gone (a flush; the buffers of a decoder released). */
     void clear() {
         synchronized (ready) { ready.clear(); readyAt.clear(); }
+        synchronized (hold) { heldCodec = null; hold.forget(); }
     }
 
     /** No more refreshes are taken. */
@@ -88,6 +112,107 @@ final class FrameShow {
         c.releaseOutputBuffer(idx, now);
         stats.framesReleased++;
         firstOut();
+    }
+
+    /**
+     * Lowest latency, the output thread: the screen's cut-off is known, so each decoded frame goes through the hold
+     * ({@link #decided}); false: it isn't, the caller keeps only the newest of what is decoded ({@link #now}).
+     */
+    boolean holds(long now) {
+        synchronized (hold) { return hold.ready(now); }
+    }
+
+    /** Lowest latency with the hold, the output thread: a decoded frame (pts: its counter) at {@code now}. */
+    void decided(MediaCodec c, int idx, long pts, long now) {
+        synchronized (hold) {
+            if (heldCodec != null && heldCodec != c) { heldCodec = null; hold.forget(); } // of a decoder gone
+            switch (hold.decide(now)) {
+                case FrameHold.HOLD:
+                    heldCodec = c; heldIdx = idx; heldPts = pts;
+                    return;
+                case FrameHold.HOLD_HELD_GOES:
+                    letHeldGo();
+                    heldCodec = c; heldIdx = idx; heldPts = pts;
+                    return;
+                case FrameHold.SHOW_HELD_GOES:
+                    letHeldGo();
+                    break;
+                case FrameHold.SHOW_CATCH_UP:
+                    stats.framesDropped++; // the held frame handed over before this one: the screen lets it go
+                    break;
+                default:
+                    break;
+            }
+        }
+        now(c, idx, now);
+    }
+
+    /** The held frame is let go without being shown. Under the hold's lock. */
+    private void letHeldGo() {
+        MediaCodec h = heldCodec;
+        heldCodec = null;
+        if (h == null) return;
+        try { h.releaseOutputBuffer(heldIdx, false); } catch (Exception ignored) { } // (a flush took it already)
+        stats.framesDropped++;
+    }
+
+    /** Lowest latency, the output thread: how long it may wait for the next decoded frame (µs), a frame being held. */
+    long waitUs(long now, long otherwise) {
+        synchronized (hold) {
+            if (heldCodec == null) return otherwise;
+            return Math.max(0, Math.min(otherwise, (hold.holdUntil() - now) / 1000));
+        }
+    }
+
+    /** Lowest latency, the output thread: the held frame goes to the screen once its time has come. */
+    void releaseDue(MediaCodec c, long now) {
+        synchronized (hold) {
+            if (heldCodec == null || now < hold.holdUntil()) return;
+            if (heldCodec != c) { heldCodec = null; hold.forget(); return; }
+            heldCodec = null;
+            hold.handedHeld(now);
+            wasHeld[(int) (heldPts & 63)] = true;
+            stats.framesHeld++;
+            c.releaseOutputBuffer(heldIdx, now);
+            stats.framesReleased++;
+        }
+    }
+
+    /**
+     * The screen reported the frame of {@code pts} shown (the refresh thread). No lock, as {@link #firstOut}: the
+     * callback may hold the decoder's own lock (a count only; a race costs one).
+     */
+    void rendered(long pts) {
+        int i = (int) (pts & 63);
+        if (wasHeld[i]) { wasHeld[i] = false; stats.heldShown++; }
+    }
+
+    /** Lowest latency before Android 13: each refresh, the cut-off from the display's own numbers. */
+    private final Choreographer.FrameCallback onGrid = new Choreographer.FrameCallback() {
+        @Override public void doFrame(long frameTimeNanos) {
+            if (!running) return;
+            long cutoff = FrameHold.leadBefore(frameTimeNanos, appVsyncOffset, presentationDeadline);
+            synchronized (hold) { hold.refresh(frameTimeNanos, cutoff); }
+            Choreographer.getInstance().postFrameCallback(this);
+        }
+    };
+
+    /** Lowest latency from Android 13: each refresh, the screen's own deadline for its next picture. */
+    private static final class Timeline implements Choreographer.VsyncCallback {
+        private final FrameShow show;
+
+        private Timeline(FrameShow show) { this.show = show; }
+
+        static void start(FrameShow show) {
+            if (Build.VERSION.SDK_INT >= 33) Choreographer.getInstance().postVsyncCallback(new Timeline(show));
+        }
+
+        @Override public void onVsync(Choreographer.FrameData d) {
+            if (!show.running || Build.VERSION.SDK_INT < 33) return;
+            long deadline = d.getPreferredFrameTimeline().getDeadlineNanos();
+            synchronized (show.hold) { show.hold.refresh(d.getFrameTimeNanos(), deadline); }
+            Choreographer.getInstance().postVsyncCallback(this);
+        }
     }
 
     /** Smooth pacing: one decoded frame per screen refresh. */
@@ -116,8 +241,13 @@ final class FrameShow {
         return at == null ? 0 : (int) Math.max(0, Math.min(1000, (frameTimeNanos - at) / 1_000_000));
     }
 
-    /** Smooth pacing's queue in words, for the stream's end line ("" in lowest delay: it has no queue). */
-    String queueSummary() { return paced ? queueWait.summary() : ""; }
+    /** Smooth pacing's queue in words, or lowest delay's hold, for the stream's end line. */
+    String queueSummary() {
+        if (paced) return queueWait.summary();
+        synchronized (hold) {
+            return "lowest delay: " + hold.summary() + (hold.held > 0 ? ", " + stats.heldShown + " of the held reported shown" : "");
+        }
+    }
 
     /** A frame has been on the screen. */
     boolean firstShown() { return firstShown.get(); }

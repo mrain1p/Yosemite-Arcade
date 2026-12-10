@@ -33,6 +33,11 @@ DeviceCheckActivity.java | cannot find symbol | method isHardwareAccelerated() |
 DeviceCheckActivity.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | variable sv of type ScrollView
 DeviceCheckActivity.java | cannot find symbol | variable SOC_MODEL | class Build
 DeviceCheckActivity.java | cannot find symbol | variable SOC_MODEL | class Build
+FrameShow.java | cannot find symbol | class FrameData | class Choreographer
+FrameShow.java | cannot find symbol | class VsyncCallback | class Choreographer
+FrameShow.java | cannot find symbol | method postVsyncCallback(Timeline) | class Choreographer
+FrameShow.java | cannot find symbol | method postVsyncCallback(Timeline) | class Choreographer
+FrameShow.java | method does not override or implement a method from a supertype |  | 
 HomeBackdrop.java | cannot find symbol | class RenderEffect | package android.graphics
 HomeBackdrop.java | cannot find symbol | method setRenderEffect(shot ? nul[...]LAMP)) | variable in of type ImageView
 IdleScreen.java | cannot find symbol | class RenderEffect | package android.graphics

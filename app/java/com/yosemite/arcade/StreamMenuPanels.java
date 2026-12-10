@@ -67,8 +67,8 @@ final class StreamMenuPanels {
         // to the screen at once, which shows it at the next refresh: about 10 ms sooner on average
         p.note("Smooth holds one or two frames (about 20 ms) and shows one per screen refresh, so motion stays even when "
                 + "Wi-Fi delivers frames in bunches.");
-        p.note("Lowest delay holds none: each frame is shown the moment it is ready, about 10 ms sooner. Motion can look "
-                + "uneven when frames come in bunches.");
+        p.note("Lowest delay shows each frame the moment it is ready, about 10 ms sooner. When two come for the same "
+                + "refresh, the second waits one refresh instead of being lost.");
         final PlayMenu.Row fr = p.row(Icons.I.GAUGE, "Frame rate", frameLabel(), false, LibraryUi.ROW_PLAIN, null);
         fr.view.setOnClickListener(v -> {
             boolean auto = !store.frameRateAuto();
