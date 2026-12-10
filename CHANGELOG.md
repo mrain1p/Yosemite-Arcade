@@ -2,6 +2,10 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.65 (2026-12-10)
+
+**Two players on one TV, one connection.** When a second person plays on the same TV, with a second controller or a phone in the room, the TV now claims their player spot on its own connection instead of opening a second one. Player 2 no longer drops or reconnects on their own, and the TV stops downloading the game's sound and everyone's cameras and voices twice. Cameras, mics, and friends joining from elsewhere work as before. If a player's controller is switched off for half a minute, their spot is freed for others and taken again when it comes back.
+
 ## 0.27.64 (2026-12-10)
 
 **Touch a Switch game from a phone beside the TV.** The Switch controller on a phone now has a touch pad and a **Touch** button, as the 3DS one does. Drag on the pad and a small ring moves over the game on the TV to show where you'll touch; tap the pad to touch there, or hold **Touch** while you drag. The 3DS touch pad shows the same ring now, so you no longer point blind.
