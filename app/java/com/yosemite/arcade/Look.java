@@ -72,10 +72,16 @@ final class Look {
      * guidance, 5% of 1920 x 1080. Backgrounds, backdrops, the game's picture and full-bleed art still fill the screen; a
      * row that scrolls sideways may run past it, its focused item inside (scrollIntoView). Phones and tablets keep their
      * own insets: safeX / safeY give a TV's floor only on a TV.
+     * The safe line is a floor, never added to a margin a screen already has: what sits further in than it on a phone
+     * stays where it is, and a button or row's own face (not the focus ring around it, Look.inset) lies on the line, not
+     * the ring. Nothing gets an empty band wider than the safe area itself.
      */
     static final int SAFE_X = 96, SAFE_Y = 54;
-    /** A TV page's hints bar (the keys along the bottom): its keys end on the safe area's bottom line. */
-    static final int HINTS_H = SAFE_Y + 62;
+    /**
+     * A TV page's hints bar (the keys along the bottom): a key (38 high) with 12 above it, its bottom on the safe area's
+     * bottom line; under it only the safe area itself (LibraryUi.hints).
+     */
+    static final int HINTS_H = SAFE_Y + 50;
     static final int SCROLL_TOP = 150, SCROLL_BOTTOM = 1080 - HINTS_H - 14; // the focused row stays inside these (design px)
 
     /** m design px from the left or right edge, at least SAFE_X on a TV. */

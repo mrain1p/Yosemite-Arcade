@@ -1111,11 +1111,11 @@ final class LibraryUi {
 
     /**
      * The bar along the bottom: key glyph + what it does, e.g. hints("OK","Open","Back","Leave"). Not focusable. Look.HINTS_H
-     * high: the keys sit above the TV-safe area's bottom line (Look.SAFE_Y), the bar's fill runs to the screen's edge.
+     * high: the keys stand on the TV-safe area's bottom line (Look.SAFE_Y), the bar's fill runs to the screen's edge.
      */
     View hints(String... pairs) {
         LinearLayout bar = new LinearLayout(a);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setGravity(Gravity.BOTTOM); // (each item centres its key and words on the key)
         bar.setPadding(px(Look.SAFE_X), Math.max(1, px(1)), px(Look.SAFE_X), px(Look.SAFE_Y));
         GradientDrawable line = new GradientDrawable();
         line.setColor(Look.HBAR_LINE);

@@ -57,7 +57,7 @@ final class PlayMenu extends FrameLayout {
     private final ImageView cover;
     private final TextView eyebrow, title, line1, line2, who;
     private final FrameLayout hintsHolder;
-    /** The sidebar's width and the hints bar's height, px: 640 and 100, on a TV wider and taller by its safe area (Look.SAFE_X, HINTS_H). */
+    /** The sidebar's width and the hints bar's height, px: 640 and 100; on a TV wider by what its rows move in (Look.SAFE_X), the bar Look.HINTS_H. */
     private final int sideW, foot;
     private final View shade;
     private int sheetH; // upright on a phone or tablet: the menu is a sheet this tall at the bottom (0: the sidebar)
@@ -78,9 +78,10 @@ final class PlayMenu extends FrameLayout {
         // not focused, would take the first arrow press, and arrows from it lead nowhere
         setFocusable(false);
         int h = Device.height(a);
-        // a TV: the rows and the top keep to its safe area (overscan); the sidebar grows by what its rows move in
-        int tvIn = Device.tv(a) ? Look.SAFE_X - 17 : 0; // design px further in: SAFE_X instead of 17
-        sideW = px(640 + tvIn);
+        // a TV: the rows' faces start on its safe line (overscan), their focus rings (Look.inset) may lie over it, as on
+        // every other TV page; the sidebar grows by what its rows move in
+        int left = Device.tv(a) ? px(Look.SAFE_X) - Look.inset(a) : px(17);
+        sideW = px(640 - 17) + left;
         foot = px(Device.tv(a) ? Look.HINTS_H : 100);
 
         shade = new View(a);
@@ -89,7 +90,7 @@ final class PlayMenu extends FrameLayout {
 
         side = new LinearLayout(a);
         side.setOrientation(LinearLayout.VERTICAL);
-        side.setPadding(px(17 + tvIn), px(Look.safeY(a, 40)), px(17), px(21));
+        side.setPadding(left, px(Look.safeY(a, 40)), px(17), px(21));
         side.setClipToPadding(false);
         side.setClipChildren(false);
         addView(side, new LayoutParams(sideW, h - foot, Gravity.TOP | Gravity.START));

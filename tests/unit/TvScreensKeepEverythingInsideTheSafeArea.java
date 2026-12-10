@@ -17,7 +17,8 @@ public final class TvScreensKeepEverythingInsideTheSafeArea {
     public static void testTheSafeAreaIsFivePercentOfTheScreen() {
         T.eq(96, Look.SAFE_X, "5% of 1920");
         T.eq(54, Look.SAFE_Y, "5% of 1080");
-        T.yes(Look.HINTS_H - Look.SAFE_Y >= 38 + 2 * 10, "the hints bar's keys (38 high) fit above the safe line, with room around them");
+        T.yes(Look.HINTS_H - Look.SAFE_Y >= 38 + 10, "the hints bar's keys (38 high) fit above the safe line, with room above them");
+        T.yes(Look.HINTS_H - Look.SAFE_Y <= 38 + 14, "and stand on it: no empty band under them wider than the safe area");
         T.yes(Look.SCROLL_BOTTOM <= 1080 - Look.HINTS_H, "a focused row stays above the hints bar");
         T.yes(Look.SCROLL_TOP >= Look.SAFE_Y, "and below the safe area's top");
     }
@@ -92,8 +93,8 @@ public final class TvScreensKeepEverythingInsideTheSafeArea {
         T.yes(src("Look.java").contains("static int safeX(Context c, float m) { return Math.round(Device.tv(c) ? Math.max(m, SAFE_X) : m); }"),
                 "Look.safeX: the TV's floor, on a TV only");
         String hints = src("LibraryUi.java");
-        T.yes(hints.contains("bar.setPadding(px(Look.SAFE_X), Math.max(1, px(1)), px(Look.SAFE_X), px(Look.SAFE_Y));"),
-                "the hints bar's keys end on the safe line");
+        T.yes(hints.contains("bar.setPadding(px(Look.SAFE_X), Math.max(1, px(1)), px(Look.SAFE_X), px(Look.SAFE_Y));")
+                && hints.contains("bar.setGravity(Gravity.BOTTOM);"), "the hints bar's keys stand on the safe line");
         T.yes(hints.contains("px(2 * (Look.SAFE_Y - 45))"), "the top bar comes down to the safe line on a TV");
         T.yes(src("PlayingWatch.java").contains("Look.safeX(a, 48)"), "a corner card (PLAYING NOW, an invite, a message)");
         String ov = src("Overlays.java");
@@ -105,8 +106,9 @@ public final class TvScreensKeepEverythingInsideTheSafeArea {
         T.yes(src("PartyCall.java").contains("Look.safeX(a, 56)"), "the party call's tiles on a TV");
         T.yes(src("Dlg.java").contains("lp.rightMargin = px(Look.safeX(c, 60));"), "a corner dialog");
         String menu = src("PlayMenu.java");
-        T.yes(menu.contains("int tvIn = Device.tv(a) ? Look.SAFE_X - 17 : 0;") && menu.contains("px(17 + tvIn), px(Look.safeY(a, 40))"),
-                "the game menu's rows start at the safe line on a TV");
+        T.yes(menu.contains("int left = Device.tv(a) ? px(Look.SAFE_X) - Look.inset(a) : px(17);")
+                && menu.contains("side.setPadding(left, px(Look.safeY(a, 40))"),
+                "the game menu's rows start on the safe line on a TV (their faces, not further in by their ring room)");
     }
 
     public static void testNoHintsBarKeepsAnOldHeight() throws Exception {
