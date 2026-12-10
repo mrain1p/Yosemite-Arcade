@@ -1149,7 +1149,9 @@
   }
   function exitFull() { try { if (document.fullscreenElement) document.exitFullscreen().catch(function () { }); } catch (e) { } }
 
-  $('play').onclick = function () { if (direct) startDirect('play'); else playLan(false); };
+  // (a phone that lost the TV for a moment and taps Play asks for the seat it had: the TV gives it back when it is
+  // free or still held by this phone's dead connection, and any other seat otherwise)
+  $('play').onclick = function () { if (direct) startDirect('play'); else playLan(lanSeat >= 0); };
   $('talkBtn').onclick = function () { startDirect('talk'); };
   $('tPlay').onclick = function () { D.mode = 'play'; wants(); openStream(); openPad(); setSlot(0); };
   function toTalk() { menuClose(); releaseAll(); D.mode = 'talk'; closeStream(); wants(); openTalk(); }

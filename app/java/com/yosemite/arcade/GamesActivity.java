@@ -42,6 +42,7 @@ import java.util.WeakHashMap;
  * letter slider down the right edge. OK opens a game, hold OK (or X) the quick menu, Y makes it a favorite.
  */
 public class GamesActivity extends TvActivity {
+    @Override protected boolean ofOneLibrary() { return true; }
 
     private static final String X_TITLE = "title", X_SUB = "sub", X_FILTER = "filter", X_SORT = "sort", X_SLUG = "slug",
             X_PLATFORM = "platform", X_COUNT = "count", X_STREAMED = "streamed", X_ROWS = "rows", X_GFILTER = "gfilter",
@@ -567,7 +568,7 @@ public class GamesActivity extends TvActivity {
     protected void onResume() {
         super.onResume();
         // back from a game: Resume and Continue playing follow what you just played
-        if (rowsView && consoleLoaded) {
+        if (rowsView && consoleLoaded && !left()) {
             final String known = baseOrNull();
             Work.NET.execute(() -> {
                 String b = known != null ? known : Library.base(store.active());

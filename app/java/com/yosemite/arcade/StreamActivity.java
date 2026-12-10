@@ -1074,9 +1074,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         s.claimedAt = g.claimedAt;
         s.autosaveSlot = session.autosaveSlot;
         s.noStates = session.noStates; // (the same console)
-        if ((g.open || !g.here) && g.romId > 0) { // whoever joined it leaves at once (unknown elsewhere: told anyway)
-            try { Hangout.sendEach("game-over", new JSONObject().put("rom_id", g.romId)); } catch (Exception ignored) { }
-        }
         final String who = noteWho, server = serverId(), oldName = !g.name.isEmpty() ? g.name : g.same ? gameName : "";
         Lockout.ending(g.claimedAt, s.platform);
         new Thread(() -> {
@@ -1086,6 +1083,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 if (!e.held && who != null && !who.isEmpty()) store.clearStreamClaim(server, who, g.claimedAt);
                 if (e.over) Lockout.over(g.claimedAt, s.platform, oldName, System.currentTimeMillis());
             } finally { Lockout.ended(g.claimedAt); }
+            // whoever joined it leaves now (unknown elsewhere: told anyway). Said once RomM has answered, never before:
+            // an end that was held back leaves the game running, and its guests would have been sent away (rule 11)
+            if (!e.held && (g.open || !g.here) && g.romId > 0) {
+                try { Hangout.sendEach("game-over", new JSONObject().put("rom_id", g.romId)); } catch (Exception ignored) { }
+            }
             if (e.over) { // another device of mine still showing it lets go at once, with no call to RomM (rule 11: privately, to my own name)
                 try { Hangout.send("game-ended", new JSONObject().put("platform", s.platform).put("claimed_at", g.claimedAt), Hangout.me()); }
                 catch (Exception x) { DebugLog.add(this, DebugLog.ERROR, "Native stream: game-ended not sent: " + x); }
@@ -1453,7 +1455,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             try { Thread.sleep(500); } catch (InterruptedException e) { return; }
         }
         if (game.ending()) return;
-        if (token == null) { main.post(() -> fail("The game didn't start", "The game didn't start in time.")); return; }
+        // the console is given back too (no game ran: nothing to save): left claimed, nobody could use it while this
+        // page stayed open, and Try again only met "your game is still starting"
+        if (token == null) { main.post(() -> giveUp("The game didn't start", "The game didn't start in time.")); return; }
         work.postDelayed(heartbeat, 15_000);
         work.post(party::loadRoomContext);
         step(2, null);

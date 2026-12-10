@@ -72,7 +72,7 @@ server. Then the same rows as a **party** (room → game → back to the room).
 | 11 | A guest on mobile data | needs a real phone |
 | 12 | An in-browser game + phones in the room | yes |
 | 13 | The Fire TV as host and as guest in 4-6 (Android 7, the slowest box) | yes |
-| 14 | The same account on two devices | yes: RomM refuses; the refusal must say why |
+| 14 | The same account on two devices | yes. Another console: both games run, RomM refuses nothing. The same console: RomM answers 409 and the app must say why and offer Back, Go back in, Save and quit it (hold the first game from the PC with `tests/server/seatplay.py`) |
 
 Say which rows were walked and which wait for people; never claim a row that wasn't.
 
@@ -98,6 +98,9 @@ busy, memory-card question, slow game rows, server unreachable, sign-in expired,
 ## 6. First-run and random-press
 
 - Wipe the emulator's app data and go through setup as a stranger: find a server, sign in, first game.
+  Wipe only `arcade_shots` (never signed in). The first run offers sign-in by phone page or typed password, never
+  the code, and the token hook needs Debug mode, which sits behind the sign-in: a wiped emulator cannot be signed
+  in again without a password. Without one the pass ends at the sign-in screen; say so.
 - `adb shell monkey -p com.yosemite.arcade --pct-nav 60 --pct-majornav 20 --pct-syskeys 0 -v 3000` on the
   **emulator with the test account only**. Random presses can start streams, send messages or reset the app.
 

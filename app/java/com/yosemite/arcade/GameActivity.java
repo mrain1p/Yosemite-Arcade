@@ -35,6 +35,7 @@ import java.util.WeakHashMap;
  * GameSaves, GameShots, GameAbout, GameMore.
  */
 public class GameActivity extends TvActivity {
+    @Override protected boolean ofOneLibrary() { return true; }
 
     static final String EXTRA_ROM = "rom";
 
@@ -135,7 +136,7 @@ public class GameActivity extends TvActivity {
         super.onResume();
         ui.showConsole = UiPrefs.coverConsole(this);
         SavePictureUpload.listeners.add(savesChanged);
-        if (loadedOnce) load(false); // back from playing: new states, last played
+        if (loadedOnce && !left()) load(false); // back from playing: new states, last played (not on another server: closing)
     }
 
     @Override

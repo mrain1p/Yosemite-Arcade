@@ -24,7 +24,27 @@ public class TvActivity extends Activity implements Device.Turning {
         seenH = h;
         Look.applyAccent(this); // before the screen builds its views
         super.onCreate(b);
+        builtOn = serverNow();
     }
+
+    /** The server in use when this screen was made (ofOneLibrary). */
+    private String builtOn;
+
+    private String serverNow() {
+        Store.Server s = new Store(this).active();
+        return s == null ? "" : s.id;
+    }
+
+    /**
+     * true: this screen shows one server's games (Search, a console's games, a game's page, its manual). It closes
+     * when another server is in use by the time it comes back to the front (a switch in Settings opened over it): its
+     * games, and the numbers its buttons act on, are the last server's (rule 12). The library under it draws the
+     * new server's by itself (LibraryActivity.onResume).
+     */
+    protected boolean ofOneLibrary() { return false; }
+
+    /** ofOneLibrary, and the server is another one now: this screen is closing (onResume); nothing more is asked of it. */
+    boolean left() { return ofOneLibrary() && !serverNow().equals(builtOn); }
 
     /** A screen that turns, made wide: it is 1920 design px wide from the start, shown scaled to the window (fit). */
     @Override
@@ -477,6 +497,7 @@ public class TvActivity extends Activity implements Device.Turning {
     @Override
     protected void onResume() {
         super.onResume();
+        if (left()) finish(); // (the rest below is harmless on a screen that is going)
         front = new java.lang.ref.WeakReference<>(this);
         if (Device.touch(this)) follow(); // a game in between measured the whole display; the Fold opened or closed
         Device.turn(this); // the Fold opened or closed while another screen was in front (a TV stays sideways)

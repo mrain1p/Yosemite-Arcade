@@ -47,6 +47,7 @@ import java.util.Set;
  * quick menu.
  */
 public class SearchActivity extends TvActivity {
+    @Override protected boolean ofOneLibrary() { return true; }
 
     private static final int REQ_VOICE = 7;
     private static final int PAGE = 60; // results per request: ten rows of six
