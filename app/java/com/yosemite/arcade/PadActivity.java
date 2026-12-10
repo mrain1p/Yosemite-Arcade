@@ -822,6 +822,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     protected void onResume() {
         super.onResume();
         resumed = true;
+        Hangout.holdWhileUp(this, store); // the controller screen: still on Yosemite Arcade for the others
         Device.edges(getWindow());
         QrScanner q = scanner;
         if (q != null) q.resume();
@@ -830,6 +831,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     @Override
     protected void onPause() {
         resumed = false;
+        Hangout.release(this);
         if (face != null) face.releaseAll(); // nothing stays held while the player isn't here
         QrScanner q = scanner;
         if (q != null) q.pause();
