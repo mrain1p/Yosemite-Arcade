@@ -4,7 +4,7 @@ package com.yosemite.arcade;
  * Where everything goes on a phone or tablet's game screen (never a TV's): one plan, worked out at once from plain
  * values (In), with every place in it (Plan): the game's picture and the stream's view behind it, the controller's
  * view (the face, its bar, the chat's sheet in its place), what the game menu's sheet leaves, others' camera tiles
- * (CameraPlace), the message strip's slot (PhoneNotes) and a DS / 3DS's lower-screen touch zone. Plain Java. The game
+ * (CameraPlace), the message strip's slot (PhoneNotes) and a DS / 3DS / Switch's touch zone. Plain Java. The game
  * screen fills In (StreamActivity.layoutIn) and its views only apply the plan (StreamActivity.placePicture,
  * StreamTouchPad.apply, RoomMedia.apply, PhoneNotes.Host.slot).
  *
@@ -22,7 +22,7 @@ package com.yosemite.arcade;
  *   the screen on a tablet out of the empty room under the picture (menuSheet).
  * - Camera tiles keep to the room the picture leaves, wait in the corner while the menu or the chat takes that room,
  *   leave the message strip its band (noteBand) and never lie over a control of the face (CameraPlace.clearOf).
- * - The message strip never lies over the controller, its bar, a touched lower screen or a camera tile.
+ * - The message strip never lies over the controller, its bar, a touch screen worked by finger or a camera tile.
  */
 final class GameLayout {
     private GameLayout() { }
@@ -52,7 +52,7 @@ final class GameLayout {
          * cut off only while the controller sits there and Touch is off).
          */
         float[] partUnder = {0, 0, 1, 1, 16 / 9f, 16 / 9f}, partAlone = {0, 0, 1, 1, 16 / 9f, 16 / 9f};
-        /** A DS / 3DS's lower screen inside the game {left, top, right, bottom} (StreamTouchPad.touchScreen), or null. */
+        /** A DS / 3DS's lower screen, or the whole Switch picture, inside the game {left, top, right, bottom} (StreamTouchPad.touchScreen), or null. */
         float[] touchScreen;
         /** Touch is on: a finger on the lower screen is the seat's mouse. */
         boolean touchOn;
@@ -165,7 +165,7 @@ final class GameLayout {
         float x0 = part[0], y0 = part[1], fw = at[2] / (part[2] - x0), fh = at[3] / (part[3] - y0);
         float left = at[0] - x0 * fw, top = at[1] - y0 * fh;
         p.surface = new int[]{Math.round(left), Math.round(top), Math.round(fw), Math.round(fh)};
-        // a DS / 3DS's lower screen by finger: over the game's lower screen while nothing lies over it
+        // a touch screen by finger (DS / 3DS lower screen, Switch): over it while nothing lies over it
         if (in.pad && in.touchScreen != null && in.touchOn && in.live && !in.menu && !in.chat && fw > 0 && fh > 0) {
             float[] g = gameIn(part[5], fw / fh), s = in.touchScreen;
             float gw = g[2] - g[0], gh = g[3] - g[1];
@@ -179,7 +179,8 @@ final class GameLayout {
 
     /**
      * Where the message strip goes. Stacked: just above what lies at the bottom (the controller's bar, the chat, the
-     * game menu's sheet; with none, near the screen's foot), under the picture, above a lower screen touched by finger.
+     * game menu's sheet; with none, near the screen's foot), under the picture; never on a touch screen worked by finger
+     * (a DS's lower screen: above it; a Switch's whole picture with no room above: none, the bar counts the unread).
      * Sideways: at the top in the middle, beside the bar and left of others' cameras (no face has a button that high);
      * none while the menu's sidebar lies over the game (its Party tab has the lines), or the bar isn't laid out yet.
      */
@@ -187,7 +188,13 @@ final class GameLayout {
         int w = in.w, gap = dp(in.d, NOTE_GAP_DP), edge = dp(in.d, NOTE_EDGE_DP), want = dp(in.d, NOTE_WANT_DP);
         if (p.stacked) {
             int foot = in.h - (p.bottom > 0 ? p.bottom + gap : dp(in.d, NOTE_FOOT_DP));
-            if (p.zone != null) foot = Math.min(foot, p.zone[1] - gap); // (a finger on the lower screen is the game's)
+            if (p.zone != null) { // (a finger on the touch screen is the game's) where it would lie on it: above it, or none
+                int high = dp(in.d, NOTE_DP), zt = p.zone[1], zb = zt + p.zone[3];
+                if (foot - high < zb && foot > zt) {
+                    if (zt - gap - high < in.top) return null; // (a Switch: the zone is the whole picture, at the top)
+                    foot = zt - gap;
+                }
+            }
             int[] x = NoteQueue.across(w, edge, w - edge, want);
             return new int[]{x[0], x[1], foot, PhoneNotes.BOTTOM};
         }

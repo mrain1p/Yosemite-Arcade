@@ -445,9 +445,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `TouchFace.stackedScale`, `TouchFace.MAX`, `PHONE_DP`, `PHONE_GIVE`, `MIN`). Sideways the picture is in the middle
   (`GameLayout.middle`) with the face over it, each hand kept off the picture (`StreamTouchPad.sideways`,
   `pad_touch.js` `offPicture`, `tuck`). Half folded like a laptop (`Hinge`) the controller takes the half below the
-  fold. DS and 3DS: Touch (`Store.gameTouch`) lays a zone over the lower screen that is the seat's absolute mouse
-  (`touchScreen()`, `desk()`, `StreamInput.pointerAt`). A tap on the game brings a hidden controller back
-  (`StreamActivity.tapOnGame`); Back closes an open chat first (`TouchFace.chatOpen`, `closeChat`). Its seat is
+  fold. DS, 3DS and Switch: Touch (`Store.gameTouch`) lays a zone over the touch screen (a DS's lower screen, the
+  whole Switch picture) that is the seat's absolute mouse (`touchScreen()`, `desk()`, `StreamInput.pointerAt`); a
+  finger on the face's own controls stays the face's (`StreamTouchPad.onFace`, the face's `keep`). A tap on the game
+  brings a hidden controller back (`StreamActivity.tapOnGame`; with a Switch's zone up, a tap beside the picture); Back closes an open chat first (`TouchFace.chatOpen`, `closeChat`). Its seat is
   `StreamInput.slotFor`: a guest the host hasn't seated yet only watches (`WAIT`, not "every seat is in use"), and
   the controller comes up by itself when the seat arrives (`StreamTouchPad.seatsChanged`); a guest is told its seat
   or, after `SEAT_WAIT_MS`, that it watches (`StreamActivity.seatNotice`).
