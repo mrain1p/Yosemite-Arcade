@@ -168,8 +168,9 @@ RomM never lets an account join its own session. Testing a join needs a second a
 - Audio: Opus, 10 ms packets, with a silence gate marker (`[0x01, 0x80]`).
 - Input: `js,c|b|a|h|d,<index>,...` (connect, button, axis, heartbeat, disconnect). **`js,h` at least every
   2 s per pad or the server releases its held controls**; the app sends every 500 ms. Quick taps are held
-  80 ms or games miss them. Keys `kd,/ku,<X11 keysym>`, mouse `m2,dx,dy,mask,scroll`. Rumble comes back as
-  `rumble,<pad>,<strong>,<weak>,<ms>`. It goes to real controllers, to phones on the LAN page, and to the controller
+  80 ms or games miss them. Keys `kd,/ku,<X11 keysym>`, mouse `m2,dx,dy,mask,scroll`. Rumble comes back inside a system
+  message, `system,{"action":"rumble,<pad>,<strong>,<weak>,<ms>"}` (seen 2026-12-10, both seats); `WsSlot.unwrap` hands
+  every reader the bare `rumble,...` (until 0.27.68 nothing unwrapped it and no game's rumble reached anyone). It goes to real controllers, to phones on the LAN page, and to the controller
   on a phone's own game screen (`StreamTouchPad.rumble`, one motor, at most 400 ms at a time).
 - The mouse also has an absolute form, `m,x,y,mask,0`: x and y in the seat's display pixels, mask the
   buttons held (left button = 1). The stream server's own web client sends it whenever the pointer is not
