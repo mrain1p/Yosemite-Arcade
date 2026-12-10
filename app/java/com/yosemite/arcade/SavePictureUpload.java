@@ -78,20 +78,24 @@ final class SavePictureUpload {
      * Starts the job. base: RomM where the game's end was answered; claimedAt: RomM's claim time of the game;
      * emulator: the game's emulator ("" any); startSave: the in-game save the game was started with (0 none,
      * SavePicture.START_UNKNOWN not known);
-     * who: the RomM account id that played (0 not known); jpeg: the picture (null none: only the game page is told).
+     * who: the RomM account id that played (0 not known); jpeg: the picture (null none: only the game page is told);
+     * notFiled: run (on this job's thread) when RomM answered and no save from this game appeared within the minute
+     * (StreamSession.checkFiled), null none.
      */
-    static void after(Context c, String base, int rom, String claimedAt, String emulator, int startSave, int who, byte[] jpeg) {
+    static void after(Context c, String base, int rom, String claimedAt, String emulator, int startSave, int who, byte[] jpeg,
+                      Runnable notFiled) {
         final Context app = c.getApplicationContext();
         new Thread(() -> {
             try {
-                run(app, base, rom, claimedAt, emulator, startSave, who, jpeg);
+                run(app, base, rom, claimedAt, emulator, startSave, who, jpeg, notFiled);
             } catch (RuntimeException e) {
                 if (jpeg != null) say(app, "not added (" + e.getClass().getSimpleName() + ")");
             }
         }, "arcade-save-picture").start();
     }
 
-    private static void run(Context app, String base, int rom, String claimedAt, String emulator, int startSave, int who, byte[] jpeg) {
+    private static void run(Context app, String base, int rom, String claimedAt, String emulator, int startSave, int who, byte[] jpeg,
+                            Runnable notFiled) {
         // with no picture StreamActivity.afterEnd has said why already: one line an end, so these stops say nothing
         final boolean pic = jpeg != null;
         long claimed = StreamScreens.isoTime(claimedAt);
@@ -113,6 +117,7 @@ final class SavePictureUpload {
             if (filed != null || !told) { tell(rom); told = true; }
             if (filed != null) break;
         }
+        if (filed == null && saves != null && notFiled != null) notFiled.run();
         if (jpeg == null) return; // (StreamActivity.afterEnd said why there is no picture)
         if (filed == null) {
             say(app, "not added (" + (saves == null ? "RomM didn't answer" : "no save from this game appeared within a minute") + ")");

@@ -55,15 +55,15 @@ final class StreamSavePicture {
         return p;
     }
 
-    /** The end's answer is in (the end's own thread). */
-    void afterEnd(Shot p, StreamSession s, StreamSession.End e) {
+    /** The end's answer is in (the end's own thread). notFiled: see SavePictureUpload.after (null none). */
+    void afterEnd(Shot p, StreamSession s, StreamSession.End e, Runnable notFiled) {
         if (p == null || !e.over || e.overBefore) return; // (an end found over already: whoever ended it had its own)
         if (p.jpeg == null) {
             DebugLog.add(a, DebugLog.EVENT, "Save picture: not added (" + (p.unreadable != null
                     ? "the game's picture stopped being readable during the game: " + p.unreadable : "no picture of the game was kept") + ")");
         }
         // also with no picture: the job tells the game page when RomM has filed what the end saved
-        SavePictureUpload.after(a, s.api, a.romId, s.claimedAt, s.emulator, s.startSave, p.who, p.jpeg);
+        SavePictureUpload.after(a, s.api, a.romId, s.claimedAt, s.emulator, s.startSave, p.who, p.jpeg, notFiled);
     }
 
     /** The screen goes (onDestroy). */

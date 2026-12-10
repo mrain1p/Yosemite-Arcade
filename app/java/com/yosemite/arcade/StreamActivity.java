@@ -1060,6 +1060,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         s.container = g.container;
         s.claimedAt = g.claimedAt;
         s.autosaveSlot = session.autosaveSlot;
+        s.noStates = session.noStates; // (the same console)
         if ((g.open || !g.here) && g.romId > 0) { // whoever joined it leaves at once (unknown elsewhere: told anyway)
             try { Hangout.sendEach("game-over", new JSONObject().put("rom_id", g.romId)); } catch (Exception ignored) { }
         }
@@ -1078,9 +1079,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             }
             final StreamSession.End done = e;
             final int code = e.reply.code;
-            DebugLog.add(this, done.saved ? DebugLog.EVENT : DebugLog.ERROR, "Native stream: saved and quit your running game ("
+            final boolean lost = StreamSession.saveMayBeLost(true, done);
+            if (StreamSession.checkFiled(true, done)) // (no picture: only whether the game's own save reached RomM)
+                SavePictureUpload.after(this, s.api, s.romId, g.claimedAt, "", SavePicture.START_UNKNOWN, 0, null, notFiled(oldName));
+            DebugLog.add(this, lost ? DebugLog.ERROR : DebugLog.EVENT, "Native stream: saved and quit your running game ("
                     + (done.held ? (code == 404 ? "404, yet RomM's status doesn't call it over" : "no answer") + ": still running"
-                    : done.saved ? "saved" : "not saved, " + code) + "; container "
+                    : done.saved ? "saved" : done.noStates && done.reply.ok() ? "no save states on this console: its own saves kept"
+                    : "not saved, " + code) + "; container "
                     + (g.container == null || g.container.isEmpty() ? "not known" : g.container) + ", claimed at " + g.claimedAt + ")");
             main.post(() -> {
                 if (!Ui.alive(this) || game.ending()) return; // Back meanwhile: it stays quit
@@ -1090,12 +1095,25 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                     return;
                 }
                 // over before this end reached it (RomM's status calls a 404 over): ended, and saved, already
-                if (StreamSession.saveMayBeLost(true, done.saved, done.overBefore)) Toasts.show(getApplicationContext(), (done.reply.ok() ? "The emulator didn't confirm the save."
+                if (lost) Toasts.show(getApplicationContext(), (done.reply.ok() ? "The emulator didn't confirm the save."
                         : "RomM couldn't save the game (" + code + ").") + " Your latest progress may not be stored.", Toasts.WARN, 5000);
                 if (g.same) startAgain(null);
                 else startAgain(new Intent(getIntent()));
             });
         }, "arcade-stream-end").start();
+    }
+
+    /**
+     * The late warning after a save and quit on a console with no save states (StreamSession.checkFiled): run on the
+     * save job's thread when no save from the game reached RomM within the minute. Shown wherever the player is now.
+     */
+    private Runnable notFiled(String game) {
+        final android.content.Context app = getApplicationContext();
+        return () -> {
+            DebugLog.add(app, DebugLog.ERROR, "Native stream: no save from " + (game == null || game.isEmpty() ? "the game" : game)
+                    + " reached RomM within a minute of its save and quit (a console with no save states)");
+            Toasts.show(app, StreamSession.notFiledWords(game), Toasts.WARN, 6000);
+        };
     }
 
     /** This game's screen again: the start screen (again null), or that intent. Main thread. */
@@ -2710,7 +2728,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             final StreamSession.End e = endOnServer(s, save);
             final String what = StreamSession.notSaved(save, e); // whatever the reason, the player hears it
             if (what != null) main.post(() -> Toasts.show(getApplicationContext(), what + " Your latest progress may not be stored.", Toasts.WARN, 5000));
-            savePicture.afterEnd(shot, s, e);
+            savePicture.afterEnd(shot, s, e, StreamSession.checkFiled(save, e) ? notFiled(gameName) : null);
         }, "arcade-stream-end").start();
     }
 
