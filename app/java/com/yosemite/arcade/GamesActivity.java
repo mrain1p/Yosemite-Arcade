@@ -718,11 +718,8 @@ public class GamesActivity extends TvActivity {
 
     /** No favorites on this console yet: the row's title says how to add some (nothing to focus). */
     private void emptyFavorites() {
-        slotFav.removeAllViews();
-        slotFav.addView(bu.rowTitle(Icons.I.HEART, Look.PINK, "Favorites", "none here yet: open a game and pick the heart"),
-                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(46)));
-        slotFav.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), ui.px(34));
-        slotFav.setVisibility(View.VISIBLE);
+        rowHead(slotFav, Icons.I.HEART, Look.PINK, "Favorites", "none here yet: open a game and pick the heart");
+        showRow(slotFav, 34);
     }
 
     /** Best score first when RomM can sort by it, else by name. */
@@ -806,9 +803,8 @@ public class GamesActivity extends TvActivity {
     /** tag: "score", "players", "added", "played" or null. allCount < 0: no All tile. */
     private void coverRow(LinearLayout slot, Icons.Icon icon, int color, String name, String hint, List<BrowseData.Hit> hits,
                           String tag, int allCount, Runnable all) {
-        slot.removeAllViews();
-        if (hits.isEmpty()) { slot.setVisibility(View.GONE); return; }
-        slot.addView(bu.rowTitle(icon, color, name, hint), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(46)));
+        if (hits.isEmpty()) { slot.removeAllViews(); slot.setVisibility(View.GONE); return; }
+        rowHead(slot, icon, color, name, hint);
         LinearLayout items = bu.rowItems(slot, 24);
         for (BrowseData.Hit h : hits) {
             final Library.Game g = h.g;
@@ -817,17 +813,25 @@ public class GamesActivity extends TvActivity {
             bu.add(items, bu.rowCover(g, t, true, () -> Library.openPage(this, g.id)));
         }
         if (allCount >= 0 && all != null) bu.add(items, bu.allTile(allCount > 0 ? String.format(Locale.US, "%,d", allCount) : null, all));
-        slot.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), ui.px(34));
-        slot.setVisibility(View.VISIBLE);
+        showRow(slot, 34);
         register(slot, items);
     }
 
+    /** A row's title (its icon tile, name and hint) at the top of its emptied slot. */
+    private void rowHead(LinearLayout slot, Icons.Icon icon, int color, String name, String hint) {
+        slot.removeAllViews();
+        slot.addView(bu.rowTitle(icon, color, name, hint), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(46)));
+    }
+
+    /** A filled row shows, at the page's edges with bottom design px under it. */
+    private void showRow(LinearLayout slot, float bottom) {
+        slot.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), ui.px(bottom));
+        slot.setVisibility(View.VISIBLE);
+    }
+
     private void genreRow(List<String[]> genres, int total) {
-        slotGenres.removeAllViews();
-        if (genres.isEmpty()) { slotGenres.setVisibility(View.GONE); return; }
-        slotGenres.addView(bu.rowTitle(Icons.I.BOOKMARKS, Look.PINK, "Browse by genre",
-                total + (total == 1 ? " genre" : " genres") + " on this console"),
-                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(46)));
+        if (genres.isEmpty()) { slotGenres.removeAllViews(); slotGenres.setVisibility(View.GONE); return; }
+        rowHead(slotGenres, Icons.I.BOOKMARKS, Look.PINK, "Browse by genre", total + (total == 1 ? " genre" : " genres") + " on this console");
         LinearLayout items = bu.rowItems(slotGenres, 12);
         for (final String[] gn : genres) {
             TextView c = ui.chipI(null, gn[0], LibraryUi.C_52, () -> openGrid(gn[0], "&genres=" + Library.enc(gn[0]), "name", -1));
@@ -840,8 +844,7 @@ public class GamesActivity extends TvActivity {
             c.setText(sb);
             bu.add(items, c);
         }
-        slotGenres.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), ui.px(49));
-        slotGenres.setVisibility(View.VISIBLE);
+        showRow(slotGenres, 49);
         register(slotGenres, items);
     }
 
@@ -1044,16 +1047,15 @@ public class GamesActivity extends TvActivity {
      */
     private void arrangeGrid(boolean narrow) {
         int in = ui.inset();
-        lg.arrange(narrow, narrow ? narrowControls(in) : wideControls(in));
-        lg.title.setSingleLine(!narrow); // (upright a long count and Filter note take two lines)
-        if (narrow) lg.title.setMaxLines(2);
-        lg.title.setEllipsize(TextUtils.TruncateAt.END);
-        showTitle(titleCount);
-        BrowseUi.AutoGrid.hold(gridView, narrow, Device.coverFamily(gridShape), in, this::gridTile, () -> { // (wide boxes: two to a line)
+        lg.arrange(narrow, narrow ? narrowControls(in) : wideControls(in), Device.coverFamily(gridShape), this::gridTile, () -> { // (wide boxes: two to a line)
             coverW = wideCoverW;
             coverH = ui.px(BrowseUi.CH);
             adapter.notifyDataSetChanged();
         });
+        lg.title.setSingleLine(!narrow); // (upright a long count and Filter note take two lines)
+        if (narrow) lg.title.setMaxLines(2);
+        lg.title.setEllipsize(TextUtils.TruncateAt.END);
+        showTitle(titleCount);
         if (!narrow) lg.downInto(sortSeg, filterSeg, randomChip);
         upFromGrid();
     }
@@ -1220,13 +1222,7 @@ public class GamesActivity extends TvActivity {
                     adapter.total = total;
                     showTitle(LibraryUi.games(total));
                     buildLetters(idx);
-                    lg.empty.setText(filterIdx == UiPrefs.GFILTER_FAVORITES ? "No favorites here yet. Open a game and pick the heart."
-                            : filterIdx == UiPrefs.GFILTER_MULTI ? "RomM doesn't list any multiplayer games here."
-                            // RomM 5.5.2+ leaves a game's count empty when no source knows it, and its player filter
-                            // can't ask for those: they only show under All
-                            : filterIdx == UiPrefs.GFILTER_SOLO ? "RomM doesn't list any 1-player games here. Games with no player count are under All."
-                            : "No games here.");
-                    lg.empty.setVisibility(total == 0 ? View.VISIBLE : View.GONE);
+                    lg.note(total == 0 ? noGames() : null);
                 }
                 for (int i = 0; i < got.size(); i++) adapter.games.put(page * PAGE + i, got.get(i));
                 if (!first) { // games went from the server since the first page: no blank cells past the real end
@@ -1235,13 +1231,23 @@ public class GamesActivity extends TvActivity {
                         for (int i = adapter.games.size() - 1; i >= 0; i--) if (adapter.games.keyAt(i) >= end) adapter.games.removeAt(i);
                         adapter.total = end;
                         showTitle(LibraryUi.games(end));
-                        lg.empty.setVisibility(end == 0 ? View.VISIBLE : View.GONE);
+                        lg.note(end == 0 ? noGames() : null);
                     }
                 }
                 adapter.notifyDataSetChanged();
                 if (first && total > 0) gridView.setSelection(0);
             });
         });
+    }
+
+    /** The grid's note when it has no games: what the Filter left out, and how to fill it. */
+    private String noGames() {
+        return filterIdx == UiPrefs.GFILTER_FAVORITES ? "No favorites here yet. Open a game and pick the heart."
+                : filterIdx == UiPrefs.GFILTER_MULTI ? "RomM doesn't list any multiplayer games here."
+                // RomM 5.5.2+ leaves a game's count empty when no source knows it, and its player filter
+                // can't ask for those: they only show under All
+                : filterIdx == UiPrefs.GFILTER_SOLO ? "RomM doesn't list any 1-player games here. Games with no player count are under All."
+                : "No games here.";
     }
 
     /**

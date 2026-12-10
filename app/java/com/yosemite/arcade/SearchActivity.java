@@ -315,7 +315,7 @@ public class SearchActivity extends TvActivity {
         hl.topMargin = ui.px(30) - in;
         right.addView(heading, hl);
 
-        body = ui.text("", 22, LibraryUi.MUTED, 400);
+        body = ui.emptyNote("");
         Look.lineHeight(body, 1.45f);
         body.setMaxWidth(ui.px(900));
         LinearLayout.LayoutParams bl = LibraryUi.wrap();
@@ -325,40 +325,22 @@ public class SearchActivity extends TvActivity {
         // by finger the grid counts its columns from its width (three upright; a turn re-counts them)
         cw = ui.px(CW);
         ch = ui.px(CH);
-        grid = touch ? new BrowseUi.AutoGrid(this, ui.px(CW), ui.px(24)) : new GridView(this);
+        adapter = new ResultAdapter();
+        grid = BrowseUi.listGrid(this, ui.px(CW), ui.px(24), COLS, ui.px(24), (v, on) -> adapter.mark(v, on), pos -> {
+            if (pos >= results.size() - 2 * cols()) loadMore();
+        });
         grid.setId(gridId);
         grid.setNextFocusRightId(gridId); // Right at a row's end stays (else Android picks the console chips above)
-        grid.setNumColumns(COLS);
-        grid.setColumnWidth(ui.px(CW));
         grid.setStretchMode(touch ? GridView.STRETCH_SPACING : GridView.NO_STRETCH); // (by finger: spare room between the columns)
-        grid.setHorizontalSpacing(ui.px(24));
-        grid.setVerticalSpacing(ui.px(24));
-        grid.setSelector(new android.graphics.drawable.ColorDrawable(0));
-        grid.setClipToPadding(false);
-        grid.setClipChildren(false);
         grid.setPadding(ui.px(10), ui.px(16), ui.px(10), ui.px(120));
         // by finger a fling leaves half rows above the grid: cut them at its top, not over the title and the pills
         if (Device.touch(this)) grid.setClipBounds(new android.graphics.Rect(-100_000, 0, 100_000, 100_000));
-        grid.setVerticalScrollBarEnabled(false);
-        grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        adapter = new ResultAdapter();
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((p, v, pos, id) -> { if (pos < results.size()) open(results.get(pos)); });
         grid.setOnItemLongClickListener((p, v, pos, id) -> {
             if (pos < results.size()) QuickActions.show(this, store, results.get(pos), null, hearts(v));
             return true;
         });
-        grid.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            View last;
-            @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) {
-                if (last != null && last != v) adapter.mark(last, false);
-                if (grid.hasFocus()) adapter.mark(v, true);
-                last = v;
-                if (pos >= results.size() - 2 * cols()) loadMore();
-            }
-            @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
-        });
-        grid.setOnFocusChangeListener((v, has) -> { View s = grid.getSelectedView(); if (s != null) adapter.mark(s, has); });
         // by finger nothing is selected: the next page loads as the list is scrolled near its end
         grid.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(android.widget.AbsListView v, int state) { }
@@ -1088,7 +1070,7 @@ public class SearchActivity extends TvActivity {
         // the last answer stays up until the new one is in (no blink per letter); the very first says it's busy
         if (shownQuery.isEmpty()) {
             setTitle("Searching for “" + q + "”…", hintLine());
-            body.setVisibility(View.GONE);
+            LibraryUi.say(body, null);
         }
         final SearchFilters f = snapshot();
         final Store.Server s = store.active();
@@ -1345,14 +1327,13 @@ public class SearchActivity extends TvActivity {
         List<String> parts = filters.parts();
         if (results.isEmpty()) {
             setTitle("Nothing matches “" + q + "”" + (on != null ? " on " + on : ""), TextUtils.join(" · ", parts));
-            body.setText(filters.playable
+            LibraryUi.say(body, filters.playable
                     ? "Playable here is on, so games that can't play here are hidden. Filters can switch it off."
                     : filters.players == 1 ? "Try fewer letters, or Players: Any. Games with no player count only show with Any."
                     : filters.count() > 0 ? "Try fewer letters, or clear the filters." : "Try fewer letters or another spelling.");
-            body.setVisibility(View.VISIBLE);
             return;
         }
-        body.setVisibility(View.GONE);
+        LibraryUi.say(body, null);
         setTitle("Games matching “" + q + "” · " + String.format(java.util.Locale.getDefault(), "%,d", total)
                 + (on != null ? " on " + on : ""), hintLine());
     }
@@ -1376,10 +1357,9 @@ public class SearchActivity extends TvActivity {
         setTitle(n > 0 ? "Type to search " + String.format(java.util.Locale.getDefault(), "%,d", n) + " games" : "Type to search your library", hintLine());
         boolean voice = voiceHere();
         // Fire TV has no speech screen for apps (its voice button goes to Alexa): don't promise voice there
-        body.setText(voice ? (Device.tv(this) ? "Results appear as you type. A real keyboard or the remote’s voice button works too."
+        LibraryUi.say(body, voice ? (Device.tv(this) ? "Results appear as you type. A real keyboard or the remote’s voice button works too."
                 : "Results appear as you type. A real keyboard or voice search works too.")
                 : "Results appear as you type. A real keyboard works too.");
-        body.setVisibility(View.VISIBLE);
     }
 
     private void showUnreachable(String q) {
@@ -1388,8 +1368,7 @@ public class SearchActivity extends TvActivity {
         resetResults(true);
         keepFocus(inGrid);
         setTitle("Can't reach your server", "");
-        body.setText("Searching for “" + q + "” needs your server. Check the connection, then type again.");
-        body.setVisibility(View.VISIBLE);
+        LibraryUi.say(body, "Searching for “" + q + "” needs your server. Check the connection, then type again.");
     }
 
     /** Lower case, letters (accented too) and digits only, single spaces: "Link's Awakening" -> "links awakening". */
