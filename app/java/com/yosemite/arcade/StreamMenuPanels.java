@@ -188,23 +188,26 @@ final class StreamMenuPanels {
             tp.pref("look", store.padPlain() ? 0 : 1);
             look.value.setText(store.padPlain() ? "Default pad" : "The console's own");
         });
-        comfortRow(p, tp, Icons.I.PAD, "Size", "size", TouchFace.SIZE_NAMES, store.padSize());
-        comfortRow(p, tp, Icons.I.PAD, "Spread", "spread", TouchFace.SPREAD_NAMES, store.padSpread());
-        p.note("Where the buttons sit across the screen: wide at the edges, auto a thumb's reach in, close nearer the middle.");
-        comfortRow(p, tp, Icons.I.PHONE, "Height", "lift", TouchFace.LIFT_NAMES, store.padLift());
+        comfortRow(p, tp, Icons.I.PAD, "Size", "size", TouchFace.SIZE_NAMES, null, store.padSize());
+        comfortRow(p, tp, Icons.I.PAD, "Spread", "spread", TouchFace.SPREAD_NAMES, TouchFace.SPREAD_ORDER, store.padSpread());
+        p.note("Where the buttons sit across the screen: wide at the edges, medium a little in, close nearer the middle, auto a thumb's reach in.");
+        comfortRow(p, tp, Icons.I.PHONE, "Height", "lift", TouchFace.LIFT_NAMES, null, store.padLift());
         p.note("Held upright: higher puts the buttons further from the bottom edge, easier on a tall phone.");
-        comfortRow(p, tp, Icons.I.PICTURE, "Over the game", "see", TouchFace.SEE_NAMES, store.padSee());
+        comfortRow(p, tp, Icons.I.PICTURE, "Over the game", "see", TouchFace.SEE_NAMES, null, store.padSee());
         p.note("Held sideways the buttons lie over the picture: fainter shows more of the game, solid is easier to find.");
-        comfortRow(p, tp, Icons.I.GAUGE, "Vibration", "buzz", TouchFace.BUZZ_NAMES, store.padBuzz());
+        comfortRow(p, tp, Icons.I.GAUGE, "Vibration", "buzz", TouchFace.BUZZ_NAMES, null, store.padBuzz());
         m.push(p);
     }
 
-    /** A controller setting's row: OK goes to the next value, kept and shown on the controller (StreamTouchPad.pref). */
-    private void comfortRow(PlayMenu.Panel p, StreamTouchPad tp, Icons.Icon icon, String name, String key, String[] names, int now) {
+    /**
+     * A controller setting's row: OK goes to the next value (in order's order, or 0, 1, 2 with none: TouchFace.next),
+     * kept and shown on the controller (StreamTouchPad.pref).
+     */
+    private void comfortRow(PlayMenu.Panel p, StreamTouchPad tp, Icons.Icon icon, String name, String key, String[] names, int[] order, int now) {
         final PlayMenu.Row r = p.row(icon, name, names[now], false, LibraryUi.ROW_PLAIN, null);
         final int[] at = {now};
         r.view.setOnClickListener(v -> {
-            at[0] = (at[0] + 1) % names.length;
+            at[0] = TouchFace.next(order, at[0], names.length);
             tp.pref(key, at[0]);
             r.value.setText(names[at[0]]);
         });

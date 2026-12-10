@@ -507,7 +507,7 @@ final class Store {
     int padSee() { return Math.max(0, Math.min(2, p.getInt("padSee", 1))); }
     void setPadSee(int i) { p.edit().putInt("padSee", i).apply(); }
     /** How far in from the edges a touch controller's buttons sit (TouchFace.SPREAD_NAMES; pad_touch.js PadTouch.place). */
-    int padSpread() { return Math.max(0, Math.min(2, p.getInt("padSpread", 1))); }
+    int padSpread() { return Math.max(0, Math.min(TouchFace.SPREAD_NAMES.length - 1, p.getInt("padSpread", 1))); }
     void setPadSpread(int i) { p.edit().putInt("padSpread", i).apply(); }
     /** How big the touch controller's buttons are (TouchFace.SIZE: 0 smaller, 1 normal, 2 bigger; pad_touch.js PadTouch.SIZE). */
     int padSize() { return Math.max(0, Math.min(2, p.getInt("padSize", 1))); }
