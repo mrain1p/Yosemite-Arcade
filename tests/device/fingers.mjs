@@ -45,6 +45,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const adb = (...a) => execFileSync('adb', ['-s', SERIAL, ...a], { encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' } });
 const adbBin = (...a) => execFileSync('adb', ['-s', SERIAL, ...a], { maxBuffer: 64 << 20, env: { ...process.env, MSYS_NO_PATHCONV: '1' } });
 mkdirSync(OUT, { recursive: true });
+const SDK = +adb('shell', 'getprop', 'ro.build.version.sdk').trim() || 0; // (stick drags: see drag below)
 
 // ---- what the game screen says: the face and the seat ----
 const log = adb('shell', 'cat', LOG);
@@ -181,7 +182,16 @@ async function side(which) {
     const hold = (x, y, ms = 350) => { const [a, b] = px(x, y); return ['shell', 'input', 'swipe', a, b, a, b, ms].map(String); };
     // a quick tap (a stick click must be under 220 ms; a 90 ms swipe through adb can take longer on an emulator)
     const tapAt = (x, y) => { const [a, b] = px(x, y); return ['shell', 'input', 'tap', a, b].map(String); };
-    const drag = (x, y, dx, dy) => { const [a, b] = px(x, y), [c, d] = px(x + dx, y + dy); return ['shell', 'input', 'swipe', a, b, c, d, 900].map(String); };
+    // A stick drag is touch steps of its own (Android 11+ `input motionevent`): down at the centre, half way, all the
+    // way, held there, then up. `input swipe` moves the finger only while its own clock runs and lifts it at the end
+    // point without a last move: on a busy emulator it stalls mid-drag, then lifts at once, so the page saw the stick
+    // a tenth of the way out and the seat nothing (Switch "stick right", 2026-12-10; the page's own pointer events
+    // showed it). Older Androids keep the swipe.
+    const drag = (x, y, dx, dy) => {
+      const [a, b] = px(x, y), [m, n] = px(x + dx / 2, y + dy / 2), [c, d] = px(x + dx, y + dy);
+      if (SDK < 30) return ['shell', 'input', 'swipe', a, b, c, d, 900].map(String);
+      return ['shell', `input motionevent DOWN ${a} ${b}; input motionevent MOVE ${m} ${n}; input motionevent MOVE ${c} ${d}; sleep 0.3; input motionevent UP ${c} ${d}`];
+    };
     for (const c of map.controls) {
       const w = at.c.find(q => q.n === c.n), nm = (w && w.name) || c.t + ' ' + c.n;
       if (!w || w.none) { P.push([nm, 'drawn', null]); continue; }
