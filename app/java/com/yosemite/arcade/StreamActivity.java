@@ -2662,7 +2662,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                     if (touchPad == null) {
                         touchPad = new StreamTouchPad(StreamActivity.this, consoleSlug());
                         root.addView(touchPad.view(), 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                        // DS / 3DS: the lower screen's touch zone, right over the controller and under the menu
+                        // DS / 3DS / Switch: the touch screen's zone, right over the controller and under the menu
                         if (touchPad.zone() != null) root.addView(touchPad.zone(), 2, new FrameLayout.LayoutParams(0, 0));
                         if (notes != null) touchPad.unread(notes.unread()); // (lines that came while the game loaded)
                     }
