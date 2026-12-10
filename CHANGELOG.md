@@ -2,6 +2,10 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.68 (2026-12-10)
+
+**Rumble works.** Games that rumble now make your controller rumble: a Bluetooth or USB controller on the TV, a phone used as a controller, and a phone playing on its own screen. The game server had been sending rumble all along in a form the app didn't read, so until now no game's rumble reached anyone. Settings › Players & controllers › Rumble switches it off.
+
 ## 0.27.67 (2026-12-10)
 
 **A friend's TV can have several players too.** When you join someone's game from your TV, a second controller or a phone at your place now gets a seat as well: your TV asks the host's TV for one, and gives it back when that player leaves. Two players at home and two at a friend's can all play the same game.
