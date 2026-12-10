@@ -254,6 +254,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             render(false);
         }
         ui.setTogether(ui.togetherCount); // (a party may have started or ended meanwhile)
+        Updates.autoCheck(this, this::rebuildLater); // a TV left on the library for days still hears of a new version
         place = lastTab();
         if (wantTab >= 0 && wantTab < TABS.length && tabViews[0] != null) {
             int t = wantTab;
@@ -681,7 +682,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         loading = true;
         if (data == null) render(false);
         final Store.Server s = store.active();
-        Updates.autoCheck(this, this::rebuildLater); // once a day
+        Updates.autoCheck(this, this::rebuildLater); // every few hours
         // A load that takes over 10 s: note where every worker is waiting (it showed "Loading" for ever once)
         body.postDelayed(() -> {
             if (!loading || !alive() || android.os.SystemClock.elapsedRealtime() - dumpedAt < 600_000 && dumpedAt != 0) return;
