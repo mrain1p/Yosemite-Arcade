@@ -12,7 +12,8 @@ import java.util.regex.Pattern;
  * Names and text that come from RomM, the stream server or GitHub are read with RommApi.str, never optString.
  * On Android, optString(key) and optString(key, fallback) answer the word "null" for a JSON null (the fallback is
  * never used), so a game without a name read "null" and a guest without a name read "null is player 2".
- * Checked on the source: these tests run on the PC, where org.json is only a stub and can't show the bug itself.
+ * Checked on the source: every such read in a moved-over file, not only the ones a test happens to run (the PC's
+ * org.json stand-in answers "null" the same way).
  * Only the files already moved over are checked: others still have such reads (mostly the app's own messages
  * between devices, which always carry the field). Add a file here once it is moved over.
  */
