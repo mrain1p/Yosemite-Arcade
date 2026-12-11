@@ -124,6 +124,17 @@ final class GameEnd {
 
     // ---- the ask after a drop ------------------------------------------------------------------------------------
 
+    /**
+     * Whether a drop is worth asking about at all. A game that runs: always. Your own game still starting: once its
+     * first picture came (ended on the server in the start's first seconds, it used to spend its reconnects and say
+     * "Connection lost ... check the network"; before the first picture the start itself reads RomM's status). A
+     * guest still starting: never, because a host letting someone into a closed game ends it and starts it again,
+     * and RomM lists nothing in between.
+     */
+    static boolean worthAsking(boolean ran, boolean guest, boolean pictureCame) {
+        return ran || !guest && pictureCame;
+    }
+
     /** The picture dropped. START: ask now; NOW: one is under way already (its answer decides); NOTHING: don't. */
     Act ask(long now, boolean leftAlready) {
         if (over() || leftAlready) return Act.NOTHING;
