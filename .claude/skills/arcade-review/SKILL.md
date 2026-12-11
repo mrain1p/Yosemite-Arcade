@@ -95,6 +95,17 @@ proxy between the emulator and the server that can drop, slow or cut on command)
 session delete to see each: no picture in 10 s, connection lost mid-game, session ended by an admin, console
 busy, memory-card question, slow game rows, server unreachable, sign-in expired, host gone from a party.
 
+What the proxy cannot do, each found the slow way:
+- It is a new server to the app, and the app soon learns that server's away address from another person's app in
+  the hangout. `down` then shows nothing: the app uses the away address. Run `down` and `stall` right after adding
+  it, or read the log for "names this server's away address".
+- The stream itself does not pass through it (the direct route goes silent, the app falls back to the web address
+  after 5 s). `cut` only cuts RomM's API calls. To end a game from outside, delete the test account's own session
+  from the PC (`DELETE /api/streaming/sessions/<slug>?claimed_at=...&save=false` with its token).
+- A game claimed through it cannot hand its save to RomM at the end (the seat uploads to the address the claim came
+  in on). Use the test account and a game whose save does not matter.
+- Airplane mode on an emulator does not cut a running stream.
+
 ## 6. First-run and random-press
 
 - Wipe the emulator's app data and go through setup as a stranger: find a server, sign in, first game.
