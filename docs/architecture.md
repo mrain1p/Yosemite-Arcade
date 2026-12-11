@@ -60,7 +60,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
     that way is added to `forgetKept`. A class's fields that are forgotten together live as plain fields of one
     private nested `Kept`, held in `private static volatile Kept kept`, and its `forget` replaces the object (`kept =
     new Kept()`), so a field added there is forgotten without being named (`SearchFilters`, `PlayingWatch`,
-    `LibraryFeed`, `TogetherData`, `Presence`). A method that touches several takes `final Kept k = kept` once and a background
+    `LibraryFeed`, `TogetherData`, `Presence`, `IdleScreen`). A method that touches several takes `final Kept k = kept` once and a background
     answer writes into the `k` it started with; a lock, an epoch (`gen`) and an object whose forget keeps work in flight
     stay outside. **Where a setting lives is in `Prefs`**; a new file, per-person setting or
     per-server key is added there. In full: `docs/people.md`. Check: `EachSettingHasOneOwner`.

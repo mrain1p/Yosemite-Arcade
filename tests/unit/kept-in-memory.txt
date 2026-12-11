@@ -94,13 +94,10 @@ Hangout.wanted | kept: the screens and games that hold or hear it now
 Hangout.watchers | kept: the screens and games that hold or hear it now
 Hangout.work | kept: its thread and the application context
 Icons.checked | kept: a debug check done once a run
-IdleScreen.games | forgotten: IdleScreen.forget
-IdleScreen.gamesAt | forgotten: IdleScreen.forget
-IdleScreen.gamesBase | forgotten: IdleScreen.forget
 IdleScreen.host | kept: the screen in front
+IdleScreen.kept | forgotten: IdleScreen.forget
 IdleScreen.lastPress | kept: the screen in front
 IdleScreen.loading | kept: the screen in front
-IdleScreen.next | forgotten: IdleScreen.forget
 IdleScreen.shown | kept: the screen in front
 IdleScreen.tapAway | kept: the screen in front
 ImageCache.shared | kept: the device's one picture store (on disk, filed by server)
