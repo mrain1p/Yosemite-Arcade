@@ -49,6 +49,11 @@ tests/device/tv.sh tv DPAD_DOWN DPAD_CENTER =w3
 tests/device/tv.sh emu LONGOK =w4 =shot:invite
 ```
 
+**[`startcheck.sh`](startcheck.sh)** is the game-start pass as one command: `tests/device/startcheck.sh emu <rom id>`
+starts a real game and walks the ways in and out that cost a save or a console when they break (start, closed
+mid-game and offered again, go back in, save and quit it, Back during a start, the console freed, quit), each "ok"
+or "FAIL" from the app's event log, then `START CHECK OK`. Seven minutes. Use a device signed in as a test account.
+
 **[`install-all.ps1`](install-all.ps1)** puts this folder's build on every device adb reaches (the addresses in
 `ARCADE_DEVICES` are connected first), for trying work that is on `main` but not released. It skips a device with a
 game on screen and says which commit went where. Run it from the main folder: a worktree has no signing key.
