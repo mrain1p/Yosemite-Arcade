@@ -165,7 +165,9 @@ final class Auth {
      */
     static void shareBoth(Store.Server s, String first) {
         if (s == null || s.local == null || s.remote == null) return;
-        boolean away = Romm.sameOrigin(first, s.remote);
+        // (reached on the away address, also in the spelling RomM moved it to: http -> https on the same host)
+        boolean away = Romm.sameOrigin(first, s.remote)
+                || !Romm.sameOrigin(first, s.local) && !host(Romm.origin(first)).isEmpty() && host(Romm.origin(first)).equals(host(Romm.origin(s.remote)));
         String a = away ? s.remote : s.local, b = away ? s.local : s.remote;
         if (!share(a, b)) share(b, a);
     }

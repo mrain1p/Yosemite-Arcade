@@ -96,11 +96,20 @@ final class PageGameMenu {
     /** The controller on seat `seat` (1-based) went: said over the game (PlayersKit.left). */
     void left(int seat) { kit.left(seat); }
 
-    /** EmulatorJS's own settings button in its menu bar (shown ones only), or null. By textContent: while its menu
-     *  is open the button's label is hidden, so innerText is "" and Back couldn't find the button to close it. */
-    private static final String EMU_MENU_JS = "(function(){var l=document.querySelectorAll('.ejs_menu_bar .ejs_menu_button, .ejs_menu_bar button');"
+    /** EmulatorJS's own settings button in its menu bar (shown ones only), or null. From EmulatorJS's own list of its
+     *  buttons (RomM words the label in the website's language); by the English label only when that list is gone.
+     *  By textContent: while its menu is open the button's label is hidden, so innerText is "" and Back couldn't find
+     *  the button to close it. */
+    private static final String EMU_MENU_JS = "(function(){var s=function(b){return b.style.display!=='none'&&getComputedStyle(b).display!=='none';};"
+            + "try{var e=window.EJS_emulator,o=e&&e.elements&&e.elements.bottomBar&&e.elements.bottomBar.settings,b0=o&&o[0];"
+            + "if(Array.isArray(b0))b0=b0[0];if(b0&&b0.nodeType===1&&document.contains(b0)){return s(b0)?b0:null;}}catch(x){}"
+            + "var l=document.querySelectorAll('.ejs_menu_bar .ejs_menu_button, .ejs_menu_bar button');"
+            // (RomM's build keeps no such list: the button that carries the drawing EmulatorJS's own table gives "settings")
+            + "try{var dr=function(h){var m=/\\sd=\"([^\"]{12,40})/.exec(String(h||''));return m?m[1].replace(/\\s+/g,' '):'';};"
+            + "var w=dr(window.EJS_emulator.defaultButtonOptions.settings.icon);"
+            + "if(w)for(var j=0;j<l.length;j++){if(dr(l[j].innerHTML)===w)return s(l[j])?l[j]:null;}}catch(y){}"
             + "for(var i=0;i<l.length;i++){var b=l[i];var t=(b.getAttribute('aria-label')||b.title||(b.textContent||'').trim()).toLowerCase();"
-            + "if(t==='settings'&&b.style.display!=='none'&&getComputedStyle(b).display!=='none')return b;}return null;})()";
+            + "if(t==='settings'&&s(b))return b;}return null;})()";
     /** Presses EmulatorJS's own settings button: 'done', or 'none' when it isn't there. */
     private static final String EMU_MENU_CLICK = "(function(){var b=" + EMU_MENU_JS + ";if(!b)return 'none';b.click();return 'done';})()";
     /** What the game menu can offer: tv.js's controls, plus whether EmulatorJS's own menu is there. */

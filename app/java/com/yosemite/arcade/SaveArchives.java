@@ -267,7 +267,7 @@ final class SaveArchives {
     /** Of RomM's save archives, the one filed at the same quit as this state (-5 s..+60 s, same emulator). */
     static JSONObject pairedWith(JSONObject st, JSONArray saves) {
         if (st == null || saves == null) return null;
-        long t = created(st);
+        long t = updated(st); // (when it was written last: a numbered slot saved again keeps its row and its first date)
         if (t <= 0) return null;
         String emu = RommApi.str(st, "emulator");
         JSONObject best = null;
@@ -408,7 +408,7 @@ final class SaveArchives {
         int n = 0;
         for (JSONObject sv : saves) {
             RommApi.Reply one = RommApi.call("POST", base + "/api/saves/delete", "{\"saves\":[" + sv.optInt("id") + "]}", 30_000);
-            if (one.ok()) n++;
+            if (one.ok() || one.code == 404) n++; // (not found: the batch did remove it, only its answer was lost)
         }
         forget(base, saves);
         return n;
