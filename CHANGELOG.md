@@ -2,6 +2,12 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.71 (2026-12-10)
+
+**3DS and DS games on your phone show both screens whole.** Held upright, a 3DS or DS game used to show its bottom screen cut off under the controller, so messages there could only be half read. Now both screens show whole, with the hand button on or off. On an older, shorter phone where both would be too small, the top screen shows alone with nothing cut off under it. Tapping the hand button no longer resizes anything.
+
+**A tidier 3DS controller.** Select and Start now sit beside the D-pad, where the touch pad used to be, so the controller is shorter and the game gets more room.
+
 ## 0.27.70 (2026-12-10)
 
 **Switching servers closes the old server's pages.** With two servers saved, switching from the gear on Search, or over a game's page, left the old server's games on screen, and a press there acted on a different game on the new server. Those pages now close and the library shows the server you switched to.
