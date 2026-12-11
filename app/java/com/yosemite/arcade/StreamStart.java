@@ -20,12 +20,27 @@ import org.json.JSONObject;
  * end in StreamActivity.endSession, which frees whatever is still claimed. A new way out says here which of these
  * it is.
  * The decisions are plain Java (ClaimAnswer, Lockout, SaveArchives); this is their order, the waits and the words.
- * Work thread unless said; what it shows goes through the screen's main thread.
+ * Work thread unless said; what it shows goes through the screen's main thread. Every wait and every reading of the
+ * time goes through clock, so the order is tested with a scripted server and no real waiting (tests/unit/StartRig).
  */
 final class StreamStart {
     private final StreamActivity a;
 
     StreamStart(StreamActivity a) { this.a = a; }
+
+    /** The time and the waits of a start: the device's own (REAL); a test's runs at once. */
+    interface Clock {
+        long now();
+        void sleep(long ms) throws InterruptedException;
+    }
+
+    static final Clock REAL = new Clock() {
+        @Override public long now() { return System.currentTimeMillis(); }
+        @Override public void sleep(long ms) throws InterruptedException { Thread.sleep(ms); }
+    };
+
+    /** This start's clock (REAL but in a test). */
+    Clock clock = REAL;
 
     /**
      * The in-game save filed at the same quit as this state (RomM writes the state, then the save archive a few
@@ -287,7 +302,7 @@ final class StreamStart {
         DebugLog.add(a, DebugLog.EVENT, "Native stream: claimed " + a.session.platform + " (" + a.session.label + ") for " + a.gameName
                 + " in container " + a.session.container + " at " + a.session.claimedAt
                 + (a.session.startDisc > 0 ? " on disc " + a.discNumber(a.session.startDisc) : "")
-                + (freeingSince > 0 ? ", after " + (System.currentTimeMillis() - freeingSince) / 1000 + " s waiting for the console to free up" : "")
+                + (freeingSince > 0 ? ", after " + (clock.now() - freeingSince) / 1000 + " s waiting for the console to free up" : "")
                 + (a.session.configMissed.isEmpty() ? "" : "; " + a.session.configMissed + ": its autosave slot, live states and disc swap are the defaults"));
         // the game is on that disc from now on; any start that names no disc puts it back on its first
         if (a.session.startDisc > 0) a.currentDisc = Math.max(1, a.discNumber(a.session.startDisc));
@@ -297,13 +312,13 @@ final class StreamStart {
         a.keptMarks = null;
         a.writeNote(a.currentDisc); // until it ends cleanly: a note still here later means the app closed during it
         a.step(1, "Usually about 20 seconds");
-        long until = System.currentTimeMillis() + 120_000;
+        long until = clock.now() + 120_000;
         // the claim goes stale without heartbeats (status doesn't count): one every 15 s while the room starts too.
         // Its answer is not read here (it may not say "active" yet); the status below decides.
-        long nextBeat = System.currentTimeMillis() + 15_000;
+        long nextBeat = clock.now() + 15_000;
         boolean beatFailLogged = false;
-        while (!a.game.ending() && System.currentTimeMillis() < until) {
-            if (System.currentTimeMillis() >= nextBeat) {
+        while (!a.game.ending() && clock.now() < until) {
+            if (clock.now() >= nextBeat) {
                 nextBeat += 15_000;
                 if (a.session.heartbeat() == null && !beatFailLogged) {
                     beatFailLogged = true;
@@ -329,7 +344,7 @@ final class StreamStart {
                 return;
             }
             if (s != null) a.step(1, ClaimAnswer.startingNote(StreamActivity.str(s, "extraction_phase")));
-            try { Thread.sleep(500); } catch (InterruptedException e) { return; }
+            try { clock.sleep(500); } catch (InterruptedException e) { return; }
         }
         if (a.game.ending()) return;
         // the console is given back too (no game ran: nothing to save): left claimed, nobody could use it while this
@@ -353,20 +368,20 @@ final class StreamStart {
     private void settle() {
         if (settled) return;
         settled = true;
-        Lockout.Over last = Lockout.recent(a.session.platform, System.currentTimeMillis(), 30_000);
+        Lockout.Over last = Lockout.recent(a.session.platform, clock.now(), 30_000);
         if (last == null) return;
         a.stepWaits(0, "Closing " + (last.name.isEmpty() ? "your last game" : last.name));
-        long t0 = System.currentTimeMillis();
+        long t0 = clock.now();
         boolean over = false;
-        while (!a.game.ending() && System.currentTimeMillis() - t0 < 20_000) {
+        while (!a.game.ending() && clock.now() - t0 < 20_000) {
             if (a.session.ownSession(last.platform, last.claimedAt).state == Lockout.ENDED) { over = true; break; }
-            try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+            try { clock.sleep(1000); } catch (InterruptedException e) { return; }
         }
         if (a.game.ending()) return;
         DebugLog.add(a, over ? DebugLog.EVENT : DebugLog.ERROR, "Native stream: " + (last.name.isEmpty() ? "the last game" : last.name)
                 + " (claimed " + last.claimedAt + ") " + (over ? "was over on the server after " : "still wasn't over on the server after ")
-                + (System.currentTimeMillis() - t0) / 1000 + " s; claiming in 2 s");
-        try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
+                + (clock.now() - t0) / 1000 + " s; claiming in 2 s");
+        try { clock.sleep(2000); } catch (InterruptedException e) { return; }
         a.step(0, "");
     }
 
@@ -379,19 +394,19 @@ final class StreamStart {
      * 5 s the game is claimed once more, the steps staying up. False: answer it as before (notStarted). Work thread.
      */
     private boolean claimOnceMore(String how, Integer stateId, Integer saveId, String cardImport) {
-        Lockout.Over last = Lockout.recent(a.session.platform, System.currentTimeMillis(), Lockout.ABORT_AFTER_END_MS);
+        Lockout.Over last = Lockout.recent(a.session.platform, clock.now(), Lockout.ABORT_AFTER_END_MS);
         if (a.game.ending() || !Lockout.claimOnceMore(claimedOnceMore, last, false)) return false;
         JSONObject rom = a.session.rom(); // RomM may have noticed the file is gone by now: then that is the answer
         if (!Lockout.claimOnceMore(claimedOnceMore, last, rom != null && rom.optBoolean("missing_from_fs"))) return false;
         claimedOnceMore = true;
         DebugLog.add(a, DebugLog.EVENT, "Native stream: RomM gave up on starting " + a.gameName + " (session " + how + ") "
-                + (System.currentTimeMillis() - last.at) / 1000 + " s after " + (last.name.isEmpty() ? "the last game" : last.name)
+                + (clock.now() - last.at) / 1000 + " s after " + (last.name.isEmpty() ? "the last game" : last.name)
                 + " ended on " + a.session.platform + ": claiming once more in 5 s");
         a.clearNote(a.session.claimedAt); // RomM ended that claim: nothing of it is left to end
         a.session.claimedAt = null;
         a.session.container = null;
         a.step(1, "Trying once more");
-        try { Thread.sleep(5000); } catch (InterruptedException e) { return true; }
+        try { clock.sleep(5000); } catch (InterruptedException e) { return true; }
         freeingSince = 0; // a new claim: its own 45 s to wait out the console letting the aborted launch go
         if (!a.game.ending()) claim(stateId, saveId, cardImport);
         return true;
@@ -415,7 +430,7 @@ final class StreamStart {
         // (a game of ours still being saved and quit is the claim's own case: "still saving")
         if (a.game.ending() || !draining && !heldAt.isEmpty() && Lockout.isEnding(heldAt)) return false;
         int own = draining || heldAt.isEmpty() ? Lockout.NO_ANSWER : a.session.ownSession(a.session.platform, heldAt).state;
-        long now = System.currentTimeMillis();
+        long now = clock.now();
         boolean freeing = Lockout.transitional(draining, heldAt, own, StreamActivity.str(d, "message").startsWith("You already have"),
                 Lockout.endedRecently(heldAt, now, Lockout.KEPT_MS));
         if (!freeing) {
@@ -433,7 +448,7 @@ final class StreamStart {
             return false;
         }
         a.stepWaits(0, "Waiting for the console to free up");
-        try { Thread.sleep(3000); } catch (InterruptedException e) { return false; }
+        try { clock.sleep(3000); } catch (InterruptedException e) { return false; }
         return !a.game.ending();
     }
 
