@@ -435,7 +435,7 @@ final class TouchFace {
         return sameSide && top >= padBottom ? padBottom - padTop : 0;
     }
 
-    /** Below the last control the Switch face kept 43 design px before it had a touch row (398 tall, controls ending at 355). */
+    /** Below the last control an upright face keeps 43 design px (the Switch face: 398 tall, controls ending at 355). */
     static final int BELOW_LAST = 43;
 
     /** An upright face h tall without its touch row: it ends BELOW_LAST under the lowest bottom left, never taller than it was. */
