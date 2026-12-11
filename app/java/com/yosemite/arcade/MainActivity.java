@@ -242,17 +242,17 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         notes.hintAgain(web != null && !currentUrl.isEmpty());
         pictures = ImageCache.shared(this); // picks up a changed size limit
         keepCores();
-        if (base() != null && !PageRoutes.isGame(currentUrl)) startMusic();
+        String asked = life.takeAsked(); // (forgotten here either way)
+        if (base() != null && !PageRoutes.isGame(currentUrl) && !PageRoutes.isGame(asked == null ? "" : asked)) startMusic(); // (none before a game the library just asked for)
         String players = store.players().toString();
         if (!players.equals(lastPlayers)) { lastPlayers = players; pads.resetSlots(); } // Players screen changed who's who
-        String asked = life.takeAsked(); // (forgotten here either way)
         // Settings or servers changed while we were away: rebuild with them.
         if (store.active() != null && life.stale(store.revision())) {
             boolean sameServer = sameServer(store.active());
             String b = base();
             // a page the library just asked for (Play on this TV): rebuild straight onto it, not onto the old page
             if (sameServer && web != null && asked != null && b != null) rebuildWith(null, Romm.origin(b) + asked);
-            else if (sameServer && PageRoutes.isGame(currentUrl)) life.settingChanged(); // never cut a game short
+            else if (web != null && PageRoutes.isGame(currentUrl) && sameServerId(store.active())) life.settingChanged(); // never cut a game short (nor when only an address of this server was learned or changed)
             else if (sameServer && web != null) rebuildKeepingPage();
             else connect(null);
         }
@@ -378,7 +378,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 buildWebView();
                 life.built(store.revision());
                 banner.hideStatus();
-                String route = life.takeRoute();
+                String route = life.route(); // (kept until its page has loaded: Try again opens the same game)
                 String first = route != null ? Romm.origin(chosen) + route : chosen;
                 web.loadUrl(first);
                 // the website's background music: onResume came before there was a page (a game's page starts none)
@@ -389,6 +389,11 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     }
 
     /** s is the server this screen was built for, at the same addresses. */
+    private boolean sameServerId(Store.Server s) {
+        PageSite mine = site;
+        return mine != null && s != null && mine.server != null && s.id.equals(mine.server.id);
+    }
+
     private boolean sameServer(Store.Server s) {
         PageSite mine = site;
         return mine != null && mine.same(s);
@@ -502,7 +507,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             @Override
             public void onPageFinished(WebView view, String url) {
                 tvLayerLate(view);
-                if (!mainFrameFailed) banner.hide();
+                if (!mainFrameFailed) { banner.hide(); life.takeRoute(); }
                 onUrlChanged(url);
                 if (!mainFrameFailed) notes.hintIfDue();
                 fixZoom();

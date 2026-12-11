@@ -35,6 +35,9 @@ final class QuickActions {
         show(a, store, g, changed, null);
     }
 
+    /** A first answer slower than this opens no menu any more. */
+    private static final long LATE_MS = 2000;
+
     /** hearts (may be null): the cover's frame for its heart, which the menu's Favorite changes as Y does. */
     static void show(final Activity a, final Store store, final Library.Game g, final Runnable changed, final android.view.View hearts) {
         if (g == null || !Ui.alive(a) || opening) return;
@@ -43,11 +46,16 @@ final class QuickActions {
         final JSONArray have = key.equals(knownFor) ? known : null;
         if (have != null) open(a, store, s, g, changed, hearts, have);
         else opening = true; // the first time: one quick question to RomM, then the menu
+        final long asked = android.os.SystemClock.uptimeMillis();
         Work.NET.execute(() -> {
             final String b = s == null ? null : Library.base(s);
             final JSONArray cols = b == null ? null : Library.array(b + "/api/collections");
             if (cols != null) { known = cols; knownFor = key; }
-            if (have == null) a.runOnUiThread(() -> { opening = false; if (a.hasWindowFocus()) open(a, store, s, g, changed, hearts, cols); });
+            // (a slow answer opens nothing: the player has moved on, and Play would sit under their next OK; the next hold opens at once)
+            if (have == null) a.runOnUiThread(() -> {
+                opening = false;
+                if (a.hasWindowFocus() && android.os.SystemClock.uptimeMillis() - asked < LATE_MS) open(a, store, s, g, changed, hearts, cols);
+            });
         });
     }
 

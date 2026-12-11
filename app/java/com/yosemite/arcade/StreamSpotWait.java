@@ -74,6 +74,9 @@ final class StreamSpotWait {
      * The start got a console (work thread). False: the waiting had been stopped while this look was on its way, and
      * the spot is given back. Waiting for it: the loading page again, and the start goes on.
      */
+    /** "Stop waiting" was pressed and no new wait began. */
+    boolean stopped() { return stopped; }
+
     boolean came() {
         if (stopped) { // nobody asked for the spot any more
             a.session.release();

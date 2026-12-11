@@ -1173,7 +1173,7 @@ public class SearchActivity extends TvActivity {
                 counted.add(n);
             }
             Collections.sort(counted, SearchActivity::countedFirst);
-            runOnUiThread(() -> {
+            runOnUiThread(() -> afterHandsOff("console counts", () -> { // (by finger: the chips don't change order under a tap)
                 if (tg != textGen || !alive()) return;
                 // the console picked meanwhile stays in the control even when it wasn't counted
                 for (ConsoleCount old : consoles) {
@@ -1184,7 +1184,7 @@ public class SearchActivity extends TvActivity {
                 consoles.clear();
                 consoles.addAll(counted);
                 buildConsoles();
-            });
+            }));
         });
     }
 

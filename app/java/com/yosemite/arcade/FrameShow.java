@@ -103,7 +103,12 @@ final class FrameShow {
         synchronized (ready) {
             ready.addLast(idx);
             readyAt.addLast(now);
-            while (ready.size() > READY) { readyAt.pollFirst(); c.releaseOutputBuffer(ready.pollFirst(), false); stats.framesDropped++; }
+            while (ready.size() > READY) {
+                readyAt.pollFirst();
+                int old = ready.pollFirst();
+                try { c.releaseOutputBuffer(old, false); } catch (Exception ignored) { } // (a flush took it already)
+                stats.framesDropped++;
+            }
         }
     }
 
@@ -173,8 +178,8 @@ final class FrameShow {
             hold.handedHeld(now);
             wasHeld[(int) (heldPts & 63)] = true;
             stats.framesHeld++;
-            c.releaseOutputBuffer(heldIdx, now);
-            stats.framesReleased++;
+            try { c.releaseOutputBuffer(heldIdx, now); stats.framesReleased++; }
+            catch (Exception e) { stats.framesDropped++; } // (a flush took it between the hold and now: one frame, never the picture)
         }
     }
 

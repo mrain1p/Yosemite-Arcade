@@ -311,6 +311,19 @@ final class PadBridge {
         vibrate(p.deviceId, amp, ms);
     }
 
+    /** The game ended or its connection dropped: nothing that waited comes any more, and every seated controller falls still. Any thread. */
+    void stopRumble() {
+        java.util.List<Integer> devices = new java.util.ArrayList<>();
+        synchronized (rumbleGate) {
+            for (int s = 0; s < SLOTS; s++) {
+                rumbleWaits[s] = null;
+                if (rumbleGate[s] != null) devices.add(rumbleDevice[s]); // (only a seat that rumbled)
+                rumbleGate[s] = null;
+            }
+        }
+        for (int d : devices) vibrate(d, 0, 0);
+    }
+
     /** Sends the newest rumble that waited for its turn. */
     private Runnable rumbleDue(final int slot) {
         if (rumbleDue[slot] == null) rumbleDue[slot] = () -> {

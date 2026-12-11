@@ -587,8 +587,7 @@ public class PartyActivity extends TvActivity {
         if (sayField == null) return;
         String text = sayField.getText().toString().trim();
         if (text.isEmpty()) return;
-        sayField.setText("");
-        Party.say(text);
+        if (Party.say(text)) sayField.setText(""); // (not sent between connections: the words stay to send again)
     }
 
     /** The header's eyebrow, wide and upright: how many are here, and who may come in. */
@@ -710,7 +709,9 @@ public class PartyActivity extends TvActivity {
     private boolean compact;
 
     /** The seat colours as text colours (P1 lavender, P2 blue, P3 green, P4 amber): names in the chat. */
-    private static final int[] SEAT_TEXT = {Look.LAVENDER, Look.BLUE, Look.GREEN, Look.AMBER};
+    private static int seatText(int seat) { // (read each time: the accent may have been changed in Settings)
+        switch (seat % 4) { case 0: return Look.LAVENDER; case 1: return Look.BLUE; case 2: return Look.GREEN; default: return Look.AMBER; }
+    }
 
     private int seatOf(String name) {
         for (int i = 0; i < Party.members.size(); i++) if (Party.members.get(i).equalsIgnoreCase(name)) return i;
@@ -1119,7 +1120,7 @@ public class PartyActivity extends TvActivity {
         if (!c[0].isEmpty()) {
             int seat = seatOf(c[0]);
             sb.append(c[0]).append(": ");
-            sb.setSpan(new ForegroundColorSpan(seat >= 0 ? SEAT_TEXT[seat % 4] : Look.MUTED), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new ForegroundColorSpan(seat >= 0 ? seatText(seat) : Look.MUTED), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             sb.setSpan(new Look.FontSpan(Look.font(700), ui.px(Look.text(this, 18))), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         int st = sb.length();
@@ -1289,6 +1290,7 @@ public class PartyActivity extends TvActivity {
             if (!Party.inGame) {
                 TextView b = ui.button(LibraryUi.JOIN, "Join the game", Icons.I.PLAY, LibraryUi.S_64, () -> Party.follow(this));
                 startSize(b);
+                Hands.guard(b, "Join the game in a party", () -> Party.id); // by finger: no seat taken by a tap aimed at the button that was here
                 ids.put(b, "follow");
                 go.addView(b);
                 go.addView(note("You join as another player", Look.MUTED), noteLp());
@@ -1297,6 +1299,7 @@ public class PartyActivity extends TvActivity {
             if (Party.next != null) {
                 TextView b = ui.button(LibraryUi.JOIN, "Start for everyone", Icons.I.PLAY, LibraryUi.S_64, () -> Party.start(this));
                 startSize(b);
+                Hands.guard(b, "Start for everyone in a party", () -> Party.id);
                 ids.put(b, "start");
                 go.addView(b);
                 go.addView(readyLine(), noteLp());
@@ -1766,10 +1769,11 @@ public class PartyActivity extends TvActivity {
                     to.removeAll(old);
                     boolean fresh = !to.isEmpty() && !Party.in(); // the first invite makes the party
                     if (fresh) Party.create(a);
-                    if (!to.isEmpty()) Party.invite(to);
+                    boolean went = !to.isEmpty() && Party.invite(to); // (false between connections: it says so itself)
                     if (fresh) a.startActivity(Party.screen(a));
-                    String said = to.isEmpty() ? "" : "Invited " + android.text.TextUtils.join(", ", to) + ". ";
-                    Toasts.show(a, old.isEmpty() ? said.trim() : said + Messages.needsUpdate(old), Toasts.INFO, old.isEmpty() ? 3000 : 3500);
+                    String said = went ? "Invited " + android.text.TextUtils.join(", ", to) + ". " : "";
+                    String all = old.isEmpty() ? said.trim() : said + Messages.needsUpdate(old);
+                    if (!all.isEmpty()) Toasts.show(a, all, Toasts.INFO, old.isEmpty() ? 3000 : 3500);
                 })
                 .setNegativeButton("Cancel", null).show();
     }

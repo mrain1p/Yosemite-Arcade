@@ -58,7 +58,7 @@ final class OwnSlots {
         idleSince.keySet().retainAll(h);
         releasing.keySet().retainAll(h);
         for (int s : h) {
-            if (used.contains(s)) idleSince.remove(s);
+            if (used.contains(s)) { idleSince.remove(s); releasing.remove(s); } // in use again: a give-back the room never took is forgotten
             else if (!idleSince.containsKey(s)) idleSince.put(s, now);
         }
     }

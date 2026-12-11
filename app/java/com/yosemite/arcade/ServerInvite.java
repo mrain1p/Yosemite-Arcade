@@ -52,6 +52,8 @@ final class ServerInvite {
     boolean expired(long nowS) { return expires > 0 && expires <= nowS; }
 
     /** The first server invite in the text, or null when there is none. */
+    private static final int MAX_LINK = 8192;
+
     static ServerInvite find(String text) {
         if (text == null) return null;
         int from = 0;
@@ -60,6 +62,7 @@ final class ServerInvite {
             if (at < 0) return null;
             int end = at;
             while (end < text.length() && !Character.isWhitespace(text.charAt(end)) && "<>\"'".indexOf(text.charAt(end)) < 0) end++;
+            if (end - at > MAX_LINK) { from = end; continue; } // no link is this long; skipped whole, so a huge pasted run stays quick
             ServerInvite i = one(trim(text.substring(at, end)), true);
             if (i != null) return i;
             from = at + 4;

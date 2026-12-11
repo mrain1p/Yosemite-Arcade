@@ -2,6 +2,20 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.73 (2026-12-10)
+
+**Resume right after a save and quit starts from the save you just made.** Pressing Resume within a few seconds could start the state from before the session you had just played.
+
+**A game your server ended says so.** If the server ended a game while it was still loading, the screen could change to "Connection lost" or "No picture" and point at your network. The server's own reason now stays up, and a phone that had stepped away gets a notification.
+
+**Signing in as someone else files them at once.** Signing out, or opening Who's playing, straight after a new sign-in could remove or overwrite the person from before.
+
+**Messages and parties.** A message whose receipt came late no longer stays on "Waiting" or ends as "Not delivered" though it arrived. Between connections, a party invite no longer says "Invited" when nothing went, and a typed line stays in the field instead of being lost.
+
+**Nothing moves under your finger.** In a party, "Join the game" and "Start for everyone" ignore a tap aimed at the button that was there a moment before. Search's console chips and cover rows wait until your finger is off before they re-order or resize.
+
+**Smaller fixes.** A game in RomM's own player is no longer thrown away when the app learns the server's away address behind it. "Try again" after a failed load opens the game you asked for, not RomM's home. No burst of background music before a game opens. A menu that arrives late for a cover you have moved off no longer pops up. A controller stops buzzing when its game ends. Two servers no longer show each other's cached pictures. The connection test stops when you leave it. "This TV" no longer crashes when the system web view is off. A pasted name@host link is no longer taken for an invite.
+
 ## 0.27.72 (2026-12-10)
 
 **A save that couldn't be read is asked about, not skipped.** When your server didn't answer for a game's save states, Resume used to start from the title screen without a word; and when the memory card that goes with a save couldn't be set, the game started on a newer card. Now the app asks first: Try again, Start anyway, or Back. Nothing is started until you choose.

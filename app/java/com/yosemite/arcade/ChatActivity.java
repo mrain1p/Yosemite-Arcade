@@ -685,7 +685,9 @@ public class ChatActivity extends TvActivity {
     private void sendTyped() {
         String t = field.getText().toString().trim();
         if (t.isEmpty()) return;
+        if (key != null && party() && livePartyOpen() && !Party.say(ChatLog.cut(t))) return; // (not sent between connections: the words stay)
         field.setText(""); // (the keyboard stays for the next line)
+        if (key != null && party() && livePartyOpen()) return;
         send(ChatLog.cut(t));
     }
 

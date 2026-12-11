@@ -11,6 +11,16 @@ public class AnInviteLinkIsFoundInAnyText {
                 InviteLinks.find("Join me (https://romm.example.com/streaming/?invite=abc123)."), "the sentence's own punctuation is left out");
     }
 
+    public static void testANameBeforeTheHostIsNoInviteAndAHugeRunIsSkipped() {
+        T.eq(null, InviteLinks.find("https://friend.example@evil.example/streaming/?invite=abc123"), "name@host shows one host and opens another");
+        StringBuilder run = new StringBuilder();
+        for (int i = 0; i < 60_000; i++) run.append("http");
+        long t0 = System.nanoTime();
+        T.eq("https://romm.example.com/streaming/?invite=abc123", InviteLinks.find(run + " https://romm.example.com/streaming/?invite=abc123"), "the link after the run");
+        T.yes(ServerInvite.find(run.toString()) == null, "no server invite in the run");
+        T.yes((System.nanoTime() - t0) / 1_000_000 < 2000, "quick");
+    }
+
     public static void testAPortAndAnotherSeat() {
         T.eq("http://192.168.0.10:8080/streaming2/?invite=x-y",
                 InviteLinks.find("http://192.168.0.10:8080/streaming2/?invite=x-y"), "port and second seat kept");

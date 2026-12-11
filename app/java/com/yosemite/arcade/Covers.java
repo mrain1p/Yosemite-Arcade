@@ -100,7 +100,9 @@ final class Covers {
         if (path == null || path.isEmpty()) { standIn(iv, g); return; }
         Library.natural(c, iv, path, h, shape -> {
             saw(path, slug, shape);
-            resize(tile, baseW, width(h, shape), inset);
+            final Runnable fit = () -> resize(tile, baseW, width(h, shape), inset);
+            if (c instanceof TvActivity) ((TvActivity) c).afterHandsOff(null, fit); // by finger: the row doesn't shift under a tap
+            else fit.run();
         }, () -> CoverStandIn.show(iv, g));
     }
 

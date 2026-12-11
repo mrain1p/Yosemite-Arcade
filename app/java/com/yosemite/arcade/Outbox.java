@@ -115,7 +115,22 @@ final class Outbox {
 
     /** Their app said it has this message (Hangout, main thread). */
     static void got(String wid) {
-        if (wid != null) unconfirmed.remove(wid);
+        if (wid == null || wid.isEmpty() || unconfirmed.remove(wid) != null) return;
+        // a receipt later than RECEIPT_MS: the line had gone back to waiting, though it arrived
+        Context c = app;
+        String who = c == null ? null : ChatStore.who(c);
+        if (who == null) return;
+        OutboxQueue.Item hit = null;
+        synchronized (LOCK) {
+            List<OutboxQueue.Item> live = load(c, who);
+            for (OutboxQueue.Item x : live) if (wid.equals(x.wid)) hit = x;
+            if (hit == null) return;
+            OutboxQueue.done(live, wid);
+            save(c, who, live);
+        }
+        ChatStore.setState(c, ChatLog.personKey(hit.to), wid, "sent");
+        unanswering.remove(hit.to.toLowerCase(Locale.ROOT)); // they answer after all
+        DebugLog.add(c, DebugLog.EVENT, "A late receipt: the waiting message had arrived");
     }
 
     private static void expect(final OutboxQueue.Item x) {

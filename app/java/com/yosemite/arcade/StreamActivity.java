@@ -486,6 +486,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     private void teardown() {
         pads.setDirect(null);
+        pads.stopRumble(); // the game is gone: no controller buzzes on into the library
         // runs twice (ending the session, then onDestroy): everything here must be safe to repeat
         if (input != null) input.close(); // (the slots our connection holds end with the game)
         link.close();
@@ -1104,7 +1105,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             final StreamSession.End done = e;
             final int code = e.reply.code;
             final boolean lost = StreamSession.saveMayBeLost(true, done);
-            if (StreamSession.checkFiled(true, done)) // (no picture: only whether the game's own save reached RomM)
+            if (StreamSession.checkFiled(true, done) && g.romId > 0) // (no picture: only whether the game's own save reached RomM; a game nobody could name can't be looked up)
                 SavePictureUpload.after(this, s.api, s.romId, g.claimedAt, "", SavePicture.START_UNKNOWN, 0, null, notFiled(oldName));
             DebugLog.add(this, lost ? DebugLog.ERROR : DebugLog.EVENT, "Native stream: saved and quit your running game ("
                     + (done.held ? (code == 404 ? "404, yet RomM's status doesn't call it over" : "no answer") + ": still running"
@@ -1413,7 +1414,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         }
         if (answer == ClaimAnswer.MEMORY_CARD) { // RomM found a memory card on the console: keep it or start with a fresh one
             main.post(() -> {
-                if (!Ui.alive(this) || game.ending()) return;
+                if (!Ui.alive(this) || game.ending() || spots.stopped()) return; // (the waiting was stopped while this look was out: nothing was claimed, nothing is asked)
                 launch.asking();
                 Ui.dialog(this, "A memory card is already in this console")
                         .setMessage("It belongs to an earlier session of another game. Import it into your library, "
@@ -2067,7 +2068,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             if (s != null && !"active".equals(s.optString("status", "active"))) {
                 game.rommEnded();
                 clearNote(session.claimedAt);
-                main.post(() -> fail("Session ended", endedText(s.optJSONObject("termination"), "Your streaming session ended on the server.")));
+                main.post(() -> {
+                    if (away()) PartyService.gameEnded(StreamActivity.this, "Your game ended on the server"); // away: the notification says why it is gone
+                    fail("Session ended", endedText(s.optJSONObject("termination"), "Your streaming session ended on the server."));
+                });
                 return;
             }
             work.postDelayed(this, 15_000);
@@ -2188,7 +2192,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     private void connect() {
-        if (game.ending()) return;
+        if (game.ending() || game.endedByRomm()) return;
         frameAck.reset(); // nor be acked on the new one
         // At home: straight to the NAS for the https name (no router detour), once; then the normal way.
         if (route == null || !route.origin.equals(streamOrigin)) route = WsRoute.of(streamOrigin, directHost);
@@ -2306,7 +2310,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             if (!guest()) main.postDelayed(seatFallback, 3000);
             main.removeCallbacks(pictureWatchdog);
             pictureSince = System.currentTimeMillis();
-            emulatorStop.connected(pictureSince);
+            emulatorStop.connected(android.os.SystemClock.elapsedRealtime()); // (its own clock: a step of the wall clock is no quiet game)
             pictureAsks = 0;
             pictureSoundSaid = false;
             if (!gotPicture) main.postDelayed(pictureWatchdog, PictureWait.FIRST_MS);
@@ -2362,7 +2366,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private boolean pictureSoundSaid; // (event log: the sound-only wait said once a connection)
     private final Runnable pictureWatchdog = new Runnable() {
         @Override public void run() {
-            if (gotPicture || game.ending()) return;
+            if (gotPicture || game.ending() || game.endedByRomm()) return; // (ended by RomM: its page is up and stays)
             long waited = System.currentTimeMillis() - pictureSince;
             long sound = audio.packetsIn; // this connection's (each connection gets a fresh AudioEngine)
             int step = PictureWait.decide(waited, video.framesIn, sound);
@@ -2484,7 +2488,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     @Override
     public void onClosed(SelkiesSocket from, String why) {
         main.post(() -> {
-            if (game.ending() || gameOver.over() || !link.current(from)) return; // (replaced meanwhile: the new one is under way)
+            if (game.ending() || game.endedByRomm() || gameOver.over() || !link.current(from)) return; // (replaced meanwhile: the new one is under way; ended by RomM: its page stays, nothing reconnects)
             pads.setDirect(null);
             emulatorStop.dropped();
             newAudio();
@@ -4331,9 +4335,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             stats.startLog(now);
             idle.tick();
             // the game's emulator stopped on the seat: nothing comes any more, the connection still up (EmulatorStop)
-            if (emulatorStop.tick(now, video.framesIn, video.framesNew(), audio.packetsIn,
+            long ran = android.os.SystemClock.elapsedRealtime();
+            if (emulatorStop.tick(ran, video.framesIn, video.framesNew(), audio.packetsIn,
                     !guest() && gotPicture && !away() && !game.ending() && !launch.showingProblem(), session.emulator))
-                gameOver.stopped(emulatorStop.quietMs(now), emulatorStop.moved());
+                gameOver.stopped(emulatorStop.quietMs(ran), emulatorStop.moved());
             main.postDelayed(this, 1000);
         }
     };

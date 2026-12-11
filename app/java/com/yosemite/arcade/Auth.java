@@ -26,6 +26,9 @@ final class Auth {
     private Auth() { }
 
     private static volatile String token, serverId, local, remote, reached;
+
+    /** The server in use (its id), as last loaded; null before any. */
+    static String serverId() { return serverId; }
     /** The address Library last reached a server on, when it differs from the stored ones only by scheme or port. */
     private static volatile String reachedServer, reachedAt;
     private static volatile Context app;

@@ -1181,6 +1181,9 @@ public class SignInActivity extends TvActivity {
                     DebugLog.add(this, DebugLog.EVENT, "Sign-in: the code is someone else's than the website sign-in on this TV; that one was removed");
                 }
             }
+            // filed as this device's person now, not at the next library load: a Sign out or a look at Who's playing
+            // before that would act on the person from before (their profile removed, or this sign-in filed under them)
+            Profiles.sync(this, s, b);
             JSONObject me = b == null ? null : Library.json(b + "/api/users/me");
             String who = me == null ? null : me.optString("username", null);
             runOnUiThread(() -> {

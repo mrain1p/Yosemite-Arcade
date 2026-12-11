@@ -74,7 +74,7 @@ final class ImageCache {
     Hit get(String url, String path, String query) {
         if (maxBytes <= 0) return null;
         boolean immutable = isVersioned(query);
-        String key = sha1(path + (query == null ? "" : "?" + query));
+        String key = key(path, query);
         File body = new File(dir, key);
         File meta = new File(dir, key + ".type");
         boolean have = body.isFile() && meta.isFile();
@@ -96,9 +96,15 @@ final class ImageCache {
         return f == null ? null : new Hit(f.mime, new java.io.ByteArrayInputStream(f.bytes), false);
     }
 
+    /** One picture's file name: the server in use is part of it (two servers number their games alike; home and away share a copy). */
+    private static String key(String path, String query) {
+        String server = Auth.serverId();
+        return sha1((server == null ? "" : server + "|") + path + (query == null ? "" : "?" + query));
+    }
+
     /** Drops the stored copy of one picture (it turned out not to be readable). */
     void forget(String path, String query) {
-        String key = sha1(path + (query == null ? "" : "?" + query));
+        String key = key(path, query);
         new File(dir, key).delete();
         new File(dir, key + ".type").delete();
         used.set(-1);
