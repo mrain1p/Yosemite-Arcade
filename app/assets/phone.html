@@ -131,11 +131,6 @@
   #bar.narrow #micBtn .lbl, #bar.narrow #chatBtn .lbl, #bar.narrow #tvMenuBtn .lbl, #bar.narrow #touchBtn .lbl { display: none; }
   #bar.narrow #micBtn, #bar.narrow #chatBtn, #bar.narrow #tvMenuBtn, #bar.narrow #touchBtn { padding: 0 8px; min-width: 30px; justify-content: center; }
   #bar.narrow #chatBtn .ci, #bar.narrow #tvMenuBtn .ci, #bar.narrow #touchBtn .ci { display: inline-flex; }
-  /* Touch on: the controller area is one touch surface (a ring on the TV, a tap touches) */
-  #stage .touchface { position: absolute; left: 8px; top: 52px; right: 8px; bottom: 8px; border-radius: 22px; background: rgba(255,255,255,.05);
-    box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.14); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-    color: rgba(255,255,255,.72); font-size: 17px; line-height: 1.45; text-align: center; }
-  #stage .touchface b { font-size: 22px; color: #fff; }
   #bar .badge { min-width: 18px; height: 18px; border-radius: 9px; background: var(--live); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
   .panel { position: absolute; right: 10px; top: 52px; background: rgba(24,21,29,.97); box-shadow: inset 0 0 0 1px var(--key), 0 14px 36px rgba(0,0,0,.55); border-radius: 18px; padding: 10px; display: none; flex-direction: column; gap: 6px; }
   .panel.on { display: flex; }
@@ -780,13 +775,16 @@
   // TV's code); away from a TV the controller button (gear) is the only menu.
   function tvMenuShown() { return (!!out && !direct) || byTv; }
   function tvMenuBar() { $('tvMenuBtn').hidden = !tvMenuShown(); touchBar(); }
-  // Touch (a console with a touch screen, playing on a TV: its page, or RomM's copy opened from its code): the
-  // controller area becomes one touch surface. A drag moves a ring on the TV, a tap touches there, still for a moment
-  // and then a drag draws. The TV does the touching with its own mouse (StreamParty: its page's 'm,' / 'mb,', or room
-  // frame 0x56 here), so it reaches the game from the game's host TV only. Off at first; off again for another game.
-  var TOUCH_SLUGS = ['nds', 'nintendo-ds-lite', 'nintendo-dsi', 'nintendo-dsi-xl', '3ds', 'new-nintendo-3ds', 'switch', 'psvita'];
+  // Touch (a console with a touch screen, PadTouch.touchKind): the controller area becomes one touch surface
+  // (PadTouch.touchSurface). A drag moves the pointer, a tap touches, still for a moment and then a drag draws.
+  // The DS moves its own pointer by the right stick and touches with R2 (any player, any TV). The others: the TV
+  // moves its ring and touches with its own mouse (StreamParty: its page's 'm,' / 'mb,', or room frame 0x56 here), so
+  // only while playing on a TV, and it reaches the game from the TV that started it. Off at first; off for another game.
   var touchOn = false, touchSlug = '';
-  function touchShown() { return tvMenuShown() && TOUCH_SLUGS.indexOf(info.slug || '') >= 0; }
+  function touchShown() {
+    var k = PadTouch.touchKind(info.slug || '');
+    return k === 'stylus' ? !!out : k === 'mouse' && tvMenuShown();
+  }
   function touchBar() {
     if (touchOn && (!touchShown() || touchSlug !== (info.slug || ''))) { releaseAll(); touchOn = false; if (pad && pad.touchFace) build(info.slug || ''); }
     $('touchBtn').hidden = !touchShown();
@@ -799,10 +797,6 @@
     build(info.slug || '');
   }
   $('touchBtn').onclick = function () { setTouch(!touchOn); };
-  function touchFace() {
-    return { name: 'Touch', touchFace: true, shell: pad && pad.shell || '#18151d', ink: [],
-      controls: [{ n: 0, t: 'trackpad', idx: 'pointer', hold: true, side: 'c', x: 422, y: 221, w: 828, h: 338 }] };
-  }
   function touchToTv(dx, dy, mask) {
     var k = byTv ? +hp.tv : 0;
     if (!k || !D.room || D.room.readyState !== 1) return;
@@ -1298,9 +1292,12 @@
   function releaseAll() { if (touch) touch.releaseAll(); }
 
   function build(slug) {
+    if (touchOn && (touchSlug !== (slug || '') || !touchShown())) { releaseAll(); touchOn = false; } // another game
+    $('touchBtn').hidden = !touchShown(); $('touchBtn').classList.toggle('on', touchOn);
     if (touchOn) {
       releaseAll();
-      pad = touch.load('<div class="touchface"><b>Touch</b><span>Drag to move the ring on the ' + DEV + '. Tap to touch.<br>Hold still a moment, then drag, to draw.</span></div>', touchFace());
+      var sf = PadTouch.touchSurface(slug, DEV, pad && pad.shell);
+      pad = touch.load(sf.html, sf.map);
       pad.fam = 'Touch'; pad.native = 'Touch';
       barConsole(); layout(); markIdle();
       return;

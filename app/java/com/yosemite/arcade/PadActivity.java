@@ -181,6 +181,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         game = l.game;
         console = l.console;
         consoleFam = TouchFace.family(this, l.slug);
+        slug = l.slug == null ? "" : l.slug;
+        touchOn = false;
         fam = TouchFace.shown(store, consoleFam);
         faceH = TouchFace.faceHeight(this, fam);
         face.reload();
@@ -343,6 +345,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         try {
             face.buzz = store.padBuzz();
             face.load(fam, tall, TouchFace.prefs(this, store, consoleFam, new JSONObject()).put("tall", tall)
+                    .put("surface", touchOn ? slug : "").put("dev", dev())
                     .put("max", TouchFace.MAX * TouchFace.size(store.padSize())).put("solid", true).put("hide", false)
                     .put("lift", tall ? TouchFace.LIFT_DP[store.padLift()] : 0).put("spread", store.padSpread()));
         } catch (Exception e) {
@@ -364,7 +367,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                     .put("clock", TouchFace.clock(this))
                     .put("chat", true).put("unread", unread)
                     .put("mic", direct && LocalMedia.hasMic(this)).put("cam", direct && LocalMedia.hasCamera(this))
-                    .put("micOn", mineOn(false)).put("camOn", mineOn(true)));
+                    .put("micOn", mineOn(false)).put("camOn", mineOn(true))
+                    .put("touch", touchShown()).put("touchOn", touchOn));
         } catch (Exception ignored) { }
     }
 
@@ -480,6 +484,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         // only a phone by the TV works its menu (the TV takes our presses only then): else the word changes nothing
         if (link == null || !link.byTheTv()) return;
         if (route.menu(open, SystemClock.uptimeMillis())) face.releaseAll(); // nothing stays held in the game under it
+        if (open && touchOn) touch(); // the buttons back: they work the menu
         header();
     }
 
@@ -510,6 +515,10 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     }
 
     @Override public void game(String slug, String name, String con) {
+        if (slug != null && !slug.isEmpty() && !slug.equals(this.slug)) { // another console: Touch is off again
+            this.slug = slug;
+            if (touchOn) { touchOn = false; face.releaseAll(); face.reload(); }
+        }
         consoleFam = TouchFace.family(this, slug);
         String f = TouchFace.shown(store, consoleFam);
         boolean changed = !name.equals(game) && !name.isEmpty();
@@ -623,12 +632,39 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
 
     @Override public void mouse(int dx, int dy) {
         PadConn s = seat;
+        if (s != null && touchOn) { s.touch(dx, dy, touchMask); return; } // Touch: the TV's ring (the DS never comes here)
         if (s != null && !s.mouse(dx, dy)) main.post(this::noKeys);
     }
 
     @Override public void mouseButtons(int mask) {
         PadConn s = seat;
+        if (s != null && touchOn) { touchMask = mask & 1; s.touch(0, 0, touchMask); return; }
         if (s != null && !s.mouseButtons(mask) && mask != 0) main.post(this::noKeys);
+    }
+
+    // ---- Touch (Michael, 2026-12-11: the DS and 3DS faces became the console's buttons only, as the Switch's) ----
+    private String slug = "";
+    private volatile boolean touchOn;
+    private volatile int touchMask;
+
+    /**
+     * The bar's Touch: for a console with a touch screen (TouchFace.touchKind). The DS anywhere (its own pointer, by the
+     * pad); the others only where the TV can be told (its Wi-Fi page, or its own code: PadConn.touch).
+     */
+    private boolean touchShown() {
+        String k = TouchFace.touchKind(slug);
+        if ("stylus".equals(k)) return true;
+        return "mouse".equals(k) && link != null && (link.kind == PadLink.LAN || link.byTheTv());
+    }
+
+    /** The bar's Touch tapped: the controller area becomes one touch surface (touchpad.html, PadTouch.touchSurface) or the face again. */
+    @Override public void touch() {
+        face.releaseAll();
+        touchOn = !touchOn && touchShown();
+        touchMask = 0;
+        face.reload();
+        arrange();
+        bar();
     }
 
     /** A key or the mouse touched while they aren't this phone's: said once what happens. */

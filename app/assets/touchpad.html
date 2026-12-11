@@ -377,6 +377,10 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
       document.body.classList.remove('tall', 'wide', 'solid');
       document.body.classList.add(opts.tall ? 'tall' : 'wide');
       if (opts.solid) document.body.classList.add('solid');
+      if (opts.surface) { // Touch on (the app's controller screen): one touch surface the size of the console's face
+        var sf = PadTouch.touchSurface(opts.surface, opts.dev, map.shell, map.w || (opts.tall ? 390 : 844), map.h || 390, !!opts.tall || !!opts.solid);
+        html = sf.html; map = sf.map;
+      }
       face = touch.load(html.replace(/Space Grotesk, Inter, /g, 'Roboto, '), map);
       face.w = face.w || 844; face.h = face.h || 390;
       if (opts.noPad) leaveOutScreenPad(face);

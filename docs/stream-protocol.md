@@ -377,11 +377,14 @@ go through this table again then.
   never by anything in the frame, and answers only an online `participant` who is not talk-only and already holds a
   seat. The grant itself is the room's own `assign_slot`. Older apps, the phone page and RomM's web player skip the
   type: a guest whose host never answers waits (three asks, then one a minute) and says so in its event log.
-  `0x56` (`FRAME_TOUCH`) from a phone on the https page opened from a TV's QR, with the bar's Touch on (a console with
-  a touch screen, `StreamTouchPad.touchScreen`): `[held][TV number hi][lo][dx hi][lo][dy hi][lo]`, dx / dy signed,
+  `0x56` (`FRAME_TOUCH`) from a phone on the https page opened from a TV's QR, or the app's controller screen
+  (`PadSeat.touchBytes`), with the bar's Touch on (a console the TV touches with its mouse: 3DS, Switch, Vita;
+  `PadTouch.touchKind` "mouse"; the DS's Touch is its own pointer, right stick and R2, sent as any pad's):
+  `[held][TV number hi][lo][dx hi][lo][dy hi][lo]`, dx / dy signed,
   held 1 while touching. Only the TV whose number it carries, only for a phone that scanned it, and only as host,
   moves its ring by dx / dy and touches with its own mouse (`StreamParty.roomTouch`: the seat hears only the host's
-  mouse, so a phone by a guest TV gets no touch). A phone on the TV's Wi-Fi page sends the same as `m,` / `mb,`.
+  mouse, so a phone by a guest TV gets no touch). A phone on the TV's Wi-Fi page sends the same as `m,` / `mb,`
+  (the app's controller screen there: `PadLan.touch`).
 - A device never counts itself among the others: the host is the `controller` line; a guest knows its own line by
   the session context's `userPublicId` (one in by an invite link: the seat the link gave, when the context has none),
   `RoomLink.isMe`: not in the list of others, nor told it joined. The relay never sends a sender's frames back to it.

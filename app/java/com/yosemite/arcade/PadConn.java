@@ -28,6 +28,12 @@ interface PadConn {
 
     boolean mouseButtons(int mask);
 
+    /**
+     * Touch on, a console the TV touches with its own mouse (TouchFace.touchKind "mouse"): the finger moved dx, dy and
+     * mask 1 is held. The TV moves its ring and touches (StreamParty). False when there is no way to send it.
+     */
+    boolean touch(int dx, int dy, int mask);
+
     /** A press for the TV's open menu instead of the game (PadRoute); false when there is no way to send it. */
     boolean padFrame(int kind, int i, float v);
 

@@ -50,6 +50,12 @@ send the same thing.
   nothing. `"mouse:1"` left, `"mouse:3"` right. `"pointer"`: a trackpad. On a console with a touch screen (3DS, Switch:
   `StreamTouchPad.touchScreen`) the app turns a trackpad into absolute points inside that screen and draws the
   pointer as a ring (`SeatPointer`): the seat draws none. Elsewhere it is the seat's relative mouse. **The Switch face has no touch pad or Touch key** (Michael, 2026-12-10: they bent the premier face out of shape; any touch for a phone beside a TV must not move a single button, and goes to him as a side-by-side first).
+  **Nor have the DS and 3DS** (Michael, 2026-12-11, "Switch style"): every face is the console's buttons only. A touch
+  screen is the bar's Touch: on the phone's own game screen the picture itself; beside a TV (the phone page, the app's
+  controller screen) the whole controller area becomes one surface (`PadTouch.touchSurface`). How it touches is
+  `PadTouch.touchKind` / `TouchFace.touchKind`: the DS by melonDS's own pointer (a trackpad with `stylus: [2, 3, 7]`:
+  finger speed is the right stick's tilt, back to 0 when the finger stops, a tap is R2), so any player on any TV; the
+  3DS, Switch and Vita by the TV's mouse (`m,` / `mb,` on its page, room frame `0x56`), so the TV that started the game.
 - A D-pad's idx is `[up, down, left, right]`. A stick has `axes` `[0,1]` (left) or `[2,3]` (right), optional
   `click`, optional `digital` (works as a D-pad).
 - A face with any key, mouse or pointer control gets the keyboard-and-mouse seat (`StreamParty.padHasKeys`, which

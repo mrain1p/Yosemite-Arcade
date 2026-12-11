@@ -242,6 +242,28 @@ final class PadSeat implements PadConn {
         return d[10] == 1 ? 1 : 0;
     }
 
+    /** Touch for the TV whose code this was (FRAME_TOUCH): only by the TV, where its number is known. */
+    @Override public boolean touch(int dx, int dy, int mask) {
+        RoomLink r = room;
+        if (r == null || !link.byTheTv()) return false;
+        try { return r.sendMedia(touchBytes(Integer.parseInt(link.tv), dx, dy, mask)); }
+        catch (NumberFormatException notANumber) { return false; }
+    }
+
+    /** [8 id][0x56][held][the TV's number hi][lo][dx hi][lo][dy hi][lo], as phone.html's touchToTv builds it. */
+    static byte[] touchBytes(int tv, int dx, int dy, int mask) {
+        dx = Math.max(-200, Math.min(200, dx));
+        dy = Math.max(-200, Math.min(200, dy));
+        byte[] f = new byte[16];
+        f[8] = (byte) StreamParty.FRAME_TOUCH;
+        f[9] = (byte) (mask & 1);
+        f[10] = (byte) ((tv >> 8) & 0xFF);
+        f[11] = (byte) (tv & 0xFF);
+        f[12] = (byte) ((dx >> 8) & 0xFF); f[13] = (byte) (dx & 0xFF);
+        f[14] = (byte) ((dy >> 8) & 0xFF); f[15] = (byte) (dy & 0xFF);
+        return f;
+    }
+
     /** [8 id][0x52][0][the TV's number hi][lo], as phone.html's home() builds it. */
     static byte[] homeBytes(int tv) {
         byte[] f = new byte[12];
