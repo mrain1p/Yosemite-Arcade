@@ -262,7 +262,15 @@ MAME (core `mame`, tested 0.289 by hand on a seat 2026-12-10) for consoles no ot
   a one-line `<name>.cmd` (`gamecom -cart1 "<name>.tgc"`), the seat entry's only extension is `.cmd`, and the RomM
   folder keeps its own name. `design/library/gamecom_fold.py` makes the folders; `entry_to_folder.py` moves the entries.
 - Game.com's touch screen does not work on the seats (MAME reads it from its own grid artwork; a stream click does
-  not land there). Pad buttons start the cartridge from the home screen. Menu / Pause / Sound / Reset are keys M / V / S / N.
+  not land there), its home screen is touch only, and MAME's driver reads Button A-D from the keyboard only. So
+  every Game.com `.cmd` ends in `-ctrlrpath /config/.config/retroarch/system/mame/ctrlr -ctrlr gamecom_pad`: that
+  controller file (`design/server/mame-ctrlr/gamecom_pad.cfg`, on each seat's config folder) adds pad 0-3 to A-D,
+  Select to Menu, Start to Pause, and makes pad L (or key T) a touch on the Cartridge icon's spot, which is what
+  starts a game. Sound / Reset stay keys S / N. Without the tail a game sits on the home screen.
+- A MAME console that ignores the pad: read what MAME really binds with `design/server/seatpad/inlist.sh` (a
+  driver with its own `PORT_CODE` has no pad binding). To get the exact names for a controller file, bind in
+  MAME's menu in a test stream and read `<console>.cfg` from the test save. A touch grid can be bound cell by
+  cell (`<port tag=":GRID.n" type="OTHER" mask="..">`).
 - Scripted keys or clicks need a real stream (`design/server/seatpad/`): RetroArch runs on Wayland, `xdotool` reaches nothing.
 - A single-slot console's game must be a plain file in the console's folder: in a folder of its own it shows
   nothing (the core then takes the game's folder for the console). A game dumped as several chips is joined into
