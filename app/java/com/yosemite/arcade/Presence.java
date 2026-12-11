@@ -27,25 +27,35 @@ final class Presence {
 
     // ---- who else is playing -----------------------------------------------------------------------------
 
-    private static volatile String meBase, meName;
-    private static volatile int meId;
-    private static volatile boolean meAdmin;
+    /**
+     * Who you are on the server in use, all in one object (rule 12): forgetMe() replaces it, so a field added here is
+     * forgotten with the rest. me() takes the reference before it asks RomM: an answer that comes after a switch lands
+     * in the object it started with, which nobody reads any more.
+     */
+    private static final class Kept {
+        volatile String meBase, meName;
+        volatile int meId;
+        volatile boolean meAdmin;
+    }
+
+    private static volatile Kept kept = new Kept();
 
     /** The name me() last had from RomM (null before it asked). Never blocks. */
-    static String knownMe() { return meName; }
+    static String knownMe() { return kept.meName; }
 
     /** Someone else signed in: the next me() asks RomM again. */
-    static void forgetMe() { meBase = null; meName = null; meId = 0; meAdmin = false; }
+    static void forgetMe() { kept = new Kept(); }
 
     /** The signed-in user's name on this server ("" when unknown, or with no server: a guest in by an invite
      *  link has none). Blocking the first time. */
     static String me(String base) {
         if (base == null || base.isEmpty()) return "";
-        String known = meName; // (read once: forgetMe may clear it on another thread meanwhile, SS-D5)
-        if (base.equals(meBase) && known != null) return known;
+        final Kept k = kept; // (one object: forgetMe may replace it on another thread meanwhile, SS-D5)
+        String known = k.meName;
+        if (base.equals(k.meBase) && known != null) return known;
         JSONObject o = Library.json(base + "/api/users/me");
         String n = o == null ? "" : RommApi.str(o, "username");
-        if (o != null) { meBase = base; meName = n; meId = o.optInt("id"); meAdmin = "admin".equalsIgnoreCase(RommApi.str(o, "role")); }
+        if (o != null) { k.meBase = base; k.meName = n; k.meId = o.optInt("id"); k.meAdmin = "admin".equalsIgnoreCase(RommApi.str(o, "role")); }
         return n;
     }
 
@@ -65,10 +75,11 @@ final class Presence {
 
     /** Not blocking: true once we know this server has notifications and the signed-in user may notify others. */
     static boolean canSend(String base) {
-        return base != null && base.equals(notesBase) && notesThere && base.equals(meBase) && meAdmin;
+        final Kept k = kept;
+        return base != null && base.equals(notesBase) && notesThere && base.equals(k.meBase) && k.meAdmin;
     }
 
-    static int myId() { return meId; }
+    static int myId() { return kept.meId; }
 
     static void read(String base, int id) {
         RommApi.call("POST", base + "/api/notifications/read", "{\"ids\":[" + id + "]}");

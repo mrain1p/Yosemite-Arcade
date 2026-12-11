@@ -71,8 +71,10 @@ final class StartRig implements AutoCloseable {
             prefs = new MapPrefs();
             keepStatic(DebugLog.class, "lines", new ArrayList<String>());
             keepStatic(DebugLog.class, "writeQueued", true); // (nothing written to a file)
-            keepStatic(Presence.class, "meBase", web.base);
-            keepStatic(Presence.class, "meName", ME);
+            Object me = kept(Presence.class); // (who you are: one object, Presence.forgetMe replaces it)
+            set(me, "meBase", web.base);
+            set(me, "meName", ME);
+            keepStatic(Presence.class, "kept", me);
             clearLockout();
             answer("GET /api/streaming/config", 200, "{\"containers\":[{\"platform\":\"n64\",\"label\":\"N64 seat\",\"emulator\":\"retroarch\","
                     + "\"supports_live_states\":true,\"supports_save_picker\":true,\"capabilities\":{\"autosave_slot\":0,\"max_slots\":4}}]}");
@@ -403,6 +405,13 @@ final class StartRig implements AutoCloseable {
             } catch (NoSuchFieldException next) { /* the class above */ }
         }
         throw new NoSuchFieldException(name);
+    }
+
+    /** A new, empty object of the class's nested Kept (rule 12), to fill and put in with keepStatic(c, "kept", ...). */
+    private static Object kept(Class<?> c) throws Exception {
+        java.lang.reflect.Constructor<?> k = Class.forName(c.getName() + "$Kept").getDeclaredConstructor();
+        k.setAccessible(true);
+        return k.newInstance();
     }
 
     private void keepStatic(Class<?> c, String name, Object value) throws Exception {
