@@ -274,8 +274,7 @@ Presence.onChange | kept: RomM's live feed, opened per address; Presence.quiet c
 Presence.retries | kept: RomM's live feed, opened per address; Presence.quiet closes it on a person change (Who.person)
 Profiles.adding | kept: one step of Add someone (the profile to go back to), read once by the sign-in screen's answer
 QrScanner.HINTS | kept: a fixed table
-QuickActions.known | forgotten: QuickActions.forget
-QuickActions.knownFor | forgotten: QuickActions.forget
+QuickActions.kept | forgotten: QuickActions.forget
 QuickActions.opening | kept: the screen in front (a menu being opened)
 RommApi.NO_ANSWER_KINDS | kept: what the event log said once this run
 RoomLink.kept | kept: the numbers of the game in front's phones, set at every game start
