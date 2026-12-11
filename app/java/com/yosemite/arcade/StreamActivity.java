@@ -2220,6 +2220,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         // a game still running here is saved first, unless RomM ended it (rule 8: a problem never throws progress
         // away; endSession knows a game RomM ended has nothing to save)
         if (game.ran()) { endSession(true, "Error: " + message); game.pictureGone(); }
+        // RomM ended it before it ran: nothing is left to connect to. Without this the room asked to be let back in
+        // every 15 s behind this page (403 each time) and the stream kept its decoder and Wi-Fi lock, until Back.
+        else if (game.endedByRomm()) teardown();
         if (picker != null) { root.removeView(picker); picker = null; }
         closeMenu();
         dismissLost();
