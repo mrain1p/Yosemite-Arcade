@@ -1,7 +1,10 @@
 // The phone page's Touch (a console with a touch screen, playing on a TV): in a headless Chrome on the page's LAN mode
 // with a pretend hub, for DS, 3DS, Switch and Vita: the bar's Touch shows, turns the controller area into one touch
 // surface, a drag sends the TV 'm,dx,dy', a tap 'mb,1' then 'mb,0', a finger kept still then dragged holds 'mb,1'
-// through the drag, Touch off brings the face back; on SNES there is no Touch.
+// through the drag, Touch off brings the face back; on SNES there is no Touch. The DS moves its own pointer instead:
+// a drag tilts the right stick ('a,2' / 'a,3', back to 0 after), a tap and a hold are button 7 (R2).
+// Then the app's controller screen (touchpad.html with {solid, surface}, sideways and upright, a stand-in ArcadePad):
+// the same drag, tap and hold for DS and 3DS.
 //   node tests/device/touchmode.mjs <assets dir> [--shots <out dir>]
 // Ports 8768 (hub) and 9340 (Chrome). Needs Chrome (env CHROME). It checks the page only: RomM's copy sends the same as
 // room frame 0x56, which this does not exercise, nor the TV's ring or the seat.
@@ -43,7 +46,14 @@ const until = async (x, ms) => { for (const end = Date.now() + ms; Date.now() < 
 const tp = (type, x, y) => send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
 const sent = async () => JSON.parse(await ev('JSON.stringify(window.__sent.splice(0))'));
 const RECORD = `window.__sent = []; (function () { var S = WebSocket.prototype.send;
-  WebSocket.prototype.send = function (d) { if (typeof d === 'string' && /^(b|a|k|m|mb),/.test(d)) window.__sent.push(d); return S.apply(this, arguments); }; })();`;
+  WebSocket.prototype.send = function (d) { if (typeof d === 'string' && /^(b|a|k|m|mb),/.test(d)) window.__sent.push(d); return S.apply(this, arguments); };
+  if (location.protocol !== 'file:') return;
+  var p = function (s) { window.__sent.push(s); };
+  window.ArcadePad = { b: function (i, v) { p('b,' + i + ',' + v); }, a: function (i, v) { p('a,' + i + ',' + v); },
+    k: function (k, v) { p('k,' + k + ',' + v); }, m: function (x, y) { p('m,' + x + ',' + y); }, mb: function (m) { p('mb,' + m); },
+    buzz: function () { }, menu: function () { }, hide: function () { }, mic: function () { }, cam: function () { }, touch: function () { },
+    pref: function () { }, bar: function () { }, keep: function () { }, chatShown: function () { },
+    chat: function () { return '{}'; }, say: function () { }, ready: function () { } }; })();`;
 const bad = [];
 const want = (ok, what) => { if (!ok) bad.push(slug + ': ' + what); };
 async function drag(x0, y0, x1, y1, holdFirst) {
@@ -77,18 +87,27 @@ try {
     want(await until(`!!document.querySelector('#stage .touchface') && document.getElementById('touchBtn').classList.contains('on')`, 3000), 'Touch on did not show the touch surface');
     if (shotsAt) { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(path.join(shotsAt, 'touch-' + slug + '.png'), Buffer.from(r.result.data, 'base64')); }
     await sent();
-    await drag(150, 150, 650, 320);   // a drag: the ring moves, nothing touches
-    let s = await sent();
-    want(s.some(m => /^m,-?\d+,-?\d+$/.test(m)) && !s.some(m => m.startsWith('mb,')), 'drag sent ' + JSON.stringify(s.slice(0, 6)));
-    await tp('touchStart', 60, 360); await sleep(60); await tp('touchEnd'); await sleep(200);   // a tap, in a corner
-    s = await sent();
-    want(JSON.stringify(s) === JSON.stringify(['mb,1', 'mb,0']), 'tap sent ' + JSON.stringify(s));
-    await drag(400, 200, 600, 250, true);  // still, then a drag: drawing
-    s = await sent();
-    const i1 = s.indexOf('mb,1'), i0 = s.lastIndexOf('mb,0');
-    want(i1 >= 0 && i0 === s.length - 1 && s.slice(i1, i0).some(m => m.startsWith('m,')), 'hold then drag sent ' + JSON.stringify(s));
+    await gestures(slug === 'nds', 150, 150, 650, 320, 60, 360, 400, 200, 600, 250);
     await ev(`document.getElementById('touchBtn').click(); 1`);
     want(await until(`!document.querySelector('#stage .touchface') && document.querySelectorAll('#stage [data-c]').length > 1 && !document.getElementById('touchBtn').classList.contains('on')`, 3000), 'Touch off did not bring the face back');
+  }
+  // the app's controller screen: touchpad.html with Touch on (PadActivity puts {surface: slug} in the face's options)
+  const tpUrl = 'file:///' + path.resolve(assets, 'touchpad.html').split(path.sep).join('/');
+  for (const [s, fam] of [['nds', 'DS'], ['3ds', '3DS']]) for (const tall of [false, true]) {
+    slug = s + (tall ? ' app upright' : ' app sideways');
+    const W = tall ? 390 : 915, H = tall ? 760 : 412;
+    await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: true });
+    await send('Page.navigate', { url: tpUrl });
+    if (!await until(`document.readyState === 'complete' && !!window.TP`, 10000)) { want(false, 'touchpad.html never got ready'); continue; }
+    const f = 'pad_' + fam + (tall ? '_tall' : '');
+    await ev(`TP.load(${JSON.stringify(readFileSync(path.join(assets, f + '.html'), 'utf8'))}, ${readFileSync(path.join(assets, f + '.json'), 'utf8')}, ${JSON.stringify({ tall, max: 1.12, solid: true, hide: false, surface: s, dev: 'TV' })}); TP.bar({ name: 'Player 1', touch: true, touchOn: true }); 1`);
+    await sleep(200);
+    want(await ev(`!!document.querySelector('.touchface')`), 'no touch surface');
+    if (shotsAt) { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(path.join(shotsAt, 'touch-' + s + (tall ? '-tall' : '-wide') + '.png'), Buffer.from(r.result.data, 'base64')); }
+    const R = await ev(`JSON.stringify(document.querySelector('.touchface').getBoundingClientRect())`).then(JSON.parse);
+    const X = t => R.left + R.width * t, Y = t => R.top + R.height * t;
+    await sent();
+    await gestures(s === 'nds', X(.2), Y(.2), X(.8), Y(.8), X(.1), Y(.9), X(.5), Y(.5), X(.7), Y(.6));
   }
 } catch (e) { bad.push('run: ' + e.message); }
 finally {
@@ -98,5 +117,20 @@ finally {
   await sleep(1500); try { rmSync(prof, { recursive: true, force: true, maxRetries: 5 }); } catch (e) { }
 }
 exc.forEach(x => bad.push('script error: ' + x));
-console.log(bad.length ? bad.join('\n') + '\nTOUCH: ' + bad.length + ' problem(s)' : 'TOUCH OK (DS, 3DS, Switch, Vita on; SNES none)');
+console.log(bad.length ? bad.join('\n') + '\nTOUCH: ' + bad.length + ' problem(s)' : 'TOUCH OK (phone page and the app: DS by its stylus; 3DS, Switch, Vita by the mouse; SNES none)');
 process.exit(bad.length ? 1 : 0);
+
+// a drag (the pointer moves, nothing touches), a tap (a touch), a finger still then dragged (held through the drag)
+async function gestures(ds, ax, ay, bx, by, tx, ty, hx, hy, ix, iy) {
+  const MOVE = ds ? /^a,[23],-?[\d.]+$/ : /^m,-?\d+,-?\d+$/, DOWN = ds ? 'b,7,1' : 'mb,1', UP = ds ? 'b,7,0' : 'mb,0';
+  await drag(ax, ay, bx, by);   // a drag: the pointer moves, nothing touches
+  let s = await sent();
+  want(s.some(m => MOVE.test(m)) && !s.some(m => m === DOWN) && (!ds || s.slice(-2).every(m => /,0$/.test(m))), 'drag sent ' + JSON.stringify(s.slice(0, 6)));
+  await tp('touchStart', tx, ty); await sleep(60); await tp('touchEnd'); await sleep(200);   // a tap, in a corner
+  s = await sent();
+  want(JSON.stringify(s) === JSON.stringify([DOWN, UP]), 'tap sent ' + JSON.stringify(s));
+  await drag(hx, hy, ix, iy, true);  // still, then a drag: drawing
+  s = await sent();
+  const i1 = s.indexOf(DOWN), i0 = s.lastIndexOf(UP);
+  want(i1 >= 0 && i0 === s.length - 1 && s.slice(i1, i0).some(m => MOVE.test(m)), 'hold then drag sent ' + JSON.stringify(s));
+}

@@ -132,6 +132,19 @@
       var o = out(); if (o) o.mouseMask(mouseMask);
     }
 
+    // A trackpad with stylus [x axis, y axis, button] (the DS's Touch: melonDS moves its own pointer with the right stick
+    // and touches with R2): a finger's speed is the stick's tilt, so the pointer follows the finger and stops with it; a
+    // tap is the button. Any player's pad reaches it, so it works on any TV, the host's or a friend's.
+    var stylusStopT = 0;
+    function stylusMove(c, dx, dy) {
+      var k = 1 / 7;   // design px per move event at full tilt
+      axis(c.stylus[0], Math.max(-1, Math.min(1, dx * k)));
+      axis(c.stylus[1], Math.max(-1, Math.min(1, dy * k)));
+      clearTimeout(stylusStopT);
+      stylusStopT = setTimeout(function () { stylusStop(c); }, 70);   // the finger stopped: so does the pointer
+    }
+    function stylusStop(c) { clearTimeout(stylusStopT); axis(c.stylus[0], 0); axis(c.stylus[1], 0); }
+    function touchBtn(c, v) { if (c.stylus) btn(c.stylus[2], v); else mouseBtn(1, v); }
     // ---- pointers ----
     function design(e) { return { x: (e.clientX - offX) / scale, y: (e.clientY - offY) / scale }; }
     function onDown(e) {
@@ -146,7 +159,7 @@
       else if (c.t === 'dpad') dpadSet(st, c, dirsOf(p.x - c.x, p.y - c.y, c.s * 0.11));
       else if (c.t !== 'trackpad') press(c, 1);
       else if (c.hold) st.holdT = setTimeout(function () {   // still for a moment: the touch is held while the finger drags
-        if (pointers[e.pointerId] === st && st.moved < 8) { st.held = true; mouseBtn(1, 1); buzz(20); }
+        if (pointers[e.pointerId] === st && st.moved < 8) { st.held = true; touchBtn(c, 1); buzz(20); }
       }, 350);
     }
     function onMove(e) {
@@ -156,7 +169,10 @@
       st.moved = Math.max(st.moved, Math.hypot(p.x - st.ox, p.y - st.oy));
       if (c.t === 'stick') stickMove(st, p);
       else if (c.t === 'dpad') dpadSet(st, c, dirsOf(p.x - c.x, p.y - c.y, c.s * 0.11));
-      else if (c.t === 'trackpad') { mouseMove((p.x - st.lx) * 2.2, (p.y - st.ly) * 2.2); st.lx = p.x; st.ly = p.y; }
+      else if (c.t === 'trackpad') {
+        if (c.stylus) stylusMove(c, p.x - st.lx, p.y - st.ly); else mouseMove((p.x - st.lx) * 2.2, (p.y - st.ly) * 2.2);
+        st.lx = p.x; st.ly = p.y;
+      }
       else {
         var h = hit(p.x, p.y, true);
         // slide onto a neighbour; never onto Home (16 opens the game menu: only a fresh touch-down presses it)
@@ -173,8 +189,9 @@
       else if (c.t === 'dpad') dpadSet(st, c, []);
       else if (c.t === 'trackpad') {
         clearTimeout(st.holdT);
-        if (st.held) mouseBtn(1, 0);
-        else if ((quick || c.hold && taps) && st.moved < 6) { mouseBtn(1, 1); setTimeout(function () { mouseBtn(1, 0); }, 60); }
+        if (c.stylus) stylusStop(c);
+        if (st.held) touchBtn(c, 0);
+        else if ((quick || c.hold && taps) && st.moved < 6) { touchBtn(c, 1); setTimeout(function () { touchBtn(c, 0); }, c.stylus ? 90 : 60); }
       }
       else press(c, 0);
     }
@@ -517,6 +534,32 @@
   };
 
   /** Sideways: the scale for a face h design px tall in H css px, at most SIDE_MAX, for Size choice i. */
+  // ---- Touch: the controller area as one touch surface (a console with a touch screen; the phone page's bar and the
+  // app's controller screen) ----
+  // How each console is touched: 'stylus' the DS (its own pointer, by the right stick and R2: any TV), 'mouse' the
+  // others (the TV moves its ring and touches with its own mouse: the TV that started the game), null none.
+  window.PadTouch.touchKind = function (slug) {
+    if (/^(nds|nintendo-ds-lite|nintendo-dsi|nintendo-dsi-xl)$/.test(slug || '')) return 'stylus';
+    if (/^(3ds|new-nintendo-3ds|switch|psvita)$/.test(slug || '')) return 'mouse';
+    return null;
+  };
+  /**
+   * The touch surface for a console: {html, map}, w x h design px (844 x 390 sideways, where the top 52 px stay clear
+   * for a bar over the face; barAbove: the bar has its own strip, as upright, where it is the size of the console's own upright face).
+   */
+  window.PadTouch.touchSurface = function (slug, dev, shell, w, h, barAbove) {
+    w = w || 844; h = h || 390;
+    var top = barAbove ? 8 : 52, c = { n: 0, t: 'trackpad', idx: 'pointer', hold: true, side: 'c', x: w / 2, y: (top + h - 8) / 2, w: w - 16, h: h - 8 - top };
+    if (window.PadTouch.touchKind(slug) === 'stylus') c.stylus = [2, 3, 7];
+    var where = c.stylus ? 'the pointer on the ' + (dev || 'TV') : 'the ring on the ' + (dev || 'TV');
+    return {
+      html: '<div class="touchface" style="position: absolute; left: 8px; top: ' + top + 'px; right: 8px; bottom: 8px; border-radius: 22px; ' +
+        'background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.14); display: flex; flex-direction: column; align-items: center; ' +
+        'justify-content: center; gap: 10px; color: rgba(255,255,255,.72); font-size: 17px; line-height: 1.45; text-align: center; font-family: Roboto, system-ui, sans-serif">' +
+        '<b style="font-size: 22px; color: #fff">Touch</b><span>Drag to move ' + where + '. Tap to touch.<br>Hold still a moment, then drag, to draw.</span></div>',
+      map: { name: 'Touch', touchFace: true, shell: shell || '#18151d', w: w, h: h, ink: [], controls: [c] }
+    };
+  };
   window.PadTouch.sideScale = function (H, h, i) {
     var f = window.PadTouch.SIZE[i == null ? 1 : i] || 1;
     return Math.min(window.PadTouch.SIDE_MAX * f, H / h * Math.min(1, f));

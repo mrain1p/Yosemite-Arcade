@@ -249,6 +249,20 @@ final class TouchFace {
      * "PN" when the bar is too tight for the words (the page decides; with no room even for that it leaves it out).
      * seat 0: no seat, the plain words none instead (nothing when empty). Returns o.
      */
+    /**
+     * How a console's touch screen is touched with Touch on (pad_touch.js PadTouch.touchKind, the same): "stylus" the DS
+     * (melonDS's own pointer by the right stick and R2: any player, any TV), "mouse" the 3DS, Switch and Vita (the TV
+     * moves its ring and touches with its own mouse: the TV that started the game), null none.
+     */
+    static String touchKind(String slug) {
+        if (slug == null) return null;
+        switch (slug) {
+            case "nds": case "nintendo-ds-lite": case "nintendo-dsi": case "nintendo-dsi-xl": return "stylus";
+            case "3ds": case "new-nintendo-3ds": case "switch": case "psvita": return "mouse";
+            default: return null;
+        }
+    }
+
     static JSONObject player(JSONObject o, int seat, String none) throws org.json.JSONException {
         if (seat <= 0) return o.put("name", none == null ? "" : none);
         return o.put("name", "Player " + seat).put("short", "P" + seat)

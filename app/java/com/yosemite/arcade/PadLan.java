@@ -254,6 +254,15 @@ final class PadLan implements PadConn {
         return true;
     }
 
+    private int touchMask;
+
+    /** The TV's page takes it as its own phones' mouse ('m,' / 'mb,'): it moves the TV's ring and touches. */
+    @Override public boolean touch(int dx, int dy, int mask) {
+        if (dx != 0 || dy != 0) send(LanWords.mouse(dx, dy));
+        if (mask != touchMask) { touchMask = mask; send(LanWords.mouseButtons(mask)); }
+        return true;
+    }
+
     @Override public boolean padFrame(int kind, int i, float v) { return false; } // (the TV's own menu takes the presses itself)
 
     @Override public void chat(String text) { send(LanWords.say(text)); }
