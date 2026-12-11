@@ -3,6 +3,10 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
+## Next
+
+**A late answer from the last server stays there.** Right after switching servers, or signing in as someone else, an answer still on its way from before could land with the new person: player counts, your name in Play together, who is playing, a game's details. Those answers are now dropped.
+
 ## 0.27.81 (2026-12-11)
 
 **RomM in another language.** With RomM's website set to a language other than English, a game in RomM's own player never started by itself and its menu had no Save state, Load state or Save and quit. The app now finds those buttons by what doesn't change with the language.
