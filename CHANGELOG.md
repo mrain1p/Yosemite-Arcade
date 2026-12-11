@@ -2,6 +2,12 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.79 (2026-12-11)
+
+**Switching servers starts clean in two more places.** Search's Filters could still list the last server's genres, regions and player counts until the new server answered, and kept them when it didn't. Play together could also remember that the last server wanted a sign-in on RomM's website and ask for one on a server that doesn't need it. Both are now forgotten at the switch, and when someone else signs in.
+
+**Tidied inside.** Starting a game and the "Your game is still running" page were reorganised in the code. They should behave exactly as before.
+
 ## 0.27.78 (2026-12-11)
 
 **A held button on the phone page stays held too.** The page a phone opens from a game's code now says again what you are holding after a reconnect, as the app's own controller does since 0.27.77. Phones on the TV's Wi-Fi get the same from the TV.
