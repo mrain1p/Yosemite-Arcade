@@ -36,14 +36,24 @@ final class IdleScreen {
     private static long lastPress = SystemClock.uptimeMillis();
     private static Activity host;
     private static FrameLayout shown;
-    private static final List<Library.Game> games = new ArrayList<>();
-    private static long gamesAt;
-    private static String gamesBase;
+
+    /**
+     * The slideshow's games of the server in use, all in one object (rule 12): forget() replaces it, so a field added
+     * here is forgotten with the rest. load() takes the reference before it asks RomM: a list that comes after a
+     * switch lands in the object it started with, which nobody reads any more.
+     */
+    private static final class Kept {
+        final List<Library.Game> games = new ArrayList<>();
+        long gamesAt;
+        String gamesBase;
+        int next;
+    }
+
+    private static volatile Kept kept = new Kept(); // (used on the main thread)
 
     /** Another server or person (Who): the slideshow was the last one's recently played (CL-D4). Main thread. */
-    static void forget() { games.clear(); gamesBase = null; gamesAt = 0; next = 0; }
+    static void forget() { kept = new Kept(); }
     private static boolean loading;
-    private static int next;
 
     private static final Runnable CHECK = new Runnable() {
         @Override public void run() {
@@ -196,7 +206,8 @@ final class IdleScreen {
         Store.Server srv = new Store(a).active();
         final String base = Library.known(srv);
         if (base == null) return; // not connected yet: clock only
-        if (base.equals(gamesBase) && SystemClock.uptimeMillis() - gamesAt < LIST_MS && !games.isEmpty()) { s.start(); return; }
+        final Kept k = kept; // (the list goes into what is kept now: after a switch it lands in the last one's)
+        if (base.equals(k.gamesBase) && SystemClock.uptimeMillis() - k.gamesAt < LIST_MS && !k.games.isEmpty()) { s.start(); return; }
         if (loading) return;
         loading = true;
         Work.NET.execute(() -> {
@@ -213,11 +224,11 @@ final class IdleScreen {
             MAIN.post(() -> {
                 loading = false;
                 if (keep.isEmpty()) return;
-                games.clear();
-                games.addAll(keep);
-                gamesAt = SystemClock.uptimeMillis();
-                gamesBase = base;
-                next = 0;
+                k.games.clear();
+                k.games.addAll(keep);
+                k.gamesAt = SystemClock.uptimeMillis();
+                k.gamesBase = base;
+                k.next = 0;
                 if (shown != null && shown.getTag() == s) s.start();
             });
         });
@@ -249,9 +260,10 @@ final class IdleScreen {
         }
 
         @Override public void run() {
-            if (stopped || games.isEmpty()) return;
-            final Library.Game g = games.get(next++ % games.size());
-            final String base = gamesBase;
+            final Kept k = kept;
+            if (stopped || k.games.isEmpty()) return;
+            final Library.Game g = k.games.get(k.next++ % k.games.size());
+            final String base = k.gamesBase;
             final int w = px(a, 360), h = px(a, 480);
             final android.content.Context app = a.getApplicationContext();
             Work.NET.execute(() -> {
@@ -261,7 +273,7 @@ final class IdleScreen {
                     if (bm == null) {
                         // try the next game; after a whole round with no cover (the server gone, nothing kept), one try
                         // a slide's time until one comes: the TV sits idle for hours, and asked twice a second (WL-D9)
-                        MAIN.postDelayed(this, ++misses >= games.size() ? SLIDE_MS : 500);
+                        MAIN.postDelayed(this, ++misses >= kept.games.size() ? SLIDE_MS : 500); // (the list there is now)
                         return;
                     }
                     misses = 0;
