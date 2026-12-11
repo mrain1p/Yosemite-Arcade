@@ -73,8 +73,8 @@ public final class FirstRunIsOwedOnce {
 
     public static void testAddSomeoneGetsNoneOfTheFirstRun() throws Exception {
         String i = src("InviteActivity.java");
-        T.yes(i.contains("startActivityForResult(FirstRun.tag(this, signInIntent()), REQ_SIGNIN)"), "the invite's account sign-in is the first run's");
-        T.yes(i.contains("startActivityForResult(signInIntent(), REQ_ADD)"), "Add someone's sign-in is never marked");
+        T.yes(i.contains("startActivityForResult(FirstRun.tag(this, signInIntent(i)), REQ_SIGNIN)"), "the invite's account sign-in is the first run's");
+        T.yes(i.contains("startActivityForResult(signInIntent(i), REQ_ADD)"), "Add someone's sign-in is never marked");
         String p = src("Profiles.java");
         int at = p.indexOf("static void startAdding(");
         T.yes(at >= 0 && p.indexOf("FirstRun.done(a)", at) > at && p.indexOf("FirstRun.done(a)", at) < p.indexOf("static void addResult(", at),

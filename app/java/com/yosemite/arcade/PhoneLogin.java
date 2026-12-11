@@ -47,13 +47,14 @@ final class PhoneLogin {
 
     private static final int MAX_ATTEMPTS = 5;
     private static final long LIFETIME_MS = 10 * 60 * 1000;
-    private static final int MAX_CLIENTS = 8;
+    /** Connections at a time: one phone needs two or three; no one address gets them all (Lan.Doors). */
+    private static final int MAX_EACH = 4, MAX_CLIENTS = 12;
 
     private final android.content.Context context;
     private volatile Handler handler;
     private final String secret;
     private final Object signInLock = new Object();
-    private final java.util.concurrent.atomic.AtomicInteger clients = new java.util.concurrent.atomic.AtomicInteger();
+    private final Lan.Doors doors = new Lan.Doors(MAX_EACH, MAX_CLIENTS);
     private ServerSocket server;
     private Thread thread;
     private volatile boolean running;
@@ -147,11 +148,8 @@ final class PhoneLogin {
             if (!Lan.home(s)) { try { s.close(); } catch (Exception ignored) { } continue; } // (not from the home network)
             // Each connection on its own thread: phone browsers open spare connections that
             // never send anything, and one of those must not hold up the real request.
-            if (clients.incrementAndGet() > MAX_CLIENTS) {
-                clients.decrementAndGet();
-                try { s.close(); } catch (Exception ignored) { }
-                continue;
-            }
+            final Lan.Doors.Pass pass = doors.in(s);
+            if (pass == null) { try { s.close(); } catch (Exception ignored) { } continue; }
             Thread t = new Thread(() -> {
                 try (Socket c = s) {
                     c.setSoTimeout(10000);
@@ -162,7 +160,7 @@ final class PhoneLogin {
                     // a request that could not be read (a malformed form): the kind only, the form holds a password
                     DebugLog.add(context, DebugLog.ERROR, "Phone sign-in page: a request could not be read (" + e.getClass().getSimpleName() + ")");
                 } finally {
-                    clients.decrementAndGet();
+                    pass.out();
                 }
             }, "arcade-phone-client");
             t.setDaemon(true);
@@ -172,7 +170,7 @@ final class PhoneLogin {
 
     private void handle(Socket s) throws Exception {
         InputStream in = new BufferedInputStream(s.getInputStream());
-        String head = Lan.readHead(in, 8192);
+        String head = Lan.readHead(s, in, 8192); // (silent for 3 s: dropped)
         if (head == null) return;
         String[] firstLine = head.split("\r\n", 2)[0].split(" ");
         if (firstLine.length < 2) return;

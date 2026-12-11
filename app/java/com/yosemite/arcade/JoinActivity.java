@@ -340,20 +340,21 @@ public class JoinActivity extends TvActivity {
             try { if (server != null) server.close(); } catch (Exception ignored) { }
         }
 
-        private final java.util.concurrent.atomic.AtomicInteger open = new java.util.concurrent.atomic.AtomicInteger();
+        /** One phone needs two or three connections; no one address gets them all. */
+        private final Lan.Doors doors = new Lan.Doors(4, 12);
 
         private void loop() {
             while (running) {
                 try {
                     final Socket s = server.accept();
                     if (!Lan.home(s)) { try { s.close(); } catch (Exception ignored) { } continue; } // (not from the home network)
-                    if (open.get() >= 8) { try { s.close(); } catch (Exception ignored) { } continue; } // one phone needs two or three
-                    open.incrementAndGet();
+                    final Lan.Doors.Pass pass = doors.in(s);
+                    if (pass == null) { try { s.close(); } catch (Exception ignored) { } continue; }
                     // a thread each: phone browsers open spare connections that say nothing for a while,
                     // and one at a time made the real request wait behind them
                     new Thread(() -> {
                         try (Socket c = s) { c.setSoTimeout(10000); handle(c); } catch (Exception ignored) { }
-                        finally { open.decrementAndGet(); }
+                        finally { pass.out(); }
                     }, "arcade-join-page").start();
                 } catch (Exception closed) {
                     if (!running) break;
@@ -365,7 +366,7 @@ public class JoinActivity extends TvActivity {
         private void handle(Socket s) throws Exception {
             InputStream in = new BufferedInputStream(s.getInputStream());
             OutputStream out = s.getOutputStream();
-            String head = Lan.readHead(in, 8192);
+            String head = Lan.readHead(s, in, 8192); // (silent for 3 s: dropped)
             if (head == null) { reply(out, 404, "text/plain", "Not found"); return; }
             String first = head.split("\r\n", 2)[0];
             String[] parts = first.split(" ");

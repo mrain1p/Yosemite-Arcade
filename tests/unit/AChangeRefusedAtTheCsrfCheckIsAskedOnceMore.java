@@ -32,9 +32,12 @@ public final class AChangeRefusedAtTheCsrfCheckIsAskedOnceMore {
     }
 
     private static void ours(String base) throws Exception {
-        java.lang.reflect.Field f = Auth.class.getDeclaredField("local");
+        // (Auth keeps the server in use as one value: token, id, home, away, reached)
+        java.lang.reflect.Field f = Auth.class.getDeclaredField("active");
         f.setAccessible(true);
-        f.set(null, base == null ? null : Romm.origin(base));
+        java.lang.reflect.Constructor<?> k = f.getType().getDeclaredConstructors()[0];
+        k.setAccessible(true);
+        f.set(null, k.newInstance(null, null, base == null ? null : Romm.origin(base), null, null));
     }
 
     public static void testNoCsrfCookieGetsOneAndTheChangeGoesThrough() throws Exception {

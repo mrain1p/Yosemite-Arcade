@@ -701,7 +701,19 @@
     var TOO_BIG_32 = { mupen64plus_next: 'N64', parallel_n64: 'N64' };
     var tooBig = function () { return cfg.wasm32 && TOO_BIG_32[window.EJS_core]; };
     var refuse = function () {
-      try { ArcadeTV.postMessage('toobig:' + TOO_BIG_32[window.EJS_core] + ':' + location.pathname); } catch (e) { }
+      var system = TOO_BIG_32[window.EJS_core], player = location.pathname;
+      if (typeof ArcadeTV !== 'undefined') {
+        try { ArcadeTV.postMessage('toobig:' + system + ':' + player); return; } catch (e) { }
+      }
+      /* No bridge to the shell (the controller bridge is off, or this web view is too old for it): nobody can offer
+         the stream, and the loader is held back, so RomM's player would load for ever. Say so in the event log and go
+         back to the game's own page. */
+      console.log('[arcade] ' + system + " can't run in this browser (32-bit) and the controller bridge is off: back to the game's page");
+      var m = player.match(/^(\/rom\/\d+)\//);
+      setTimeout(function () {
+        if (location.pathname !== player) return; // left meanwhile
+        if (m) go(m[1], true); else history.back();
+      }, 0);
     };
     var hold = function (insert, parent, args) {
       var page = location.pathname, waited = 0, t = setInterval(function () {

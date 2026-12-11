@@ -40,7 +40,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
    `versionName`) and `BuildInfo.VERSION`. A `versionCode` is never reused. `tests/version.ps1` checks it on commit.
 6. **The signing key never changes.** A different key means every installed copy must be uninstalled.
 7. **No network on the main thread,** and anything that writes to a socket from several places goes through
-   one sender thread (`PhoneHub`, `SelkiesSocket`). Nor files listed or deleted (`MainActivity.keepCores`: `Work.DISK`),
+   one sender thread (`SelkiesSocket`) or one writer per phone with a short queue (`PhoneHub`: a phone that stops reading is closed, the others never wait). Nor files listed or deleted (`MainActivity.keepCores`: `Work.DISK`),
    nor a camera's encoder polled (`CameraSend` takes its pictures by the encoder's own callback).
 8. **A save is never thrown away by a retry.** A save-and-exit that got no answer or a server error (5xx) is
    asked again; it is never followed by a release. Only a real refusal (4xx), or RomM saying it saved but did

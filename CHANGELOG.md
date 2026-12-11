@@ -2,6 +2,22 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.77 (2026-12-11)
+
+**A button you hold stays held through a reconnect.** If the stream reconnected while your thumb was down on the on-screen controller, the game let go of the button until you lifted and pressed again. The controller now says again what you are holding.
+
+**"Can I join?" always gets an answer.** With the app open on two of your devices and no game running, each left the answer to the other and the asker heard nothing. One of them now says you're not in a game.
+
+**"Resume" means there is something to resume.** Home and a console's list said Resume for a streamed game that only had saves from the in-browser player, then started from the title screen. They now say Play, like the game's own page.
+
+**An address that forwards somewhere else is named, not followed.** Adding a server or opening an invite whose address forwards to another host now says "This address forwards to ... Add that address instead", so a password or an invite never goes to a host you didn't see.
+
+**Add someone, then Back.** On a server that signs in on RomM's website, backing out without signing in left nobody signed in. The last person is put back.
+
+**Phones as controllers hold up better.** A phone that stops listening can no longer hold up the others, and a device that connects and says nothing is dropped after three seconds.
+
+**Smaller things.** A second invite opened while the first one's question was still on screen can't mix the two. A game too big for a 32-bit TV in RomM's own player goes back to the game's page instead of loading for ever.
+
 ## 0.27.76 (2026-12-10)
 
 **The Switch controller is back the way it was.** The touch pad and Touch button added to it in 0.27.64 pushed the D-pad and right stick out of place. They're gone and every button is where it was before. On a phone showing the game, the bar's **Touch** still lets you touch a Switch game's screen with your finger.

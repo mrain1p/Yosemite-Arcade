@@ -219,6 +219,11 @@ final class LibraryFeed {
         Detail d = detail(base, id);
         if (d == null) return null;
         boolean state = d.states != null && d.states.length() > 0;
+        // a streamed game starts as a stream: only a state RomM offers a stream counts, as on its page (one made in
+        // the in-browser player started the stream from the title screen under "Resume"). One more ask, only for a
+        // game with states, once (kept in RESUMES)
+        if (state && d.game != null && Library.streamed(base).contains(d.game.platform))
+            state = !GameData.streamStates(base, id, d.states).isEmpty();
         // (one bare save alone may be the core's empty one: read like the archives)
         boolean bare = SaveArchives.anyChangedBare(d.saves), archives = SaveArchives.anyArchive(d.saves) || SaveArchives.anyBare(d.saves);
         SaveArchives.Overview read = null;

@@ -385,13 +385,20 @@ final class Profiles {
         become(a, s, null, was, null, () -> { });
     }
 
+    /**
+     * "Add someone" goes on in RomM's own website (a server that signs in there): nobody is signed in meanwhile.
+     * Whoever signs in there becomes the profile when the library loads (sync); left with Back, the library puts the
+     * person it started from back (finishAdding, which waited for this).
+     */
+    static void addOnWebsite() { adding = null; }
+
     private static String addingFrom(Context c, String serverId) {
         try { return new JSONObject(p(c).getString(key(serverId), "{}")).optString("addingFrom", null); }
         catch (Exception e) { return null; }
     }
 
     /**
-     * At the app's start: an "Add someone" that never finished (the process ended during it, or the server's own
+     * At the app's start, and when the library comes to the front: an "Add someone" that never finished (the process ended during it, or the server's own
      * website sign-in was left with Back) left nobody active and nobody signed in. The person it started from comes
      * back, signed in as they were kept (SI-D5). Nothing happens once anyone signed in (sync wrote them active).
      */

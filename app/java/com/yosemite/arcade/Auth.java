@@ -25,10 +25,34 @@ final class Auth {
 
     private Auth() { }
 
-    private static volatile String token, serverId, local, remote, reached;
+    /**
+     * The server in use as Auth sends for it: its token with its own origins, one value that never changes. It is
+     * swapped whole (one write), and a decision reads it once: a new server's token is never paired with the last
+     * server's addresses.
+     */
+    private static final class Active {
+        final String token, serverId, local, remote, reached;
+
+        Active(String token, String serverId, String local, String remote, String reached) {
+            this.token = token;
+            this.serverId = serverId;
+            this.local = local;
+            this.remote = remote;
+            this.reached = reached;
+        }
+
+        boolean ours(String url) {
+            String k = Romm.origin(url);
+            return k != null && (k.equals(local) || k.equals(remote) || k.equals(reached));
+        }
+    }
+
+    private static volatile Active active = new Active(null, null, null, null, null);
+    /** load and reached write under it (one works from what the other wrote); reading takes no lock. */
+    private static final Object ACTIVE = new Object();
 
     /** The server in use (its id), as last loaded; null before any. */
-    static String serverId() { return serverId; }
+    static String serverId() { return active.serverId; }
     /** The address Library last reached a server on, when it differs from the stored ones only by scheme or port. */
     private static volatile String reachedServer, reachedAt;
     private static volatile Context app;
@@ -37,12 +61,12 @@ final class Auth {
     static void load(Context c) {
         app = c.getApplicationContext();
         Store store = new Store(c);
-        Store.Server s = store.active();
-        token = s == null ? null : store.token(s.id);
-        serverId = s == null ? null : s.id;
-        local = s == null ? null : Romm.origin(s.local);
-        remote = s == null ? null : Romm.origin(s.remote);
-        reached = s != null && s.id.equals(reachedServer) ? reachedAt : null;
+        synchronized (ACTIVE) {
+            Store.Server s = store.active();
+            active = s == null ? new Active(null, null, null, null, null)
+                    : new Active(store.token(s.id), s.id, Romm.origin(s.local), Romm.origin(s.remote),
+                            s.id.equals(reachedServer) ? reachedAt : null);
+        }
     }
 
     /**
@@ -52,9 +76,12 @@ final class Auth {
     static void reached(Store.Server s, String origin) {
         if (s == null) return;
         String k = redirected(origin, s.local, s.remote);
-        reachedServer = s.id;
-        reachedAt = k;
-        if (s.id.equals(serverId)) reached = k;
+        synchronized (ACTIVE) {
+            reachedServer = s.id;
+            reachedAt = k;
+            Active w = active;
+            if (s.id.equals(w.serverId)) active = new Active(w.token, w.serverId, w.local, w.remote, k);
+        }
     }
 
     /** The origin reached, when it is the same host as one of the server's addresses but not that address itself; else null. */
@@ -73,15 +100,12 @@ final class Auth {
     }
 
     /** True when url is one of the active server's own addresses (where its sign-in may go). */
-    static boolean ours(String url) {
-        String k = Romm.origin(url);
-        return k != null && (k.equals(local) || k.equals(remote) || k.equals(reached));
-    }
+    static boolean ours(String url) { return active.ours(url); }
 
     /** The token to send to url, or null (none, or not this server's address). */
     private static String bearer(String url) {
-        String t = token;
-        return t != null && !t.isEmpty() && ours(url) ? t : null;
+        Active w = active; // (read once: the token and the addresses it is checked against are one server's)
+        return w.token != null && !w.token.isEmpty() && w.ours(url) ? w.token : null;
     }
 
     /**

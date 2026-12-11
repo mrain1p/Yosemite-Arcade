@@ -24,11 +24,14 @@ public final class ANetworkSearchListsOnlyWhatAnsweredThere {
         }
     }
 
-    public static void testATypedAddressStillFollowsIt() throws Exception {
+    public static void testATypedAddressNamesTheOtherHostAndStaysOffIt() throws Exception {
         try (Web other = new Web(x -> Web.send(x, 404, "text/plain", "no".getBytes("UTF-8")));
              Web here = new Web(sendsTo(other))) {
-            Romm.probe(here.base, 2000);
-            T.eq(1, other.asked.size(), "the sign-in's probe goes where it is sent");
+            Romm.Probe p = Romm.probe(here.base, 2000);
+            T.no(p.isRomm, "not taken as RomM here");
+            T.eq(0, other.asked.size(), "the other host is never asked: a password or an invite would follow");
+            T.yes(p.movedTo != null && p.movedTo.startsWith("localhost"), "the other host is named, so the screen can say it");
+            T.yes(p.error != null && p.error.contains("Add that address instead"), "and the player is told what to do");
         }
     }
 

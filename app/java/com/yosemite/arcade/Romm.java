@@ -27,6 +27,7 @@ final class Romm {
         boolean passwordLogin = true;
         boolean oidc;
         String error;           // plain-language reason when not usable
+        String movedTo;         // the other host the address forwards to (never followed, never the base), else null
     }
 
     private Romm() { }
@@ -111,7 +112,11 @@ final class Romm {
         return best;
     }
 
-    /** One heartbeat request against a base URL. */
+    /**
+     * One heartbeat request against a base URL. A redirect is followed only on the same host (http -> https, another
+     * path): an address that forwards to another host is not RomM here (movedTo names it), so a password, an invite
+     * or a new account never goes to a host the player didn't see.
+     */
     static Probe probe(String base, int timeoutMs) {
         return probe(base, timeoutMs, false);
     }
@@ -149,6 +154,19 @@ final class Romm {
                     if (scan && !probedHost.equalsIgnoreCase(next.getHost())) { // sent off the probed address: not RomM here
                         p.reachable = true;
                         p.error = "Found a web server there, but it isn't RomM.";
+                        return p;
+                    }
+                    if (!probedHost.equalsIgnoreCase(next.getHost())) { // forwards to another host: the player names it, or it isn't used
+                        p.reachable = true;
+                        p.movedTo = next.getHost() == null || next.getHost().isEmpty() ? null
+                                : next.getHost().toLowerCase(Locale.US) + (next.getPort() > 0 ? ":" + next.getPort() : "");
+                        p.error = p.movedTo == null ? "Found a web server there, but it isn't RomM."
+                                : "This address forwards to " + p.movedTo + ". Add that address instead.";
+                        return p;
+                    }
+                    if (!scan && "https".equalsIgnoreCase(url.getProtocol()) && !"https".equalsIgnoreCase(next.getProtocol())) {
+                        p.reachable = true; // (an https address is never swapped for a plain http one)
+                        p.error = "This https address forwards to plain http, which isn't followed.";
                         return p;
                     }
                     String path = next.getPath();

@@ -65,17 +65,7 @@ final class GameData {
         String slug = r.optString("platform_slug");
         d.streamed = streamedSet.contains(slug);
         if (d.streamed) {
-            StreamSession ss = new StreamSession(b, romId);
-            int[] ids = ss.resumableStates();
-            if (ids == null) ids = new int[0]; // (the page shows what it could read; the start asks, StreamActivity.prepare)
-            Set<Integer> ok = new HashSet<>();
-            for (int id : ids) ok.add(id);
-            JSONArray all = r.optJSONArray("user_states");
-            if (all != null) for (int i = 0; i < all.length(); i++) {
-                JSONObject st = all.optJSONObject(i);
-                if (st != null && ok.contains(st.optInt("id"))) d.states.add(st);
-            }
-            java.util.Collections.sort(d.states, (x, y) -> Long.compare(when(y), when(x)));
+            d.states.addAll(streamStates(b, romId, r.optJSONArray("user_states")));
             JSONObject c = container(b, slug);
             if (c != null) {
                 d.configRead = true;
@@ -95,6 +85,26 @@ final class GameData {
         }
         if (withSimilar) { String su = b + "/api/roms/" + romId + "/similar?limit=24"; d.similar.addAll(parseList(Library.get(su), su, romId, 24)); }
         return d;
+    }
+
+    /**
+     * Of a streamed game's save states (RomM's user_states), the ones RomM offers a stream to start from, newest
+     * first: a state the in-browser player made is not among them. The one fact behind "a save state to continue"
+     * on the game's page and in the lists (LibraryFeed.resumes). Blocking; asks nothing with no state at all.
+     */
+    static List<JSONObject> streamStates(String base, int romId, JSONArray all) {
+        List<JSONObject> out = new ArrayList<>();
+        if (all == null || all.length() == 0) return out;
+        int[] ids = new StreamSession(base, romId).resumableStates();
+        if (ids == null) ids = new int[0]; // (what could be read; the start asks again, StreamActivity.prepare)
+        Set<Integer> ok = new HashSet<>();
+        for (int id : ids) ok.add(id);
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject st = all.optJSONObject(i);
+            if (st != null && ok.contains(st.optInt("id"))) out.add(st);
+        }
+        java.util.Collections.sort(out, (x, y) -> Long.compare(when(y), when(x)));
+        return out;
     }
 
     // the stream config (labels, capabilities) changes only when the server's admin edits it: asked once a few minutes

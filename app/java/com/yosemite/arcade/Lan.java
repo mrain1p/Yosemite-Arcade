@@ -127,10 +127,81 @@ final class Lan {
         return sb.toString();
     }
 
+    /** How long a new connection may stay silent before its first byte (readHead with the socket). */
+    static final int FIRST_BYTE_MS = 3000;
+
+    /**
+     * How many connections one of those pages takes at a time: so many from one address, so many in all. Counted
+     * before anything is read, so a device that opens connections and says nothing takes only its own share and
+     * the other phones still get in.
+     */
+    static final class Doors {
+        private final int each, all;
+        private final java.util.HashMap<String, Integer> byAddress = new java.util.HashMap<>();
+        private int open;
+
+        Doors(int each, int all) {
+            this.each = each;
+            this.all = all;
+        }
+
+        /** One connection let in: handed back with out(), once (a second out() does nothing). */
+        final class Pass {
+            private final String from;
+            private boolean left;
+            private Pass(String from) { this.from = from; }
+
+            void out() {
+                synchronized (Doors.this) {
+                    if (left) return;
+                    left = true;
+                    open--;
+                    Integer n = byAddress.get(from);
+                    if (n == null || n <= 1) byAddress.remove(from);
+                    else byAddress.put(from, n - 1);
+                }
+            }
+        }
+
+        /** A place for this connection, or null when its address or the page has its fill (the caller closes it). */
+        Pass in(java.net.Socket s) {
+            InetAddress a = s == null ? null : s.getInetAddress();
+            return in(a == null ? "" : a.getHostAddress());
+        }
+
+        synchronized Pass in(String from) {
+            Integer n = byAddress.get(from);
+            int mine = n == null ? 0 : n;
+            if (mine >= each || open >= all) return null;
+            byAddress.put(from, mine + 1);
+            open++;
+            return new Pass(from);
+        }
+    }
+
+    /**
+     * The same, for a connection just taken: its first byte must come within FIRST_BYTE_MS (else a
+     * SocketTimeoutException), so a connection that says nothing is dropped quickly. A browser's spare connection
+     * that stays silent goes the same way; the browser opens another when it needs one.
+     */
+    static String readHead(java.net.Socket s, java.io.InputStream in, int max) throws java.io.IOException {
+        int was = s.getSoTimeout();
+        s.setSoTimeout(FIRST_BYTE_MS);
+        int first = in.read();
+        s.setSoTimeout(was);
+        return first < 0 ? "" : readHead(first, in, max);
+    }
+
     /** The request line and headers, up to the empty line. Null when they're longer than max bytes. */
     static String readHead(java.io.InputStream in, int max) throws java.io.IOException {
+        int first = in.read();
+        return first < 0 ? "" : readHead(first, in, max);
+    }
+
+    private static String readHead(int first, java.io.InputStream in, int max) throws java.io.IOException {
         StringBuilder sb = new StringBuilder();
-        int c, last4 = 0;
+        sb.append((char) first);
+        int c, last4 = first;
         // one deadline for the whole head: a client that sends a byte now and then can't hold the connection open
         long until = System.nanoTime() + 8_000_000_000L;
         while ((c = in.read()) >= 0) {
