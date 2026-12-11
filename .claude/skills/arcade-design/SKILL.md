@@ -8,6 +8,8 @@ description: Yosemite Arcade's design system for native screens — surfaces, co
 The approved spec is the design canvas; its link and local copies (boards, 1920-wide renders, the generator)
 are listed in `.claude/OPERATOR.local.md` and live under `design/redesign/`. Every board was approved.
 Code home: `Look` (tokens), `LibraryUi`, `Ui`, `Dlg`, `Toasts`, `SettingsKit`.
+`docs/layout.md` before changing a size, a margin, a grid, a screen that turns, or a phone's game screen: the
+rules of `Look`, `Device`, `Hands` and `GameLayout` in full.
 
 ## Building from the canvas
 

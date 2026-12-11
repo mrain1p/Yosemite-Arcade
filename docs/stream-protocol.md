@@ -232,8 +232,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
   (`null` first would be the way). The slots belong to the controller's token: they outlive its stream socket
   (the next `AUTH_SUCCESS` says `"slot":[1,2]`) and its room socket (a viewer's slots go when its room socket closes;
   the controller's stay). When it holds several, a slot added or given back doesn't touch the pads on the others
-  (seat log: `slot change: 1 -> [1,2]` leaves pad 0 associated). When to ask and give back: `docs/architecture.md`,
-  `StreamInput`. Proven on seat 2 without the app, 2026-12-10: both pads moved in `sdl_watch.py`, no `DENIED` until
+  (seat log: `slot change: 1 -> [1,2]` leaves pad 0 associated). When to ask and give back: `docs/streaming.md`,
+  "Seats and input". Proven on seat 2 without the app, 2026-12-10: both pads moved in `sdl_watch.py`, no `DENIED` until
   a press on the released slot; then in the app on the TV and the phone emulator: one `connected (token` per
   device, `1 -> [1,2]`, three pads on one connection, `[1,2] -> 1` 30 s after a player left, a guest seated as player 3.
   The phone page and `PadSeat` (other devices) still take seats of their own.
@@ -247,7 +247,7 @@ RomM never lets an account join its own session. Testing a join needs a second a
   A guest's slots are its room membership's: the server frees all of them when its room socket closes (`room.py`
   disconnect: "<name> disconnected and was unassigned from Gamepads 2 and 3"), so a guest who leaves holds nothing and a
   room reconnect comes back with no seat (the host seats it again, then its extra player asks again). When to ask and
-  give back: `docs/architecture.md`, `StreamInput`.
+  give back: `docs/streaming.md`, "Seats and input".
 - The remote's fallback pad: while no controller, phone or finger pad plays on a TV, its remote's first game key
   announces a plain pad (`js,c,0` named "Gamepad", lazily) on the TV's own seat. The moment someone there drives
   player 1 (with a seat list: anyone there; with every index ours: a player on slot 0), or a guest holds player 1, it

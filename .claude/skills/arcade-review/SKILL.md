@@ -12,7 +12,8 @@ with a reason, deferred), so a decision is made once.
 
 ## 1. Code review by area
 
-One reviewer per area, in parallel, each told to read the area's files and `docs/architecture.md`, and to
+One reviewer per area, in parallel, each told to read the area's files, `docs/architecture.md` and the area doc
+it points to (`docs/layout.md`, `docs/streaming.md`, `docs/people.md`), and to
 report only defects with a concrete failure (input or state → wrong result). Give reviewers the code, never an
 earlier pass's conclusions: an anchored reviewer confirms what it was told. Then **check every finding
 yourself against the code** before it reaches the list; an unchecked finding is a rumour. A new file that fits
@@ -20,7 +21,7 @@ no row joins the nearest one; add a row when an area grows (`ls app/java/com/yos
 
 | Area | Files |
 |---|---|
-| Streaming | `StreamActivity`, `StreamSession`, `SelkiesSocket`, `VideoPipe`, `FrameShow`, `AudioEngine`, `StreamInput`, `OwnSlots`, `StreamScreens`, `PlayMenu`, `app/jni` |
+| Streaming | `StreamActivity`, `StreamStart`, `StreamSession`, `SelkiesSocket`, `VideoPipe`, `FrameShow`, `AudioEngine`, `StreamInput`, `OwnSlots`, `StreamScreens`, `PlayMenu`, `app/jni` |
 | Stats and saves | `StreamStats`, `StatsVerdict`, `SaveArchives`, `SavePicture*`, `StreamSavePicture`, `PlaySessions` |
 | Phone game screen and controllers | `StreamTouchPad`, `TouchFace`, `GameLayout`, `PadActivity`, `PadLink`, `PadLan`, `assets/touchpad.html`, `assets/pad_touch.js`, `assets/pad_*.json` |
 | Cameras and calls | `Camera*` (`CameraPlace`, `CameraSend`, `CameraState`), `PartyCall`, `assets/call.html` |

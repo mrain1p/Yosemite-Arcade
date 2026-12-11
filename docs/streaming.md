@@ -1,0 +1,189 @@
+# The stream player: a game's life, its picture, seats and its end
+
+How the native player's classes work together: the contracts that cross classes, with the measurements and past
+faults that explain them. Read the part you are about to change before touching `StreamActivity` or anything it
+wires. The map of the classes is in `docs/architecture.md`; what goes over the wire is in
+`docs/stream-protocol.md`; a class's own header says how it behaves. Tests named here are in `tests/unit/`.
+
+## Starting: a console that is busy
+
+- `Lockout`: your own game still running on a console: the busy screen's choices, saves and quits under way, and
+  ends just over (`over`, `recent`, `transitional`) that a new claim waits out. A device that goes back into a game,
+  or saves and quits it, tells my other devices privately (`game-moved`, `game-ended`); only the screen holding that
+  very claim, never a guest, heeds it (`aboutMyGame`).
+- `StreamSpotWait`: a "busy" answer for a game that isn't ours is "No free spot right now", with what holds the
+  consoles as far as RomM said (`ClaimAnswer.holders`: the game the 409 names, who RomM's activity says streams it and
+  the console's other streamed games; never someone hidden; nothing when the 409 names no game); the wait claims
+  nothing meanwhile, and a spot got after it stopped is given straight back (`StreamSpotWait.came`). Check:
+  `NoFreeSpotNamesOnlyWhatRommSaysHoldsTheConsoles`.
+
+## How a game comes to be over
+
+- `GameEnd` (plain Java, one state): how a game came to be over. Whichever way comes first (the host's frame,
+  `game-over`, `session_ended`, a 404, a drop asked about, `game-ended`) moves it once; later ways only add what
+  they know; the one end that waits a moment for its word is kept there too (`waitWith`, `takeWaiting`).
+  `StreamGameOver` (one per game screen) acts on it: the hangout's `game-over`, `game-moved` and `game-ended`, a
+  heartbeat's 404 (`own`), the ask after a drop (`ask`), the host's word to the room (`word`), and your own game's
+  emulator stopped on the seat (`stopped`: `EmulatorStop`, plain Java, judges it from the picture: nothing at all, no
+  frame and no sound, with the connection up, while a still picture of a running game keeps sending copies; the console
+  is freed without a save state and the problem page says "The game stopped"). Its waits are its constants (`HOST_WORD_MS`, `OWN_WORD_MS`, `ASK_ANSWER_MS`, `ASK_EVERY_MS`); a fault
+  that ends a running game is saved and quit like any end (`problemPage`). An end counts (`End.over`: `game-ended`
+  sent, `Lockout.over` kept) only when RomM answered it, or answered 404 and its status calls the game over too;
+  otherwise the game is left running (`End.held`).
+- The end of a game others were in: the host tells the room before it quits (`RoomLink.sayEnding`, frame `0x54`)
+  and the hangout's `game-over`. A guest leaves on either, on the room's `session_ended`, or when RomM and the seat,
+  asked after a drop, say the game is over (`HostCheck`, plain Java; `StreamGameOver.ask`). "<host> ended the
+  game" only on the host's app's own word, else "The game has ended"; a guest has nothing to save. Then `PlayedWith`
+  (plain Java) decides the card: who played (People who held a seat, never a phone by this TV: `StreamParty.met`,
+  `RoomLink.seatedNow`, `PlayedWith.seated`), "Stay together" (`stayHow`, `inviteToTake`), "Join the party",
+  "Message ...". In the party's own game nobody gets one. A corner card on a TV, a sheet upright
+  (`Dlg.Builder.setCorner`), over the game's art (`StreamScreens.Launch.backdrop`).
+- `IdleWatch` (plain Java): "Are you still playing?" after `Store.stillPlayingMinutes` with no input
+  (`StreamInput.usedAt`, `IdleWatch.played`), only for the host's game, in front, with nobody else in it;
+  `StreamActivity.stillPlaying` saves and quits it; the next screen says so in a dialog
+  (`PartyService.gameClosedIdle`).
+
+## Saves, and the game's last picture
+
+- `SaveArchives` and `SaveVersions` (plain Java): which in-game save is really different. Archives by their game
+  files, a RetroArch game's bare `.srm` saves by RomM's `content_hash`, one newest-first list
+  (`SaveVersions.written`); the start screen's in-game save card is its first. Tidy up never takes what RomM
+  restores next for any of the game's emulators (`SaveArchives.restoredEach`), and a core's first empty save is no
+  save (`SaveVersions.blank`).
+- The start button's words (`GameData`): it says Resume only with a save state or in-game save to continue
+  (`GameData.resumes`), and "pick where to start" only when the start screen will offer a newer in-game save
+  (`offeredSave`, `playWordsAgain`); Home and a console's Resume say the same (`LibraryFeed.resumes`).
+- The game's last picture for its in-game save. RomM gives an archive or a bare save no picture, so the host keeps
+  the game's picture while it shows (`FrameGrab`: a PixelCopy of the game's own part, a DS's upper screen; a device
+  whose decoder output can't be read drops what it had, `FrameGrab.Kept`). Once the end ended the game on RomM,
+  `SavePictureUpload` (a thread that outlives the screen) puts it on the save the game filed (`PUT /api/saves/{id}`)
+  only as `SavePicture` (plain Java) decides: mine, this game's, filed after the claim
+  (`SavePictureUpload.claimed`), no picture yet, and different from every save it may have started with
+  (`SaveArchives.card`, `SavePicture.same`). Never a guest's, never over a picture. The same job tells an open game
+  page when RomM has filed what the end saved (`SavePictureUpload.Listener`). Tidy up keeps the copy holding the
+  picture (`SaveVersions.picturedCopy`); a bare save starts the game with it only where the console takes a picked
+  save (`supports_save_picker`).
+
+## One connection at a time
+
+- `SelkiesSocket`: the websocket client; where each connection goes is `WsRoute`'s (plain Java). A socket ends once
+  (`SelkiesSocket.ended`). **One connection at a time:** a connection is closed when it is replaced, and its owner
+  hears only the current one (`StreamActivity.current`, `SeatLink`); a new `StreamInput` closes the old one first
+  (`StreamInput.close`) and takes over its seat map, last player numbers and slot books (`StreamInput.takeOver`), so
+  each player here keeps the seat it played on through a reconnect (a fresh map swapped two players' characters); until
+  the new connection names its seats the map stays as it was. With no network (`Reach.offline`) the stream's tries wait for it.
+
+## Video
+
+- Video: `FrameAck` (plain Java, the host's frame acks in the web client's four fields, `StreamActivity.ackTick`),
+  `VideoPipe` (what each frame is and the pacing, on the network thread), `FrameFeed` (plain Java, frames waiting
+  for the decoder), `VideoDecoder` (the decoder and its two threads), `FrameShow`, `VideoStats` (lock order: decoder,
+  then feed or pace), `Decoders` (the decoder for the codec a keyframe names), `FrameRate`, `QueueWait`, `StartRate`
+  (plain Java each; the rate a game opens at and reached is `StreamStats.openRate` / `rate`). A decoder that falls behind never makes the player call frames lost at once: `DecodeGate`
+  (plain Java; `DecoderHold`) lets a frame go only after a backlog has stood a while, never a keyframe;
+  `DecodePace` (plain Java) has the host ask for fewer frames (`DECODE_PACE`) while it stays behind and takes it
+  off while it decodes nothing (`StreamActivity.restPace`), since it caps everyone's picture; a pace is decided and
+  sent in one step (`VideoPipe.paceSay`). A `LOST_FRAME` or a keyframe acts on the encoder every viewer shares, so
+  they are kept for real losses. A new picture size tells the screen (`Listener.onSize`).
+  **How a decoded frame reaches the screen** (`FrameShow`): the screen takes a frame at a cut-off once per refresh, and
+  of two handed over before the same cut-off it shows only the newer (Android reports the other neither shown nor
+  dropped). Smooth hands over one frame per refresh from a line of at most two (about 20 ms). Lowest delay hands each
+  over the moment it is decoded, with one exception (`FrameHold`, plain Java): the second of two that came for the same
+  refresh waits until just after the first one's cut-off and is shown one refresh later instead of being lost. Never
+  more than one waits, never longer than that refresh (a newer frame takes its place; the waiting one counts as
+  dropped). A frame alone at its refresh never waits, so nothing is added while frames come evenly. A held frame can
+  make the next even one meet it, and so on: that line is kept only while arrivals still bunch (one within 250 ms),
+  then the next frame goes at once and the screen lets the held one go (counted). The cut-off is the screen's own
+  word: Android 13's frame-timeline deadline, before that the display's presentation deadline and app vsync offset,
+  taken 1.5 ms later than said (judged late it costs a short wait, judged early nothing is gained or lost); a device
+  that says neither holds nothing. The Detailed stats say `lowest delay, N held`; the end line says what was held and
+  let go. Measured on the Streamer (2026-12-10, Wi-Fi): frames came in pairs 28 ms then 5 ms apart for seconds at a
+  time and Lowest delay showed 30 of 60.
+
+## Seats and input
+
+- **The TV remote is never a player.** It works menus and holds no seat; no screen lists or counts it. With
+  nobody here a TV's game screen says so with the phone code (`StreamActivity.nobodyNote`, `PageNotes.nobody`,
+  `Overlays.nobodyCard`; aside while a corner card is up, `PlayingWatch.cardsOn` / `Corner`). A phone's own touch
+  controls are a player.
+- `StreamInput`: controllers and phones to stream gamepad messages; packs local players onto free seats; a player
+  keeps its seat while it plays. The TV remote is never a player; it moves the TV's own seat only until someone here
+  drives player 1 (`remoteKey`, `p1Taken`, `dropFallback`).
+  **One connection per device, however many play there.** A second controller or phone on the host's TV plays on the
+  TV's own stream connection: the host's room gives that connection one more gamepad slot (`assign_slot` with our own
+  publicId, `RoomLink.claimOwn`; the lowest slot nobody in the room holds, one ask at a time) and the stream socket's
+  `ROLE_UPDATE` names the new list; a slot no player here has used for 30 s goes back (`release_slot`,
+  `RoomLink.releaseOwn`), one kept while nobody plays here (the TV's own seat). **The TV's own seat is never a guest's
+  elsewhere** (`RoomLink.guestSlot`: a guest gets the next free slot besides the controller line's, even while
+  nobody plays at the TV); only a phone by this TV (it scanned this TV's code, `scannedHere`: it plays on this screen)
+  may take it. A host left with no seat and nobody here (that phone left) asks for its own again as soon as nobody in
+  the room holds player 1 (`StreamInput.OWN_SEAT`). Until 2026-12-10 a guest elsewhere was given the TV's player 1 and
+  the TV never got a seat back. The books are `OwnSlots`' (plain Java);
+  `StreamInput.OwnRoom` is the hook, the host's only (a guest's slots are the host's to give). The slots belong to the
+  host's token, so they outlive a reconnect and the app (the next `AUTH_SUCCESS` names them; unused ones go back 30 s
+  later). `assign_slot` adds on this server, so it is only ever sent for a free slot; nothing moves a player by it.
+  A player whose slot went (ROLE_UPDATE without it) sends nothing there (the server let that pad go) and asks again.
+  **A guest's device too, through the host.** Only the host (the room's controller) may give or take a slot, so a
+  guest's TV or phone with more players than seats asks it over the room (`FRAME_SEAT`, `RoomLink.askSeat`; the same
+  `OwnSlots` books, `StreamInput.OwnRoom.asksHost`), and only once it holds a seat: its first is `RoomLink.seatGuests`'
+  doing, as before. The host (`RoomLink.seatAsk`, books in `GuestSeats`, plain Java) knows who asked by the media id
+  the server stamped, gives the lowest free slot the game reads (`GameFacts.maxPlayers`; none past it) with
+  `assign_slot` and that guest's publicId, one ask one slot, or answers "none" to that guest alone; the guest's
+  `ROLE_UPDATE` names the longer list. A slot the guest's players left 30 s ago goes back the same way (`giveBack`; the
+  host sends `release_slot` only for a spare slot that guest holds, never its last). The host never takes a guest's
+  slot on its own: only when the guest leaves (the server frees a member's slots when its room socket closes;
+  `seatGuests` unseats one offline for 20 s). Its own give-backs (`OwnSlots`, a reconnect, a restart) only ever count
+  the slots of its own connection. A host that never answers (an older app, RomM's web player) leaves the extra
+  player waiting: three asks, then one a minute (`OwnSlots.TRIES`), and the event log says why. Every reader of a
+  room `slot` reads a list (`RoomLink.slotsOf`): a guest with two seats is two players in the people lists
+  ("Sam · player 2", "Sam · player 3"; `RoomLink.people`), "players 2 and 3" in its join line and its own game menu.
+  Phones as controllers (`PadSeat`) and the https phone page keep connections of their own: they are other devices.
+- Home (button 16) is on no touch face: each bar has Menu instead, which opens that TV's game menu
+  (`StreamActivity.homePressed`, room frame `0x52`). It never goes to the seat as Guide
+  (`StreamInput.externalInput` drops it). A real controller's Home is not touched by this.
+
+## Mic, camera and voices
+
+- `StreamParty` (phones, room, invites, adding players; `Ui.share` for a code on a phone), `RoomLink` (the stream
+  room: who is here, chat, seating guests; never itself among the others, `isMe`; the stream server's own lines are
+  never chat, `fromServer`), `RoomMedia` (others' voices and cameras, decoded off the room socket's reader; a tile's
+  decoder made on a thread of its own and made again if it failed, `TileDecode`; your own "You" tile only while
+  someone else is in the game; a camera the tiles have no room for asks the main thread again only after something
+  changed, its frames dropped where they arrive meanwhile, `TileAsks`). Contracts:
+  - **Where the tiles go** is `CameraPlace`'s: `docs/layout.md`, "Camera tiles".
+  - **A voice is left unplayed** only for a phone by this device's own TV, one that sent back this TV's own number
+    (`RoomLink.scannedHere`; a controller-only phone: any TV's number, `PadSeat.besideTv`), by the People setting
+    (`RoomMedia.heard`), and while stepping away. The same "by this TV" (`RoomMedia.Person.here`) decides which tile
+    gives way to a friend elsewhere (`RoomMedia.giveWay`). Each stop says why once in the event log (`Voice:`,
+    `Your mic:`; `MicWatch`, plain Java); each voice is fed by `VoiceFeed` (plain Java).
+- `LocalMedia` (our mic and camera; its work is `MicSend`, `CameraSend` and `SelfView`), `MineControl` (a game
+  screen's mic, camera, "You" and Android's questions, `ASK_MIC` / `ASK_CAM`). The camera's own thread opens,
+  configures and closes it, following the latest switch (`CameraState`, plain Java: one phase, each start a `Run`).
+  **One camera at a time in the app:** a new open waits until no other `LocalMedia` holds a camera
+  (`CameraState.gate`, at most `GATE_CAP_MS`; the party call waits at the same gate). The camera counts as on only
+  from its first encoded picture (`Sink.state`, `Sink.selfChanged`, `canPreview`, `CameraState.onAgain`,
+  `CameraState.picture`); one that fails opens once more when Android says it is free (`awaitFree`,
+  `AVAILABLE_CAP_MS`), then goes off where you see it (`Sink.camStopped`); the mic likewise (`Sink.micStopped`,
+  `MicWatch.failed`). The encoder hands out its pictures by its own callback; whether they come is watched once a
+  second (`CameraState.WATCH_MS`; a watch late past that is the thread held up, not the camera). On a phone or
+  tablet `CameraTurn` (`CameraTurn.use`, `CHECKED`) turns the picture upright with `CameraFrame`'s geometry; on a TV's webcam "You" is drawn from a texture of its own (`SelfView.Texture`),
+  turned by `CameraFrame.selfView`, never sent (`selfPicture`). Whether mic and camera start on is `MediaStart`'s (plain Java,
+  the choice in `Store`): a TV off until turned on, a phone on until turned off. Nothing starts while the player
+  has stepped away (`MineControl.away`).
+
+## A phone as the controller only
+
+- Controller only (a phone as the controller of a game on a TV): `PadLink` reads the TV's code or a pasted link;
+  `PadSeat` takes a seat of its own on the stream server (`StationApi.seat`); `QrScanner` reads the code with the
+  back camera and closes it before handing on. `PadActivity` is the screen: a plain `Activity`, closed at once on a
+  TV; it turns (`Device.Turning`) and counts from the long side (`Device.LongSide`). `PadRoute` (plain Java) sends
+  presses to the TV's menu while it is open. Leaving the app keeps the seat a while
+  (`PartyService.holdGame(..., PadActivity.class)`). It drives a `PadConn`: `PadSeat`, or `PadLan` for the TV's
+  local code (one of the TV's own phones through `PhoneHub`; no room, so no mic, camera or voices). Neither route
+  changes anything on the TV. Offered on a phone or tablet only (`PadLink.controllerCode`). Debug hook:
+  `HomeActivity --es padlink '<code>'`.
+- A controller phone's own stream connection (`PadSeat`, `SeatLink`) asks for no picture (`STOP_VIDEO`); it still
+  takes in the game's sound, and its room connection everyone's voices and cameras, and drops them: the seat
+  refuses `STOP_AUDIO` from a viewer, and the room has no way to join without the media
+  (`docs/stream-protocol.md`). A second player on a TV costs none of that: it rides the TV's own connection
+  (`StreamInput`, above).
