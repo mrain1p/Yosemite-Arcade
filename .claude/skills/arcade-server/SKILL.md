@@ -35,8 +35,9 @@ say which seat is still owed.
   state the way RomM itself would). Changes: ask first.
 - To press buttons in a seat's game by script, as the test account and without a device:
   `design/server/seatpad/` (its README has the button numbers and the traps). RomM keeps the in-game save of
-  such a run even when it ends without a save state, and the test account's token is refused (403) on RomM's
-  save delete: remove them with `delsaves.py` there.
+  such a run even when it ends without a save state, so remove them as that account: `POST /api/saves/delete
+  {"saves":[ids]}` (states: `/api/states/delete {"states":[ids]}`) with its permanent token, which has
+  `assets.write` since 2026-12-11. `delsaves.py` there does the same from inside RomM.
 
 ## Changes that live in the container layer
 
