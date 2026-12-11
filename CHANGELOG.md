@@ -3,11 +3,13 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
-## Next
+## 0.27.82 (2026-12-11)
 
 **A late answer from the last server stays there.** Right after switching servers, or signing in as someone else, an answer still on its way from before could land with the new person: player counts, your name in Play together, who is playing, a game's details. Those answers are now dropped.
 
 **Sign-in on a phone.** Pressing Sign in with a field left empty says so on the page, where the note used to cover the Sign in button.
+
+**N64 and GameCube controllers.** Upright, the N64's four C buttons are bigger and the controller shows a hint of its grips. The GameCube's C-stick is bigger.
 
 ## 0.27.81 (2026-12-11)
 
