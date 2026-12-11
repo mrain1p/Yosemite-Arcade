@@ -45,8 +45,14 @@ foreach ($d in @("$env:ARCADE_DEVICES" -split ',' | ForEach-Object { $_.Trim() }
 }
 
 $devices = @(& adb devices | Select-Object -Skip 1 | Where-Object { $_ -match '^(\S+)\s+device\s*$' } | ForEach-Object { $Matches[1] })
-if ($Only.Count) { $devices = @($devices | Where-Object { $Only -contains $_ }) }
 if (-not $devices.Count) { Write-Host 'No device is connected (adb devices lists none).'; exit 1 }
+# (started with "powershell -File", "-Only a,b" arrives as one text with the comma in it: split it here)
+$Only = @($Only | ForEach-Object { "$_" -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if ($Only.Count) {
+    $all = $devices
+    $devices = @($devices | Where-Object { $Only -contains $_ })
+    if (-not $devices.Count) { Write-Host "None of -Only ($($Only -join ', ')) is connected. Connected: $($all -join ', ')"; exit 1 }
+}
 
 function Get-Version($s) {
     $l = (& adb -s $s shell dumpsys package $pkg 2>$null | Select-String -Pattern 'versionName=(\S+)' | Select-Object -First 1)
