@@ -1,6 +1,7 @@
 # What's new in Yosemite Arcade
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
+A section called "Next", when there is one, is what the coming release will bring.
 
 ## 0.27.81 (2026-12-11)
 

@@ -79,6 +79,13 @@ $tag = "v$version"
 cmd /c "gh release view $tag >nul 2>nul"
 if ($LASTEXITCODE -eq 0) { Write-Error "Release $tag already exists: bump versionCode/versionName in app\AndroidManifest.xml and BuildInfo.VERSION first."; exit 1 }
 
+# What players should read collects under "## Next" between releases. Left under that name it would not be in
+# this release's notes (they are the "## <version>" section), and would read as the next release's.
+if (Select-String -Path CHANGELOG.md -Pattern '^## Next\s*$' -Quiet) {
+    Write-Error "Not released: CHANGELOG.md still has a '## Next' section. Give it this release's heading ('## $version (date)') and commit that first."
+    exit 1
+}
+
 Remove-Item YosemiteArcade.apk -ErrorAction SilentlyContinue
 & .\build.ps1
 if (-not (Test-Path YosemiteArcade.apk)) { Write-Error "Build failed: no YosemiteArcade.apk"; exit 1 }
