@@ -146,6 +146,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `standInPicture`). `QuickActions` (hold OK on a cover), `ManualActivity`.
 - `SaveArchives` and `SaveVersions` (plain Java): which in-game save is really different, and what the start
   button says: `docs/streaming.md`, "Saves, and the game's last picture".
+- `SaveStates`: deleting one of your save states (the game page, hold OK on its tile, asked first). Only a state
+  RomM lets go directly; one in a save line of RomM's own player is left and the page says so.
 - `TrailerPlayer` + `assets/trailer.html`: YouTube's own player through its IFrame API, driven from the app. Two
   contracts other classes keep, **nothing of ours that stays is drawn over the player** and **the player's WebView
   is never clipped**: `docs/layout.md`, "The trailer player".

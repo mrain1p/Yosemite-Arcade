@@ -270,7 +270,8 @@ final class Dlg extends Dialog {
         private final DialogInterface.OnClickListener[] clicks = new DialogInterface.OnClickListener[3];
         private final boolean[] danger = new boolean[3];
         private boolean cancelable = true, primaryFirst, corner;
-        private int dangerItem = -1, disc = -1;
+        private final java.util.Set<Integer> dangerItems = new java.util.HashSet<>();
+        private int disc = -1;
         private float retryProgress;
         private Drawable cover;
         private String okWord, backWord;
@@ -318,8 +319,8 @@ final class Dlg extends Dialog {
         Builder setSubtitle(CharSequence s) { subtitle = s; return this; }
         /** That button loses something: red. */
         Builder setDanger(int which) { int i = index(which); if (i >= 0) danger[i] = true; return this; }
-        /** That row loses something: red text and icon. */
-        Builder setDangerItem(int index) { dangerItem = index; return this; }
+        /** That row loses something: red text and icon (more than one row may). */
+        Builder setDangerItem(int index) { if (index >= 0) dangerItems.add(index); return this; }
         /** Recovery dialogs: the action first and focused (Reconnect | Save and quit). */
         Builder setPrimaryFirst(boolean b) { primaryFirst = b; return this; }
         Builder setDisc(int kind) { disc = kind; return this; }
@@ -654,7 +655,7 @@ final class Dlg extends Dialog {
         /** One list row: plain (icon tile, listener then close), radio or tick. */
         private View row(final Dlg d, final int i, final List<View> rows) {
             int in = Look.insetDlg(c);
-            final boolean red = i == dangerItem;
+            final boolean red = dangerItems.contains(i);
             final LinearLayout r = new LinearLayout(c);
             r.setGravity(Gravity.CENTER_VERTICAL);
             r.setFocusable(true);

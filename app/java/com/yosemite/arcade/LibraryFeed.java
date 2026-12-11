@@ -190,6 +190,13 @@ final class LibraryFeed {
         }
     }
 
+    /** Something of this game's was changed here (a save state deleted): its page and its Resume-or-Play are read again. */
+    static void changed(int id) {
+        final Kept k = kept;
+        k.DETAIL.remove(id);
+        k.RESUMES.remove(id);
+    }
+
     /** RomM couldn't give this game's full read the last time it was asked: a cover waiting for it gives up (its stand-in). */
     static boolean detailMissed(int id) { return kept.MISSED.contains(id); }
 
