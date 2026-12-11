@@ -291,6 +291,8 @@ Store.micFailed | kept: this device's mic or camera failed this run
 StreamActivity.debugEncoder | kept: a debug switch, set by a test start
 Toasts.carriedFrom | kept: the toast on screen
 Toasts.endsAt | kept: the toast on screen
+Toasts.keptFor | kept: a toast waiting a second for its screen
+Toasts.keptMs | kept: a toast waiting a second for its screen
 Toasts.kind | kept: the toast on screen
 Toasts.person | kept: the toast on screen
 Toasts.personColor | kept: the toast on screen

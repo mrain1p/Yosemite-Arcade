@@ -42,10 +42,38 @@ final class Toasts {
     static void show(final Context c, final CharSequence text, final int kind, final long ms) {
         if (Looper.myLooper() != Looper.getMainLooper()) { MAIN.post(() -> show(c, text, kind, ms)); return; }
         Activity a = activity(c);
+        if (a == null && c instanceof Activity && Ui.alive((Activity) c)) { keep(c, text, kind, ms); return; }
         if (a == null) { system(c, text, ms); return; }
         UiSounds.popup(a, false);
         place(a, null, text, kind, null, 0, ms);
     }
+
+    /**
+     * A toast from a screen that is alive but covered: Android gives a permission question's answer before the screen
+     * is back in front, so "Without Nearby devices..." had no screen to sit on and went to Android's own toast, which
+     * a TV may not show. It waits for the screen of ours that comes to the front next (reattach, from every onResume);
+     * when none does within a moment the player really left, and Android's toast says it.
+     */
+    private static void keep(Context c, CharSequence t, int k, long ms) {
+        hide();
+        MAIN.removeCallbacks(late);
+        text = t;
+        kind = k;
+        person = null;
+        keptMs = ms;
+        keptFor = c.getApplicationContext();
+        MAIN.postDelayed(late, KEEP_MS);
+    }
+
+    /** How long a kept toast waits for one of our screens before Android's own toast says it. */
+    private static final long KEEP_MS = 1000;
+    private static Context keptFor; // not null: a toast is waiting for a screen
+    private static long keptMs;
+    private static final Runnable late = () -> {
+        Context app = keptFor;
+        keptFor = null;
+        if (app != null) system(app, text, keptMs);
+    };
 
     /** A toast about a person: their initial in their colour instead of an icon. */
     static void person(final Context c, final CharSequence text, final String name, final int color) {
@@ -65,6 +93,15 @@ final class Toasts {
 
     /** Puts the toast that is still up (more than half a second left) on this screen, or on its open dialog. */
     static void reattach(Activity a) {
+        if (keptFor != null) { // one that waited for a screen: this is the screen
+            if (a == null) a = PlayingWatch.front();
+            if (!Ui.alive(a)) return;
+            keptFor = null;
+            MAIN.removeCallbacks(late);
+            UiSounds.popup(a, false);
+            place(a, null, text, kind, null, 0, keptMs);
+            return;
+        }
         if (view == null && carriedFrom == null) return;
         long left = endsAt - System.currentTimeMillis();
         if (left <= 500) { hide(); return; }
@@ -102,6 +139,8 @@ final class Toasts {
 
     private static void hide() {
         MAIN.removeCallbacks(hide);
+        MAIN.removeCallbacks(late); // (one at a time: a newer toast replaces one still waiting for a screen)
+        keptFor = null;
         carriedFrom = null;
         View v = view;
         view = null;
