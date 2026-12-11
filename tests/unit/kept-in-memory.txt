@@ -271,11 +271,8 @@ PlayingWatch.partyCardUp | kept: the screen in front and the cards on it
 PlayingWatch.waiting | kept: cards waiting behind a dialog, each for its own screen; shown when the dialog closes, gone with the screen
 Presence.feed | kept: RomM's live feed, opened per address; Presence.quiet closes it on a person change (Who.person)
 Presence.feedBase | kept: RomM's live feed, opened per address; Presence.quiet closes it on a person change (Who.person)
+Presence.kept | forgotten: Presence.forgetMe
 Presence.lastNudge | kept: RomM's live feed, opened per address; Presence.quiet closes it on a person change (Who.person)
-Presence.meAdmin | forgotten: Presence.forgetMe
-Presence.meBase | forgotten: Presence.forgetMe
-Presence.meId | forgotten: Presence.forgetMe
-Presence.meName | forgotten: Presence.forgetMe
 Presence.notesBase | kept: checked against the server's address at each read; the same for each person
 Presence.notesThere | kept: checked against the server's address at each read; the same for each person
 Presence.onChange | kept: RomM's live feed, opened per address; Presence.quiet closes it on a person change (Who.person)
