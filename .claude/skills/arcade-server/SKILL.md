@@ -51,6 +51,7 @@ These survive a restart but **not a re-create or an image update**. After either
 | same file | `amiga` core options: `puae_chipmem_size` `"4"` (2 MB chip memory; `"2"` would cut an Amiga 1200 to 1 MB) | a playlist fills four drives and they use up an Amiga 500's own chip memory, so a game stops loading |
 | same file | `epoch-super-cassette-vision`: `.0` added to its extensions | two-part carts are a folder of `.0` + `.1`; EmuSCV boots the `.0` |
 | same file | entries `casio-pv-1000`, `creativision`, `rca-studio-ii`, `visicom` on core `mame` (softlists off) | consoles only MAME runs; see "MAME" below |
+| same file | entries `game-dot-com` (core `mame`, `.cmd` only), `adventure-vision`, `casio-loopy` (core `mame`) | consoles only MAME runs; Game.com: see "MAME" below |
 | same file | `sg1000` core options: `genesis_plus_gx_overscan` `"top/bottom"` | a score on the picture's first line sat flush with the screen edge |
 | broker package `emulators/azahar.py` | launch line `-f` (fullscreen) instead of `-w` | Azahar's menu bar and title bar showed above the 3DS picture; with `-f` and Azahar's Esc / F11 keys emptied (config folder) it stays fullscreen through resizes |
 | `/usr/bin/eden` (real binary at `/usr/bin/eden.real`) | `design/server/eden-launch-wrapper.sh`: sets Eden's external content folder to the launched game's own folder, then starts Eden | with the whole library there, Eden decoded every update/DLC file before each start: 2+ minutes of black screen. Not covered by `seat_redo_all.py`: install by hand (`seat-changes.md` 5) |
@@ -245,15 +246,27 @@ and AppRun edit are not needed and not redone.
 MAME (core `mame`, tested 0.289 by hand on a seat 2026-12-10) for consoles no other core runs:
 - It takes the **console from the game's parent folder name**, which must be MAME's system name. So the NAS folders
   are `pv1000`, `crvision`, `studio2`, `visicom`, mapped back to RomM's slugs in `config.yml` `system.platforms`
-  (the broker leaves `mame` games uncached, so the folder name survives). All four stream.
+  (the broker leaves `mame` games uncached, so the folder name survives). All four stream; so do `advision` and
+  `casloopy` since 2026-12-11.
+- To give a console's folder MAME's name: `design/library/platform_folder.py <RomM slug> <new folder> dry|go` in the
+  RomM container. It writes the mapping, renames `roms/` and `bios/`, and moves the platform and its entries through
+  RomM's own update functions, which keep each entry's path hash right. Plain SQL on `fs_path` leaves that hash stale.
 - Studio II and Visicom are keypad consoles and look dead until started: power-up shows RAM noise (Studio II) or
   plain green (Visicom); **F3** is the console's reset, then a keypad key picks the game. Keypad A is Q W E / A S D /
   Z X C (1-9) and Left Alt (0); MAME's notes: Studio II carts usually start with Q, Visicom carts with S (5),
   Gambler I with C (9). MAME misses 120 ms key taps: hold a key ~400 ms in `seatplay.py --keys` (`kd`/`ku`).
 - With `mame_softlists_enable` on it looks the file name up in a software list the seats don't have and fails;
   with it `disabled` it loads the file as the cartridge.
+- A console with more than one cartridge slot (Game.com: `cart1` / `cart2`) cannot start from a loose file: the core
+  can only say `-cart` and MAME answers "unknown option: -cart". Each game is then a folder holding the cartridge and
+  a one-line `<name>.cmd` (`gamecom -cart1 "<name>.tgc"`), the seat entry's only extension is `.cmd`, and the RomM
+  folder keeps its own name. `design/library/gamecom_fold.py` makes the folders; `entry_to_folder.py` moves the entries.
+- Game.com's touch screen does not work on the seats (MAME reads it from its own grid artwork; a stream click does
+  not land there). Pad buttons start the cartridge from the home screen. Menu / Pause / Sound / Reset are keys M / V / S / N.
+- Scripted keys or clicks need a real stream (`design/server/seatpad/`): RetroArch runs on Wayland, `xdotool` reaches nothing.
 - BIOS as MAME's own zip (`<system>.zip`, chip files under MAME's names, split from the No-Intro file) in
-  `system/mame/bios/`. Adventure Vision also needs the COP411 sound ROM (`cop411l-kcn_n.u8`), which the NAS lacks.
+  `system/mame/bios/`. Adventure Vision and Casio Loopy each need a chip
+  no No-Intro file holds (`cop411l-kcn_n.u8`, `hd6437021.lsi302`): their zips are MAME's own, from the owner.
 - Headless test without the stream: `retroarch -v --config <own cfg with null video/audio/input> -L <core> <rom>`
   in a scratch folder; it writes `config/MAME/MAME.opt` in the seat's RetroArch folder: delete it after.
 
