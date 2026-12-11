@@ -257,11 +257,11 @@ Which of them you can **play** depends on your server: what its stream seats are
 browser player covers.
 
 3DO · Amiga · Arcade · Arcadia 2001 · Atari 2600 · Atari 5200 · Atari 7800 · Atari ST · Atari Jaguar ·
-Atari Lynx · ColecoVision · Dreamcast · Fairchild Channel F ·
+Atari Lynx · Casio PV-1000 · ColecoVision · Dreamcast · Fairchild Channel F · Hartung Game Master ·
 Game Boy / Color · Game Boy Advance · GameCube · Genesis / Mega Drive · Intellivision · Master System ·
 MSX · N64 · Neo Geo · Neo Geo Pocket · NES · Nintendo DS · Nintendo 3DS · Odyssey 2 · PC Engine ·
-PlayStation · PS4 · PSP · PS Vita · Sega Pico · Pokémon Mini · Saturn · SG-1000 · Super Cassette Vision · SNES · Supervision · Switch ·
-Vectrex · Virtual Boy · Wii · Wii U · WonderSwan · Xbox · ZX Spectrum · Commodore and Amstrad home computers
+PlayStation · PS4 · PSP · PS Vita · Sega Pico · Pokémon Mini · RCA Studio II · Saturn · SG-1000 · Super Cassette Vision · SNES · Super A'Can · Supervision · Switch ·
+Vectrex · V.Smile · Virtual Boy · Wii · Wii U · WonderSwan · Xbox · ZX Spectrum · Commodore and Amstrad home computers
 (keyboard) · DOS and ScummVM (mouse)
 
 ### The TV
