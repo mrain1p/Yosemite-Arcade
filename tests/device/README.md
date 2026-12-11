@@ -49,6 +49,10 @@ tests/device/tv.sh tv DPAD_DOWN DPAD_CENTER =w3
 tests/device/tv.sh emu LONGOK =w4 =shot:invite
 ```
 
+**[`install-all.ps1`](install-all.ps1)** puts this folder's build on every device adb reaches (the addresses in
+`ARCADE_DEVICES` are connected first), for trying work that is on `main` but not released. It skips a device with a
+game on screen and says which commit went where. Run it from the main folder: a worktree has no signing key.
+
 **[`go.sh`](go.sh)** is the building block for scripts: keys (guarded the same way), a wait, a full-size screenshot, and one line saying which screen is up. `padrun.sh` is built on it. It only talks to `TV_SERIAL`.
 
 ```

@@ -9,15 +9,39 @@ The in-app updater reads GitHub releases of `mrain1p/Yosemite-Arcade` and instal
 when the package, a newer `versionCode`, the same signing certificate and the published SHA-256 all check out.
 So a release is the APK, its `.sha256`, and notes people will read on their TV.
 
+## Between releases: finished work goes to `main`, unreleased
+
+The owner's rule since 2026-12-11: a release is cut when he asks for one, not per fix. Work is kept safe by
+committing it, so a session commits and pushes its own finished work without being asked:
+
+1. Work in your own worktree on a branch cut from `origin/main`, never in the main folder (other sessions'
+   unfinished files sit there).
+2. When a piece is finished and the four checks pass, commit it. Leave the version alone. What players should
+   read goes under a `## Next` heading at the top of `CHANGELOG.md` (make the heading when it is not there).
+3. `git fetch`, `git rebase origin/main`, then `git push origin HEAD:main`. A refused push means `main` moved:
+   fetch, rebase and push again. A conflict under `## Next` keeps both sessions' lines.
+4. Write what was not seen on a device into `design/untested.md`; the device pass happens once, before the release.
+
+Unfinished work is committed too, on its branch, and not pushed to `main`.
+
+**Trying `main` on the real devices:** `tests\device\install-all.ps1` from the main folder (it holds the signing
+key) builds and installs on every device adb reaches. Only when the owner asks for it: it stops the app on each
+device. The build keeps the last release's number, so each device is still offered the next release.
+
 ## The motion
+
+When the owner asks for a release:
 
 1. **Check nothing collides.** `git fetch --tags`, `gh release list --limit 5`, `git log --oneline -5 origin/main`.
    Another session may have released while you worked. Two releases have shipped with the same `versionCode`
-   before; it is never reused.
+   before; it is never reused. Build from `origin/main` as it is now: it holds every session's finished work.
 2. **Bump both places together:** `versionCode` and `versionName` in `app/AndroidManifest.xml`, and
    `BuildInfo.VERSION`. `tests\version.ps1 -Release` confirms they match and that the code is above every tag.
-3. **Write the `CHANGELOG.md` entry** at the top (see below). `release.ps1` publishes that entry as the notes.
-4. **Verify on a device** (`arcade-verify`). Report what you saw.
+3. **Turn `## Next` into the entry:** rename the heading to this version and date, and edit what sessions left
+   there into one story (see below). `release.ps1` publishes that entry as the notes and refuses while a
+   `## Next` section is left.
+4. **Verify on a device** (`arcade-verify`): one pass for everything since the last release, led by
+   `design/untested.md`. Report what you saw.
 5. **Commit.** Subject style: `0.26.9: players are labelled with the seat they really have in the game` —
    version, then the effect in plain words. The commit check (git's own hook, `tests\hooks`) runs the version,
    compile, old-Android and unit checks on exactly what is staged.
