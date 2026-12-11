@@ -25,20 +25,36 @@ final class TogetherData {
 
     // ---- box art of what people play (RomM's activity list has only names) -----------------------------
 
-    static final Map<Integer, Library.Game> GAMES = new ConcurrentHashMap<>();
+    /**
+     * What is kept of the server in use and its person, all in one object (rule 12): forget() replaces it, so a field
+     * added here is forgotten with the rest. A method that reads or writes several takes the reference once; an answer
+     * that comes after a switch lands in the object it started with, which nobody reads any more.
+     * (FRIENDS and RECENT are not in it: their forget keeps a lookup on its way and the screens waiting for it.)
+     */
+    private static final class Kept {
+        final Map<Integer, Library.Game> GAMES = new ConcurrentHashMap<>();
+        final Set<Integer> asking = java.util.Collections.newSetFromMap(new ConcurrentHashMap<Integer, Boolean>());
+        /** rom id -> when RomM last couldn't answer for it (deleted, timed out, server away); asked again after MISSED_MS. */
+        final Map<Integer, Long> MISSED = new ConcurrentHashMap<>();
+        /** rom id -> most players (LaunchBox's max_players, else the top of the metadata's player_count "1-4"). */
+        final Map<Integer, Integer> MAXP = new ConcurrentHashMap<>();
+        volatile String myName = "", myRole = "";
+        final Map<String, Long> SINCE = new ConcurrentHashMap<>(); // "user|rom" -> started (ms)
+    }
+
+    private static volatile Kept kept = new Kept();
     private static volatile int gen; // counts forget()
 
     /** Another server or another person (Who): the games, the times and the friends kept here were theirs. On the main thread. */
     static void forget() {
         gen++;
-        GAMES.clear(); asking.clear(); MISSED.clear(); MAXP.clear(); SINCE.clear();
+        kept = new Kept();
         FRIENDS.forget(); RECENT.forget();
-        myName = ""; myRole = "";
     }
-    private static final Set<Integer> asking = java.util.Collections.newSetFromMap(new ConcurrentHashMap<Integer, Boolean>());
-    /** rom id -> when RomM last couldn't answer for it (deleted, timed out, server away); asked again after MISSED_MS. */
-    private static final Map<Integer, Long> MISSED = new ConcurrentHashMap<>();
     private static final long MISSED_MS = 60_000;
+
+    /** A game whose details are in (box art, name), or null. */
+    static Library.Game game(int romId) { return kept.GAMES.get(romId); }
 
     /**
      * Fetches the games not known yet; done runs on the main thread when any arrived, or when RomM couldn't answer
@@ -46,13 +62,14 @@ final class TogetherData {
      */
     static void art(final Activity a, final String base, List<Integer> ids, final Runnable done) {
         if (base == null) return;
+        final Kept k = kept;
         final List<Integer> want = new ArrayList<>();
         long now = System.currentTimeMillis();
         for (Integer id : ids) {
-            if (id == null || id <= 0 || GAMES.containsKey(id)) continue;
-            Long missed = MISSED.get(id);
+            if (id == null || id <= 0 || k.GAMES.containsKey(id)) continue;
+            Long missed = k.MISSED.get(id);
             if (missed != null && now - missed < MISSED_MS) continue;
-            if (asking.add(id)) want.add(id);
+            if (k.asking.add(id)) want.add(id);
         }
         if (want.isEmpty()) return;
         final int asked = gen;
@@ -60,12 +77,12 @@ final class TogetherData {
             boolean news = false;
             for (int id : want) {
                 JSONObject o = Library.json(base + "/api/roms/" + id);
-                asking.remove(id);
+                k.asking.remove(id);
                 if (asked != gen) return; // (another server or person since: not theirs, CL-D2)
-                if (o == null) { news |= MISSED.put(id, System.currentTimeMillis()) == null; continue; }
-                MISSED.remove(id);
-                GAMES.put(id, Library.Game.from(o));
-                players(o);
+                if (o == null) { news |= k.MISSED.put(id, System.currentTimeMillis()) == null; continue; }
+                k.MISSED.remove(id);
+                k.GAMES.put(id, Library.Game.from(o));
+                players(k, o);
                 news = true;
             }
             if (news && done != null) a.runOnUiThread(() -> { if (Ui.alive(a)) done.run(); });
@@ -76,7 +93,10 @@ final class TogetherData {
      * Whether the game's details are in, or RomM couldn't give them: until then a spot showing its cover keeps its plain
      * box, then shows the cover or the stand-in (never the stand-in first and the cover a moment later).
      */
-    static boolean lookedUp(int romId) { return romId <= 0 || GAMES.containsKey(romId) || MISSED.containsKey(romId); }
+    static boolean lookedUp(int romId) {
+        final Kept k = kept;
+        return romId <= 0 || k.GAMES.containsKey(romId) || k.MISSED.containsKey(romId);
+    }
 
     /**
      * A game's box art into iv (fetched first when it isn't known yet; its stand-in when it has none, or when RomM can't
@@ -85,14 +105,16 @@ final class TogetherData {
     static void cover(final Activity a, final ImageView iv, final String base, final int romId, final int w, final int h,
                       final String name, final String slug) {
         if (romId <= 0) return;
-        Library.Game g = GAMES.get(romId);
+        final Kept k = kept;
+        Library.Game g = k.GAMES.get(romId);
         if (g != null) { Covers.same(a, iv, g, w, h); return; }
         final Runnable shown = () -> {
-            Library.Game got = GAMES.get(romId);
+            final Kept now = kept; // (when the answer is in: what is kept then, as before)
+            Library.Game got = now.GAMES.get(romId);
             if (got != null) Covers.same(a, iv, got, w, h);
-            else if (MISSED.containsKey(romId) && name != null && !name.isEmpty()) iv.setImageDrawable(CoverStandIn.of(a, name, slug, ""));
+            else if (now.MISSED.containsKey(romId) && name != null && !name.isEmpty()) iv.setImageDrawable(CoverStandIn.of(a, name, slug, ""));
         };
-        if (MISSED.containsKey(romId)) shown.run(); // (asked again below once MISSED_MS is over)
+        if (k.MISSED.containsKey(romId)) shown.run(); // (asked again below once MISSED_MS is over)
         List<Integer> one = new ArrayList<>();
         one.add(romId);
         art(a, base, one, () -> { if (iv.isAttachedToWindow()) shown.run(); });
@@ -100,11 +122,11 @@ final class TogetherData {
 
     // ---- how many can play (the "4P" tags, "up to 4 players") ----------------------------------------------
 
-    /** rom id -> most players (LaunchBox's max_players, else the top of the metadata's player_count "1-4"). */
-    static final Map<Integer, Integer> MAXP = new ConcurrentHashMap<>();
-
     /** Reads and keeps a rom's player count; 0 when RomM doesn't know it. */
-    static int players(JSONObject rom) {
+    static int players(JSONObject rom) { return players(kept, rom); }
+
+    /** players() into what was kept when the rom was asked for. */
+    private static int players(Kept k, JSONObject rom) {
         if (rom == null) return 0;
         int max = 0;
         JSONObject lb = rom.optJSONObject("launchbox_metadata");
@@ -116,13 +138,13 @@ final class TogetherData {
             if (x.find()) { try { max = Integer.parseInt(x.group(1)); } catch (Exception ignored) { } }
         }
         int id = rom.optInt("id");
-        if (max > 0 && id > 0) MAXP.put(id, max);
+        if (max > 0 && id > 0) k.MAXP.put(id, max);
         return max;
     }
 
     /** A game's player count when known (0: not known). */
     static int maxPlayers(int romId) {
-        Integer n = MAXP.get(romId);
+        Integer n = kept.MAXP.get(romId);
         return n == null ? 0 : n;
     }
 
@@ -134,6 +156,7 @@ final class TogetherData {
 
     /** The same, null when RomM didn't answer (a timeout isn't "none"). Blocking. */
     static List<Library.Game> gamesOrNull(String url) {
+        final Kept k = kept; // (the player counts go into what was kept when asked)
         JSONArray a = Library.array(RommApi.withProviders(url)); // players() reads LaunchBox's max_players first
         if (a == null) return null;
         List<Library.Game> out = new ArrayList<>();
@@ -142,7 +165,7 @@ final class TogetherData {
             if (o == null) continue;
             Library.Game g = Library.Game.listed(o, url);
             if (g.name.regionMatches(true, 0, "[BIOS]", 0, 6)) continue;
-            players(o);
+            players(k, o);
             out.add(g);
         }
         return out;
@@ -161,18 +184,21 @@ final class TogetherData {
 
     // ---- you ---------------------------------------------------------------------------------------------
 
-    static volatile String myName = "", myRole = "";
+    /** Your user name on the server ("" until loadMe has read it). */
+    static String myName() { return kept.myName; }
 
     /** Your user name and role on the server. Blocking. */
     static void loadMe(String base) {
+        final Kept k = kept;
         JSONObject o = base == null ? null : Library.json(base + "/api/users/me");
         if (o == null) return;
-        myName = RommApi.str(o, "username");
-        myRole = RommApi.str(o, "role");
+        k.myName = RommApi.str(o, "username");
+        k.myRole = RommApi.str(o, "role");
     }
 
     /** "Admin", "Editor", "Viewer" (RomM's roles), or "" when unknown. */
     static String roleLabel() {
+        String myRole = kept.myRole;
         String r = myRole == null ? "" : myRole.trim();
         if (r.isEmpty()) return "";
         if (r.equalsIgnoreCase("user")) return "Player";
@@ -189,23 +215,22 @@ final class TogetherData {
 
     // ---- how long games have been running ------------------------------------------------------------------
 
-    private static final Map<String, Long> SINCE = new ConcurrentHashMap<>(); // "user|rom" -> started (ms)
-
     /** RomM's activity: when each game started. Blocking. */
     static void loadSince(String base) {
+        final Kept k = kept;
         JSONArray arr = base == null ? null : Library.array(base + "/api/activity");
         if (arr == null) return;
         for (int i = 0; i < arr.length(); i++) {
             JSONObject o = arr.optJSONObject(i);
             if (o == null) continue;
             long t = StreamScreens.isoTime(RommApi.str(o, "started_at"));
-            if (t > 0) SINCE.put(RommApi.str(o, "username").toLowerCase(java.util.Locale.ROOT) + "|" + o.optInt("rom_id"), t);
+            if (t > 0) k.SINCE.put(RommApi.str(o, "username").toLowerCase(java.util.Locale.ROOT) + "|" + o.optInt("rom_id"), t);
         }
     }
 
     /** "25 min", "1 h 5 min", or "" when unknown. */
     static String running(String user, int romId) {
-        Long t = SINCE.get((user == null ? "" : user.toLowerCase(java.util.Locale.ROOT)) + "|" + romId);
+        Long t = kept.SINCE.get((user == null ? "" : user.toLowerCase(java.util.Locale.ROOT)) + "|" + romId);
         if (t == null) return "";
         return ago(t, false);
     }

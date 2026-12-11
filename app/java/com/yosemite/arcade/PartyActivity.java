@@ -413,7 +413,7 @@ public class PartyActivity extends TvActivity {
         final JSONObject g = Party.game != null ? Party.game : Party.next;
         final boolean running = Party.game != null;
         int romId = g == null ? 0 : g.optInt("rom_id");
-        Library.Game known = TogetherData.GAMES.get(romId);
+        Library.Game known = TogetherData.game(romId);
         String cover = nextCover(g, romId, known);
         FrameLayout card = nextCard(cover, Look.dw(this), 400);
         LinearLayout body = new LinearLayout(this);
@@ -1175,7 +1175,7 @@ public class PartyActivity extends TvActivity {
         final JSONObject g = Party.game != null ? Party.game : Party.next;
         final boolean running = Party.game != null;
         int romId = g == null ? 0 : g.optInt("rom_id");
-        Library.Game known = TogetherData.GAMES.get(romId);
+        Library.Game known = TogetherData.game(romId);
         String cover = nextCover(g, romId, known);
         FrameLayout card = nextCard(cover, RIGHT_W, 300);
         TogetherUi.put(ui, page, card, RIGHT_X, TOP_Y, RIGHT_W, 300, false);
