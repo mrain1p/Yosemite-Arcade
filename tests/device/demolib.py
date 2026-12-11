@@ -4,7 +4,8 @@ It sits in front of a real RomM server, only ever READS from it (GET), and rewri
 every game gets an invented name, description, studio and a drawn cover and screenshots; consoles get
 neutral names and a drawn icon; the signed-in user becomes "sam"; who is playing, messages and other
 users are empty. Changes (POST / PUT / DELETE) are answered here and never reach the real server.
-The app signs in with "Approve with a code": the code is accepted at once.
+The app signs in with "Approve with a code" (accepted at once), or on a first run, which offers no code, with any
+made-up name and password typed on the device.
 
     set ROMM_URL=http://your-server:port
     set ROMM_TOKEN_FILE=path\\to\\a\\token.txt      (a bearer token of any ordinary account)
@@ -517,8 +518,18 @@ class H(BaseHTTPRequestHandler):
                                     "verification_path_complete": "/pair/device?user_code=DEMO-1234", "expires_in": 600, "interval": 3})
         if p.startswith("/api/auth/device/token"):
             return self.reply(200, {"access_token": "demo-token", "token_type": "bearer"})
-        if p.startswith("/api/login") or p.startswith("/api/token"):
-            return self.reply(401, {"detail": "The demo library signs in with a code only"})
+        if p.startswith("/api/login"):
+            # any made-up name and password: the first run offers no code (a phone page or typed sign-in only)
+            body = b'{"msg": "Successfully logged in"}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Set-Cookie", "romm_session=demo-session; Path=/; HttpOnly")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if p.startswith("/api/token"):
+            return self.reply(401, {"detail": "The demo library signs in with a code or a made-up password only"})
         self.reply(200, {})
 
     do_PUT = do_DELETE = do_PATCH = do_POST

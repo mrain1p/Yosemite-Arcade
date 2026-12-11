@@ -109,9 +109,12 @@ What the proxy cannot do, each found the slow way:
 ## 6. First-run and random-press
 
 - Wipe the emulator's app data and go through setup as a stranger: find a server, sign in, first game.
-  Wipe only `arcade_shots` (never signed in). The first run offers sign-in by phone page or typed password, never
-  the code, and the token hook needs Debug mode, which sits behind the sign-in: a wiped emulator cannot be signed
-  in again without a password. Without one the pass ends at the sign-in screen; say so.
+  Wipe only `arcade_shots` (never a signed-in emulator: the first run offers sign-in by phone page or typed
+  password, never the code, and the token hook sits behind Debug mode, so a wiped one cannot be signed in again
+  without a password). Run it against the made-up library (`tests/device/demolib.py`, address `10.0.2.2:8099`):
+  it accepts any made-up name and password, so the whole run to the library can be walked. No game streams
+  through it; the first game is the one part still owed. The emulator's own "Set up Google TV" prompt may cover the
+  app once: Cancel it and start the app again.
 - `adb shell monkey -p com.yosemite.arcade --pct-nav 60 --pct-majornav 20 --pct-syskeys 0 -v 3000` on the
   **emulator with the test account only**. Random presses can start streams, send messages or reset the app.
 
