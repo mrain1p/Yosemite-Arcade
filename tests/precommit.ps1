@@ -104,7 +104,8 @@ if (-not (Test-Path (Join-Path $top 'app\AndroidManifest.xml'))) { exit 0 }   # 
 # The same command stages files (git add ... && git commit, commit -a): the index isn't final yet, so git's own
 # hook checks it at commit time instead.
 if ($cmd -match '\bgit\b[^|;&]*\badd\b|\bcommit\b[^|;&]*\s-[a-zA-Z]*a') {
-    if ((& git -C $top config --get core.hooksPath) -eq 'tests/hooks') { exit 0 }
+    # (set as tests/hooks, or as the full path of a checkout's tests\hooks: both are git's own check)
+    if ("$(& git -C $top config --get core.hooksPath)" -replace '\\', '/' -match '(^|/)tests/hooks/?$') { exit 0 }
     $reason = "Commit stopped: git's own commit check isn't set up in this checkout, and this command stages files " +
               "and commits in one go, so nothing would check what it commits. Run once: git config core.hooksPath tests/hooks"
     @{ hookSpecificOutput = @{ hookEventName = 'PreToolUse'; permissionDecision = 'deny'; permissionDecisionReason = $reason } } | ConvertTo-Json -Compress -Depth 5
