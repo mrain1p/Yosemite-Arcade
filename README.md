@@ -26,6 +26,7 @@ For **Android TV, Google TV, Fire TV**, and **Android phones and tablets**.
   🎉 <a href="#parties-and-playing-together">Parties</a> ·
   🎮 <a href="#playing">Playing</a> ·
   🕹️ <a href="#four-players-on-one-tv">Four players</a> ·
+  🎛️ <a href="#consoles-with-an-on-screen-controller">Consoles</a> ·
   📚 <a href="#your-library">Library</a> ·
   👤 <a href="#profiles-and-sign-in">Profiles</a>
 </p>
@@ -69,20 +70,30 @@ party and in-game pictures are drawn from the app's own screens and controllers.
 </p>
 
 - **Any phone is a controller.** Scan the code on the TV and the phone becomes a touch controller drawn
-  for the console you are playing: a Genesis pad for Genesis, an N64 pad for N64, close to fifty layouts
-  in all. Nothing to install, any phone with a browser. It vibrates for its own player, holds its D-pad,
-  and works the TV's menus between games too.
-- **More than buttons.** Home computers get the phone's keyboard and a mouse; DS, 3DS and Switch games get
-  the touch screen. The phone shows the game's cover and the party chat, and has **Mic and Camera buttons**,
-  so someone playing on a phone can talk and be seen without installing anything
+  for the console you are playing: a Genesis pad for Genesis, an N64 pad for N64. More than fifty consoles
+  have [their own](#consoles-with-an-on-screen-controller). Nothing to install, any phone with a browser.
+  It holds its D-pad and works the TV's menus between games too.
+- **Upright or sideways.** Every controller is drawn twice, once for a phone held upright and once for
+  sideways. Turn the phone and it follows.
+- **Rumble in your hand.** When the game rumbles for your player, your phone vibrates, and only yours.
+- **More than buttons.** Home computers get the phone's keyboard and a mouse. DS, 3DS, Switch and PS Vita
+  games get the touch screen: tap **Touch** in the bar and the controller becomes a touch surface that
+  moves a pointer on the TV. The phone shows the game's cover and the party chat, and has **Mic and Camera
+  buttons**, so someone playing on a phone can talk and be seen without installing anything
   ([needs the phone page on your server](#the-phone-page-on-your-server)).
 - **Phone mode: play on the phone itself.** Install the app on an Android phone or tablet and it becomes
   a handheld: every screen of the TV app, laid out for a thumb when you hold it upright, with Back and the
   tabs always in reach. Start a streamed game and the
   console's controller sits under the picture when you hold the phone upright, or see-through over it
   sideways. The bar has Menu, Chat, Mic and Camera, and your friends' cameras fill the room above the
-  picture. Foldables keep everything running when they open or close. A Bluetooth or clip-on controller
-  works too.
+  picture. With **Touch** on, a finger on the picture touches a DS, 3DS, Switch or Vita game's screen.
+  Foldables keep everything running when they open or close. A Bluetooth or clip-on controller works too.
+- **Step away and come back.** Leave the app in the middle of a game on a phone, for a call say, and the
+  game waits five minutes for you before it saves and quits.
+- **The app is a controller too.** A phone with the app can scan a TV's code from Play together and be
+  that game's controller, with no picture.
+- **Notifications on a phone.** Messages, invites and "Can I join?" arrive as notifications with Reply,
+  Join and Allow right on them.
 - **An on-screen controller that fits your hands.** One settings strip, the same in the app and on the phone
   page: the console's own look or a plain pad, size, spread, height, how see-through it is over the game, and
   how strong the vibration is.
@@ -97,6 +108,9 @@ party and in-game pictures are drawn from the app's own screens and controllers.
 - **Join a friend's game from your own TV.** Their game, your controller, a real player seat. The host
   decides: Open lets friends straight in; Closed means they ask first, and the host gets a card to let
   them in.
+- **Couch and far away in one game.** Each TV in a game can seat several of its own players: two on your
+  couch and two at a friend's place play the same game, on the same four seats. A second controller or a
+  phone at the friend's TV gets its seat from the host by itself.
 - **Parties.** Invite friends and a party starts. The party screen shows the four seats, who has which,
   and the controllers and phones behind them. Parties stay open when you leave the app, and someone dropped by
   a connection gap comes back in by themselves.
@@ -105,7 +119,9 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   on it with Reply ready.
 - **Voice and cameras.** Talk and see each other before, between and during games. Every TV in the party
   plays the others' voices and shows their cameras. Your microphone and camera: an Android phone with the
-  app, a phone controller, or a USB mic or webcam on the TV box.
+  app, a phone controller, or a USB mic or webcam on the TV box. During a game the cameras use empty room
+  first; where there is none you choose: over the game, in a strip, how see-through, and whether quiet
+  people fade.
 - **Hidden when you want.** Keep playing without showing up in anyone's list.
 
 #### How a party goes
@@ -135,15 +151,28 @@ party and in-game pictures are drawn from the app's own screens and controllers.
 
 <img src="docs/img/game.png" alt="A game page: play, who can join, save states and screenshots" width="100%">
 
+- **Whatever your server plays.** From the Atari 2600 to the Switch: any console your RomM server streams,
+  or its web player runs, plays here. More than fifty have their own on-screen controller
+  ([the list](#consoles-with-an-on-screen-controller)); home computers get a keyboard and DOS a mouse.
 - **Its own stream player.** Streamed games run on your server and only picture and sound travel, through
   a low-latency player built for TV boxes. 1080p, or 720p for weak Wi-Fi; a connection test tells you
   which. In-browser games open in RomM's own web player, full screen on the TV. The app picks whichever
   way your server offers for each console.
+- **The picture your way.** Smooth or Lowest delay, three steps of picture quality (Lighter, Standard,
+  Sharper), its own choice for mobile data, and stats on screen if you want the numbers.
+- **Rumble.** A game that rumbles makes your controller rumble: a Bluetooth or USB controller on the TV,
+  a phone used as a controller, and a phone playing on its own screen. Each player feels only their own.
+  One switch turns it off.
+- **Holds through a Wi-Fi dropout.** The app waits for the network and comes back by itself, with your
+  player number and the buttons you were holding.
+- **No free seat? Wait for one.** When every seat for a console is busy, the app says what is playing
+  there, and can wait and start your game by itself.
 - **A game menu made for the couch.** Two tabs: **Game** (resume, save and load states, picture and sound,
   save and quit) and **Party** (the four seats, the chat, reactions, voice and camera, who may join).
   Hold Back on the remote or Select on a controller.
 - **Saves you can trust.** Save states, in-game saves, and Resume that brings you back to your newest one.
-  A save that fails tells you so. Tidy up clears the old copies RomM keeps.
+  Resume goes straight in, or asks which save every time if you prefer. A save that fails tells you so.
+  Delete a single save state from the game's page; Tidy up clears the old copies RomM keeps.
 - **Are you still playing?** A game nobody has touched for a while asks, then saves and closes by itself,
   so a console left running is free for others and your place is kept. You choose how long, or never.
 - **Pick a version.** A game with several releases (regions, revisions) starts the one you prefer, or pick
@@ -158,7 +187,9 @@ party and in-game pictures are drawn from the app's own screens and controllers.
 <img src="docs/img/players.png" alt="Players and controllers: four seats on the mountain, and a code to scan with a phone" width="100%">
 
 - **Seats that stay put.** Up to four controllers and phones, mixed. Each controller keeps its seat and its
-  own options: button labels, rumble, both sticks.
+  own options: Xbox or Nintendo button labels, and inverted sticks. **Test this controller** draws a
+  controller that lights up as you press, with its player number and battery.
+- **Friends can still join.** Seats your couch doesn't use are free for friends on their own TVs and phones.
 - **Pair without leaving the app.** On Android 12 and newer, "Pair a controller" finds Bluetooth
   controllers itself, even in the middle of a game.
 - **Players & controllers** shows the four seats lit in their player colours, with the phone code always
@@ -176,6 +207,9 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   screenshots and trailers. Favourite any game
   with one button from anywhere.
 - **Your own collections**, made on the TV.
+- **Make it yours.** Which rows Home shows and in what order, the artwork behind it, an accent colour,
+  titles and badges on covers, menu sounds, and an idle screen that slowly shows artwork from your library.
+- **Fits your TV.** If your TV cuts off the edges of the picture, **Screen edges** fits the app inside them.
 
 ### Profiles and sign-in
 
@@ -185,6 +219,14 @@ party and in-game pictures are drawn from the app's own screens and controllers.
 - **Sign in without typing on the TV.** Scan a code and type your password on your phone, or approve the
   TV from a device that is already signed in.
 - **Finds your server.** The app looks for RomM on your network, or you enter its address.
+- **A guided first run.** Pick your server, sign in with your phone, then a quick **Check** of the server,
+  its streamed games, this device, its Wi-Fi and, on a TV, the picture, sound and controllers, with a tip
+  where something could be better.
+- **Home and away.** A server has a home address and an https address. The app uses whichever reaches it,
+  with one sign-in for both.
+- **Several servers.** Yours and a friend's, side by side. Each keeps its own people, messages and settings.
+- **Invites.** Got an invite to a friend's server? Open it in the app, check the address, and make your
+  account right there ([how](#first-launch)).
 - **Updates itself.** The app looks for a new version every few hours and each time you open
   Settings, Updates & about, tells you when one is out, and installs it only after checking it (see
   [Safety and privacy](#safety-and-privacy)).
@@ -287,7 +329,7 @@ Vectrex · V.Smile · Virtual Boy · Wii · Wii U · WonderSwan · Xbox · ZX Sp
 |---|---|
 | Only the TV's remote | Browse everything, start a game and watch. The remote works the menus and is never a player: the first controller or phone is Player 1 (in a party, the first friend). With nobody else here, its arrows and OK still work in the game. |
 | One game controller | Play. Bluetooth controllers and anything else the TV sees as a game controller. |
-| Two to four controllers | Two to four players on this TV. Each controller keeps its seat and its own options (button labels, rumble, sticks). |
+| Two to four controllers | Two to four players on this TV. Each controller keeps its seat and its own options (button labels, sticks). Rumble is one switch for all of them. |
 | A phone on the same Wi-Fi as the TV | A touch controller: scan the code on **Players & controllers**. On systems with a keyboard or a touch screen the phone gives you those too. |
 | Controllers and phones mixed | Up to four players in total. |
 
@@ -380,11 +422,14 @@ Get-FileHash YosemiteArcade.apk -Algorithm SHA256
 2. **Sign in.** Scan the code with your phone and type your password there (the phone must be on the same
    Wi-Fi), approve the TV from a device that is already signed in, or type on the TV. Signing in with a
    password, not only with a code, is what opens messages and parties.
-3. **Add players.** **Players & controllers** (the controller button at the top) pairs controllers and
+3. **Check and make it yours.** A new TV or phone runs a quick check (server, streamed games, this device,
+   Wi-Fi, and on a TV the picture, sound and controllers), then asks the few choices that matter:
+   Visibility, who can join, accent colour, cover shape, menu sounds. Skip it any time.
+4. **Add players.** **Players & controllers** (the controller button at the top) pairs controllers and
    shows the code for phones.
-4. **More people on this TV?** Each one adds their own RomM account as a profile, and the TV asks
+5. **More people on this TV?** Each one adds their own RomM account as a profile, and the TV asks
    "Who's playing?".
-5. **Play together.** In the top bar: who is playing, invites, messages and parties.
+6. **Play together.** In the top bar: who is playing, invites, messages and parties.
 
 **Got an invite to a friend's server?** On an Android phone or tablet: copy the invite link from their message,
 open Yosemite Arcade and press **I have an invite** (or Settings › Server & sign-in › Add a server › **Use an
@@ -405,6 +450,8 @@ favourites live on your RomM server.
 
 - **Limits to know.** One game per seat, and one per person per console. In-browser games are for the people
   in front of that TV. A phone on mobile data may not get through.
+- **Touch from a phone beside the TV.** DS touch works for every player on any TV. 3DS, Switch and Vita
+  touch works from the TV that started the game.
 - **A stream has no pause.** The game runs on the server; Save and quit keeps your place.
 - **Sound late or choppy?** Set the TV box's sound to Stereo or PCM instead of surround / Dolby, and
   switch on the TV's Game mode. Settings › Streaming & picture has a 720p stream for slow connections.
