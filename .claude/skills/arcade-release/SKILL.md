@@ -41,7 +41,8 @@ When the owner asks for a release:
    there into one story (see below). `release.ps1` publishes that entry as the notes and refuses while a
    `## Next` section is left.
 4. **Verify on a device** (`arcade-verify`): one pass for everything since the last release, led by
-   `design/untested.md`. Report what you saw.
+   `design/untested.md`. Start it with `tests/device/startcheck.sh emu <rom id>` (the game-start pass, seven
+   minutes, must end `START CHECK OK`). Report what you saw.
 5. **Commit.** Subject style: `0.26.9: players are labelled with the seat they really have in the game` —
    version, then the effect in plain words. The commit check (git's own hook, `tests\hooks`) runs the version,
    compile, old-Android and unit checks on exactly what is staged.
