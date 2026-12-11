@@ -42,7 +42,12 @@ final class SearchFilters {
     private static final long FRESH_MS = 5 * 60_000L;
     private static volatile long valuesAt, platformsAt;
     /** Another server or another person (Who): read again at the next search. */
-    static void forget() { valuesAt = 0; platformsAt = 0; valuesLoaded = false; synchronized (PLATFORM_IDS) { PLATFORM_IDS.clear(); platformsBase = null; libraryTotal = 0; } }
+    static void forget() {
+        // (the values go too: kept, Filters listed the last server's genres until this one answered, for good when it didn't)
+        genres = Collections.emptyList(); regions = Collections.emptyList(); playerCounts = Collections.emptyList();
+        valuesBase = null;
+        valuesAt = 0; platformsAt = 0; valuesLoaded = false;
+        synchronized (PLATFORM_IDS) { PLATFORM_IDS.clear(); platformsBase = null; libraryTotal = 0; } }
     private static boolean fresh(long at) { long age = android.os.SystemClock.elapsedRealtime() - at; return age >= 0 && age < FRESH_MS; }
 
     /**

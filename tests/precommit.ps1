@@ -11,6 +11,10 @@
 #     '{"cwd":"<checkout>","tool_input":{"command":"git commit -m x"}}' | powershell -ExecutionPolicy Bypass -File tests\precommit.ps1
 # A snapshot that passed is remembered by its tree id (.git\arcade-checked), so the second caller doesn't run the
 # checks again on the same commit.
+#
+# One note that never stops a commit: when it changes the app AND changes or removes unit tests that were already
+# there, it says which (Test-ChangedTests). A test that had to change with the code is normal; a test changed so that
+# broken code passes is the thing to catch, and only a person reading the names can tell the two apart.
 param([switch]$GitHook)
 $ErrorActionPreference = 'Continue'
 try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { }
@@ -53,11 +57,27 @@ function Test-Staged($top) {
     return $failed
 }
 
+# The unit tests that were already there and that this commit changes or removes, when it changes the app too:
+# the words of the note, or $null. New tests say nothing.
+function Test-ChangedTests($top) {
+    if (-not @(& git -C $top diff --cached --name-only -- app)) { return $null }
+    $names = @(& git -C $top diff --cached --name-status --no-renames -- tests/unit |
+        Where-Object { $_ -match '^[MD]\s+tests/unit/[^/]+\.java$' } |
+        ForEach-Object {
+            $gone = if ($_ -match '^D') { ' (removed)' } else { '' }
+            (($_ -split '\s+', 2)[1] -replace '^tests/unit/|\.java$', '') + $gone
+        })
+    if (-not $names) { return $null }
+    $what = if ($names.Count -eq 1) { 'an existing unit test' } else { "$($names.Count) existing unit tests" }
+    return "Note: this commit changes the app and $what together: $($names -join ', '). " +
+           "Check that each changed because the behaviour was meant to change, not to make the checks pass."
+}
+
 if ($GitHook) {
     $top = (& git rev-parse --show-toplevel 2>$null)
     if (-not $top -or -not (Test-Path (Join-Path $top 'app\AndroidManifest.xml'))) { exit 0 }
     $failed = @(Test-Staged $top)
-    if (-not $failed) { exit 0 }
+    if (-not $failed) { $note = Test-ChangedTests $top; if ($note) { Write-Host $note }; exit 0 }
     Write-Host "Commit stopped: it touches app\ or tests\ and a check failed. Fix it and commit again.`n"
     Write-Host ($failed -join "`n`n")
     exit 1
@@ -92,7 +112,12 @@ if ($cmd -match '\bgit\b[^|;&]*\badd\b|\bcommit\b[^|;&]*\s-[a-zA-Z]*a') {
 }
 
 $failed = @(Test-Staged $top)
-if (-not $failed) { exit 0 }
+if (-not $failed) {
+    # (the commit goes on; the note is shown to the person, and git's own hook prints it in the commit's output)
+    $note = Test-ChangedTests $top
+    if ($note) { @{ systemMessage = $note } | ConvertTo-Json -Compress -Depth 5 }
+    exit 0
+}
 $reason = "Commit stopped: this commit touches app\ or tests\ and a check failed. Fix it and commit again.`n`n" + ($failed -join "`n`n")
 @{ hookSpecificOutput = @{ hookEventName = 'PreToolUse'; permissionDecision = 'deny'; permissionDecisionReason = $reason }
    systemMessage = 'Commit stopped: a check on the app failed.' } | ConvertTo-Json -Compress -Depth 5

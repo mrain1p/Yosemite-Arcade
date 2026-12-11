@@ -21,7 +21,7 @@ no row joins the nearest one; add a row when an area grows (`ls app/java/com/yos
 
 | Area | Files |
 |---|---|
-| Streaming | `StreamActivity`, `StreamStart`, `StreamSession`, `SelkiesSocket`, `VideoPipe`, `FrameShow`, `AudioEngine`, `StreamInput`, `OwnSlots`, `StreamScreens`, `PlayMenu`, `app/jni` |
+| Streaming | `StreamActivity`, `StreamStart`, `StreamRunning`, `StreamSession`, `SelkiesSocket`, `VideoPipe`, `FrameShow`, `AudioEngine`, `StreamInput`, `OwnSlots`, `StreamScreens`, `PlayMenu`, `app/jni` |
 | Stats and saves | `StreamStats`, `StatsVerdict`, `SaveArchives`, `SavePicture*`, `StreamSavePicture`, `PlaySessions` |
 | Phone game screen and controllers | `StreamTouchPad`, `TouchFace`, `GameLayout`, `PadActivity`, `PadLink`, `PadLan`, `assets/touchpad.html`, `assets/pad_touch.js`, `assets/pad_*.json` |
 | Cameras and calls | `Camera*` (`CameraPlace`, `CameraSend`, `CameraState`), `PartyCall`, `assets/call.html` |

@@ -221,13 +221,13 @@ final class StreamStart {
             // only a game RomM's status calls ours is offered back (never another player's, admin or not).
             // (Known limit: your own game of another console holding the only free seat isn't recognised.)
             if (busy == ClaimAnswer.ASK_WHOSE) busy = ClaimAnswer.busyHeldBy(a.session.ownSession(a.session.platform, heldAt).state);
-            if (busy == ClaimAnswer.STILL_SAVING) { a.stillSaving(); return; } // a game of ours being saved and quit right now: not one to offer back
+            if (busy == ClaimAnswer.STILL_SAVING) { a.ownGame.stillSaving(); return; } // a game of ours being saved and quit right now: not one to offer back
             if (busy == ClaimAnswer.OFFER_BACK) {
                 JSONObject note = a.noteWho == null || a.noteWho.isEmpty() ? null : a.store.streamClaim(a.serverId(), a.noteWho);
-                a.showRunningSoon(a.running(heldAt, other, note));
+                a.ownGame.showRunningSoon(a.ownGame.running(heldAt, other, note));
                 return;
             }
-            if (busy == ClaimAnswer.STILL_STARTING) { a.stillStarting(); return; } // ours, its room not ready yet (or two of our claims at once)
+            if (busy == ClaimAnswer.STILL_STARTING) { a.ownGame.stillStarting(); return; } // ours, its room not ready yet (or two of our claims at once)
             // someone else's game holds every console that runs this one: the game the 409 names, and who RomM's
             // activity says plays it (never someone hidden), with the console's other streamed games; nothing more
             // when the 409 names none or the console is only letting its last game go.
