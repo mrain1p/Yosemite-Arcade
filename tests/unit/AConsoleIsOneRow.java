@@ -52,6 +52,6 @@ public final class AConsoleIsOneRow {
             T.yes(r.hue < 360, slug + "'s hue is degrees");
             T.yes(r.tile < LibraryTiles.HUES.length, slug + "'s tile hue is in the palette");
         }
-        T.eq(136, Consoles.size(), "136 rows");
+        T.eq(138, Consoles.size(), "138 rows");
     }
 }
