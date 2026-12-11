@@ -103,6 +103,22 @@ CHECKS.append(("pocket-challenge-v2", "Pocket Challenge V2: entry added under Ro
 # a game's score on the picture's first line sat flush on the edge: the core draws its top and bottom border
 CHECKS.append(("sg1000", "SG-1000: top and bottom border shown (genesis_plus_gx_overscan top/bottom)",
                [("eq", "genesis_plus_gx_overscan", "top/bottom")]))
+# a cartridge dumped in two parts is a game folder of .0 + .1; EmuSCV boots the .0 and reads the .1 beside it
+CHECKS.append(("epoch-super-cassette-vision", "Super Cassette Vision: .0 in the extension list (two-part carts)",
+               [("eq", "extensions", "['.cart', '.bin', '.rom', '.0']")]))
+# consoles only MAME runs: their RomM folders carry MAME's system names; softlists off so the file is the cartridge
+ADDED |= {"casio-pv-1000", "creativision", "rca-studio-ii", "visicom"}
+for slug, name in (("casio-pv-1000", "PV-1000"), ("creativision", "CreatiVision"), ("rca-studio-ii", "RCA Studio II"), ("visicom", "Visicom")):
+    CHECKS.append((slug, name + ": entry added, core mame, softlists off",
+                   [("core", "core", "mame"), ("eq", "mame_softlists_enable", "disabled")]))
+# seven more, 2026-12-10 (seat-changes 1k): six on MAME (folders gmaster, pockchal, supracan; vsmile, leapster, beena)
+ADDED |= {"vsmile", "leapster", "beena", "super-acan", "hartung", "pocket-challenge-w", "studybox"}
+for slug, name in (("vsmile", "V.Smile"), ("leapster", "Leapster"), ("beena", "Beena"), ("super-acan", "Super A'Can"),
+                   ("hartung", "Game Master"), ("pocket-challenge-w", "Pocket Challenge W")):
+    CHECKS.append((slug, name + ": entry added, core mame, softlists off",
+                   [("core", "core", "mame"), ("eq", "mame_softlists_enable", "disabled")]))
+# Study Box: Mesen; the tapes are .studybox (Mesen spots the tape by its header; BIOS system/StudyBox.bin)
+CHECKS.append(("studybox", "Study Box: entry added, core mesen", [("core", "core", "mesen")]))
 
 def out(status, what, note=""):
     print("%s\t%s\t%s" % (status, what, note))

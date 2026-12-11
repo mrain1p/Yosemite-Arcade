@@ -490,6 +490,9 @@ final class Library {
 
     /** RomM's picture of a console (its own colour art). */
     static String consoleArt(String slug) {
+        // RomM files two consoles' art under another name than their slug.
+        if ("beena".equals(slug)) slug = "advanced-pico-beena";
+        else if ("studybox".equals(slug)) slug = "study-box";
         return "/assets/platforms/" + slug + ".ico";
     }
 

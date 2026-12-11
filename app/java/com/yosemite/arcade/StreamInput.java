@@ -511,6 +511,18 @@ final class StreamInput implements PadBridge.Direct {
             case "backspace": return 0xff08;
             case "end": return 0xff57;
             case "rctrl": return 0xffe4;
+            case "lalt": return 0xffe9;   // RCA Studio II / Visicom keypad A "0" (MAME)
+            // the number pad: RCA Studio II / Visicom keypad B (MAME)
+            case "kp0": return 0xffb0;
+            case "kp1": return 0xffb1;
+            case "kp2": return 0xffb2;
+            case "kp3": return 0xffb3;
+            case "kp4": return 0xffb4;
+            case "kp5": return 0xffb5;
+            case "kp6": return 0xffb6;
+            case "kp7": return 0xffb7;
+            case "kp8": return 0xffb8;
+            case "kp9": return 0xffb9;
             case "*": return 0x2a;
             case "#": return 0x23;
             case "-": return 0x2d;
