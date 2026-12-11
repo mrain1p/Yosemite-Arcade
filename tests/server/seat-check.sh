@@ -119,6 +119,14 @@ for slug, name in (("vsmile", "V.Smile"), ("leapster", "Leapster"), ("beena", "B
                    [("core", "core", "mame"), ("eq", "mame_softlists_enable", "disabled")]))
 # Study Box: Mesen; the tapes are .studybox (Mesen spots the tape by its header; BIOS system/StudyBox.bin)
 CHECKS.append(("studybox", "Study Box: entry added, core mesen", [("core", "core", "mesen")]))
+# three more, 2026-12-11 (seat-changes 1l). Game.com has two cartridge slots (cart1 / cart2), so a loose file cannot
+# start: each game is a folder with a one-line .cmd launch file, and .cmd is the entry's only extension.
+ADDED |= {"game-dot-com", "adventure-vision", "casio-loopy"}
+CHECKS.append(("game-dot-com", "Game.com: entry added, core mame, starts the game's .cmd launch file",
+               [("core", "core", "mame"), ("eq", "extensions", "['.cmd']")]))
+for slug, name in (("adventure-vision", "Adventure Vision"), ("casio-loopy", "Casio Loopy")):
+    CHECKS.append((slug, name + ": entry added, core mame, softlists off",
+                   [("core", "core", "mame"), ("eq", "mame_softlists_enable", "disabled")]))
 
 def out(status, what, note=""):
     print("%s\t%s\t%s" % (status, what, note))
