@@ -122,12 +122,8 @@ LibraryActivity.dumpedAt | kept: when the event log last took a thread dump
 LibraryActivity.last | forgotten: LibraryActivity.forgetLast
 LibraryActivity.shownTab | kept: the screen in front (which tab)
 LibraryActivity.wantTab | kept: the screen in front (which tab)
-LibraryFeed.DETAIL | forgotten: LibraryFeed.forgetAll
-LibraryFeed.LAST_PLAYED | forgotten: LibraryFeed.forgetAll
-LibraryFeed.MISSED | forgotten: LibraryFeed.forgetAll
-LibraryFeed.PLAYED | forgotten: LibraryFeed.forgetAll
-LibraryFeed.RESUMES | forgotten: LibraryFeed.forgetAll
 LibraryFeed.gen | forgotten: LibraryFeed.forgetAll
+LibraryFeed.kept | forgotten: LibraryFeed.forgetAll
 LibraryFetch.ROWS | kept: a fixed list
 LibraryUi.liveSeen | kept: what the Play together tab drew last; every Library and Play together screen sets it again (setTogether)
 Listeners.NONE | kept: an empty array

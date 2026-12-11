@@ -154,58 +154,69 @@ final class LibraryFeed {
         JSONArray saves, states; // your in-game saves and save states (the start word: resumes)
     }
 
-    private static final Map<Integer, Detail> DETAIL = new ConcurrentHashMap<>();
+    /**
+     * What is kept by game id for the server in use and its person, all in one object (rule 12): forgetAll() replaces
+     * it, so a map added here is forgotten with the rest. A method that reads or writes several takes the reference
+     * once; an answer that comes after a switch lands in the object it started with, which nobody reads any more.
+     */
+    private static final class Kept {
+        final Map<Integer, Detail> DETAIL = new ConcurrentHashMap<>();
+        final Map<Integer, Long> LAST_PLAYED = new ConcurrentHashMap<>();
+        /** The games whose full read failed the last time it was asked (until one works). */
+        final java.util.Set<Integer> MISSED = Collections.newSetFromMap(new ConcurrentHashMap<Integer, Boolean>());
+        final Map<Integer, Boolean> RESUMES = new ConcurrentHashMap<>();
+        final Map<Integer, Long> PLAYED = new ConcurrentHashMap<>();
+    }
+
+    private static volatile Kept kept = new Kept();
 
     /** Another server or another person (Who): what is kept by game id here was theirs. */
-    static void forgetAll() { gen++; DETAIL.clear(); LAST_PLAYED.clear(); MISSED.clear(); RESUMES.clear(); PLAYED.clear(); }
+    static void forgetAll() { gen++; kept = new Kept(); }
 
     /** Counts forgetAll: an answer asked for before it (the last server's, the last person's) is not kept (CL-D2). */
     private static volatile int gen;
 
-    static Detail cachedDetail(int id) { return DETAIL.get(id); }
-
-    private static final Map<Integer, Long> LAST_PLAYED = new ConcurrentHashMap<>();
+    static Detail cachedDetail(int id) { return kept.DETAIL.get(id); }
 
     /** A game seen in a fresh list: played again since its page and play time were read -> read them again. */
     static void seen(Library.Game g) {
         if (g == null || g.lastPlayed <= 0) return;
-        Long was = LAST_PLAYED.put(g.id, g.lastPlayed);
+        final Kept k = kept;
+        Long was = k.LAST_PLAYED.put(g.id, g.lastPlayed);
         if (was != null && was != g.lastPlayed) {
-            DETAIL.remove(g.id);
-            RESUMES.remove(g.id);
-            PLAYED.remove(g.id);
+            k.DETAIL.remove(g.id);
+            k.RESUMES.remove(g.id);
+            k.PLAYED.remove(g.id);
         }
     }
 
-    /** The games whose full read failed the last time it was asked (until one works). */
-    private static final java.util.Set<Integer> MISSED = Collections.newSetFromMap(new ConcurrentHashMap<Integer, Boolean>());
-
     /** RomM couldn't give this game's full read the last time it was asked: a cover waiting for it gives up (its stand-in). */
-    static boolean detailMissed(int id) { return MISSED.contains(id); }
+    static boolean detailMissed(int id) { return kept.MISSED.contains(id); }
 
-    static Detail detail(String base, int id) {
-        Detail d = DETAIL.get(id);
+    static Detail detail(String base, int id) { return detail(kept, base, id); }
+
+    /** detail() into what was kept when it was asked (resumes() reads it and writes its own answer into the same). */
+    private static Detail detail(Kept k, String base, int id) {
+        Detail d = k.DETAIL.get(id);
         if (d != null) return d;
         final int asked = gen;
         JSONObject o = Library.json(base + "/api/roms/" + id);
-        if (o == null || o.optInt("id") <= 0) { MISSED.add(id); return null; }
-        MISSED.remove(id);
+        if (o == null || o.optInt("id") <= 0) { k.MISSED.add(id); return null; }
+        k.MISSED.remove(id);
         d = new Detail();
         d.game = Library.Game.from(o);
         d.extra = extra(o);
         d.extra.detailed = true;
         d.saves = o.optJSONArray("user_saves");
         d.states = o.optJSONArray("user_states");
-        if (asked == gen) DETAIL.put(id, d);
+        if (asked == gen) k.DETAIL.put(id, d);
         return d;
     }
 
     // ---- Resume or Play: the game page's rule (GameData.resumes) wherever a game is started from a list ----------
 
-    private static final Map<Integer, Boolean> RESUMES = new ConcurrentHashMap<>();
-
     /** Whether starting this game continues something (null: not known yet). */
-    static Boolean cachedResumes(int id) { return RESUMES.get(id); }
+    static Boolean cachedResumes(int id) { return kept.RESUMES.get(id); }
 
     /**
      * Resume only with a save state or an in-game save to continue, never for "played before" (every quit files an
@@ -213,10 +224,11 @@ final class LibraryFeed {
      * its newest save archives, both cached); null when its page can't be read.
      */
     static Boolean resumes(String base, int id) {
-        Boolean r = RESUMES.get(id);
+        final Kept k = kept;
+        Boolean r = k.RESUMES.get(id);
         if (r != null) return r;
         final int asked = gen;
-        Detail d = detail(base, id);
+        Detail d = detail(k, base, id);
         if (d == null) return null;
         boolean state = d.states != null && d.states.length() > 0;
         // a streamed game starts as a stream: only a state RomM offers a stream counts, as on its page (one made in
@@ -231,7 +243,7 @@ final class LibraryFeed {
             try { read = SaveArchives.overview(base, d.saves, d.states, RESUME_READ, 5); } catch (RuntimeException ignored) { }
         }
         r = GameData.resumes(state, bare, archives, read);
-        if (asked == gen) RESUMES.put(id, r);
+        if (asked == gen) k.RESUMES.put(id, r);
         return r;
     }
 
@@ -240,25 +252,24 @@ final class LibraryFeed {
 
     /** The word on a button that starts this game from a list: Resume until known otherwise, then the page's. */
     static String startWord(int id) {
-        Boolean r = RESUMES.get(id);
+        Boolean r = kept.RESUMES.get(id);
         return r == null || r ? "Resume" : "Play";
     }
 
     // ---- play time ---------------------------------------------------------------------------------------------
 
-    private static final Map<Integer, Long> PLAYED = new ConcurrentHashMap<>();
-
     static long cachedPlayMs(int id) {
-        Long v = PLAYED.get(id);
+        Long v = kept.PLAYED.get(id);
         return v == null ? -1 : v;
     }
 
     /** Your time in a game: RomM's play sessions added up (PlaySessions, as the game page counts it). -1 when RomM didn't say. */
     static long playMs(String base, int id) {
+        final Kept k = kept;
         final int asked = gen;
         long sum = PlaySessions.ofGame(base, id);
         if (sum < 0) return -1;
-        if (asked == gen) PLAYED.put(id, sum);
+        if (asked == gen) k.PLAYED.put(id, sum);
         return sum;
     }
 
