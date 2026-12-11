@@ -276,21 +276,23 @@ final class ChatStore {
     /** Writes that person's lists on the disk thread. Under LOCK (the text is made here, the write happens later). */
     private static void save(Context c, String who) {
         final File f = file(c, who);
-        final String text;
-        try {
-            JSONArray a = new JSONArray();
-            for (ChatLog.Talk t : talks) {
-                JSONArray ls = new JSONArray();
-                for (ChatLog.Line l : t.lines) {
-                    ls.put(new JSONObject().put("f", l.from).put("t", l.text).put("at", l.at).put("m", l.mine)
-                            .put("w", l.wid).put("s", l.state));
-                }
-                a.put(new JSONObject().put("key", t.key).put("title", t.title).put("read", t.lastRead).put("lines", ls));
-            }
-            text = new JSONObject().put("talks", a).toString();
-        } catch (Exception e) { return; }
+        // copied here (cheap), turned into text on the disk thread: a full history is thousands of lines, and this
+        // runs on the main thread for every line that comes in
+        final java.util.List<Object[]> copy = new java.util.ArrayList<>();
+        for (ChatLog.Talk t : talks) copy.add(new Object[]{t.key, t.title, t.lastRead, new java.util.ArrayList<>(t.lines)});
         DISK.execute(() -> {
             try {
+                JSONArray a = new JSONArray();
+                for (Object[] t : copy) {
+                    JSONArray ls = new JSONArray();
+                    for (Object o : (java.util.List<?>) t[3]) {
+                        ChatLog.Line l = (ChatLog.Line) o;
+                        ls.put(new JSONObject().put("f", l.from).put("t", l.text).put("at", l.at).put("m", l.mine)
+                                .put("w", l.wid).put("s", l.state));
+                    }
+                    a.put(new JSONObject().put("key", t[0]).put("title", t[1]).put("read", t[2]).put("lines", ls));
+                }
+                final String text = new JSONObject().put("talks", a).toString();
                 File dir = f.getParentFile();
                 if (dir != null && !dir.isDirectory()) dir.mkdirs();
                 File tmp = new File(f.getPath() + ".tmp");

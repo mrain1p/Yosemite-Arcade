@@ -2,6 +2,16 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.75 (2026-12-10)
+
+**Two players never get the same spot.** When a guest joined in the same moment someone at the TV picked up a controller, both could be handed the same player number. A spot just given out is now held until the game lists it.
+
+**"No free player spot" is said once.** With all four spots taken, the notice came back every minute. It now shows once while the game stays full, and a spot that frees up is offered right away.
+
+**Party calls start on your server's own call helpers.** A call that began before the server had answered used public ones for good. It now waits up to two seconds for the server's list.
+
+**Smaller things.** Closing a camera tile no longer holds up the screen. A long chat history no longer slows the phone with each new line. A sign-in kept for an address a server no longer has is not sent anywhere.
+
 ## 0.27.74 (2026-12-10)
 
 **The controller on your phone survives its page stopping.** If Android closed the controller's page (low memory, a web view update), the whole app closed with it and the game stayed on the console. The controller is now made again in place and the game carries on.
