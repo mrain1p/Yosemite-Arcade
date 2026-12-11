@@ -155,7 +155,10 @@ How these work together, with the measurements behind them: `docs/streaming.md`.
   together, each keeping its own state.
   - Its parts: `StreamStart` (your own game's start, from the picked start to a claimed console that is ready: the
     save's memory card, the claim and its waits; its header says what each way out leaves on the server),
-    `StreamRunning` (a game of yours RomM still runs on this console: the busy page, going back in, save and quit it),
+    `StreamRunning` (a game of yours RomM still runs on this console: the busy page, going back in, save and quit it).
+    Both run whole in the unit tests against a scripted RomM with the start's own clock (`StreamStart.clock`,
+    `tests/unit/StartRig`): `AStartClaimsThenWaitsForTheRoomThenConnects`, `BackDuringAStartGivesTheConsoleBackUnsaved`,
+    `AFailedStartIsTriedAgainWithTheSameSave`, `YourRunningGameIsGoneBackIntoOrSavedFirst` and their neighbours;
     `StreamParty`, `StreamAway` (a phone's wait), `StreamMenuPanels`, `StreamIdle`, `StreamStats`,
     `StreamSavePicture`, `StreamEndCard`, `StreamSpotWait`, `StreamGameOver`, `MineControl` (your mic and camera in
     a game).
