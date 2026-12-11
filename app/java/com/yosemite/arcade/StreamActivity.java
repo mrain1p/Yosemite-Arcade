@@ -2125,6 +2125,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      * more gamepad slot (assign_slot with our own publicId) and takes back one nobody here uses (release_slot); the stream
      * socket's ROLE_UPDATE then names the new list (seats). Room calls on the main thread (StreamInput holds its lock).
      */
+    private boolean fullSaid; // "No free player spot" shown for this full spell
+
     private final StreamInput.OwnRoom ownRoom = new StreamInput.OwnRoom() {
         @Override public void claim(String forWhom) {
             main.post(() -> {
@@ -2133,10 +2135,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 int got = r == null ? -1 : r.claimOwn();
                 StreamInput in = input;
                 if (in != null) in.claimAnswer(got);
-                if (got > 0) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: asked for player " + got + " on our own connection, for " + forWhom);
+                if (got > 0) { fullSaid = false; DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: asked for player " + got + " on our own connection, for " + forWhom); }
                 else if (got == 0) {
                     DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: no free player seat for " + forWhom + " (all four are held)");
-                    Overlays.notice(StreamActivity.this, root, "No free player spot for " + forWhom + " (the game is full)");
+                    // said once while the game stays full (the ask repeats every minute by itself)
+                    if (!fullSaid) Overlays.notice(StreamActivity.this, root, "No free player spot for " + forWhom + " (the game is full)");
+                    fullSaid = true;
                 }
             });
         }

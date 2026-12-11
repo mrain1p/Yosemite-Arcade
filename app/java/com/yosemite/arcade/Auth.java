@@ -276,6 +276,7 @@ final class Auth {
                 dropWeb(s);
                 for (Map.Entry<String, Map<String, String>> e : to.cookies.entrySet()) {
                     if (e.getValue() == null || Romm.origin(e.getKey()) == null) continue;
+                    if (!origins(s).contains(Romm.origin(e.getKey()))) continue; // (kept for an address this server no longer has: it may be another server's now)
                     for (String n : ROMM_COOKIES) {
                         String v = e.getValue().get(n);
                         if (v != null) putCookie(e.getKey(), n, v);

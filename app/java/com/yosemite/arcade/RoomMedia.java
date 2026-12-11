@@ -672,19 +672,28 @@ final class RoomMedia {
             }
         }
 
-        private void letGo() {
+        private void letGo() { letGo(null); }
+
+        /** then (may be null): the surface it drew on, released once the decoder has stopped (never under it). */
+        private void letGo(final Surface then) {
             MediaCodec d = dec;
             dec = null;
-            if (d == null) return;
-            try { d.stop(); } catch (Exception ignored) { } // (a broken one may refuse to stop: released all the same)
-            try { d.release(); } catch (Exception ignored) { }
+            if (d == null) { if (then != null) then.release(); return; }
+            final MediaCodec gone = d;
+            final Runnable end = () -> {
+                try { gone.stop(); } catch (Exception ignored) { } // (a broken one may refuse to stop: released all the same)
+                try { gone.release(); } catch (Exception ignored) { }
+                if (then != null) then.release();
+            };
+            // on the thread that makes them (a stop can take a while; never on the main thread), in order with the next one made
+            if (Thread.currentThread() == build.getLooper().getThread() || !build.post(end)) end.run();
         }
 
         synchronized void close() {
             state.surface(false);
-            letGo();
-            if (out != null) out.release();
+            Surface s = out;
             out = null;
+            letGo(s);
         }
     }
 

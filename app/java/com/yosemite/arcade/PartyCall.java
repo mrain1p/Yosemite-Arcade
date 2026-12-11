@@ -329,6 +329,10 @@ final class PartyCall {
         return list;
     }
 
+    /** How long a call's first connections wait for the server's own call helpers before they start with the public ones. */
+    private static final long ICE_WAIT_MS = 2000;
+    private static long iceAskedAt;
+
     private static void askIce(android.content.Context c) {
         Store.Server sv = new Store(c).active();
         final String base = sv == null ? null : Library.known(sv);
@@ -336,6 +340,8 @@ final class PartyCall {
         if (!base.equals(iceFor)) { ice = null; iceFor = base; } // (another server's list is no use here)
         if (ice != null) return;
         iceAsking = base;
+        iceAskedAt = android.os.SystemClock.uptimeMillis();
+        MAIN.postDelayed(() -> { if (active) peers(); }, ICE_WAIT_MS + 100); // (no answer in time: the call starts all the same)
         final android.content.Context app = c.getApplicationContext();
         Work.NET.execute(() -> {
             JSONObject cfg = RommApi.json(base + "/api/config");
@@ -352,6 +358,7 @@ final class PartyCall {
                 DebugLog.add(app, DebugLog.EVENT, none ? "Party call: the server sets no call helpers; using public STUN"
                         : "Party call: using the server's " + servers.length() + " call helpers");
                 config();
+                if (active) peers(); // (they waited for this)
             });
         });
     }
@@ -465,6 +472,8 @@ final class PartyCall {
         JSONArray list = new JSONArray();
         String me = Hangout.myKey();
         if (me.isEmpty()) return; // not in the hangout right now: the call waits
+        // the server's own helpers are being asked for: a connection made now would use the public ones for good
+        if (ice == null && iceAsking != null && android.os.SystemClock.uptimeMillis() - iceAskedAt < ICE_WAIT_MS) return;
         if (!me.equals(announced)) { // the hangout reconnected (a new key): say again that our call is on
             announced = me;
             config();

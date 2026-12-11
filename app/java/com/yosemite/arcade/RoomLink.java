@@ -506,9 +506,10 @@ final class RoomLink implements SelkiesSocket.Listener {
                 } else recheck = true;
             } else offlineSince.remove(id);
             taken.addAll(held);
-            if (v.optBoolean("online")) guests.addAll(held);
+            guests.addAll(held); // (offline in its grace too: the seat counts as freed only when it leaves the list)
         }
         taken.addAll(given.givingNow(now)); // (being given to a guest's device for one more player there)
+        taken.addAll(firstSeatsNow(now));   // (a first seat sent a moment ago that the room hasn't listed yet)
         if (recheck) main.postDelayed(() -> { synchronized (RoomLink.this) { if (lastViewers != null && !stopped) seatGuests(lastViewers); } }, OFFLINE_GRACE_MS + 500);
         boolean later = false;
         for (int i = 0; i < viewers.length(); i++) {
@@ -530,10 +531,22 @@ final class RoomLink implements SelkiesSocket.Listener {
             taken.add(slot);
             guests.add(slot);
             seated.add(id);
+            firstSeats.put(slot, now);
             send(v, id, slot);
         }
         events.guestSlots(guests);
         if (later) main.postDelayed(() -> { synchronized (RoomLink.this) { if (lastViewers != null) seatGuests(lastViewers); } }, 1600);
+    }
+
+    /**
+     * Host: first seats just sent to guests (slot -> when), kept CLAIM_MS: until the room's list shows them, neither
+     * our own connection (claimOwn) nor a guest's ask for one more (SEAT_ASK) is given the same slot.
+     */
+    private final java.util.Map<Integer, Long> firstSeats = new java.util.HashMap<>();
+
+    private java.util.Set<Integer> firstSeatsNow(long now) {
+        for (java.util.Iterator<Long> it = firstSeats.values().iterator(); it.hasNext(); ) if (now - it.next() >= CLAIM_MS) it.remove();
+        return new java.util.HashSet<>(firstSeats.keySet());
     }
 
     /** Host: the slot our own connection was last asked to take (claimOwn), until the room lists it or CLAIM_MS pass. */
@@ -569,6 +582,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         java.util.Set<Integer> taken = new java.util.HashSet<>();
         for (int i = 0; i < lastViewers.length(); i++) taken.addAll(slotsOf(lastViewers.optJSONObject(i))); // (ours too)
         taken.addAll(given.givingNow(android.os.SystemClock.uptimeMillis())); // (being given to a guest's device)
+        taken.addAll(firstSeatsNow(android.os.SystemClock.uptimeMillis())); // (a guest's first seat, sent and not listed yet)
         int slot = OwnSlots.next(taken, claimingNow()); // (an ask not answered yet is sent again, never a second slot)
         if (slot == 0) return 0;
         try {
@@ -678,6 +692,7 @@ final class RoomLink implements SelkiesSocket.Listener {
                 java.util.Set<Integer> taken = new java.util.HashSet<>(events.localSlots());
                 for (int i = 0; i < lastViewers.length(); i++) taken.addAll(slotsOf(lastViewers.optJSONObject(i)));
                 if (claimingNow() > 0) taken.add(claiming); // (being given to our own connection)
+                taken.addAll(firstSeatsNow(now)); // (another guest's first seat, sent and not listed yet)
                 int most = events.mostPlayers();
                 int before = given.givingTo(id, now);
                 int s = given.ask(id, held, taken, most, now);
