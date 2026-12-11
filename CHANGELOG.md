@@ -11,7 +11,7 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Vita touch screen.** Vita games take touch now: on the phone's own game screen too, as DS, 3DS and Switch games already do.
 
-**Favourites after a switch.** Right after switching servers or signing in as someone else, the hearts on covers no longer show the last person's favourites while a list from before is still on its way.
+**Right after a switch.** Switching servers or signing in as someone else no longer lets leftovers of the last one through: the hearts on covers, a "now playing" card, the collections in a game's menu, Search's genre and region lists, and who is hidden. And a switch no longer waits for a slow answer from the server.
 
 **Delete a save state.** On a game's page, hold OK on a save state (or press and hold it on a phone) and pick Delete this save state. It asks first, then removes that one from RomM for good.
 
