@@ -67,6 +67,7 @@ final class GameData {
         if (d.streamed) {
             StreamSession ss = new StreamSession(b, romId);
             int[] ids = ss.resumableStates();
+            if (ids == null) ids = new int[0]; // (the page shows what it could read; the start asks, StreamActivity.prepare)
             Set<Integer> ok = new HashSet<>();
             for (int id : ids) ok.add(id);
             JSONArray all = r.optJSONArray("user_states");

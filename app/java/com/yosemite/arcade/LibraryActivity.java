@@ -262,6 +262,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             tabViews[t].requestFocus();
         }
         wantTab = -1;
+        // another person or server than the top bar was built for (a server added or switched, someone signed out):
+        // its name and face are built once, so the frame is built again (rule 11)
+        if (!who().equals(whoShown)) { int t = Math.max(0, tab); build(); tab = -1; showTab(t); }
         // back from Settings > Home & library (rows, cover titles, languages, backdrop, accent...): draw it anew
         String look = lookSignature();
         if (!look.equals(lookShown)) {
@@ -316,7 +319,17 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         return p == null ? "" : p.name;
     }
 
+    private String whoShown = ""; // set by build()
+
+    /** The server in use and the person on it, as the top bar names them. */
+    private String who() {
+        Store.Server s = new Store(this).active();
+        Profiles.Profile p = Profiles.active(this);
+        return (s == null ? "" : s.id) + "/" + (p == null ? "" : p.id);
+    }
+
     private void build() {
+        whoShown = who(); // the person the top bar names
         accentShown = UiPrefs.accent(this); // the colour the frame is drawn in
         edgesShown = Look.edges(); // and the safe line it keeps to
         faceShown = face();
@@ -886,7 +899,12 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         last = null;
         render(false);
         // (not by itself over a party: the page's own Sign in button asks about the party first)
-        if (!askedSignIn && !Party.in()) { askedSignIn = true; startActivity(FirstRun.tag(this, new Intent(this, SignInActivity.class))); }
+        if (!askedSignIn && !Party.in()) {
+            askedSignIn = true;
+            // someone is saved on this TV for this server (the person in use signed out): who's playing, not a bare sign-in
+            if (!Profiles.list(this).isEmpty()) startActivity(new Intent(this, ProfilesActivity.class));
+            else startActivity(FirstRun.tag(this, new Intent(this, SignInActivity.class)));
+        }
     }
 
     private void signInBox() {

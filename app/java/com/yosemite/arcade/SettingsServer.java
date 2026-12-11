@@ -54,14 +54,15 @@ final class SettingsServer extends SettingsPage {
         View out = active == null ? null : key("signout", ui.button(LibraryUi.DANGER, "Sign out", null, LibraryUi.S_64, () ->
                 Party.askFirst(a, "Signing out", "sign out", () -> Dlg.confirm(a, "Sign out of RomM?", "The server stays; " + Device.say(a, "you sign in again with your phone. ", "you sign in again. ")
                         + Device.hereCap(a) + " also forgets your Visibility, recent searches and inbox here. " // (ST-D3: said, not silent)
-                        + "The sign-in screen opens next.", "Cancel", "Sign out", true, () -> {
+                        + (Profiles.list(a).size() > 1 ? "Who's playing opens next." : "The sign-in screen opens next."), "Cancel", "Sign out", true, () -> {
                     if (Party.in()) Party.leave();
                     Auth.signOut(a); // RomM's web sign-in and this TV's code sign-in
                     Who.person(true); // out of the hangout too: it carries that person's name
                     Profiles.forgetActive(a); // and that person's profile on this TV
                     store.touch(); // the website view reloads on return
                     Toasts.show(a, "Signed out", Toasts.OK);
-                    a.startActivity(new Intent(a, SignInActivity.class));
+                    // someone else is saved here: they are a press away, not behind a sign-in
+                    a.startActivity(new Intent(a, Profiles.list(a).isEmpty() ? SignInActivity.class : ProfilesActivity.class));
                 }))));
         // "Forget this TV's code sign-in" is folded into Sign out (gaps.md §9): it ends both sign-ins
         kit.add(col, kit.buttons(16, people, signIn, add, out), true);
