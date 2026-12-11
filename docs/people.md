@@ -1,0 +1,95 @@
+# People: who is signed in, and who hears what
+
+The detail behind rules 2, 11 and 12 of `docs/architecture.md`, and the contracts of invites, the phone's chat
+and notifications. Read it before changing a call to RomM or the sign-in, anything that switches the person or
+the server, a cache or a setting, a hangout message kind, a party rule, an invite, the chat or a notification.
+How to test with two devices is the `arcade-two-device` skill's. Tests named here are in `tests/unit/`.
+
+## One HTTP client for signed-in calls (rule 2)
+
+**One HTTP client for signed-in calls.** Every RomM call that carries a sign-in goes through `RommApi`;
+`Auth.apply` adds the sign-in (cookies, CSRF header, bearer token) and only to that server's own origins: home,
+away, and the one `Library` reached after one of them redirected (same host, http -> https), compared in one
+spelling (`Romm.origin`, also for "already saved", `Store.byAddress`). The few plain calls to RomM outside it
+carry no sign-in: the heartbeat probes (`Romm.probe`, `ServerForm`, `HomeActivity`'s console count,
+`ConnectionTestActivity`'s timing and speed test), the phone page's check (`StreamParty.phonePageAt`),
+`CoreCache`'s emulator cores, and `PasswordSignIn`'s login exchange, which is what makes a sign-in.
+Every signed-in device holds its own token, the web sign-in's person's (`Auth.ensureToken`). Who is signed in on
+the device for a server is one value, `Auth.SignIn`, with one writer, `Auth.replace`; an answer about a sign-in
+is filed only while its `Auth.Stamp` still holds, under the one lock `Auth.WHO`. The cookie path mends its own
+CSRF pair (`RommApi.keepCsrf` / `freshCsrf`). A refusal is told apart by `RommApi.Reply`: `signedOut()` (401),
+`csrf()`, `forbidden()` (any other 403). A list of games goes out without the extras its screen doesn't read
+(`RommApi.lean`; a caller that reads providers' raw data says so with `RommApi.withProviders`). Never build any
+of this a second time. Checks: `ASignInIsOneServersOwnAndChangesWhole`,
+`TheSignInTokenGoesToEveryAddressOfItsServer`, `ARefusalSaysWhyItWasRefused`,
+`AGameListAsksOnlyForWhatItsScreenReads`.
+
+## Changing who you are (rule 12)
+
+**Changing who you are asks first, and one place does it.** Profile switch, sign-out, sign-in as someone
+else, server switch and reset all go through `Party.askFirst`, because they end or leave a running party.
+`Who.server(...)` makes a server the one in use and `Who.person(...)` marks another person (or nobody) on it.
+Both forget what the app keeps in memory by game id, person or server (`Who.forgetKept`) and move the hangout;
+a server switch also puts the person's own settings back with their profile on the server left
+(`Profiles.serverChanged`), and a person change closes RomM's live feed. Nothing else calls `Store.setActive` or
+`Hangout.server` / `whoChanged`. A new cache keyed by game id or by person is added to `forgetKept`; one filled
+by a request drops an answer that lands after a `forgetKept` (a generation, as `LibraryFeed` does). Only a profile
+switch and Reset start a new process (`Profiles.restart`; Reset itself is `Profiles.reset`).
+**Where a setting lives is in `Prefs`**: every preferences file (Reset empties each one), a person's own keys
+with their type (`Prefs.PERSON`, swapped with the profile), and the keys kept under a server's id (removing the
+server takes them). A new file, per-person setting or per-server key is added there. Check:
+`EachSettingHasOneOwner`.
+
+## Private things are sent privately (rule 11)
+
+**Private things are sent privately.** Every hangout kind has one row in `Kinds`: whether it may come through
+the room, whether it waits for a screen, who may send it, and whether its `host` is its sender. Only a
+newcomer's first `here` is broadcast; beacons, `party-open`, `party-closed` and `game-over` go to each
+connection privately (`Hangout.sendEach`); messages, invites and party state go to named connections.
+Receiving follows the same rule: a kind not in `Kinds` is dropped, a non-room kind that arrives as a broadcast is
+dropped, and every message counts under the name RomM lists for its sender's connection, never one written in
+it (`Hangout.senderName`; a broadcast from a connection RomM doesn't list is dropped, a `here` waits for the
+list). `Party.message` checks each party kind's sender once (`Kinds.partySenderOk`); an invite-only party takes
+only people on the host's invited list (`Party.allow`, `mayJoin`) and refuses the rest (`party-refused`).
+A person can be on several devices: a party knows its people by connection (`Party.at`, `hostKey`), so what a
+device outside the party answers never counts for the one inside, and it trusts one connection per person
+once known (another under the same name takes over only when the known one is gone, `Party.takesOver`; real
+proof waits on RomM, romm#5850). Checks: `EachMessageKindHasOneRule`, `OnlyHereGoesToEveryone`,
+`APartyTrustsOneConnectionPerPerson`.
+
+## An invite to someone's server
+
+- `ServerInvite` (plain Java): an invite to someone's server, RomM's own `https://host/register?token=...` link, found
+  in any text (or a server's address on its own, in the invite field). https only (http for a home address), never
+  with a user name in it, never a game's invite or a controller code (and those readers never take one). What the
+  token says about itself (sender, expiry) is shown as "says", never trusted; it also holds RomM's account rules
+  (`accountProblem`) and reads RomM's register answers into words. `InviteActivity`: the one screen for every way in
+  (first run's "I have an invite", Add a server's "Use an invite", Share, Join's Paste): the host shown large, then
+  saving as `ServerForm.decide` says (a server saved under that address is used, never renamed; a home-only copy is
+  asked about), then the switch (`Who.serverAsked`: never under a game, the party asked first; Back before signing
+  in returns to the server in use; signed in there already: Add someone), then the account. A phone: `SignInActivity`
+  with `EXTRA_INVITE` opens on "Make your account" (`PasswordSignIn.register`: RomM's register, then the password
+  sign-in) while RomM says the invite is good (`PasswordSignIn.inviteState`), else on the sign-in. A TV: a QR to
+  `PhoneLogin`'s page, which takes the pasted invite (stage PASTE), waits while the TV shows the host (WAIT), then
+  makes the account or signs in (MAKE / SIGNIN): one page, one scan. The app keeps only the address: the token goes
+  only to RomM's register, never to the log or the store.
+
+## A phone's chat
+
+- A phone's chat (nothing on a TV): `ChatStore` (history per server and person; `Hangout.deliver` keeps every
+  incoming message), `ChatLog` (plain Java, limits and unread), `ChatActivity` (the chat screen; a person's line
+  through the hangout or `Outbox`, a party's through `Party.say`). A chat message that goes at once asks for a `got`
+  receipt and waits in `Outbox` if none comes (`wid` shown once, `wrote`). A TV keeps the dialogs (`Messages`), and
+  `TogetherData`'s inbox stays as it is; it keeps nothing back, but asks for the same receipt where the other app gives
+  them and says "Not delivered" without one (`Messages.sendWatched`).
+- `Outbox` + `OutboxQueue` (plain Java): on a phone a message to someone who isn't on waits and goes once they say
+  "here".
+
+## Notifications
+
+- `Notify` (a phone's Android notifications; each carries who it was for, `ChatStore.who`, and a profile or server
+  switch clears them). A tap goes through `NotifyOpen`, a see-through screen that never stops a running game; a
+  Reply goes to `NotifyReceiver`, which sends it itself (`Outbox.sendNow`: at once, or kept until they are on).
+  An ask to join that Android can't show (the app's notifications off, `Notify.shows`) is answered at once with
+  `later` (the asker's ask stands, `PlayingWatch`) and waits for the game's card when its player is back.
+  Nothing on a TV.

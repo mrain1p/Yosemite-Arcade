@@ -126,9 +126,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     boolean stopped;                                    // off screen (Home, another app)
     private boolean restarting;                         // finishing to start this same game again (Try again, open / close it)
     final java.util.List<String> asking = new java.util.ArrayList<>(); // asked to join, not answered yet
-    private volatile String noteWho; // the RomM account this device's claim note is kept for ("" unknown)
+    volatile String noteWho; // the RomM account this device's claim note is kept for ("" unknown)
     /** "Start anyway" after RomM refused to make a save's own memory card the one it restores: not asked again. */
-    private volatile boolean cardAnyway;
+    volatile boolean cardAnyway;
     boolean gotPicture;
     /** Where the stream socket goes (its direct route at home, tried once); made again when the address changes. */
     private WsRoute route;
@@ -161,6 +161,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     final StreamIdle idle = new StreamIdle(this);
     /** No free spot: the page, and waiting for one. */
     final StreamSpotWait spots = new StreamSpotWait(this);
+    /** The start of your own game, from the picked start to a claimed console that is ready (StreamStart). */
+    final StreamStart start = new StreamStart(this);
     /** The card at the end of a game others were in: who you played with, a party, a message. */
     final StreamEndCard endCard = new StreamEndCard(this);
     /** A game that ended without this screen ending it: the host's, RomM, my other device; the ask after a drop. */
@@ -573,12 +575,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     /** Loading step i under way, with a note beside it (main thread or not). */
-    private void step(final int i, final String note) {
+    void step(final int i, final String note) {
         main.post(() -> { if (launch != null && !launch.showingProblem()) launch.step(i, note); });
     }
 
     /** A step whose note says why it waits: no "Still waiting for <server>" line beside it (Launch.stepWaits). */
-    private void stepWaits(final int i, final String note) {
+    void stepWaits(final int i, final String note) {
         main.post(() -> { if (launch != null && !launch.showingProblem()) launch.stepWaits(i, note); });
     }
 
@@ -668,39 +670,39 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             // RomM lists the game but its file is gone from the library folder: the seat could only refuse it.
             // Nothing is claimed, so no seat, party or running game is touched.
             DebugLog.add(this, DebugLog.EVENT, "Native stream: " + gameName + " (" + session.platform + ") is missing from the library folder on the server, not started");
-            main.post(() -> fail("The game file is missing", missingText()));
+            main.post(() -> fail("The game file is missing", start.missingText()));
             return;
         }
         // where to start: save states RomM offers for streams, in-game saves when the system can boot from one
         java.util.Set<Integer> pickable = new java.util.HashSet<>();
         int[] offered = session.resumableStates();
-        if (offered == null && !statesAnyway && !getIntent().getBooleanExtra(EXTRA_FRESH, false)) {
+        if (offered == null && !start.statesAnyway && !getIntent().getBooleanExtra(EXTRA_FRESH, false)) {
             // not read is not "none": Resume would start from the title screen without a word (rule 8). Nothing is claimed yet.
             DebugLog.add(this, DebugLog.ERROR, "Native stream: the save states couldn't be read, asked before starting");
-            savesAsk("Couldn't read your save states", "Your server didn't answer when the app asked for this game's save states. "
+            start.savesAsk("Couldn't read your save states", "Your server didn't answer when the app asked for this game's save states. "
                     + "Starting anyway begins without one: from your newest in-game save, or from the title screen.",
-                    this::prepare, () -> { statesAnyway = true; prepare(); });
+                    this::prepare, () -> { start.statesAnyway = true; prepare(); });
             return;
         }
         if (offered != null) for (int id : offered) pickable.add(id);
         int forced = getIntent().getIntExtra(EXTRA_STATE, 0);
-        if (forced > 0 && pickable.contains(forced)) { claim(forced, null, null); return; }
+        if (forced > 0 && pickable.contains(forced)) { start.claim(forced, null, null); return; }
         int forcedSave = getIntent().getIntExtra(EXTRA_SAVE, 0);
         if (forcedSave > 0) {
             main.post(() -> launch.setSub("Starting with the in-game save you picked"));
-            startWithSave(forcedSave);
+            start.startWithSave(forcedSave);
             return;
         }
         final int onDisc = discNumber(getIntent().getIntExtra(EXTRA_DISC, 0));
         if (onDisc > 0) {
             pickedDisc = getIntent().getIntExtra(EXTRA_DISC, 0);
             main.post(() -> launch.setSub("Starting on disc " + onDisc));
-            claim(null, null, null);
+            start.claim(null, null, null);
             return;
         }
         if (getIntent().getBooleanExtra(EXTRA_FRESH, false)) {
             main.post(() -> launch.setSub("Starting fresh"));
-            claim(null, null, null);
+            start.claim(null, null, null);
             return;
         }
         final boolean askAlways = getIntent().getBooleanExtra(EXTRA_PICK, false) || store.resumeAsks();
@@ -716,7 +718,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 long t = StreamScreens.isoTime(str(st, "updated_at").isEmpty() ? str(st, "created_at") : str(st, "updated_at"));
                 if (t > best) { best = t; newest = st.optInt("id"); }
             }
-            claim(newest, null, null);
+            start.claim(newest, null, null);
             return;
         }
         java.util.List<StreamScreens.Choice> states = new java.util.ArrayList<>();
@@ -791,8 +793,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 final String w = cont.when;
                 main.post(() -> launch.setSub("Continuing from your save state of " + lower(w)));
                 startStateAt = cont.time;
-                claim(cont.stateId, null, null);
-            } else claim(null, null, null);
+                start.claim(cont.stateId, null, null);
+            } else start.claim(null, null, null);
             return;
         }
         statePictures(states); // only now: Resume going straight in waits on no picture
@@ -818,8 +820,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 launch.setSub(c.stateId != null ? "Continuing from your save state of " + lower(c.when)
                         : c.saveId != null ? "Starting with your in-game save of " + lower(c.when) : "Starting fresh");
                 if (c.stateId != null) startStateAt = c.time;
-                if (c.saveId != null && !session.savePicker) work.post(() -> startWithSave(c.saveId));
-                else work.post(() -> claim(c.stateId, c.saveId, null));
+                if (c.saveId != null && !session.savePicker) work.post(() -> start.startWithSave(c.saveId));
+                else work.post(() -> start.claim(c.stateId, c.saveId, null));
             });
             root.addView(picker, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             picker.focusFirst();
@@ -914,7 +916,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     /** Works out which game runs and where it was started (work thread: may ask RomM's activity). */
-    private Running running(String at, String name409, JSONObject note) {
+    Running running(String at, String name409, JSONObject note) {
         Running g = new Running();
         g.claimedAt = at;
         g.since = StreamScreens.isoTime(at);
@@ -943,15 +945,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         return g;
     }
 
-    private void showRunningSoon(Running g) { main.post(() -> showRunning(g)); }
+    void showRunningSoon(Running g) { main.post(() -> showRunning(g)); }
 
     /** A save and quit of your game on this console is still under way: nothing to offer back or claim yet. */
-    private void stillSaving() {
+    void stillSaving() {
         main.post(() -> problem("Your last game is still saving", "It frees the console in a moment. Try again then.", false));
     }
 
     /** Your game on this console is still starting (its room isn't ready): nothing to go back into yet. */
-    private void stillStarting() {
+    void stillStarting() {
         main.post(() -> problem("The " + (platformName.isEmpty() ? "game" : platformName) + " console is in use",
                 "Your game is still starting on it. Try again in a moment.", false));
     }
@@ -1165,7 +1167,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     /** This device's note of the game it claims (see Store.streamClaim). Any thread but the main one. */
-    private void writeNote(int disc) {
+    void writeNote(int disc) {
         String at = session.claimedAt;
         if (at == null || guest()) return; // a guest claims nothing (and in by a link has no server)
         if (noteWho == null) noteWho = Presence.me(apiOrigin);
@@ -1195,439 +1197,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     private static String lower(String when) {
         return when == null || when.isEmpty() ? "" : Character.toLowerCase(when.charAt(0)) + when.substring(1);
-    }
-
-    /**
-     * The in-game save filed at the same quit as this state (RomM writes the state, then the save archive a few
-     * seconds later). Without it RomM restores the NEWEST in-game save, and a state older than that save leaves
-     * the game with a stale picture of its memory card: GameCube games (Pikmin 2) then hang on their next save.
-     */
-    private Integer pairedSave(int stateId) {
-        JSONObject sv = SaveArchives.pairedWith(session.state(stateId), session.savesList());
-        return sv == null ? null : sv.optInt("id");
-    }
-
-    /**
-     * GameCube and other consoles without a save picker: RomM boots a state with the NEWEST save archive, and it
-     * files one on every quit (also "Quit without saving"). A state then runs with a memory card from later on,
-     * and the game freezes on its next card read or write (Pikmin 2, 2026-12-03). So the archive filed with this
-     * state is made the one RomM restores (makeRestored). Upstream: romm#5847.
-     */
-    private int cardForState(int stateId) {
-        org.json.JSONArray saves = session.savesList();
-        JSONObject paired = SaveArchives.pairedWith(session.state(stateId), saves);
-        if (paired == null) return CARD_OK;
-        return makeRestored(paired, saves, "state " + stateId, "Getting the memory card that goes with this save state");
-    }
-
-    /**
-     * Starts with one in-game save picked on the game page or the start screen. With a save picker RomM boots it
-     * itself (save_id); elsewhere (GameCube, Wii U) the game starts fresh with that save made the one RomM restores.
-     */
-    private void startWithSave(int saveId) {
-        if (game.ending()) return; // Back already: nothing is rewritten or claimed
-        if (session.savePicker) { claim(null, saveId, null); return; }
-        org.json.JSONArray saves = session.savesList();
-        JSONObject sv = SaveArchives.byId(saves, saveId);
-        // (only an archive can be made the one RomM restores; such a console never boots a bare save)
-        int card = sv != null && SaveArchives.isArchive(sv) && !cardAnyway ? makeRestored(sv, saves, "in-game save " + saveId, "Getting your in-game save ready") : CARD_OK;
-        if (card == CARD_REFUSED) { cardRefused(() -> claim(null, null, null)); return; }
-        if (card == CARD_FAILED) { cardFailed(() -> startWithSave(saveId), () -> claim(null, null, null)); return; }
-        claim(null, null, null);
-    }
-
-    /**
-     * RomM restores the archive written last (updated_at). Writing this one back onto itself (same bytes) makes it
-     * that one; skipped when it already is, or when the one RomM would restore holds the same game save files.
-     * CARD_REFUSED when RomM refused it (401 / 403: a sign-in without the right to write saves, e.g. a code sign-in made
-     * before 0.26.7 asked for it), CARD_FAILED when it could not be done for any other reason (no answer, a server
-     * error): either way the game would start with a newer memory card, so the player is asked first (rule 8).
-     */
-    private int makeRestored(JSONObject want, org.json.JSONArray saves, String why, String sub) {
-        int pid = want.optInt("id");
-        JSONObject now = SaveArchives.restored(saves, str(want, "emulator"));
-        if (now == null || now.optInt("id") == pid) return CARD_OK;
-        if (SaveArchives.sameCard(apiOrigin, want, now)) return CARD_OK;
-        main.post(() -> { if (launch != null) launch.setSub(sub); });
-        long t0 = android.os.SystemClock.elapsedRealtime();
-        RommApi.Reply r = session.rewriteSave(pid, str(want, "file_name"), new java.io.File(getCacheDir(), "card-" + pid + ".zip"));
-        DebugLog.add(this, r.ok() ? DebugLog.EVENT : DebugLog.ERROR, "Native stream: " + why + ": made in-game save " + pid
-                + " the one RomM restores (was " + now.optInt("id") + ") -> " + r.code
-                + " in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
-        return r.ok() ? CARD_OK : r.code == 401 || r.code == 403 ? CARD_REFUSED : CARD_FAILED;
-    }
-
-    /** What makeRestored found. */
-    private static final int CARD_OK = 0, CARD_REFUSED = 1, CARD_FAILED = 2;
-    /** "Start anyway" after the save states could not be read: this start goes on as if there were none. */
-    private volatile boolean statesAnyway;
-
-    /** The save's own memory card could not be set (not a refusal): Try again, Start anyway (with the card RomM restores), Back. */
-    private void cardFailed(Runnable again, Runnable go) {
-        savesAsk("Couldn't get this save ready", "Your server didn't answer when the app set the memory card that goes with this "
-                + "save. Starting anyway uses a newer card, and the game may freeze when it saves.",
-                again, () -> { cardAnyway = true; go.run(); });
-    }
-
-    /**
-     * A save of the player's could not be read or made ready before the start: asked before anything is claimed, so
-     * no console is held while this is up. again and go run on the work thread.
-     */
-    private void savesAsk(String title, String text, final Runnable again, final Runnable go) {
-        main.post(() -> {
-            if (!Ui.alive(this) || game.ending()) return;
-            if (launch != null) launch.asking();
-            Ui.dialog(this, title)
-                    .setMessage(text)
-                    .setDisc(Dlg.DISC_WARN)
-                    .setPositiveButton("Try again", (d, w) -> { if (!game.ending()) work.post(again); })
-                    .setNeutralButton("Start anyway", (d, w) -> {
-                        if (game.ending()) return;
-                        DebugLog.add(this, DebugLog.EVENT, "Native stream: started anyway (" + title + ")");
-                        work.post(go);
-                    })
-                    .setNegativeButton("Back", (d, w) -> leave())
-                    .setOnCancelListener(d -> leave())
-                    .setPrimaryFirst(true)
-                    .show();
-        });
-    }
-
-    /**
-     * RomM refused to make the save's own memory card the one it restores. Asked before anything is claimed, so no
-     * console is held while this is up. Start anyway goes on (work thread) as before; Sign in again leaves first.
-     */
-    private void cardRefused(final Runnable go) {
-        main.post(() -> {
-            if (!Ui.alive(this) || game.ending()) return;
-            if (launch != null) launch.asking();
-            Ui.dialog(this, "Sign in again to use this save")
-                    .setMessage("RomM didn't let your sign-in here set the memory card that goes with this save. The game "
-                            + "would start with a newer card and may freeze when it saves.")
-                    .setDisc(Dlg.DISC_WARN)
-                    .setPositiveButton("Sign in again", (d, w) -> {
-                        Dlg q = Party.askFirst(this, "Signing in again", "sign in", () -> {
-                            leave(); // nothing claimed yet: nothing to free
-                            startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Not now"));
-                        });
-                        // stayed in the party: this question again (once left, cardRefused does nothing)
-                        if (q != null) q.setOnDismissListener(x -> cardRefused(go));
-                    })
-                    .setNeutralButton("Start anyway", (d, w) -> {
-                        if (game.ending()) return;
-                        cardAnyway = true;
-                        DebugLog.add(this, DebugLog.EVENT, "Native stream: started anyway with the memory card RomM restores");
-                        work.post(go);
-                    })
-                    .setNegativeButton("Back", (d, w) -> leave())
-                    .setOnCancelListener(d -> leave())
-                    .setPrimaryFirst(true)
-                    .show();
-        });
-    }
-
-    /**
-     * Under the start's steps once one has run long (Launch.LONG_WAIT, LAST_WAIT). Only what the app knows: it is still waiting
-     * for the server, and the consoles whose starts are known to be long (the seats' Switch, Wii U, PS2 and PS3
-     * emulators) say so. Never a cause it can't see.
-     */
-    private String longWaitText() {
-        String slug = session == null || session.platform == null ? "" : session.platform;
-        boolean slow = slug.equals("switch") || slug.equals("wiiu") || slug.equals("ps2") || slug.equals("ps3");
-        String games = platformName.isEmpty() ? "Games on this console" : platformName + " games";
-        return "Still waiting for " + serverName + ". "
-                + (slow ? games + " can take a minute or more to start." : "Some games take longer to start.");
-    }
-
-    private void claim(final Integer stateId, Integer pickedSave, String cardImport) {
-        if (game.ending()) return; // Back in the first seconds: the console is never asked for
-        step(0, null);
-        openToOthers = getIntent().getBooleanExtra(EXTRA_OPEN, false)
-                || (store.playWithOthers() && !getIntent().getBooleanExtra(EXTRA_CLOSED, false));
-        // only where RomM lets a game boot from a chosen save: elsewhere (GameCube) it refuses save_id with a 400
-        if (stateId != null && pickedSave == null && session.savePicker) {
-            pickedSave = pairedSave(stateId);
-            if (pickedSave != null) DebugLog.add(this, DebugLog.EVENT, "Native stream: state " + stateId + " starts with the in-game save " + pickedSave + " from the same quit");
-        }
-        int card = stateId != null && pickedSave == null && !session.savePicker && !cardAnyway ? cardForState(stateId) : CARD_OK;
-        // asked before the claim: no console held meanwhile
-        if (card == CARD_REFUSED) { cardRefused(() -> claim(stateId, null, cardImport)); return; }
-        if (card == CARD_FAILED) { cardFailed(() -> claim(stateId, null, cardImport), () -> claim(stateId, null, cardImport)); return; }
-        final Integer saveId = pickedSave;
-        if (game.ending()) return; // (Back while the memory card was being made ready)
-        settle(); // a game this app just ended on this console: until its seat has let it go
-        if (game.ending()) return;
-        // a multi-disc game: the disc picked for this start, or the disc this save state was made on
-        session.startDisc = stateId == null ? pickedDisc : discOfState(stateId);
-        // from here the app waits on the server (not before: a question above waits on the player)
-        final String longWait = longWaitText();
-        main.post(() -> { if (launch != null) launch.longWait(longWait); });
-        RommApi.Reply first;
-        do {
-            first = session.claim(stateId, saveId, cardImport, openToOthers);
-            if (ClaimAnswer.withoutDisc(first.code, session.startDisc, first.body)) {
-                // "File is not a disc of this ROM": the game's files changed since the disc was picked or remembered
-                DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM refused disc file " + session.startDisc + ", starting without one");
-                session.startDisc = 0;
-                first = session.claim(stateId, saveId, cardImport, openToOthers);
-            }
-            if (ClaimAnswer.withoutSave(first.code, saveId != null, stateId != null)) {
-                // "This emulator always restores the newest save": start from the state alone, as before 0.24.4
-                DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM refused the in-game save with the state (" + first.code + "), starting from the state alone");
-                first = session.claim(stateId, null, cardImport, openToOthers);
-            }
-        } while (first.code == 409 && waitFreeing(first)); // the console still letting a game go: claimed again
-        final RommApi.Reply r = first;
-        final int answer = ClaimAnswer.of(r);
-        if (answer == ClaimAnswer.BUSY) {
-            if (game.ending()) return; // Back while it waited: nothing was claimed
-            JSONObject b = r.json();
-            JSONObject d = b.optJSONObject("detail") != null ? b.optJSONObject("detail") : b;
-            String other = str(d, "rom_name"), heldAt = str(d, "claimed_at"), why = str(d, "message");
-            final boolean draining = d.optBoolean("draining");
-            // (said once: while waiting for a free spot the same answer comes every few seconds)
-            if (!game.waitingForSpot()) DebugLog.add(this, DebugLog.EVENT, "Native stream: console busy (409): " + why + (other.isEmpty() ? "" : " (" + other + ")"));
-            int busy = ClaimAnswer.busy(draining, heldAt, why, !draining && !heldAt.isEmpty() && Lockout.isEnding(heldAt));
-            // only a game RomM's status calls ours is offered back (never another player's, admin or not).
-            // (Known limit: your own game of another console holding the only free seat isn't recognised.)
-            if (busy == ClaimAnswer.ASK_WHOSE) busy = ClaimAnswer.busyHeldBy(session.ownSession(session.platform, heldAt).state);
-            if (busy == ClaimAnswer.STILL_SAVING) { stillSaving(); return; } // a game of ours being saved and quit right now: not one to offer back
-            if (busy == ClaimAnswer.OFFER_BACK) {
-                JSONObject note = noteWho == null || noteWho.isEmpty() ? null : store.streamClaim(serverId(), noteWho);
-                showRunningSoon(running(heldAt, other, note));
-                return;
-            }
-            if (busy == ClaimAnswer.STILL_STARTING) { stillStarting(); return; } // ours, its room not ready yet (or two of our claims at once)
-            // someone else's game holds every console that runs this one: the game the 409 names, and who RomM's
-            // activity says plays it (never someone hidden), with the console's other streamed games; nothing more
-            // when the 409 names none or the console is only letting its last game go.
-            // (no memory-card answer carried along: the spot that frees up may hold another card, asked about then.
-            // Each look is a claim of its own: its own wait for a console that is still letting a game go)
-            String held = "";
-            if (!draining && !other.isEmpty()) { // (asked on each look too: the choices come back when a wait stops)
-                try { held = ClaimAnswer.holders(other, romJson == null ? "" : str(romJson, "platform_slug"), Presence.everyone(apiOrigin)); }
-                catch (Exception e) { held = ClaimAnswer.holders(other, "", null); } // (RomM's activity not read: the game alone)
-            }
-            final String holders = held;
-            final Runnable again = () -> { freeingSince = 0; claim(stateId, saveId, null); };
-            main.post(() -> spots.none(draining, holders, again));
-            return;
-        }
-        if (answer == ClaimAnswer.MEMORY_CARD) { // RomM found a memory card on the console: keep it or start with a fresh one
-            main.post(() -> {
-                if (!Ui.alive(this) || game.ending() || spots.stopped()) return; // (the waiting was stopped while this look was out: nothing was claimed, nothing is asked)
-                launch.asking();
-                Ui.dialog(this, "A memory card is already in this console")
-                        .setMessage("It belongs to an earlier session of another game. Import it into your library, "
-                                + "or erase it and start with yours.")
-                        .setDisc(Dlg.DISC_WARN)
-                        .setPositiveButton("Import it", (d, w) -> { launch.step(0, null); work.post(() -> claim(stateId, saveId, "adopt")); })
-                        .setNeutralButton("Erase it", (d, w) -> { launch.step(0, null); work.post(() -> claim(stateId, saveId, "discard")); })
-                        .setDanger(android.content.DialogInterface.BUTTON_NEUTRAL)
-                        .setNegativeButton("Back", (d, w) -> leave())
-                        .setOnCancelListener(d -> leave())
-                        .setPrimaryFirst(true)
-                        .show();
-            });
-            return;
-        }
-        if (answer == ClaimAnswer.CSRF) { // refused at RomM's CSRF check: no token went, and the website sign-in's CSRF cookie here
-            // didn't do even after RommApi mended it and asked again once
-            main.post(() -> fail("RomM didn't accept the start", "The sign-in on " + Device.here(this)
-                    + " is incomplete. Sign in again (Settings › Server & sign-in), then try again."));
-            return;
-        }
-        if (answer == ClaimAnswer.FORBIDDEN) { // signed in, but this account (or this sign-in's scopes) may not stream
-            final String said = shortBody(RommApi.str(r.json(), "detail", r.body)).replaceAll("[.\\s]+$", "");
-            main.post(() -> fail("RomM didn't let you start this game", (said.isEmpty() ? "" : "RomM said \"" + said + "\". ")
-                    + "Sign in again (Settings › Server & sign-in), or ask whoever runs your RomM."));
-            return;
-        }
-        if (answer == ClaimAnswer.SIGNED_OUT) {
-            main.post(() -> fail("Signed out of RomM", "Sign in again (Settings › Server & sign-in), then try again."));
-            return;
-        }
-        if (answer == ClaimAnswer.NO_ANSWER) { main.post(this::unreachable); return; } // no answer at all: this device is offline, or the server is
-        if (answer == ClaimAnswer.FAILED) {
-            main.post(() -> fail("The game didn't start", "RomM couldn't start the game (" + r.code + " " + shortBody(r.body) + ")."));
-            return;
-        }
-        if (game.ending()) { session.release(); return; } // Back while the claim was on its way: free the console
-        if (!spots.came()) return; // (the waiting was stopped while this look was on its way: given back)
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: claimed " + session.platform + " (" + session.label + ") for " + gameName
-                + " in container " + session.container + " at " + session.claimedAt
-                + (session.startDisc > 0 ? " on disc " + discNumber(session.startDisc) : "")
-                + (freeingSince > 0 ? ", after " + (System.currentTimeMillis() - freeingSince) / 1000 + " s waiting for the console to free up" : "")
-                + (session.configMissed.isEmpty() ? "" : "; " + session.configMissed + ": its autosave slot, live states and disc swap are the defaults"));
-        // the game is on that disc from now on; any start that names no disc puts it back on its first
-        if (session.startDisc > 0) currentDisc = Math.max(1, discNumber(session.startDisc));
-        if (session.startDisc == 0) store.setStreamDisc(serverId(), noteWho, romId, 0, 0);
-        else if (stateId == null) store.setStreamDisc(serverId(), noteWho, romId, session.startDisc, StreamScreens.isoTime(session.claimedAt));
-        RoomLink.keep(null); // a game of this run: its phones scan this run's number
-        keptMarks = null;
-        writeNote(currentDisc); // until it ends cleanly: a note still here later means the app closed during it
-        step(1, "Usually about 20 seconds");
-        long until = System.currentTimeMillis() + 120_000;
-        // the claim goes stale without heartbeats (status doesn't count): one every 15 s while the room starts too.
-        // Its answer is not read here (it may not say "active" yet); the status below decides.
-        long nextBeat = System.currentTimeMillis() + 15_000;
-        boolean beatFailLogged = false;
-        while (!game.ending() && System.currentTimeMillis() < until) {
-            if (System.currentTimeMillis() >= nextBeat) {
-                nextBeat += 15_000;
-                if (session.heartbeat() == null && !beatFailLogged) {
-                    beatFailLogged = true;
-                    DebugLog.add(this, DebugLog.NETWORK, "Native stream: a heartbeat while " + gameName + " starts failed (no answer or refused)");
-                }
-                if (game.ending()) break;
-            }
-            RommApi.Reply sr = session.statusReply();
-            JSONObject s = sr.ok() ? sr.json() : null; // no answer or a server error: keep waiting
-            String host = s == null ? "" : str(s, "host"); // JSON null while the room is still starting
-            String t = StreamSession.token(host);
-            int now = ClaimAnswer.starting(sr.code, s != null, t != null, s == null ? "" : str(s, "status"),
-                    s != null && s.has("termination") && !s.isNull("termination"));
-            if (now == ClaimAnswer.GAVE_UP) { // no game of ours with this claim any more (404), or "ended": it's over
-                String how = sr.code == 404 ? "404" : "ended";
-                if (!claimOnceMore(how, stateId, saveId, cardImport)) notStarted(how);
-                return;
-            }
-            if (now == ClaimAnswer.READY) { token = t; station = StreamSession.station(host); break; }
-            if (now == ClaimAnswer.STOPPED) {
-                main.post(() -> fail("The game didn't start", endedText(s.optJSONObject("termination"),
-                        "The server stopped the game before it started.")));
-                return;
-            }
-            if (s != null) step(1, ClaimAnswer.startingNote(str(s, "extraction_phase")));
-            try { Thread.sleep(500); } catch (InterruptedException e) { return; }
-        }
-        if (game.ending()) return;
-        // the console is given back too (no game ran: nothing to save): left claimed, nobody could use it while this
-        // page stayed open, and Try again only met "your game is still starting"
-        if (token == null) { main.post(() -> giveUp("The game didn't start", "The game didn't start in time.")); return; }
-        work.postDelayed(heartbeat, 15_000);
-        work.post(party::loadRoomContext);
-        step(2, null);
-        main.post(this::connect);
-    }
-
-    /** This screen has waited for the console's last game to close (once per screen). Work thread. */
-    private boolean settled;
-
-    /**
-     * This app ended a game on this console under 30 s ago (save and quit, a release, Try again, Others can join):
-     * RomM answered that end before its seat had quite let the game go. So before the claim, RomM's status for that
-     * game is asked once a second, up to 20 s, until it calls it over, then 2 s more for the seat. "Closing <game>"
-     * beside the first step meanwhile. Nothing is claimed while it waits; Back leaves at once. Work thread.
-     */
-    private void settle() {
-        if (settled) return;
-        settled = true;
-        Lockout.Over last = Lockout.recent(session.platform, System.currentTimeMillis(), 30_000);
-        if (last == null) return;
-        stepWaits(0, "Closing " + (last.name.isEmpty() ? "your last game" : last.name));
-        long t0 = System.currentTimeMillis();
-        boolean over = false;
-        while (!game.ending() && System.currentTimeMillis() - t0 < 20_000) {
-            if (session.ownSession(last.platform, last.claimedAt).state == Lockout.ENDED) { over = true; break; }
-            try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
-        }
-        if (game.ending()) return;
-        DebugLog.add(this, over ? DebugLog.EVENT : DebugLog.ERROR, "Native stream: " + (last.name.isEmpty() ? "the last game" : last.name)
-                + " (claimed " + last.claimedAt + ") " + (over ? "was over on the server after " : "still wasn't over on the server after ")
-                + (System.currentTimeMillis() - t0) / 1000 + " s; claiming in 2 s");
-        try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
-        step(0, "");
-    }
-
-    /** This screen already claimed once more after RomM gave up on a launch (Lockout.claimOnceMore). Work thread. */
-    private boolean claimedOnceMore;
-
-    /**
-     * RomM gave up on the launch (how: "ended" or "404") within a minute of this app ending a game on this console:
-     * the seat was likely still closing that one. RomM has let the console go already, so this holds nothing: after
-     * 5 s the game is claimed once more, the steps staying up. False: answer it as before (notStarted). Work thread.
-     */
-    private boolean claimOnceMore(String how, Integer stateId, Integer saveId, String cardImport) {
-        Lockout.Over last = Lockout.recent(session.platform, System.currentTimeMillis(), Lockout.ABORT_AFTER_END_MS);
-        if (game.ending() || !Lockout.claimOnceMore(claimedOnceMore, last, false)) return false;
-        JSONObject rom = session.rom(); // RomM may have noticed the file is gone by now: then that is the answer
-        if (!Lockout.claimOnceMore(claimedOnceMore, last, rom != null && rom.optBoolean("missing_from_fs"))) return false;
-        claimedOnceMore = true;
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM gave up on starting " + gameName + " (session " + how + ") "
-                + (System.currentTimeMillis() - last.at) / 1000 + " s after " + (last.name.isEmpty() ? "the last game" : last.name)
-                + " ended on " + session.platform + ": claiming once more in 5 s");
-        clearNote(session.claimedAt); // RomM ended that claim: nothing of it is left to end
-        session.claimedAt = null;
-        session.container = null;
-        step(1, "Trying once more");
-        try { Thread.sleep(5000); } catch (InterruptedException e) { return true; }
-        freeingSince = 0; // a new claim: its own 45 s to wait out the console letting the aborted launch go
-        if (!game.ending()) claim(stateId, saveId, cardImport);
-        return true;
-    }
-
-    /** When this claim first found the console still letting a game go (0: it didn't; a claim once more starts again). Work thread. */
-    private long freeingSince;
-
-    /**
-     * A 409 that only says the console is still letting a game go (Lockout.transitional: RomM says its seat is
-     * draining, or the game it names is one this run just ended, or one of yours RomM's status already calls over):
-     * says so beside the first step, waits 3 s and has the claim made again, for up to 45 s; then the 409 is
-     * answered as before. A 409 claims nothing, so the wait holds nothing, and Back leaves at once. True: claim
-     * again. Work thread.
-     */
-    private boolean waitFreeing(RommApi.Reply r) {
-        JSONObject b = r.json();
-        JSONObject d = b.optJSONObject("detail") != null ? b.optJSONObject("detail") : b;
-        String heldAt = str(d, "claimed_at");
-        boolean draining = d.optBoolean("draining");
-        // (a game of ours still being saved and quit is the claim's own case: "still saving")
-        if (game.ending() || !draining && !heldAt.isEmpty() && Lockout.isEnding(heldAt)) return false;
-        int own = draining || heldAt.isEmpty() ? Lockout.NO_ANSWER : session.ownSession(session.platform, heldAt).state;
-        long now = System.currentTimeMillis();
-        boolean freeing = Lockout.transitional(draining, heldAt, own, str(d, "message").startsWith("You already have"),
-                Lockout.endedRecently(heldAt, now, Lockout.KEPT_MS));
-        if (!freeing) {
-            if (freeingSince > 0) DebugLog.add(this, DebugLog.EVENT, "Native stream: after " + (now - freeingSince) / 1000
-                    + " s the console is held by a game still running (409: " + str(d, "message") + ")");
-            return false;
-        }
-        if (freeingSince == 0) {
-            freeingSince = now;
-            DebugLog.add(this, DebugLog.EVENT, "Native stream: the console is still letting "
-                    + (draining ? "its last game go (409, draining)" : "your game claimed at " + heldAt + " go (409: " + str(d, "message") + ")")
-                    + "; claiming again every 3 s for up to 45 s");
-        } else if (now - freeingSince >= 45_000) {
-            DebugLog.add(this, DebugLog.ERROR, "Native stream: the console still wasn't free after 45 s");
-            return false;
-        }
-        stepWaits(0, "Waiting for the console to free up");
-        try { Thread.sleep(3000); } catch (InterruptedException e) { return false; }
-        return !game.ending();
-    }
-
-    /**
-     * RomM gave up on the launch and let the console go (status "ended", or a 404: no game of ours with this claim).
-     * Its reason only goes out on the socket: e.g. the seat refused a file missing from the library folder, or the
-     * stream server still ran an earlier game that never shut down. Work thread.
-     */
-    private void notStarted(String how) {
-        JSONObject again = session.rom(); // RomM may have noticed the file is gone by now
-        boolean missing = again != null && again.optBoolean("missing_from_fs");
-        DebugLog.add(this, DebugLog.ERROR, "Native stream: RomM couldn't start " + gameName + " on " + session.platform
-                + " (session " + how + " before the game ran" + (missing ? "; its file is missing from the library" : "") + ")");
-        main.post(() -> {
-            if (missing) fail("The game file is missing", missingText());
-            else fail("The game didn't start", "The server couldn't start " + gameName + " on the "
-                    + (platformName.isEmpty() ? "console" : platformName) + ". Its file may be missing from the library, "
-                    + "or the console is still busy. Try again in a moment.");
-        });
-    }
-
-    private String missingText() {
-        return gameName + " is listed on " + serverName + ", but its file isn't in the library folder any more. "
-                + "Put the file back, or rescan the library in RomM.";
     }
 
     /**
@@ -1804,7 +1373,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private final Runnable seatFallback = () -> unrestricted("named no seat 3 s after connecting");
 
     /** "An administrator (admin) ended your streaming session. Reason: …" from RomM's termination. */
-    private static String endedText(JSONObject t, String fallback) {
+    static String endedText(JSONObject t, String fallback) {
         if (t == null) return fallback;
         String by = str(t, "ended_by"), why = str(t, "reason");
         String m = by.isEmpty() ? fallback : "An administrator (" + by + ") ended your streaming session.";
@@ -2035,7 +1604,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         finish();
     }
 
-    private final Runnable heartbeat = new Runnable() {
+    final Runnable heartbeat = new Runnable() {
         @Override public void run() {
             if (game.ending()) return;
             RommApi.Reply beat = session.beat();
@@ -2196,7 +1765,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         Overlays.notice(this, root, "No free player spot for one more player (the game is full)");
     }
 
-    private void connect() {
+    void connect() {
         if (game.ending() || game.endedByRomm()) return;
         frameAck.reset(); // nor be acked on the new one
         // At home: straight to the NAS for the https name (no router detour), once; then the normal way.
@@ -2922,7 +2491,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      * RomM wasn't reached at all (the game's page, the start itself): which side is down (Reach), and with a network
      * here the connection test, which shows where it stops.
      */
-    private void unreachable() {
+    void unreachable() {
         boolean off = Reach.offline(this);
         fail(Reach.heading(off, Device.hereCap(this)), Reach.message(off, Device.here(this), Device.hereCap(this)), !off);
     }
@@ -3006,7 +2575,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      * The stream can't be shown: free the console without saving (no game was running) and say so. A game gone
      * back into is left running instead (detach: no call to RomM): Try again goes back in, Back leaves it running.
      */
-    private void giveUp(String heading, String message) {
+    void giveUp(String heading, String message) {
         if (!Ui.alive(this)) return;
         if (reattached) detach(heading); // a game gone back into: left running, Try again goes back in
         else endSession(false, heading);
@@ -3386,8 +2955,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     /** The game's console (RomM's slug; a friend's game from a link: the one it named, else ""): its face and shape. */
     String consoleSlug() { return romJson != null ? romJson.optString("platform_slug") : inviteConsole; }
     private long startStateAt;     // the save state this game started from (Load state's value until you save)
-    private volatile int currentDisc = 1;   // the disc in the console (the one it started on, then the last one swapped to)
-    private int pickedDisc;        // "Start on another disc": the disc file this start names (RomM file id), 0 none
+    volatile int currentDisc = 1;   // the disc in the console (the one it started on, then the last one swapped to)
+    int pickedDisc;        // "Start on another disc": the disc file this start names (RomM file id), 0 none
 
     /** Others can join: a running game opens only by saving and starting again (RomM decides it at the start). */
     private void othersCanJoin() {
@@ -3739,7 +3308,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     /** Which disc of the game a file is (1 = first), 0 when it is not one of its discs or the game has one disc. */
-    private int discNumber(int fileId) {
+    int discNumber(int fileId) {
         org.json.JSONArray discs = discFiles();
         for (int i = 0; fileId > 0 && discs.length() > 1 && i < discs.length(); i++) {
             if (discs.optJSONObject(i).optInt("id") == fileId) return i + 1;
@@ -3747,14 +3316,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         return 0;
     }
 
-    private String serverId() { Store.Server s = store.active(); return s == null ? "" : s.id; }
+    String serverId() { Store.Server s = store.active(); return s == null ? "" : s.id; }
 
     /**
      * The disc to name when a game starts from this save state: the one the game was put on with "Start on
      * another disc", when the state was made after that (Store.streamDisc says why the app has to remember); 0
      * for any other state.
      */
-    private int discOfState(int stateId) {
+    int discOfState(int stateId) {
         long[] on = store.streamDisc(serverId(), noteWho, romId);
         if (on[0] <= 0 || discNumber((int) on[0]) == 0) return 0;
         JSONObject st = session.state(stateId);
