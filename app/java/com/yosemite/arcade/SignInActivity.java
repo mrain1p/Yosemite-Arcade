@@ -1018,7 +1018,12 @@ public class SignInActivity extends TvActivity {
 
     private void typed(final String user, final String pass) {
         if (mode == Mode.SIGNED_IN) return;
-        if (user.isEmpty() || pass.isEmpty()) { Toasts.show(this, "Type both your username and password", Toasts.WARN); return; }
+        if (user.isEmpty() || pass.isEmpty()) {
+            // (on the page's own form the note would sit on the Sign in button: the status line says it there)
+            if (userField != null && status != null) setStatus("Type both your name and password", Look.AMBER);
+            else Toasts.show(this, "Type both your name and password", Toasts.WARN);
+            return;
+        }
         final Store.Server s = store.active();
         setStatus("Signing in…", Look.MUTED);
         Work.NET.execute(() -> {

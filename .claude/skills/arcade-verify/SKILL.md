@@ -57,6 +57,16 @@ Which tool answers which question: `tests/device/README.md`.
   `adb shell input gamepad keycombination -t 400 KEYCODE_BUTTON_B KEYCODE_BUTTON_B` (the same key twice).
   `--duration` is not known to the TV's `input`. To see what reaches a seat, poll its virtual pads with SDL
   under the seat's `LD_PRELOAD` (interposer + fake udev) on that seat.
+- **RomM's website in another language** (to test the page layer): with an in-browser game open and DevTools on the
+  WebView, set `localStorage["user:<id>:settings.locale"]` to `de_DE` and fire a `storage` event for that key (without
+  the event RomM writes the old value back when the page leaves). The next game start is in German. Set it back to
+  `""` after. Nothing on the server changes.
+- **Git Bash rewrites an argument that starts with `/`** (`--seats /streaming=...` reaches node as a Windows path):
+  run with `MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*"`.
+- **`YosemiteArcade.apk` in the main folder can be weeks old** (releases are built in worktrees). After every
+  install read the version back (`dumpsys package com.yosemite.arcade | grep versionName`); for a released version
+  take the file from the release (`gh release download v<version> -p "*.apk"`). A stale build made `fingers.mjs` report
+  presses on the wrong buttons: it compares with today's face files (2026-12-11).
 - **Debug-mode start hooks** (fresh start of `.HomeActivity` only, so force-stop first):
   `--ei rom <id>` opens that game's page; `--es token <token>` signs in with a bearer token;
   `--es playing 'Name|Game|romId|platform|container'` fakes a "playing now" entry.
