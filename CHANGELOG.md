@@ -5,7 +5,7 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
-**Three more controllers.** Casio Loopy, Adventure Vision and Game.com games each get a controller of their own. The Game.com's has Menu, Sound, Pause and Reset: press Reset, then a button, to start the game.
+**Three more controllers.** Casio Loopy, Adventure Vision and Game.com games each get a controller of their own. The Game.com's has Menu, Sound, Pause and Reset, and a Cartridge button that starts the game.
 
 **Touch from the phone beside the TV.** Playing a DS, 3DS, Switch or Vita game with a phone as the controller, the bar has a Touch button, in the app and on the page from the TV's code. Turn it on and the whole controller area becomes a touch surface: drag to move the pointer on the TV, tap to touch the game, or hold still a moment and then drag to draw. Tap Touch again for the buttons. DS touch works for every player on any TV; 3DS, Switch and Vita touch works from the TV that started the game.
 
