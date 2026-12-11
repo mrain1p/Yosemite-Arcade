@@ -39,17 +39,30 @@ final class PlayingWatch {
 
     /** Look now (a press on something about playing together): at most once every 3 s. */
     static void now() {
-        if (front == null || System.currentTimeMillis() - askedAt < 3000) return;
+        if (front == null || System.currentTimeMillis() - kept.askedAt < 3000) return;
         ask();
     }
-    private static final Set<String> told = new HashSet<>(); // people + games already shown on a card: once each
+
+    /**
+     * What was told and asked on the server in use, as its person, all in one object (rule 12): forget() replaces it,
+     * so a field added here is forgotten with the rest. A method that reads or writes several takes the reference
+     * once; an answer that comes after a switch lands in the object it started with, which nobody reads any more.
+     */
+    private static final class Kept {
+        final Set<String> told = new HashSet<>(); // people + games already shown on a card: once each
+        boolean first = true;                     // the first answer after the app starts
+        final Given given = new Given();
+        long askedAt;
+        final Set<Integer> shownNotes = new HashSet<>();
+        final java.util.Map<String, long[]> asked = new java.util.HashMap<>(); // host -> {rom, when}
+    }
+
+    private static volatile Kept kept = new Kept();
 
     /** Another server or another person (Who): what was told and asked was theirs. On the main thread. */
-    static void forget() { told.clear(); given.reset(); shownNotes.clear(); asked.clear(); first = true; askedAt = 0; }
-    private static boolean first = true;                     // the first answer after the app starts
+    static void forget() { kept = new Kept(); }
     private static Activity front;
     private static Listener listener; // the front screen's: one owner by design, set and cleared with front
-    private static final Given given = new Given();
 
     /**
      * Plain logic: whether the screen in front is given the list. A screen keeps its own copy, so what counts is what
@@ -71,7 +84,6 @@ final class PlayingWatch {
             return true;
         }
     }
-    private static long askedAt;
     private static final Runnable tick = PlayingWatch::ask;
 
     private PlayingWatch() { }
@@ -79,9 +91,10 @@ final class PlayingWatch {
     static void resume(Activity a, Listener l) {
         front = a;
         listener = l;
-        given.reset(); // (this screen's copy of who plays is its own: the next answer goes to it)
+        final Kept k = kept;
+        k.given.reset(); // (this screen's copy of who plays is its own: the next answer goes to it)
         MAIN.removeCallbacks(tick);
-        long since = System.currentTimeMillis() - askedAt;
+        long since = System.currentTimeMillis() - k.askedAt;
         // Coming to a screen is a reason to look: Play together at once, any other screen when the last answer is
         // older than a quarter of a minute (back from a game, from Settings, ...).
         boolean together = a instanceof TogetherActivity;
@@ -91,7 +104,7 @@ final class PlayingWatch {
         Store.Server s = new Store(a).active();
         String base = s == null ? null : Library.known(s);
         // (and once more a few seconds later: RomM says "started playing" just before the game can be joined)
-        if (base != null) Presence.listen(base, () -> { askedAt = 0; ask(); MAIN.removeCallbacks(again); MAIN.postDelayed(again, 7000); });
+        if (base != null) Presence.listen(base, () -> { kept.askedAt = 0; ask(); MAIN.removeCallbacks(again); MAIN.postDelayed(again, 7000); });
         // the hangout: messages, invites and parties from the other Yosemite Arcade devices on this server
         Hangout.listen(HANG);
         Party.hook(a); // (also when not in a party: a party that still lists this TV hears that it isn't in it)
@@ -126,8 +139,9 @@ final class PlayingWatch {
         Store.Server s = new Store(a).active();
         final String base = s == null ? null : Library.known(s);
         String who = from.isEmpty() ? "Someone" : from;
+        final Kept k = kept;
         // waits until the dialog is closed (we asked to join and they said yes: that one goes straight in)
-        boolean auto = "invite".equals(type) && m.optBoolean("auto") && askedFor(from, m.optInt("rom_id"));
+        boolean auto = "invite".equals(type) && m.optBoolean("auto") && askedFor(k, from, m.optInt("rom_id"));
         if (!auto && covered(a)) return false;
         switch (type) {
             case "msg": {
@@ -142,9 +156,9 @@ final class PlayingWatch {
             }
             case "invite": {
                 final LibraryActivity.Playing p = LibraryActivity.Playing.fromInvite(from, m);
-                told.add(p.key());
-                if (m.optBoolean("auto") && askedFor(from, p.romId)) { // we asked, they said yes: straight in
-                    asked.remove(from.toLowerCase(java.util.Locale.ROOT));
+                k.told.add(p.key());
+                if (m.optBoolean("auto") && askedFor(k, from, p.romId)) { // we asked, they said yes: straight in
+                    k.asked.remove(from.toLowerCase(java.util.Locale.ROOT));
                     Toasts.person(a, who + " let you in. Joining…", who, Look.face(who));
                     join(a, p, base);
                     return true;
@@ -167,7 +181,7 @@ final class PlayingWatch {
                 else {
                     // (a "no" about another game doesn't cancel the ask, nor a "not now, later": they're away from their
                     // game and see the ask when back, and a yes then still lets us in by ourselves)
-                    if (!m.optBoolean("later") && askedFor(from, m.optInt("rom_id"))) asked.remove(from.toLowerCase(java.util.Locale.ROOT));
+                    if (!m.optBoolean("later") && askedFor(k, from, m.optInt("rom_id"))) k.asked.remove(from.toLowerCase(java.util.Locale.ROOT));
                     card(a, "ASK TO JOIN", who, who + " " + m.optString("text", "can't let you in right now"), null, null, null, 12_000, null);
                 }
                 return true;
@@ -199,8 +213,6 @@ final class PlayingWatch {
 
     // ---- ask to join ----------------------------------------------------------------------------
 
-    private static final java.util.Map<String, long[]> asked = new java.util.HashMap<>(); // host -> {rom, when}
-
     /** A party chat line (or "Sam joined the party") while one of our screens other than the party is in front. */
     static void partyLine(final String from, String text) {
         final Activity a = front;
@@ -215,8 +227,8 @@ final class PlayingWatch {
     private static boolean partyCardUp; // the card on screen is a party line (the next line may replace it)
 
     /** We asked that person to join this game in the last 10 minutes (their yes for it lets us in by ourselves). */
-    private static boolean askedFor(String host, int romId) {
-        long[] w = asked.get(host.toLowerCase(java.util.Locale.ROOT));
+    private static boolean askedFor(Kept k, String host, int romId) {
+        long[] w = k.asked.get(host.toLowerCase(java.util.Locale.ROOT));
         return w != null && w[0] == romId && System.currentTimeMillis() - w[1] < 10 * 60_000L;
     }
 
@@ -229,7 +241,7 @@ final class PlayingWatch {
     static void ask(Activity a, LibraryActivity.Playing p) {
         try {
             boolean sent = Hangout.send("ask", new org.json.JSONObject().put("rom_id", p.romId).put("rom_name", p.game), p.host);
-            if (sent) asked.put(p.host.toLowerCase(java.util.Locale.ROOT), new long[]{p.romId, System.currentTimeMillis()});
+            if (sent) kept.asked.put(p.host.toLowerCase(java.util.Locale.ROOT), new long[]{p.romId, System.currentTimeMillis()});
             Toasts.show(a, sent
                     ? "Asked " + p.host + ". You join by yourself as soon as they say yes."
                     : "Couldn't ask: " + p.host + "'s Yosemite Arcade isn't reachable right now.", sent ? Toasts.INFO : Toasts.WARN, 3500);
@@ -238,7 +250,7 @@ final class PlayingWatch {
     }
 
     private static final Runnable quiet = Presence::quiet;
-    private static final Runnable again = () -> { askedAt = 0; ask(); };
+    private static final Runnable again = () -> { kept.askedAt = 0; ask(); };
 
     static void pause(Activity a) {
         if (front != a) return;
@@ -262,7 +274,9 @@ final class PlayingWatch {
         final String base = s == null ? null : Library.known(s); // only an address that already answered: no probing here
         if (base == null) return;
         Hangout.hold(a, PlayingWatch.class, base); // (the address may not have been known when the screen came up)
-        askedAt = System.currentTimeMillis();
+        // (the answer goes into what is kept now: after a switch it lands in the last person's, which nobody reads)
+        final Kept k = kept;
+        k.askedAt = System.currentTimeMillis();
         Work.NET.execute(() -> {
             final List<LibraryActivity.Playing> now = Presence.everyone(base);
             final org.json.JSONArray notes = Presence.notifications(base); // messages and invites (RomM 5.5+), else null
@@ -270,7 +284,7 @@ final class PlayingWatch {
                 if (front != a || !Ui.alive(a)) return;
                 StringBuilder keys = new StringBuilder();
                 for (LibraryActivity.Playing p : now) keys.append(p.key()).append(';');
-                if (listener != null && given.give(keys.toString())) listener.playing(now);
+                if (listener != null && k.given.give(keys.toString())) listener.playing(now);
                 // a dialog or a trailer is up: the news waits (nothing marked as shown or read) and is asked for again when it closes
                 if (covered(a)) { newsWaited = true; return; }
                 Set<String> here = new HashSet<>();
@@ -278,35 +292,33 @@ final class PlayingWatch {
                 for (LibraryActivity.Playing p : now) {
                     here.add(p.key());
                     // news: a game you can join first, else someone who just started playing
-                    if (!told.contains(p.key()) && (fresh == null || (p.joinable && !fresh.joinable))) fresh = p;
+                    if (!k.told.contains(p.key()) && (fresh == null || (p.joinable && !fresh.joinable))) fresh = p;
                 }
-                told.retainAll(here); // a game that ended and is started again later is news again
-                told.addAll(here);
-                boolean shown = notes != null && incoming(a, notes, base, now);
+                k.told.retainAll(here); // a game that ended and is started again later is news again
+                k.told.addAll(here);
+                boolean shown = notes != null && incoming(a, k, notes, base, now);
                 // someone who was already playing when the app started is news only if their game can be joined
-                if (!shown && fresh != null && (fresh.joinable || !first)) playingCard(a, fresh, base, now);
-                first = false;
+                if (!shown && fresh != null && (fresh.joinable || !k.first)) playingCard(a, fresh, base, now);
+                k.first = false;
             });
         });
     }
-
-    private static final Set<Integer> shownNotes = new HashSet<>();
 
     /**
      * Unread messages and invites from other people on the server: one card at a time, each once (and marked read
      * in RomM, so it isn't shown again on another screen). RomM's own notices (a scan finished, ...) are left for
      * RomM's website. True when a card went up.
      */
-    private static boolean incoming(final Activity a, org.json.JSONArray notes, final String base, List<LibraryActivity.Playing> now) {
+    private static boolean incoming(final Activity a, Kept k, org.json.JSONArray notes, final String base, List<LibraryActivity.Playing> now) {
         for (int i = notes.length() - 1; i >= 0; i--) { // oldest first
             final org.json.JSONObject n = notes.optJSONObject(i);
             if (n == null || !n.isNull("read_at")) continue;
             final int id = n.optInt("id");
-            if (shownNotes.contains(id)) continue;
+            if (k.shownNotes.contains(id)) continue;
             org.json.JSONObject actor = n.optJSONObject("actor");
-            if (!"custom".equals(n.optString("kind")) || actor == null || actor.optInt("id") == Presence.myId()) { shownNotes.add(id); continue; }
+            if (!"custom".equals(n.optString("kind")) || actor == null || actor.optInt("id") == Presence.myId()) { k.shownNotes.add(id); continue; }
             if (cardUp() && cardAction != null) return true; // an offer is on screen: this one follows it
-            shownNotes.add(id);
+            k.shownNotes.add(id);
             Work.NET.execute(() -> Presence.read(base, id));
             final String from = RommApi.str(actor, "username");
             org.json.JSONObject data = n.optJSONObject("data");
@@ -314,7 +326,7 @@ final class PlayingWatch {
             long age = System.currentTimeMillis() - StreamScreens.isoTime(RommApi.str(n, "created_at"));
             if (inv != null && "invite".equals(inv.optString("type")) && inv.optInt("rom_id") > 0 && age < 30 * 60_000L) {
                 final LibraryActivity.Playing p = LibraryActivity.Playing.fromInvite(from, inv);
-                told.add(p.key()); // this card is the news about that game
+                k.told.add(p.key()); // this card is the news about that game
                 TogetherData.Entry e = new TogetherData.Entry();
                 e.kind = "invite";
                 e.from = from;
@@ -881,7 +893,7 @@ final class PlayingWatch {
         Store.Server s = new Store(a).active();
         if (s == null || base == null) return;
         DebugLog.add(a, DebugLog.EVENT, "Join " + p.host + "'s game " + p.romId + (party ? " (party)" : ""));
-        askedAt = 0; // whatever comes of it (joined, or the game was gone), the list is looked at again on the way back
+        kept.askedAt = 0; // whatever comes of it (joined, or the game was gone), the list is looked at again on the way back
         a.startActivity(Library.streamIntent(a, s, p.romId, base)
                 .putExtra(StreamActivity.EXTRA_JOIN_PLATFORM, p.platform)
                 .putExtra(StreamActivity.EXTRA_JOIN_CONTAINER, p.container)
