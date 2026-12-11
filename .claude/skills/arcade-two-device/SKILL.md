@@ -24,7 +24,15 @@ One device cannot test it; this setup can. Accounts, serials and the test token'
 - **A person switch on one device:** add the second test account under Who's playing (Add someone, Approve with
   a code; approve from the PC with that account's token, sending the `allowed_scopes` RomM lists for the code:
   the requested ones are refused with 403). Then Who's playing switches between them in the running app. The
-  `--es token` hook can't do this: it only acts on a fresh start.
+  `--es token` hook can't do this: it only acts on a fresh start. A person added this way cannot delete a save
+  state or a save ("Sign in again to delete it", 403): RomM gives the new sign-in only what the approving
+  sign-in has, and the permanent test tokens lack `assets.write`. That is the set-up, not the app. On a real TV
+  remove the person again afterwards (Who's playing, Menu key on their tile on a Fire TV; read the dialog's
+  name before OK: the focus starts on the person in use).
+- **A game RomM ends while it starts** (the "Session ended" page before the game ran): start a slow-starting
+  game (Switch, A Short Hike), then `DELETE /api/streaming/sessions/<slug>?save=false` with the player's token
+  about 7 s after the log's "claimed". Sooner, or on a game that runs within 6 s, the app takes other paths
+  ("Connection lost", or "RomM's status says your game is over").
 - **Phones:** `tests/device/fakephone.mjs` (a LAN phone controller), `livephone.mjs` (taps from a file),
   `dbg.mjs` (through an adb-forwarded port, for a guest device's own phone page).
 - **The app as a controller** (the phone emulator, no picture: `PadActivity`): screencap the TV's Players &
