@@ -3,6 +3,10 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
+## Next
+
+**Favourites after a switch.** Right after switching servers or signing in as someone else, the hearts on covers no longer show the last person's favourites while a list from before is still on its way.
+
 ## 0.27.82 (2026-12-11)
 
 **A late answer from the last server stays there.** Right after switching servers, or signing in as someone else, an answer still on its way from before could land with the new person: player counts, your name in Play together, who is playing, a game's details. Those answers are now dropped.
