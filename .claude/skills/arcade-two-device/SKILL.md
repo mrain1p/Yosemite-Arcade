@@ -18,6 +18,13 @@ One device cannot test it; this setup can. Accounts, serials and the test token'
   Approve with a code and approve from the PC with the test token (`docs/romm-api.md`, device pairing).
   A token-only device has no live socket: it learns things from polling, a few seconds later. That is a real
   configuration worth testing, not a flaw in the setup.
+- **Without the owner's TV:** there are two test accounts (names and token files in
+  `.claude/OPERATOR.local.md`). One on an emulator and the other on a second emulator or a script is a full
+  two-person setup; neither can open the hangout's admin-only parts.
+- **A person switch on one device:** add the second test account under Who's playing (Add someone, Approve with
+  a code; approve from the PC with that account's token, sending the `allowed_scopes` RomM lists for the code:
+  the requested ones are refused with 403). Then Who's playing switches between them in the running app. The
+  `--es token` hook can't do this: it only acts on a fresh start.
 - **Phones:** `tests/device/fakephone.mjs` (a LAN phone controller), `livephone.mjs` (taps from a file),
   `dbg.mjs` (through an adb-forwarded port, for a guest device's own phone page).
 - **The app as a controller** (the phone emulator, no picture: `PadActivity`): screencap the TV's Players &
@@ -27,7 +34,7 @@ One device cannot test it; this setup can. Accounts, serials and the test token'
   `Controller only: ...` and `Touch controller: player N (<face>)`, so `fingers.mjs` works on it too.
 - **A silent witness:** `tests/device/listener.mjs` sits in the hangout and logs what it receives. Use it to
   prove a message reached only the people it was for.
-- Never touch the server's real users or their games. Use only the owner's account and the test account.
+- Never touch the server's real users or their games. Use only the owner's account and the test accounts.
 
 Drive both devices with keys (`tests/device/d.sh tv|emu ...`). Read a dialog's rows as text with `ui.sh` so
 real user names don't land in screenshots.
