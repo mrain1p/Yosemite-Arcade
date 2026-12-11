@@ -159,6 +159,7 @@ final class Hangout {
             Presence.forgetMe(); // (else the room is come back to under the name kept of the last person)
             stop();
             me = "";
+            refused = false; // (whether RomM lets a room be opened goes by the sign-in: asked again for this one)
             MAIN.post(waiting::clear); // messages kept for the last person are theirs
             MAIN.post(() -> Notify.clearAll(app)); // (so are a phone's notifications)
             if (signedOut) { base = b; tried = false; later(60_000); } // (a sign-in comes back here sooner)
@@ -464,7 +465,11 @@ final class Hangout {
     private static void start(String b) {
         if (b.equals(base) && sock != null) return;
         stop();
-        if (!b.equals(lastBase)) gameId = 0; // (the room hangs on a game of that server)
+        if (!b.equals(lastBase)) { // another server: the room hangs on a game of that one
+            gameId = 0;
+            me = "";         // our name there (connect reads this server's; nobody signed in here leaves none)
+            refused = false; // whether it let this device open a room (asked again on this one)
+        }
         lastBase = b;
         base = b;
         retries = 0;

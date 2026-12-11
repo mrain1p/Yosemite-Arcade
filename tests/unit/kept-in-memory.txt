@@ -19,15 +19,11 @@
 # Sorted by name as plain text. A nested class's field is Outer.Inner.field. Lines starting with # are comments.
 AudioEngine.debugStaySlow | kept: a debug switch, set by a test start
 Auth.PAIR_TRIED | kept: keyed by server id and web sign-in
+Auth.active | kept: the sign-in in use, one value; Auth.load reads it again at every server switch and sign-in change (Who.server, Auth.replace)
 Auth.app | kept: the application context
 Auth.epoch | kept: counts the sign-in changes (an answer about an older sign-in is dropped)
-Auth.local | kept: the sign-in in use; Auth.load reads it again at every server switch and sign-in change (Who.server, Auth.replace)
-Auth.reached | kept: the sign-in in use; Auth.load reads it again at every server switch and sign-in change (Who.server, Auth.replace)
 Auth.reachedAt | kept: carries its server id, compared at each read
 Auth.reachedServer | kept: carries its server id, compared at each read
-Auth.remote | kept: the sign-in in use; Auth.load reads it again at every server switch and sign-in change (Who.server, Auth.replace)
-Auth.serverId | kept: the sign-in in use; Auth.load reads it again at every server switch and sign-in change (Who.server, Auth.replace)
-Auth.token | kept: the sign-in in use; Auth.load reads it again at every server switch and sign-in change (Who.server, Auth.replace)
 CameraPlace.HAND | kept: design sizes, never changed
 CameraSend.HOLDERS | kept: the cameras open on this device now
 ChatStore.changed | kept: listeners of the screens up now
@@ -63,6 +59,7 @@ Hangout.aliveKeys | kept: the room's own; Hangout.stop empties it when the serve
 Hangout.app | kept: its thread and the application context
 Hangout.base | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
 Hangout.beatsPrivately | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
+Hangout.gameAt | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
 Hangout.gameId | kept: the room's game on one server; Hangout.start asks again when the address is another server's
 Hangout.heard | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
 Hangout.heardWids | kept: ids of messages already heard (random ids, the newest few hundred)
@@ -74,10 +71,10 @@ Hangout.key | kept: made new at every connect; read only while in a room (myKey)
 Hangout.keysByName | kept: replaced whole by the room's next list (players); looked up only for people listed, and Hangout.stop empties that list
 Hangout.lastBase | kept: the room's game on one server; Hangout.start asks again when the address is another server's
 Hangout.listeners | kept: the screens and games that hold or hear it now
-Hangout.me | open: after a server switch it keeps the name from the last server until the new one says who is signed in (never, when nobody is): Profiles.myName and Play together's own row fall back on it
+Hangout.me | kept: cleared by Hangout.start on another server and by Hangout.whoChanged on another person (not in forgetKept: whoChanged compares it to tell the same person)
 Hangout.people | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
 Hangout.receiptsFrom | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
-Hangout.refused | open: after a server switch or another sign-in it stays set until a room is reached, so Play together and the chat ask for a password sign-in that this server or person may not need
+Hangout.refused | kept: cleared by Hangout.start on another server and by Hangout.whoChanged on another person
 Hangout.retries | kept: set again by Hangout.start at every server or person change
 Hangout.room | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
 Hangout.seen | kept: ids of messages already heard (random ids, the newest few hundred)
@@ -249,6 +246,7 @@ PartyService.onSwiped | kept: the game or party held now (the service): no chang
 PartyService.running | kept: the game or party held now (the service): no change of person or server under a game, and a party is left first
 PartyService.screen | kept: the game or party held now (the service): no change of person or server under a game, and a party is left first
 PartyService.starting | kept: the game or party held now (the service): no change of person or server under a game, and a party is left first
+PhoneHub.LAST | kept: a fixed marker for the end of a phone's queue, never written
 Phones.app | kept: the phones that are this device's controllers and their page (the device's, from the first scan until the app closes)
 Phones.downAt | kept: the phones that are this device's controllers and their page (the device's, from the first scan until the app closes)
 Phones.game | kept: the phones that are this device's controllers and their page (the device's, from the first scan until the app closes)
@@ -303,14 +301,14 @@ SaveArchives.CARDS | kept: keyed by server address and save id
 SavePictureUpload.CLAIMS | kept: by game id on purpose (its comment): two servers' same id within a minute would only cost a picture
 SavePictureUpload.listeners | kept: listeners of the screens up now
 SearchFilters.PLATFORM_IDS | forgotten: SearchFilters.forget
-SearchFilters.genres | open: after a server switch the last server's values stay until this one answers (SearchFilters.forget only marks them old): Filters lists genres and regions this server may not have
+SearchFilters.genres | forgotten: SearchFilters.forget
 SearchFilters.libraryTotal | forgotten: SearchFilters.forget
 SearchFilters.platformsAt | forgotten: SearchFilters.forget
 SearchFilters.platformsBase | forgotten: SearchFilters.forget
-SearchFilters.playerCounts | open: after a server switch the last server's values stay until this one answers (SearchFilters.forget only marks them old): Filters lists genres and regions this server may not have
-SearchFilters.regions | open: after a server switch the last server's values stay until this one answers (SearchFilters.forget only marks them old): Filters lists genres and regions this server may not have
+SearchFilters.playerCounts | forgotten: SearchFilters.forget
+SearchFilters.regions | forgotten: SearchFilters.forget
 SearchFilters.valuesAt | forgotten: SearchFilters.forget
-SearchFilters.valuesBase | kept: the address the values were read from, compared at each load
+SearchFilters.valuesBase | forgotten: SearchFilters.forget
 SearchFilters.valuesLoaded | forgotten: SearchFilters.forget
 ServerCheck.doneAt | kept: the screen that asked last
 ServerCheck.doneRun | kept: the screen that asked last
