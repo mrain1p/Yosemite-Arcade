@@ -514,6 +514,9 @@ final class StreamInput implements PadBridge.Direct {
             case "f3": return 0xffc0;
             case "f4": return 0xffc1;
             case "f5": return 0xffc2;
+            case "f6": return 0xffc3;
+            case "f7": return 0xffc4;
+            case "f8": return 0xffc5;
             case "f9": return 0xffc6;
             case "f10": return 0xffc7;
             case "left": return 0xff51;

@@ -2,6 +2,22 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.80 (2026-12-11)
+
+**Every on-screen controller had a look-over.** Each console's controller was checked for where your thumbs land and how close it feels to the real thing. The Switch controller is unchanged.
+
+**Fire is under your thumb on the keypad consoles.** Intellivision, ColecoVision, Arcadia 2001 and Super Cassette Vision had fire on the top edge. It is now a big button under your right thumb, with the keypad in the middle. The Intellivision's disc is drawn as the flat gold disc it was.
+
+**Bigger face buttons sideways.** The four face buttons on the PlayStation, PS4, PSP, Vita, Xbox, Wii, DS, Dreamcast and the all-purpose controller are a size up when held sideways.
+
+**The dark consoles look like themselves.** The Atari 2600 has its ribbed black and woodgrain, the 5200 and 7800 their silver band, the Genesis, Jaguar, 3DO and Virtual Boy their own colour line, and the PSP, Vita and Wii U glossy black. Lynx, Supervision, Pokémon mini, PSP and Wii U lose the painted screen in the middle.
+
+**C64: F3, F5 and F7.** The C64 controller has all four function keys now, not just F1.
+
+**Four more consoles get their own controller:** Hartung Game Master, Casio PV-1000, Super A'Can and V.Smile.
+
+**Smaller things.** Clearer letters on the Wii's white buttons, bigger help text on the Channel F, more room under the MSX's F keys, and small fixes to the N64, DS, Saturn, Genesis, Virtual Boy, Vectrex, 3DO, Atari 2600, Arcadia, SCV and Odyssey 2 controllers.
+
 ## 0.27.79 (2026-12-11)
 
 **Switching servers starts clean in two more places.** Search's Filters could still list the last server's genres, regions and player counts until the new server answered, and kept them when it didn't. Play together could also remember that the last server wanted a sign-in on RomM's website and ask for one on a server that doesn't need it. Both are now forgotten at the switch, and when someone else signs in.
