@@ -123,8 +123,11 @@ final class StreamScreens {
 
     // ---- Launch ---------------------------------------------------------------------------------
 
-    /** Loading steps while the server starts the game (board Loading); or a problem with buttons (board Problem). */
-    static final class Launch extends FrameLayout {
+    /**
+     * Loading steps while the server starts the game (board Loading); or a problem with buttons (board Problem). Not
+     * final: tests/unit/StartRig stands in for it to read what the start shows.
+     */
+    static class Launch extends FrameLayout {
         private final Activity a;
         private final LibraryUi ui;
         private final float k;
