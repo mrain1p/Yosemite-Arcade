@@ -404,6 +404,7 @@
   // EmulatorJS's menu bar (RomM relabels some buttons and adds its own "Save and quit" / "Quit").
   // Labels are matched without case; the settings menus reuse the same classes, so only
   // buttons that are actually shown count.
+  function shown(b) { return !!b && b.style.display !== 'none' && getComputedStyle(b).display !== 'none'; }
   function ejsButton() {
     var want = {};
     for (var a = 0; a < arguments.length; a++) want[arguments[a].toLowerCase()] = true;
@@ -411,10 +412,58 @@
     for (var i = 0; i < list.length; i++) {
       var b = list[i];
       var label = (b.getAttribute('aria-label') || b.title || (b.innerText || '').trim()).toLowerCase();
-      if (want[label] && b.style.display !== 'none' && getComputedStyle(b).display !== 'none') return b;
+      if (want[label] && shown(b)) return b;
     }
     return null;
-  }  // RomM stores EmulatorJS saves and states with requests to /api/snapshots (5.5: a save state goes up as one
+  }
+  /* RomM writes every label of that bar in the website's language (EJS_Buttons' displayName, its own three by
+     i18n), so a button is found first by what no language changes, and by its English label only when that is gone:
+     - EmulatorJS's own (Save State, Load State): its list of them, EJS_emulator.elements.bottomBar (RomM reads it too);
+     - Mute and Unmute: the two buttons of its volume box, in that order;
+     - RomM's own three (Load latest state, Quit, Save and quit) carry no class of their own: by their drawing.
+       RomM's Quit is drawn like EmulatorJS's own exit button (kept hidden), so EmulatorJS's buttons never count. */
+  function ejsOwn(key) {
+    var e = window.EJS_emulator, bar = e && e.elements && e.elements.bottomBar, b = bar && bar[key] && bar[key][0];
+    if (Array.isArray(b)) b = b[0]; // (some are kept as [button, icon, text])
+    if (b && b.nodeType === 1 && document.contains(b) && shown(b)) return b;
+    return ejsDrawn(key);
+  }
+  // EmulatorJS's own table of its buttons (defaultButtonOptions) names each one's drawing; the button in the bar
+  // that carries the same drawing is that button, whatever its label says (RomM's build keeps no list of them).
+  function drawingOf(html) { var m = /\sd="([^"]{12,40})/.exec(String(html || '')); return m ? m[1].replace(/\s+/g, ' ') : ''; }
+  function ejsDrawn(key) {
+    var e = window.EJS_emulator, o = e && e.defaultButtonOptions && e.defaultButtonOptions[key], want = drawingOf(o && o.icon);
+    if (!want) return null;
+    var list = document.querySelectorAll('.ejs_menu_bar .ejs_menu_button');
+    for (var i = 0; i < list.length; i++) if (shown(list[i]) && drawingOf(list[i].innerHTML) === want) return list[i];
+    return null;
+  }
+  function volumeButton(n) {
+    var list = document.querySelectorAll('.ejs_menu_bar .ejs_volume_parent .ejs_menu_button');
+    return list.length === 2 && shown(list[n]) ? list[n] : null;
+  }
+  var ROMM_DRAWN = { latest: 'M12,7L17,12H14V16H10V12H7L12,7', quit: 'M 14.000061 7.636414', saveQuit: 'M17,3H5A2,2 0 0,0 3,5V19' };
+  function rommButton(drawing) {
+    var e = window.EJS_emulator, bar = (e && e.elements && e.elements.bottomBar) || {}, theirs = [];
+    for (var k in bar) if (Array.isArray(bar[k])) for (var j = 0; j < bar[k].length; j++) theirs.push(Array.isArray(bar[k][j]) ? bar[k][j][0] : bar[k][j]);
+    var list = document.querySelectorAll('.ejs_menu_bar .ejs_menu_button');
+    for (var i = 0; i < list.length; i++) {
+      if (theirs.indexOf(list[i]) < 0 && list[i].innerHTML.indexOf(drawing) >= 0 && shown(list[i])) return list[i];
+    }
+    return null;
+  }
+  var SAVE = ['Save State', 'Save state'], LOAD = ['Load State', 'Load latest state'];
+  var CONTROLS = {
+    save: { own: function () { return ejsOwn('saveState'); }, labels: SAVE },
+    load: { own: function () { return rommButton(ROMM_DRAWN.latest) || ejsOwn('loadState'); }, labels: LOAD }, // (the latest first, as it stands in the bar)
+    mute: { own: function () { return volumeButton(0); }, labels: ['Mute'] },
+    unmute: { own: function () { return volumeButton(1); }, labels: ['Unmute'] },
+    saveExit: { own: function () { return rommButton(ROMM_DRAWN.saveQuit); }, labels: ['Save and quit'] },
+    stop: { own: function () { return rommButton(ROMM_DRAWN.quit); }, labels: ['Quit'] }
+  };
+  function controlOwn(name) { try { return CONTROLS[name].own(); } catch (err) { return null; } }
+  function control(name) { return CONTROLS[name] ? controlOwn(name) || ejsButton.apply(null, CONTROLS[name].labels) : null; }
+  // RomM stores EmulatorJS saves and states with requests to /api/snapshots (5.5: a save state goes up as one
   // snapshot, with the game's in-game save beside it), /api/states and /api/saves: count the ones in flight, so
   // "Save and quit" leaves only once the state is stored. Up to 0.27.55 only the last two were counted, so the wait
   // missed 5.5's snapshot push.
@@ -512,15 +561,14 @@
     var m = location.pathname.match(/^\/rom\/(\d+)\//);
     if (history.length > 1) history.back(); else location.replace(m ? '/rom/' + m[1] : '/');
   }
-  var SAVE = ['Save State', 'Save state'], LOAD = ['Load State', 'Load latest state'];
   function playerControls() {
     var out = {};
     if (!emulator()) return out;
-    out.save = !!ejsButton.apply(null, SAVE);
-    out.load = !!ejsButton.apply(null, LOAD);
-    out.mute = !!ejsButton('Mute');
-    out.unmute = !!ejsButton('Unmute');
-    out.saveExit = !!ejsButton('Save and quit') || out.save;
+    out.save = !!control('save');
+    out.load = !!control('load');
+    out.mute = !!control('mute');
+    out.unmute = !!control('unmute');
+    out.saveExit = !!control('saveExit') || out.save;
     out.stop = true;
     return out;
   }
@@ -528,16 +576,17 @@
     var e = emulator();
     if (!e) return 'none';
     if (name === 'stop') {
-      var q = ejsButton('Quit'); // RomM's own quit, if it has one
+      var q = control('stop'); // RomM's own quit, if it has one
       if (q) q.click(); else leavePlayer();
       return 'done';
     }
     if (name === 'saveExit' || name === 'save') noZipSave();
     if (name === 'saveExit') {
       if (e.paused) e.play(); // the state is taken from the running game
-      var sq = ejsButton('Save and quit'); // RomM's own: saves to the server, then leaves
+      var sq = control('saveExit'); // RomM's own: saves to the server, then leaves
       if (sq) { sq.click(); return 'done'; }
-      var s = ejsButton.apply(null, SAVE);
+      // (RomM 5.4.1 to 5.5.2 always has its own; what follows runs only if a later RomM drops it)
+      var s = control('save');
       if (!s) return 'none';
       var started = Date.now();
       s.click();
@@ -552,8 +601,7 @@
       }, 200);
       return 'done';
     }
-    var b = name === 'save' ? ejsButton.apply(null, SAVE) : name === 'load' ? ejsButton.apply(null, LOAD)
-      : name === 'mute' ? ejsButton('Mute') : name === 'unmute' ? ejsButton('Unmute') : null;
+    var b = name === 'save' || name === 'load' || name === 'mute' || name === 'unmute' ? control(name) : null;
     if (!b) return 'none';
     if ((name === 'save' || name === 'load') && e.paused) e.play();
     b.click();
@@ -806,7 +854,16 @@
      removed at once, so RomM's own Quit reload doesn't start the game again. On the launch screen a controller's
      Start also means Play. */
   (function () {
+    /* RomM's Play on a launch screen, by its class (its word follows the website's language): the EmulatorJS
+       screen's in-browser one (never the "on this device" one a computer with an emulator gets beside it, or alone
+       on .r-ejs__solo), another player's own. The English word only when the classes are gone. */
     function playButton() {
+      var own = document.querySelectorAll(both('.r-v2-ejs__play,.r-v2-player__play')), here = [];
+      for (var o = 0; o < own.length; o++) {
+        if (own[o].offsetParent && !own[o].closest(both('.r-v2-ejs__solo'))) here.push(own[o]);
+      }
+      for (var h = 0; h < here.length; h++) if (/ejs__play--secondary/.test(here[h].className)) return here[h];
+      if (here.length === 1) return here[0];
       var bs = document.querySelectorAll('button');
       for (var i = 0; i < bs.length; i++) {
         if (bs[i].offsetParent && (bs[i].textContent || '').trim() === 'Play') return bs[i];
@@ -1172,6 +1229,9 @@
     }
     if (isPlayer() || isStream()) {
       // RomM's game launchers (states, settings, then Play / "Stream on ..."): that button
+      // by its class (the word follows the website's language), the English word when the classes are gone
+      var plays = main.querySelectorAll(both('.r-v2-ejs__play,.r-v2-player__play,.r-v2-stream__play'));
+      for (var q = 0; q < plays.length; q++) if (visible(plays[q])) return plays[q];
       var btns = main.querySelectorAll('button');
       for (var p = 0; p < btns.length; p++) {
         if (/^(Play|Stream\b)/.test((btns[p].innerText || '').trim()) && visible(btns[p])) return btns[p];
@@ -1345,9 +1405,15 @@
   // 10 s into a game: EmulatorJS's menu bar and the labels the game menu presses
   function checkEmulator() {
     if (!document.querySelector('.ejs_menu_bar')) { missing("EmulatorJS's menu bar (.ejs_menu_bar) wasn't found: the game menu offers none of its buttons"); return; }
-    if (!ejsButton.apply(null, SAVE.concat(LOAD, ['Mute', 'Unmute', 'Save and quit']))) {
-      missing("EmulatorJS's menu has none of Save State, Load State, Mute, Save and quit: their labels changed");
+    var names = ['save', 'load', 'mute', 'unmute', 'saveExit'], any = false, byLabel = [];
+    for (var i = 0; i < names.length; i++) {
+      if (!control(names[i])) continue;
+      any = true;
+      if (!controlOwn(names[i])) byLabel.push(names[i]);
     }
+    if (!any) missing("EmulatorJS's menu has none of Save State, Load State, Mute, Save and quit: their labels changed");
+    // found, but only by an English word: the game menu loses it when RomM is in another language
+    else if (byLabel.length) missing("EmulatorJS's menu: " + byLabel.join(', ') + " found only by the English label, not where EmulatorJS and RomM keep it");
   }
   // 30 s into a game: RomM's "now playing" note went over its socket (what "Show what I'm playing" off drops)
   function checkActivity() {

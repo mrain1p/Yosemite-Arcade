@@ -2,6 +2,12 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.81 (2026-12-11)
+
+**RomM in another language.** With RomM's website set to a language other than English, a game in RomM's own player never started by itself and its menu had no Save state, Load state or Save and quit. The app now finds those buttons by what doesn't change with the language.
+
+**Smaller things.** A save state saved again to the same slot is matched with the memory card of that day, not of the day the slot was first used. Tidy up counts copies right when the server answered late. A sign-in made away from home is no longer replaced by an older one kept for the home address.
+
 ## 0.27.80 (2026-12-11)
 
 **Every on-screen controller had a look-over.** Each console's controller was checked for where your thumbs land and how close it feels to the real thing. The Switch controller is unchanged.
