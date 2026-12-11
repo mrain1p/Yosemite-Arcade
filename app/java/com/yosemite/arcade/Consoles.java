@@ -152,6 +152,8 @@ final class Consoles {
         c("zeebo", "ZEEBO", null, -1, -1, NO);
         c("gp32", "GP32", null, -1, -1, NO);
         c("casio-loopy", "LOOPY", null, -1, -1, NO);
+        c("game-dot-com", "G.COM", null, -1, -1, NO);
+        c("adventure-vision", "AV", null, -1, -1, NO);
         c("ngage", "NGAGE", null, -1, -1, NO);
         c("mame", "ARC", null, -1, -1, NO);
         c("fbneo", "ARC", null, -1, -1, NO);
