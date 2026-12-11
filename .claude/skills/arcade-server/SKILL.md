@@ -264,6 +264,16 @@ MAME (core `mame`, tested 0.289 by hand on a seat 2026-12-10) for consoles no ot
 - Game.com's touch screen does not work on the seats (MAME reads it from its own grid artwork; a stream click does
   not land there). Pad buttons start the cartridge from the home screen. Menu / Pause / Sound / Reset are keys M / V / S / N.
 - Scripted keys or clicks need a real stream (`design/server/seatpad/`): RetroArch runs on Wayland, `xdotool` reaches nothing.
+- A single-slot console's game must be a plain file in the console's folder: in a folder of its own it shows
+  nothing (the core then takes the game's folder for the console). A game dumped as several chips is joined into
+  the one file MAME's own list describes (`hash/<console>.xml`), as `design/library/loopy_join.py` did.
+- Before judging sound, read the driver's last line in MAME's source (`src/mame/.../<console>.cpp`):
+  `MACHINE_NO_SOUND` means silence is MAME's, as on the Casio Loopy. `design/server/seatpad/snd.sh <seat>` measures
+  what the seat is playing.
+- Tab opens MAME's own menu in a stream. A setting made there (Machine Configuration, e.g. the Loopy's Controller =
+  Mouse) is written to `saves/MAME/mame/cfg/<console>.cfg`, which the seat packs into that player's save of that
+  game: it returns for that player and game only. The seat's choice among a game's files follows the order of the
+  entry's `extensions`.
 - BIOS as MAME's own zip (`<system>.zip`, chip files under MAME's names, split from the No-Intro file) in
   `system/mame/bios/`. Adventure Vision and Casio Loopy each need a chip
   no No-Intro file holds (`cop411l-kcn_n.u8`, `hd6437021.lsi302`): their zips are MAME's own, from the owner.
