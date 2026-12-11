@@ -1315,7 +1315,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     final Runnable heartbeat = new Runnable() {
         @Override public void run() {
-            if (game.ending()) return;
+            // (ended by RomM: nothing more goes to RomM for it; a beat after the "Session ended" page would find
+            // it ended once more and put the page up a second time)
+            if (game.ending() || game.endedByRomm()) return;
             RommApi.Reply beat = session.beat();
             // the missed heartbeat, at once (a 404 too: it may be another server at an address left behind)
             if (StreamSession.elsewhereMayAnswer(beat.code) && !game.ending() && apiElsewhere()) beat = session.beat();
@@ -1348,6 +1350,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 game.rommEnded();
                 clearNote(session.claimedAt);
                 main.post(() -> {
+                    if (gameOver.over()) return; // (found over another way meanwhile, e.g. asked after a drop: its page is up or on its way)
                     if (away()) PartyService.gameEnded(StreamActivity.this, "Your game ended on the server"); // away: the notification says why it is gone
                     fail("Session ended", endedText(s.optJSONObject("termination"), "Your streaming session ended on the server."));
                 });
@@ -1794,8 +1797,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             else if (store.debug() && offlineSince == 0) DebugLog.add(this, DebugLog.EVENT, "Native stream: reconnect " + reconnects + " of 3 failed (" + why + ")");
             // the drop may be the game ending: a guest's host ended it, or your own game was saved and quit on another
             // device. RomM (and a guest's seat) are asked meanwhile (StreamGameOver.ask): over, and it leaves with no retries;
-            // still running, or no answer, and this goes on as for any drop
-            boolean asks = game.ran() && gameOver.ask();
+            // still running, or no answer, and this goes on as for any drop (which drops are asked about:
+            // GameEnd.worthAsking; your own game from its first picture on, seen missing on the Fire TV 2026-12-11)
+            boolean asks = GameEnd.worthAsking(game.ran(), guest(), firstFrameAt != 0) && gameOver.ask();
             if (away()) { // a phone's player stepped away: no dialog, just try again quietly every 5 s
                 main.removeCallbacks(connectTask);
                 main.postDelayed(connectTask, 5000);

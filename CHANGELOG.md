@@ -15,6 +15,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Right after a switch.** Switching servers or signing in as someone else no longer lets leftovers of the last one through: the hearts on covers, a "now playing" card, the collections in a game's menu, Search's genre and region lists, and who is hidden. And a switch no longer waits for a slow answer from the server.
 
+**A game that ends as it starts.** If a game is ended on the server while it is still starting, the app now says "Session ended" right away. It used to try to reconnect and then blame the TV's network.
+
 **Delete a save state.** On a game's page, hold OK on a save state (or press and hold it on a phone) and pick Delete this save state. It asks first, then removes that one from RomM for good.
 
 ## 0.27.82 (2026-12-11)
