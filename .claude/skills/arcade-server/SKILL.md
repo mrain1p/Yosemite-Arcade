@@ -49,6 +49,8 @@ These survive a restart but **not a re-create or an image update**. After either
 | same file | whole entries added: `acpc` (core `cap32`, `.m3u` first in its extensions: start files for disks that don't autostart) and `pocket-challenge-v2` (the image's `benesse-pocket-challenge-v2` entry under RomM's slug) | the table had no entry for these slugs, so the games could not stream |
 | same file | `amiga`: `.m3u` moved to the front of its extensions | a multi-disk game folder starts from its playlist, so the core gets every disk; with `.m3u` last the seat starts disk 1 alone |
 | same file | `amiga` core options: `puae_chipmem_size` `"4"` (2 MB chip memory; `"2"` would cut an Amiga 1200 to 1 MB) | a playlist fills four drives and they use up an Amiga 500's own chip memory, so a game stops loading |
+| same file | `epoch-super-cassette-vision`: `.0` added to its extensions | two-part carts are a folder of `.0` + `.1`; EmuSCV boots the `.0` |
+| same file | entries `casio-pv-1000`, `creativision`, `rca-studio-ii`, `visicom` on core `mame` (softlists off) | consoles only MAME runs; see "MAME" below |
 | same file | `sg1000` core options: `genesis_plus_gx_overscan` `"top/bottom"` | a score on the picture's first line sat flush with the screen edge |
 | broker package `emulators/azahar.py` | launch line `-f` (fullscreen) instead of `-w` | Azahar's menu bar and title bar showed above the 3DS picture; with `-f` and Azahar's Esc / F11 keys emptied (config folder) it stays fullscreen through resizes |
 | `/usr/bin/eden` (real binary at `/usr/bin/eden.real`) | `design/server/eden-launch-wrapper.sh`: sets Eden's external content folder to the launched game's own folder, then starts Eden | with the whole library there, Eden decoded every update/DLC file before each start: 2+ minutes of black screen. Not covered by `seat_redo_all.py`: install by hand (`seat-changes.md` 5) |
@@ -60,6 +62,10 @@ seat, `dry` then `go`; edits keys in the new image's own file, never copies an o
 seat, then `tests/server/seat-check.sh`. Read the new file against the old one first: a new image can add an
 entry or option of its own (0.16.1 added `core_option_seeds` to the DS entries), and the script keeps those.
 The broker reads `retroarch_platforms.json` at start-up only: restart every seat after editing.
+**Before any seat restart:** look for a running game (RomM `/api/activity`, or the emulator processes in each seat)
+in one call, read the answer, and only then restart in a separate call. Never send the check and the restart in
+the same batch: on 2026-12-10 that cut a Mario Kart 64 game on the TV that the check had shown. Tell any other
+session using the seats first.
 The seats run `ghcr.io/romm-streaming/romm-webstation` since 2026-12-06 (the linuxserver `webstation:romm` tag
 stopped getting the stream server's fixes). That image has its own window manager: the old 3DS window rule
 and AppRun edit are not needed and not redone.
@@ -164,7 +170,7 @@ and AppRun edit are not needed and not redone.
   whose name carries the same `[<id>][v<n>]` tag as the one it writes, language packs named with the game's id
   included (2026-12-09 it deleted Hogwarts Legacy's game and three packs; no recycle bin). The script writes each
   file into its own empty folder, then moves it. Eden v0.2.1 itself refuses an `.nsz` ("missing a Program-type
-  NCA"). `switch_import.sh` reports any `.nsz` left. Send scripts to the NAS with `tr -d '' < <file> | ssh yosemite "cat > /tmp/switch-tools/<name>"`: the
+  NCA"). `switch_import.sh` reports any `.nsz` left. Send scripts to the NAS with `tr -d '\r' < <file> | ssh yosemite "cat > /tmp/switch-tools/<name>"`: the
   Windows copies have CRLF endings, which the NAS's bash refuses, and `scp` to the NAS writes nothing. Downloads also bring things that are not for the library: translation mods
   (`atmosphere/` folders plus an older update; Eden ignores both), a game's art book / soundtrack app (its own
   `...000` id), PC tools, music. Move those to `/volume1/Game Library/_removed-switch-<date>/`. A "collection"
@@ -191,6 +197,13 @@ and AppRun edit are not needed and not redone.
   Move library files **inside `$ROMM`**: as the NAS login user, `mv` into a console folder fails. A GameCube
   developer disc (`NDDEMO`-style id) can lack the magic word `C2 33 9F 3D` at 0x1C and Dolphin exits 1 on it;
   writing those 4 bytes makes it boot.
+  Which id joins a wrong "Other versions" group: `rom_identity_keys` (provider 0 IGDB, 1 Moby, 2 ScreenScraper,
+  3 LaunchBox, 4 RetroAchievements, 5 Hasheous, 6 TGDB), grouped by provider + provider_id with more than one rom_id; clear that id
+  on the wrong entry, then `regroup_siblings`. Names with quotes or `&` through ssh into the container: write
+  NUL-separated arguments to a file in the container and run `xargs -0 <python> <script> ... < file`.
+  To rename a library file, never `mv` it: RomM then sees one game gone and a new one, and saves, matches and
+  cover stay with the old entry. Use `design/library/renamefs.py` (copy into `romm`, run from `/backend`): it does
+  what RomM's own edit does (moves the file, keeps the row, re-parses region tags, moves `rom_files` paths).
 - Renaming a game's folder after RomM saw it leaves the old file name as the title, and no rescan replaces it
   (RomM keeps a stored name that is no longer a placeholder of the current file name). Set its `name` to the new
   `fs_name_no_tags`, then refresh that entry: `scan_platforms([platform], get_enabled_metadata_sources(),
@@ -228,6 +241,21 @@ and AppRun edit are not needed and not redone.
 3. Stream one game on the TV: picture, sound, input. Check the phone pad family for that console
    (`pad_index.json`); a new family is generated, not hand-written.
 4. Missing BIOS shows as a core that exits at once in the seat's log.
+
+MAME (core `mame`, tested 0.289 by hand on a seat 2026-12-10) for consoles no other core runs:
+- It takes the **console from the game's parent folder name**, which must be MAME's system name. So the NAS folders
+  are `pv1000`, `crvision`, `studio2`, `visicom`, mapped back to RomM's slugs in `config.yml` `system.platforms`
+  (the broker leaves `mame` games uncached, so the folder name survives). All four stream.
+- Studio II and Visicom are keypad consoles and look dead until started: power-up shows RAM noise (Studio II) or
+  plain green (Visicom); **F3** is the console's reset, then a keypad key picks the game. Keypad A is Q W E / A S D /
+  Z X C (1-9) and Left Alt (0); MAME's notes: Studio II carts usually start with Q, Visicom carts with S (5),
+  Gambler I with C (9). MAME misses 120 ms key taps: hold a key ~400 ms in `seatplay.py --keys` (`kd`/`ku`).
+- With `mame_softlists_enable` on it looks the file name up in a software list the seats don't have and fails;
+  with it `disabled` it loads the file as the cartridge.
+- BIOS as MAME's own zip (`<system>.zip`, chip files under MAME's names, split from the No-Intro file) in
+  `system/mame/bios/`. Adventure Vision also needs the COP411 sound ROM (`cop411l-kcn_n.u8`), which the NAS lacks.
+- Headless test without the stream: `retroarch -v --config <own cfg with null video/audio/input> -L <core> <rom>`
+  in a scratch folder; it writes `config/MAME/MAME.opt` in the seat's RetroArch folder: delete it after.
 
 ## Upgrading RomM
 

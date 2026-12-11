@@ -4,6 +4,7 @@ For seat checks with no TV in the way: does a keyboard game take the keys, does 
   python tests/server/seatplay.py <search words> <platform slug> <out prefix> [options]
 
   --rom ID          pick this rom among the search results
+  --disc FILEID     start on this disc (a RomM file id of a multi-disc game), as the app's disc picker does
   --boot SECS       wait before the first picture (default 15)
   --keys ROUNDS     rounds split by ';', a seat picture after each round. A round is selkies messages split by '|':
                     'kd,<keysym>' / 'ku,<keysym>' key down / up, 'm2,dx,dy,mask,scroll' relative mouse, 'wait:MS'.
@@ -92,7 +93,9 @@ items = roms.get('items', roms) if isinstance(roms, dict) else roms
 cand = [r for r in items if r.get('platform_slug') == slug and (not rid or r['id'] == rid)]
 if not cand: print('no rom', st, str(roms)[:300]); sys.exit(1)
 rom = cand[0]; print('rom', rom['id'], rom.get('name'), flush=True)
-st, c = api('POST', '/api/streaming/sessions', {'rom_id': rom['id'], 'multiplayer': False}, timeout=60)
+body = {'rom_id': rom['id'], 'multiplayer': False}
+if opt('--disc', 0): body['disc_file_id'] = int(opt('--disc', 0))
+st, c = api('POST', '/api/streaming/sessions', body, timeout=60)
 print('claim', st, c if st != 202 else {k: c.get(k) for k in ('platform', 'container', 'label', 'claimed_at')}, flush=True)
 if st != 202: sys.exit(1)
 plat, cont, ca = c['platform'], c['container'], c['claimed_at']
