@@ -198,28 +198,31 @@ final class Hangout {
     // ---- Visibility: a TV set to hidden says so in its "here" beacon; the others leave that person out of their
     // lists ("On Yosemite Arcade now", who is playing, the corner cards). Remembered across restarts, so a missed beacon
     // doesn't bring them back.
-    private static volatile Set<String> hiddenNames;
+    static boolean hidden(String name) { return hidden(kept, name); }
 
-    static boolean hidden(String name) {
-        Set<String> h = hiddenNames;
+    private static boolean hidden(Kept kp, String name) {
+        Set<String> h = kp.hiddenNames;
         if (h == null) {
             Context c = app;
             if (c == null) return false;
-            hiddenNames = h = new Store(c).hiddenPeople();
+            kp.hiddenNames = h = new Store(c).hiddenPeople();
         }
         return name != null && h.contains(name.toLowerCase(java.util.Locale.ROOT));
     }
 
-    private static void heardHidden(String name, boolean isHidden) {
+    /** kp: what was kept when this word was read (incoming). */
+    private static void heardHidden(Kept kp, String name, boolean isHidden) {
         if (name == null || name.isEmpty()) return;
-        hidden(name); // (loads the list)
-        Set<String> h = hiddenNames;
+        hidden(kp, name); // (loads the list)
+        Set<String> h = kp.hiddenNames;
         if (h == null) return;
         String k = name.toLowerCase(java.util.Locale.ROOT);
         if (isHidden == h.contains(k)) return;
         Set<String> next = new java.util.HashSet<>(h);
         if (isHidden) next.add(k); else next.remove(k);
-        hiddenNames = next;
+        kp.hiddenNames = next;
+        // (forgotten meanwhile: the list was the last server's or person's, and the file now is the next one's)
+        if (kp != kept) return;
         Context c = app;
         if (c != null) new Store(c).setHiddenPeople(next);
         MAIN.post(() -> { for (Runnable r : watchers) r.run(); });
@@ -228,7 +231,18 @@ final class Hangout {
     // ---- App version: "here" carries it ("v"), so a sender can tell when someone's Yosemite Arcade is too old for a
     // message (private delivery came with 0.24.0; older TVs say "here" without a version and never see it).
     static final String PRIVATE_SINCE = "0.24.0";
-    private static final Map<String, String> versions = new java.util.concurrent.ConcurrentHashMap<>(); // name -> "v" ("" = none)
+
+    /**
+     * What is kept by name of the people on the server in use, all in one object (rule 12): forgetKept() replaces it,
+     * so a field added here is forgotten with the rest. (The room's own state is not in it: Hangout.stop empties that.)
+     */
+    private static final class Kept {
+        /** Who chose to be hidden (lower case), as remembered on this TV for the server in use; null: not read yet. */
+        volatile Set<String> hiddenNames;
+        final Map<String, String> versions = new java.util.concurrent.ConcurrentHashMap<>(); // name -> "v" ("" = none)
+    }
+
+    private static volatile Kept kept = new Kept();
     // What each connection last said about itself (TG-D9): one person on a TV and a phone can differ. A name is hidden
     // only when all its connections are, and its version is the oldest of them (what they can all read).
     private static final Map<String, Boolean> hiddenAt = new java.util.concurrent.ConcurrentHashMap<>(); // key -> hidden
@@ -264,11 +278,11 @@ final class Hangout {
     }
 
     /** Another server or person (Who): names mean other people now (CL-C11). */
-    static void forgetKept() { versions.clear(); hiddenNames = null; }
+    static void forgetKept() { kept = new Kept(); }
 
     /** We heard from this person's Yosemite Arcade and it's too old to get addressed messages. */
     static boolean tooOld(String name) {
-        String v = name == null ? null : versions.get(name.toLowerCase(java.util.Locale.ROOT));
+        String v = name == null ? null : kept.versions.get(name.toLowerCase(java.util.Locale.ROOT));
         return v != null && older(v, PRIVATE_SINCE);
     }
 
@@ -959,8 +973,9 @@ final class Hangout {
                 String v = versionAt.get(c);
                 if (v != null) vs.add(v);
             }
-            heardHidden(from, allHidden(hs));
-            versions.put(from.toLowerCase(java.util.Locale.ROOT), oldest(vs));
+            final Kept kp = kept; // (both into the same object)
+            heardHidden(kp, from, allHidden(hs));
+            kp.versions.put(from.toLowerCase(java.util.Locale.ROOT), oldest(vs));
         }
         if (vouches(direct, m.optString("v"))) vouched.add(k);
         if (direct && m.has("away")) Library.learnAway(app, m.optString("away"), from);
