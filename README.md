@@ -116,10 +116,12 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   a connection gap comes back in by themselves.
 - **Messages and quick reactions.** Private messages, invites and party chat, with a row of one-press
   reactions (👍 😂 🎉 😮 ❤️ GG). A message during a game arrives as a corner card, and the game menu opens
-  on it with Reply ready.
+  on it with Reply ready. When others have joined your game, its chat goes to all of them.
+- **After the game.** A card names who you played with, with **Stay together** to carry on as a party.
 - **Voice and cameras.** Talk and see each other before, between and during games. Every TV in the party
   plays the others' voices and shows their cameras. Your microphone and camera: an Android phone with the
-  app, a phone controller, or a USB mic or webcam on the TV box. During a game the cameras use empty room
+  app, a phone controller, or a USB mic or webcam on the TV box. You see your own picture among the
+  others. During a game the cameras use empty room
   first; where there is none you choose: over the game, in a strip, how see-through, and whether quiet
   people fade.
 - **Hidden when you want.** Keep playing without showing up in anyone's list.
@@ -159,7 +161,12 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   which. In-browser games open in RomM's own web player, full screen on the TV. The app picks whichever
   way your server offers for each console.
 - **The picture your way.** Smooth or Lowest delay, three steps of picture quality (Lighter, Standard,
-  Sharper), its own choice for mobile data, and stats on screen if you want the numbers.
+  Sharper), its own choice for mobile data, and stats on screen if you want the numbers. Frame rate and
+  volume are in the game menu. On a 4K TV you choose between quicker menus and the TV's own 4K.
+- **The emulator's own menu.** For the settings only the emulator has, the game menu opens it, and the
+  remote or a controller works it.
+- **Too big for the TV's browser? Stream it.** A game the in-browser player can't run on this device
+  offers the stream instead, when your server has one.
 - **Rumble.** A game that rumbles makes your controller rumble: a Bluetooth or USB controller on the TV,
   a phone used as a controller, and a phone playing on its own screen. Each player feels only their own.
   One switch turns it off.
@@ -171,14 +178,16 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   save and quit) and **Party** (the four seats, the chat, reactions, voice and camera, who may join).
   Hold Back on the remote or Select on a controller.
 - **Saves you can trust.** Save states, in-game saves, and Resume that brings you back to your newest one.
-  Resume goes straight in, or asks which save every time if you prefer. A save that fails tells you so.
+  Resume goes straight in, or asks which save every time if you prefer. A save state starts with the
+  memory card that belongs to it. A save that fails tells you so.
   Delete a single save state from the game's page; Tidy up clears the old copies RomM keeps.
 - **Are you still playing?** A game nobody has touched for a while asks, then saves and closes by itself,
   so a console left running is free for others and your place is kept. You choose how long, or never.
 - **Pick a version.** A game with several releases (regions, revisions) starts the one you prefer, or pick
   another from its menu.
 - **RomM's own website too.** Everything RomM's site has that the app's screens don't, inside the app and
-  working with the remote. Hold Back for the Yosemite Arcade menu there too.
+  working with the remote. Hold Back for the Yosemite Arcade menu there too. You set its page size, and
+  an internet radio address plays quietly while you browse there.
 - **Multi-disc games.** Start on any disc or disk, and change discs in a PlayStation game while you play
   without losing your memory card.
 
@@ -208,8 +217,10 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   with one button from anywhere.
 - **Your own collections**, made on the TV.
 - **Make it yours.** Which rows Home shows and in what order, the artwork behind it, an accent colour,
-  titles and badges on covers, menu sounds, and an idle screen that slowly shows artwork from your library.
+  titles, region flags, console badges and completion bars on covers, menu sounds, where the app starts,
+  and an idle screen that slowly shows artwork from your library.
 - **Fits your TV.** If your TV cuts off the edges of the picture, **Screen edges** fits the app inside them.
+- **Screen readers** read the icon buttons by name.
 
 ### Profiles and sign-in
 
@@ -252,6 +263,7 @@ Each step adds to the one before.
 
 - **RomM version.** Built and tested against RomM 5.4.1 to 5.5.x. Messages to someone whose app is closed,
   "Because you played" and the library filters need 5.5. Signing in with a code needs 5.4 or newer.
+- **A certificate you made yourself** works once it is installed on the TV or phone.
 - More detail on streaming: [What streaming needs](#what-streaming-needs).
 - **A few bigger systems in the browser** (PSP, DOS and 3DS at the time of writing) need three things
   together: an https address, a recent Android System WebView on the TV (version 156 or newer), and a
