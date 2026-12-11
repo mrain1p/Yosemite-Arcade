@@ -577,6 +577,9 @@ final class StreamInput implements PadBridge.Direct {
     interface PointerShown { void at(float x, float y, boolean held); }
     volatile PointerShown onPointer;
 
+    /** True once the console's touch screen is known in the seat's display (a trackpad then points there). */
+    synchronized boolean pointing() { return touchZone != null; }
+
     synchronized void setTouchZone(int[] zone) {
         if (java.util.Arrays.equals(zone, touchZone)) return;
         touchZone = zone;

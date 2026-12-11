@@ -169,6 +169,7 @@ final class StreamParty {
     }
 
     private int roomTouchMask;
+    private String touchSaid = "";
 
     /**
      * A phone that scanned this TV's code, Touch on: its finger moves this TV's ring over the touch screen and touches
@@ -177,9 +178,15 @@ final class StreamParty {
     private void roomTouch(RoomMedia rm, byte[] d) {
         if (!RoomLink.isLocal(((d[10] & 0xFF) << 8) | (d[11] & 0xFF))) return;
         String id = new String(d, 0, 8, java.nio.charset.StandardCharsets.US_ASCII);
-        if (!rm.scannedHere(id) || !touchConsole() || a.guest()) return;
         StreamInput in = a.input;
-        if (in == null) return;
+        String no = !rm.scannedHere(id) ? "not a phone by this TV" : !touchConsole() ? "no touch screen on this console"
+                : a.guest() ? "this TV is a guest: its mouse reaches nothing" : in == null ? "no stream yet" : null;
+        if (!id.equals(touchSaid)) { // once per phone: whether its Touch works here, and if not, why
+            touchSaid = id;
+            DebugLog.add(a, DebugLog.EVENT, "Room: a phone's Touch " + (no == null ? "moves this TV's ring" : "is ignored: " + no)
+                    + (no == null && !in.pointing() ? " (no touch screen placed in the picture yet)" : ""));
+        }
+        if (no != null) return;
         int dx = (short) (((d[12] & 0xFF) << 8) | (d[13] & 0xFF)), dy = (short) (((d[14] & 0xFF) << 8) | (d[15] & 0xFF));
         if (dx != 0 || dy != 0) in.mouse(Math.max(-200, Math.min(200, dx)), Math.max(-200, Math.min(200, dy)));
         int mask = d[9] & 1;
