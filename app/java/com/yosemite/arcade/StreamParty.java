@@ -198,7 +198,8 @@ final class StreamParty {
                     int got = Seats.pick(seats, s -> !a.pads.present(s) && !in.isExternal(s) && !guestHeld.contains(s + 1),
                             s -> a.pads.keptForController(s, null), prefer, -1);
                     if (got >= 0) {
-                        in.externalConnect(got, name);
+                        clearHeld(got);
+                        in.externalConnect(got, name, heldHook(got));
                         a.playersChanged(); // (on slot 0 with no seat list the mapping doesn't change: no onSeats)
                         Overlays.notice(a, a.root, name + " joined with a phone as player " + a.seatOf(got));
                         DebugLog.add(a, DebugLog.EVENT, "Phone player " + a.seatOf(got) + ": " + name
@@ -217,6 +218,7 @@ final class StreamParty {
             @Override public void releaseSlot(int slot, String name) {
                 a.main.post(() -> {
                     int seat = a.seatOf(slot);
+                    clearHeld(slot);
                     if (a.input != null) a.input.externalGone(slot);
                     a.playersChanged();
                     DebugLog.add(a, DebugLog.EVENT, "Phone player " + seat + " left: " + name);
@@ -225,7 +227,10 @@ final class StreamParty {
             }
             @Override public void input(int slot, boolean button, int index, float value) {
                 StreamInput in = a.input;
-                if (in != null) in.externalInput(slot, button, index, value);
+                synchronized (heldByPhone) {
+                    keep(slot, button, index, value);
+                    if (in != null) in.externalInput(slot, button, index, value);
+                }
             }
             @Override public void key(String name, boolean down) {
                 StreamInput in = a.input;
@@ -443,6 +448,34 @@ final class StreamParty {
     }
 
     /** The phone page's address for a code, once looked for (findPhonePage); null when this TV has none. */
+    // ---- What each phone on this TV's Wi-Fi holds right now (its page says every change once). A stream that connects
+    // again starts with nothing pressed, and the page would not say a held button again: the TV does it for it, when
+    // that phone's pad is new to the seat (StreamInput.externalConnect). Kept and sent under one lock, so a lift and a
+    // re-say never cross; a phone that left holds nothing.
+    private final java.util.Map<Integer, float[][]> heldByPhone = new java.util.HashMap<>();
+
+    private void keep(int slot, boolean button, int index, float value) {
+        float[][] h = heldByPhone.get(slot);
+        if (h == null) heldByPhone.put(slot, h = new float[][]{new float[32], new float[4]});
+        float[] to = button ? h[0] : h[1];
+        if (index >= 0 && index < to.length) to[index] = value;
+    }
+
+    private void clearHeld(int slot) { synchronized (heldByPhone) { heldByPhone.remove(slot); } }
+
+    /** For StreamInput.externalConnect: says again what the phone on this slot holds. */
+    Runnable heldHook(final int slot) {
+        return () -> {
+            synchronized (heldByPhone) {
+                StreamInput in = a.input;
+                float[][] h = heldByPhone.get(slot);
+                if (in == null || h == null) return;
+                for (int i = 0; i < h[0].length; i++) if (h[0][i] != 0f) in.externalInput(slot, true, i, h[0][i]);
+                for (int i = 0; i < h[1].length; i++) if (h[1][i] != 0f) in.externalInput(slot, false, i, h[1][i]);
+            }
+        };
+    }
+
     String phoneLink() { return !phoneProbed ? null : phonePage != null ? phonePage + "&tv=" + RoomLink.localKey() : hubUrl; }
 
     private PlayersKit kit;
@@ -561,7 +594,7 @@ final class StreamParty {
         java.util.Map<Integer, String> gone = hub.players();
         Phones.detach(phoneHost);
         Phones.stop(); // a new code: the dropped phones can only come back by scanning it
-        for (Integer s : gone.keySet()) if (a.input != null) a.input.externalGone(s);
+        for (Integer s : gone.keySet()) { clearHeld(s); if (a.input != null) a.input.externalGone(s); }
         hub = null;
         hubUrl = null;
         clearInvites(); // the panel's links for friends elsewhere are new ones too

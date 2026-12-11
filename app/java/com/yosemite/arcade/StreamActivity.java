@@ -2216,7 +2216,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         input.onPointer = (x, y, held) -> main.post(() -> showPointer(x, y, held));
         input.setTouchZone(touchZone());
         if (party.hub != null) for (java.util.Map.Entry<Integer, String> e : party.hub.players().entrySet()) {
-            input.externalConnect(e.getKey(), e.getValue()); // phone players keep their places after a reconnect
+            input.externalConnect(e.getKey(), e.getValue(), party.heldHook(e.getKey())); // phone players keep their places after a reconnect, and what they hold
         }
         if (touchPad != null) touchPad.reconnected(input); // and so does the controller on this phone's screen
         openedAt = 0;

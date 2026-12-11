@@ -213,6 +213,13 @@
       at: function (x, y) { return pad ? hit(x, y) : null; },
       /** A new seat: what was sent before counts for nothing there. */
       forget: function () { buttons = {}; axes = [0, 0, 0, 0]; },
+      /** A new seat or a new connection while fingers are down: what is held right now is sent again there. */
+      resay: function () {
+        var b = buttons, a = axes, i;
+        buttons = {}; axes = [0, 0, 0, 0];
+        for (i in b) if (b[i]) btn(+i, b[i]);
+        for (i = 0; i < a.length; i++) if (a[i]) axis(i, a[i]);
+      },
       isDown: function (i) { return !!buttons[i]; },
       get pad() { return pad; }
     };

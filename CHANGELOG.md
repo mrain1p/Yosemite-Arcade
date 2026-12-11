@@ -2,6 +2,12 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.78 (2026-12-11)
+
+**A held button on the phone page stays held too.** The page a phone opens from a game's code now says again what you are holding after a reconnect, as the app's own controller does since 0.27.77. Phones on the TV's Wi-Fi get the same from the TV.
+
+**Changing a server's address keeps everyone signed in.** After a server's address was edited to a new name, people showed as signed in "with a code" until they signed in on RomM's website again. Their sign-in now follows the server to its new address.
+
 ## 0.27.77 (2026-12-11)
 
 **A button you hold stays held through a reconnect.** If the stream reconnected while your thumb was down on the on-screen controller, the game let go of the button until you lifted and pressed again. The controller now says again what you are holding.
