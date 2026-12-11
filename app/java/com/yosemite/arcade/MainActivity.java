@@ -574,6 +574,16 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                     case PARKED: // we ended it ourselves: a native stream is playing (parkPage)
                         destroyWebView();
                         DebugLog.add(MainActivity.this, DebugLog.EVENT, "RomM page unloaded while the stream plays");
+                        // back in front already (the stream closed in the moment between): onResume found a view and
+                        // nothing parked yet, so the page is brought back here, as it does
+                        if (inFront && Ui.alive(MainActivity.this)) {
+                            if (sameServer(store.active())) unparkPage();
+                            else {
+                                life.dropParked();
+                                life.forget();
+                                connect(null);
+                            }
+                        }
                         return true;
                     case RECYCLED: // we ended it ourselves (after a game): carry on where we were
                         DebugLog.add(MainActivity.this, DebugLog.EVENT, "Page process restarted after a game");

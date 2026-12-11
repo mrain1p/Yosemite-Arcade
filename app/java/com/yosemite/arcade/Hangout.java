@@ -49,8 +49,8 @@ final class Hangout {
     private static Handler work;      // everything below the line lives on this thread
     private static Context app;
 
-    // main thread
-    private static final Set<Object> holders = new LinkedHashSet<>();
+    // main thread (written there; hostsNow reads it from any thread)
+    private static final Set<Object> holders = new java.util.concurrent.CopyOnWriteArraySet<>();
     private static final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private static final List<Runnable> watchers = new CopyOnWriteArrayList<>();
     private static final List<Object[]> waiting = new ArrayList<>(); // {type, from, message, at} nobody took yet
@@ -90,6 +90,7 @@ final class Hangout {
         MAIN.removeCallbacks(closeLater);
         holders.add(who);
         wanted = true;
+        if (who instanceof StreamActivity) MAIN.post(Hangout::tellMine); // (a game screen: my other devices hear of its game)
         if (b == null) return;
         thread().post(() -> start(b));
     }
@@ -106,7 +107,7 @@ final class Hangout {
     }
 
     static void release(Object who) {
-        holders.remove(who);
+        if (holders.remove(who) && who instanceof StreamActivity) tellMine(); // (its game is no longer run here)
         if (!holders.isEmpty()) return;
         MAIN.removeCallbacks(closeLater);
         MAIN.postDelayed(closeLater, 8000); // moving between our screens and games keeps it
@@ -301,6 +302,47 @@ final class Hangout {
         return b;
     }
 
+    // ---- My own devices: which of them runs a game. One person can have Yosemite Arcade open on a TV and a phone.
+    // "Can I join?" reaches both, and only the device that runs the game can say yes. So each tells the person's other
+    // devices, and only them (a hidden person's game stays theirs), the game it runs as host: "game" in a private
+    // "here", with every beacon and when a game screen comes or goes. With that, a device that doesn't run the game
+    // asked for knows whether another one does (it answers), or none (one of them says so: answersAsk).
+    private static final Map<String, Integer> gameAt = new java.util.concurrent.ConcurrentHashMap<>(); // my other connections -> rom id (0: none)
+
+    /** The game this device runs as its host right now (rom id), 0: none. A game screen keeps the hangout (hold). Any thread. */
+    private static int hostsNow() {
+        for (Object h : holders) {
+            if (!(h instanceof StreamActivity)) continue;
+            StreamActivity s = (StreamActivity) h;
+            if (!s.guest() && s.romId > 0) return s.romId;
+        }
+        return 0;
+    }
+
+    /** Tells my other devices in the hangout which game this one runs (a private "here" with "game"). Any thread. */
+    private static void tellMine() {
+        String name = me;
+        if (room == null || name.isEmpty() || keysOf(name).isEmpty()) return;
+        try { send("here", hereBody(false).put("game", hostsNow()), name); } catch (Exception ignored) { }
+    }
+
+    /**
+     * Whether this device answers a "can I join?" for the game `rom` that no screen here took (it doesn't run that game
+     * in a way it could open). others: my other connections that are here; theirGames: the game each said it runs (0:
+     * none; null: it never said, an older app). False while one of them runs that game or never said (it answers, or
+     * may). Else exactly one of my devices says no: the one that has that game's screen (hostHere), or with none the
+     * one with the lowest connection key. Before, each device left the answer to the other and the asker heard nothing.
+     */
+    static boolean answersAsk(String myKey, boolean hostHere, List<String> others, List<Integer> theirGames, int rom) {
+        boolean lowest = true;
+        for (int i = 0; i < others.size(); i++) {
+            Integer g = theirGames.get(i);
+            if (g == null || (g > 0 && g == rom)) return false;
+            if (others.get(i).compareTo(myKey) < 0) lowest = false;
+        }
+        return hostHere || lowest;
+    }
+
     /** This server's https address, when this device knows one (the stream lives there, never on RomM's own port). */
     private static String awayOrigin() {
         Context c = app;
@@ -441,6 +483,7 @@ final class Hangout {
         unlistedHere.clear();
         hiddenAt.clear();
         versionAt.clear();
+        gameAt.clear();
         beatsPrivately.clear();
         receiptsFrom.clear();
         SelkiesSocket s = sock;
@@ -476,6 +519,7 @@ final class Hangout {
         unlistedHere.clear();
         hiddenAt.clear();
         versionAt.clear();
+        gameAt.clear();
         beatsPrivately.clear();
         receiptsFrom.clear();
         setPeople(new ArrayList<>());
@@ -716,6 +760,7 @@ final class Hangout {
         keysByName = byName;
         hiddenAt.keySet().retainAll(inRoom.keySet()); // (words of connections RomM no longer lists)
         versionAt.keySet().retainAll(inRoom.keySet());
+        gameAt.keySet().retainAll(inRoom.keySet());
         beatsPrivately.retainAll(inRoom.keySet());
         receiptsFrom.retainAll(inRoom.keySet());
         // beacons heard before RomM listed their connection count now (under the name RomM lists)
@@ -804,6 +849,7 @@ final class Hangout {
         // the first word goes to the room: nobody knows our connection yet, and everyone answers it privately. After
         // that each connection hears it privately, where RomM names us (a room copy could be anyone's, TG-D10).
         try { if (ask) send("here", hereBody(true), (List<String>) null); else sendEach("here", hereBody(false)); } catch (Exception ignored) { }
+        tellMine(); // (and my own other devices hear which game this one runs)
         work.removeCallbacks(beacon);
         work.postDelayed(beacon, HERE_MS);
     }
@@ -913,9 +959,18 @@ final class Hangout {
         }
         if (vouches(direct, m.optString("v"))) vouched.add(k);
         if (direct && m.has("away")) Library.learnAway(app, m.optString("away"), from);
+        // one of my own devices says which game it runs (only its private word, under my name as RomM lists it)
+        boolean mine = from.equalsIgnoreCase(me);
+        if (direct && mine && m.has("game")) gameAt.put(k, m.optInt("game"));
         // answered privately once per connection: to a newcomer's question, and to anyone's first private word
         // (so both sides know each other after one round)
-        if ((m.optBoolean("ask") && fresh || direct) && told.add(k)) try { send("here", hereBody(false), from); } catch (Exception ignored) { }
+        if ((m.optBoolean("ask") && fresh || direct) && told.add(k)) {
+            try {
+                JSONObject b = hereBody(false);
+                if (mine) b.put("game", hostsNow());
+                send("here", b, from);
+            } catch (Exception ignored) { }
+        }
         present();
     }
 
@@ -942,10 +997,15 @@ final class Hangout {
         if ("game-over".equals(type)) Notify.gameOver(app, from, m.optInt("rom_id")); // (a phone: the invite to it goes)
         for (Listener l : listeners) if (l.message(type, from, m)) return;
         if ("ask".equals(type)) { // nobody here is hosting a game they could open: say so at once
-            // ...unless another of my devices is in the hangout: it may be the one running the game, and only it
-            // answers (a "no" from here would count for it on the asker's side, rule 11)
+            // ...unless another of my devices in the hangout runs that game, or may (it never said which): only it
+            // answers (a "no" from here would count for it on the asker's side, rule 11). With none running it,
+            // one of my devices says so (answersAsk), never none
             String mine = myKey();
-            for (String k : keysOf(me())) if (!k.equals(mine) && alive(k)) return;
+            int rom = m.optInt("rom_id");
+            List<String> others = new ArrayList<>();
+            List<Integer> games = new ArrayList<>();
+            for (String k : keysOf(me())) if (!k.equals(mine) && alive(k)) { others.add(k); games.add(gameAt.get(k)); }
+            if (!answersAsk(mine, rom > 0 && hostsNow() == rom, others, games, rom)) return;
             try {
                 send("answer", new JSONObject().put("rom_id", m.optInt("rom_id")).put("ok", false)
                         .put("text", "isn't in a game they can share right now"), from);

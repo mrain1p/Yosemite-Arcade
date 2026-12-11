@@ -197,6 +197,7 @@ final class TouchFace {
     private void again(WebView dead) {
         if (gone || dead != web) { try { dead.destroy(); } catch (Exception ignored) { } return; }
         DebugLog.add(a, DebugLog.CRASH, "Touch controller: its page stopped; made again");
+        letGoHeld(); // (what its fingers held is let go in the game now, not when the new page is ready)
         android.view.ViewParent p = dead.getParent();
         WebView fresh = make();
         fresh.setVisibility(dead.getVisibility());
@@ -373,6 +374,42 @@ final class TouchFace {
     /** Everything held is let go (the game gets the releases). Main thread. */
     void releaseAll() {
         if (pageReady) web.evaluateJavascript("TP.releaseAll()", null);
+    }
+
+    /**
+     * What the page holds right now, as it last said it (the page says every change, in order: Bridge): buttons and
+     * axes by index, keys by name, the mouse buttons. Read and written, and passed on to the owner, holding `said`,
+     * so a lift on the page's thread and sayHeld on the main thread never cross.
+     */
+    private final float[] heldB = new float[32], heldA = new float[4];
+    private final java.util.Set<String> heldK = new java.util.HashSet<>();
+    private int heldM;
+    private final Object said = new Object();
+
+    /**
+     * The owner hears again every button and stick held right now (a new connection to the game counts nothing as
+     * pressed: StreamInput.externalConnect). A finger lifted meanwhile is not among them; a page that is gone or was
+     * made again holds nothing (letGoHeld). Never Home: it is a press, not a hold. Any thread.
+     */
+    void sayHeld() {
+        synchronized (said) {
+            for (int i = 0; i < heldB.length; i++) if (heldB[i] != 0f && i != 16) sink.button(i, heldB[i]);
+            for (int i = 0; i < heldA.length; i++) if (heldA[i] != 0f) sink.axis(i, heldA[i]);
+        }
+    }
+
+    /**
+     * The page is gone or starts again from nothing (its process died, it loaded again): what it held is let go at
+     * the owner, since the page will never say the lift. Any thread.
+     */
+    private void letGoHeld() {
+        synchronized (said) {
+            for (int i = 0; i < heldB.length; i++) if (heldB[i] != 0f) { heldB[i] = 0f; if (i != 16) sink.button(i, 0f); }
+            for (int i = 0; i < heldA.length; i++) if (heldA[i] != 0f) { heldA[i] = 0f; sink.axis(i, 0f); }
+            for (String k : heldK) sink.key(k, false);
+            heldK.clear();
+            if (heldM != 0) { heldM = 0; sink.mouseButtons(0); }
+        }
     }
 
     void destroy() {
@@ -604,11 +641,21 @@ final class TouchFace {
     // ---- from the page (a binder thread) -----------------------------------------------------------------
 
     private final class Bridge {
-        @JavascriptInterface public void b(int i, float v) { sink.button(i, v); }
-        @JavascriptInterface public void a(int i, float v) { sink.axis(i, v); }
-        @JavascriptInterface public void k(String key, int down) { if (key != null) sink.key(key, down == 1); }
+        // (each change is kept as it is passed on: what the page holds now, sayHeld / letGoHeld)
+        @JavascriptInterface public void b(int i, float v) {
+            synchronized (said) { if (i >= 0 && i < heldB.length) heldB[i] = v; sink.button(i, v); }
+        }
+        @JavascriptInterface public void a(int i, float v) {
+            synchronized (said) { if (i >= 0 && i < heldA.length) heldA[i] = v; sink.axis(i, v); }
+        }
+        @JavascriptInterface public void k(String key, int down) {
+            if (key == null) return;
+            synchronized (said) { if (down == 1) heldK.add(key); else heldK.remove(key); sink.key(key, down == 1); }
+        }
         @JavascriptInterface public void m(int dx, int dy) { sink.mouse(dx, dy); }
-        @JavascriptInterface public void mb(int mask) { sink.mouseButtons(mask); }
+        @JavascriptInterface public void mb(int mask) {
+            synchronized (said) { heldM = mask; sink.mouseButtons(mask); }
+        }
         @JavascriptInterface public void buzz(int ms) { TouchFace.this.buzz(ms); }
         @JavascriptInterface public void menu() { main.post(sink::menu); }
         @JavascriptInterface public void hide() { main.post(sink::hide); }
@@ -648,6 +695,7 @@ final class TouchFace {
             });
         }
         @JavascriptInterface public void ready() {
+            letGoHeld(); // (a page that loaded again holds nothing: here, on its own thread, before it says any press)
             main.post(() -> {
                 pageReady = true;
                 boolean was = chatOpen;

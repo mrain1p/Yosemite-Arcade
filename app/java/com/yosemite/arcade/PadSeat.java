@@ -136,8 +136,34 @@ final class PadSeat implements PadConn {
 
     /** A button or stick to the game (this seat's own gamepad). Any thread. */
     @Override public void press(boolean button, int i, float v) {
-        StreamInput in = input;
-        if (in != null && idx >= 0) in.externalInput(0, button, i, v);
+        synchronized (said) {
+            float[] h = button ? heldB : heldA;
+            if (i >= 0 && i < h.length) h[i] = v; // (also with no connection: a finger lifted meanwhile is not held after it)
+            StreamInput in = input;
+            if (in != null && idx >= 0) in.externalInput(0, button, i, v);
+        }
+    }
+
+    /**
+     * What the face holds for the game right now, as its presses last said (every change comes through press, a
+     * page that died lets go there too: TouchFace.letGoHeld). Kept and sent holding `said`, so a lift on the page's
+     * thread and heldAgain on the main thread never cross.
+     */
+    private final float[] heldB = new float[32], heldA = new float[4];
+    private final Object said = new Object();
+
+    /**
+     * Main thread, each time our pad is new to the seat (StreamInput.externalConnect: a reconnect, a new seat), where
+     * nothing counts as pressed: everything held right now is said again, so a button held through a reconnect is
+     * held after it and its lift is sent.
+     */
+    private void heldAgain() {
+        synchronized (said) {
+            StreamInput in = input;
+            if (stopped || in == null || idx < 0) return;
+            for (int i = 0; i < heldB.length; i++) if (heldB[i] != 0f) in.externalInput(0, true, i, heldB[i]);
+            for (int i = 0; i < heldA.length; i++) if (heldA[i] != 0f) in.externalInput(0, false, i, heldA[i]);
+        }
     }
 
     /**
@@ -358,7 +384,7 @@ final class PadSeat implements PadConn {
         SelkiesSocket s = conn.connect(token);
         StreamInput in = new StreamInput(s);
         in.setAllowed(new int[0]); // nothing is announced before the server says which seat is ours
-        in.externalConnect(0, name);
+        in.externalConnect(0, name, this::heldAgain); // (what is held now is said again once the seat is known)
         input = in;
         openedAt = 0;
     }

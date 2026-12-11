@@ -214,11 +214,20 @@ final class StreamTouchPad implements TouchFace.Sink {
         if (shown) hide();
     }
 
-    /** The stream connected again (a new StreamInput): our seat comes along, as the phones' do. */
+    /**
+     * The stream connected again (a new StreamInput): our seat comes along, as the phones' do, and once the new
+     * connection knows its seats the face says again what is held (sayHeld): a button held through the reconnect is
+     * held after it, and its lift is sent.
+     */
     void reconnected(StreamInput in) {
         int s = slot;
-        if (s >= 0 && in != null) in.externalConnect(s, name);
+        if (s >= 0 && in != null) in.externalConnect(s, name, sayHeld);
     }
+
+    /** For StreamInput, each time our pad is new to the seat: what the fingers hold right now, again. Main thread. */
+    private final Runnable sayHeld = this::heldAgain;
+
+    private void heldAgain() { face.sayHeld(); }
 
     /** The game screen is in front again: the hinge is listened to (only while the game shows). Main thread. */
     void resume() {
@@ -437,7 +446,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         int s = in.slotFor(x -> (a.pads != null && a.pads.present(x)) || a.party.guestHeld.contains(x + 1));
         if (s < 0) return s;
         slot = s;
-        in.externalConnect(s, name);
+        in.externalConnect(s, name, sayHeld);
         DebugLog.add(a, DebugLog.EVENT, "Touch controller: player " + a.seatOf(s) + " (" + fam + ")");
         return s; // (the bar says the player number: bar(), with the next refresh)
     }

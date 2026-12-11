@@ -77,7 +77,18 @@ final class PhoneHub {
         default int freeSeat() { return 0; }
     }
 
-    private static final int MAX_CLIENTS = 12;
+    /**
+     * Connections at a time, counted apart so neither kind can use up the other's: short page fetches (the page,
+     * info, the picture, the faces: four phones may each ask for several at once when a game starts) and the phones'
+     * long-lived websockets (one a phone; its old one can linger 25 s after a Wi-Fi blink).
+     */
+    private static final int FETCH_EACH = 8, FETCH_ALL = 24, SOCKETS_EACH = 6, SOCKETS_ALL = 12;
+    /** Frames that may wait for one phone; more than this and it isn't reading: it is closed. */
+    private static final int QUEUE_MAX = 256;
+    /** A write to one phone that hasn't finished in this long: that phone is closed, the others never wait for it. */
+    private static final long WRITE_STUCK_NS = 5_000_000_000L;
+    /** stop(): how long the phones' writers get to send their "bye" before every connection is closed. */
+    private static final long STOP_WAIT_MS = 2000;
     private static final String WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
     private final Context context;
@@ -86,8 +97,8 @@ final class PhoneHub {
     private ServerSocket server;
     private volatile boolean running;
     private final List<Client> clients = new CopyOnWriteArrayList<>();
-    private final java.util.concurrent.atomic.AtomicInteger connections = new java.util.concurrent.atomic.AtomicInteger();
-    private final java.util.concurrent.ExecutorService sender = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final Lan.Doors fetches = new Lan.Doors(FETCH_EACH, FETCH_ALL);
+    private final Lan.Doors sockets = new Lan.Doors(SOCKETS_EACH, SOCKETS_ALL);
     /**
      * One seating, freeing or moving at a time, across every phone: a hello, a new game, a freed seat and a move between
      * games can come together, and the host's claim reads which seats the other phones hold (PP-C13).
@@ -122,14 +133,16 @@ final class PhoneHub {
         running = false;
         final List<Client> all = new java.util.ArrayList<>(clients);
         clients.clear();
-        for (Client c : all) c.send(LanWords.BYE);
-        try {
-            sender.execute(() -> { for (Client c : all) c.close(); });
-            sender.shutdown();
-        } catch (Exception alreadyStopped) {
-            for (Client c : all) c.close();
-        }
+        for (Client c : all) c.sendLast(LanWords.BYE);
         try { if (server != null) server.close(); } catch (Exception ignored) { }
+        if (all.isEmpty()) return;
+        // each phone's own writer sends its "bye" and closes; one that is stuck is closed from here all the same
+        Thread t = new Thread(() -> {
+            long until = System.currentTimeMillis() + STOP_WAIT_MS;
+            for (Client c : all) c.end(until);
+        }, "arcade-phone-hub-stop");
+        t.setDaemon(true);
+        t.start();
     }
 
     /** Room chat (or a TV notice) to every phone. */
@@ -265,8 +278,6 @@ final class PhoneHub {
 
     // ---- HTTP ------------------------------------------------------------------------------------
 
-    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger> perDevice = new java.util.concurrent.ConcurrentHashMap<>();
-
     private void loop() {
         while (running) {
             final Socket s;
@@ -275,31 +286,17 @@ final class PhoneHub {
                 break;
             }
             if (!Lan.home(s)) { try { s.close(); } catch (Exception ignored) { } continue; } // (not from the home network)
-            // (one device gets at most 5 of the connections: it can't take the page away from the other phones)
-            final String addr = s.getInetAddress() == null ? "" : s.getInetAddress().getHostAddress();
-            java.util.concurrent.atomic.AtomicInteger n = perDevice.get(addr);
-            if (n == null) { perDevice.putIfAbsent(addr, new java.util.concurrent.atomic.AtomicInteger()); n = perDevice.get(addr); }
-            final java.util.concurrent.atomic.AtomicInteger mine = n;
-            if (mine.incrementAndGet() > 5) {
-                mine.decrementAndGet();
-                try { s.close(); } catch (Exception ignored) { }
-                continue;
-            }
-            if (connections.incrementAndGet() > MAX_CLIENTS) {
-                connections.decrementAndGet();
-                mine.decrementAndGet();
-                try { s.close(); } catch (Exception ignored) { }
-                continue;
-            }
+            // (one device gets only its share of the connections: it can't take the page away from the other phones)
+            final Lan.Doors.Pass pass = fetches.in(s);
+            if (pass == null) { try { s.close(); } catch (Exception ignored) { } continue; }
             Thread t = new Thread(() -> {
                 try {
-                    handle(s);
+                    handle(s, pass);
                 } catch (java.io.IOException gone) { // (a phone that went or a broken connection: everyday)
                 } catch (Exception e) { // a bug in handling a phone's request: the event log says so
                     DebugLog.add(context, DebugLog.ERROR, "Phones: a request failed (" + e + ")");
                 } finally {
-                    connections.decrementAndGet();
-                    mine.decrementAndGet();
+                    pass.out();
                     try { s.close(); } catch (Exception ignored) { }
                 }
             }, "arcade-phone-hub-client");
@@ -308,11 +305,11 @@ final class PhoneHub {
         }
     }
 
-    private void handle(Socket s) throws Exception {
+    private void handle(Socket s, Lan.Doors.Pass fetch) throws Exception {
         s.setSoTimeout(15000);
         InputStream in = new BufferedInputStream(s.getInputStream());
         OutputStream out = s.getOutputStream();
-        String head = Lan.readHead(in, 16384);
+        String head = Lan.readHead(s, in, 16384); // (silent for 3 s: dropped)
         if (head == null) return;
         String first = head.split("\r\n", 2)[0];
         String[] parts = first.split(" ");
@@ -326,23 +323,38 @@ final class PhoneHub {
         if (q >= 0) { query = rest.substring(q + 1); rest = rest.substring(0, q); }
 
         if (rest.equals("ws") && Lan.header(head, "upgrade").equalsIgnoreCase("websocket")) {
-            String key = Lan.header(head, "sec-websocket-key");
-            String accept = android.util.Base64.encodeToString(MessageDigest.getInstance("SHA-1")
-                    .digest((key + WS_GUID).getBytes(StandardCharsets.US_ASCII)), android.util.Base64.NO_WRAP);
-            out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                    + "Sec-WebSocket-Accept: " + accept + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-            out.flush();
-            s.setSoTimeout(25_000); // the phone page pings every 10 s: silence this long means it's gone
-            s.setTcpNoDelay(true);
-            Client c = new Client(s, out);
-            clients.add(c);
-            try { c.read(new DataInputStream(in)); } finally { clients.remove(c); c.gone(); Phones.changed(); }
+            // a phone's own connection from here on: counted with the websockets, its place among the fetches free again
+            Lan.Doors.Pass seat = sockets.in(s);
+            fetch.out();
+            if (seat == null) { Lan.respond(out, 503, "text/plain", "Busy".getBytes(StandardCharsets.UTF_8)); return; }
+            try { socket(s, in, out, head); } finally { seat.out(); }
             return;
         }
         if (rest.isEmpty()) {
             Lan.respond(out, 200, "text/html; charset=utf-8", asset("phone.html"), true);
             return;
         }
+        page(out, rest, query);
+    }
+
+    /** One phone on the websocket, until it goes. */
+    private void socket(Socket s, InputStream in, OutputStream out, String head) throws Exception {
+        String key = Lan.header(head, "sec-websocket-key");
+        String accept = android.util.Base64.encodeToString(MessageDigest.getInstance("SHA-1")
+                .digest((key + WS_GUID).getBytes(StandardCharsets.US_ASCII)), android.util.Base64.NO_WRAP);
+        out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                + "Sec-WebSocket-Accept: " + accept + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+        s.setSoTimeout(25_000); // the phone page pings every 10 s: silence this long means it's gone
+        s.setTcpNoDelay(true);
+        Client c = new Client(s, out);
+        clients.add(c);
+        // (close: its writer ends with it)
+        try { c.read(new DataInputStream(in)); } finally { clients.remove(c); c.gone(); c.close(); Phones.changed(); }
+    }
+
+    /** Everything the page fetches besides itself. */
+    private void page(OutputStream out, String rest, String query) throws Exception {
         if (rest.matches("pad_[A-Za-z0-9]+\\.(html|json|js)")) { // the faces, and their touch rules (pad_touch.js)
             byte[] body;
             try { body = asset(rest); /* the same flat names the server copy of the page uses */ } catch (Exception missing) { Lan.respond(out, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8)); return; }
@@ -423,6 +435,9 @@ final class PhoneHub {
 
     // ---- one phone on the websocket ----------------------------------------------------------------
 
+    /** Marks the end of a phone's queue: its writer closes the connection when it gets there. */
+    private static final byte[] LAST = new byte[0];
+
     private final class Client {
         final Socket socket;
         final OutputStream out;
@@ -432,7 +447,64 @@ final class PhoneHub {
         volatile int shown; // the player number the phone shows now (0 = none)
         /** Seatless since its game started ("slot,0"): offered the next seat that comes free (seatWaiting). */
         volatile boolean waiting;
-        Client(Socket s, OutputStream out) { this.socket = s; this.out = out; }
+        /**
+         * What waits to be written to this phone, written by its own thread: a phone that stops reading holds up
+         * nobody else (one sender for all of them stood still behind it), and nothing is written on the main thread.
+         */
+        private final java.util.concurrent.LinkedBlockingQueue<byte[]> queue = new java.util.concurrent.LinkedBlockingQueue<>(QUEUE_MAX);
+        private final Thread writer;
+        private volatile boolean writing, closed;
+        private volatile long writingFrom;
+
+        Client(Socket s, OutputStream out) {
+            this.socket = s;
+            this.out = out;
+            writer = new Thread(this::write, "arcade-phone-hub-writer");
+            writer.setDaemon(true);
+            writer.start();
+        }
+
+        private void write() {
+            try {
+                while (!closed) {
+                    byte[] f = queue.take();
+                    if (f == LAST) break;
+                    writingFrom = System.nanoTime();
+                    writing = true;
+                    out.write(f);
+                    out.flush();
+                    writing = false;
+                }
+            } catch (Exception gone) { // (closed, by the phone or by us)
+            }
+            close();
+        }
+
+        /** A write that has stood still too long: the phone isn't reading. */
+        private boolean stuck() {
+            return writing && System.nanoTime() - writingFrom > WRITE_STUCK_NS;
+        }
+
+        /** Into the queue; a phone whose queue is full or whose write stands still is closed instead. */
+        private void put(byte[] f) {
+            if (closed) return;
+            if (stuck() || !queue.offer(f)) close();
+        }
+
+        /** stop(): this word, then the writer closes the connection. */
+        void sendLast(String text) {
+            send(text);
+            if (!closed && !queue.offer(LAST)) close();
+        }
+
+        /** stop(): the writer gets until then to finish; closed either way. */
+        void end(long until) {
+            try {
+                long left = until - System.currentTimeMillis();
+                if (left > 0 && !closed) writer.join(left);
+            } catch (InterruptedException ignored) { }
+            close();
+        }
 
         void read(DataInputStream in) throws Exception {
             while (running) {
@@ -449,7 +521,12 @@ final class PhoneHub {
                 in.readFully(data);
                 if (masked) for (int i = 0; i < data.length; i++) data[i] ^= mask[i & 3];
                 if (op == 8) return;                       // close
-                if (op == 9) { frame(10, data); continue; } // ping -> pong
+                if (stuck()) return;                       // it sends but doesn't read: let go
+                if (op == 9) { // ping -> pong, in line with everything else written to it
+                    if (data.length > 125) return; // (no real ping is longer)
+                    put(frame(10, data));
+                    continue;
+                }
                 if (op != 1) continue;
                 message(new String(data, StandardCharsets.UTF_8));
             }
@@ -519,27 +596,25 @@ final class PhoneHub {
             }
         }
 
-        /** Queued on the hub's sender thread: callers include the main thread, where Android forbids socket writes. */
+        /** Queued for this phone's writer: callers include the main thread, where Android forbids socket writes. */
         void send(String text) {
-            try {
-                sender.execute(() -> {
-                    try { frame(1, text.getBytes(StandardCharsets.UTF_8)); } catch (Exception e) { close(); }
-                });
-            } catch (Exception stopped) { close(); }
+            put(frame(1, text.getBytes(StandardCharsets.UTF_8)));
         }
 
-        private synchronized void frame(int op, byte[] data) throws Exception {
+        private byte[] frame(int op, byte[] data) {
             ByteArrayOutputStream f = new ByteArrayOutputStream(data.length + 4);
             f.write(0x80 | op);
             if (data.length < 126) f.write(data.length);
             else { f.write(126); f.write(data.length >> 8); f.write(data.length & 0xFF); }
-            f.write(data);
-            out.write(f.toByteArray());
-            out.flush();
+            f.write(data, 0, data.length);
+            return f.toByteArray();
         }
 
+        /** Closing the socket also ends a write that stands still, and with it the writer. */
         void close() {
+            closed = true;
             try { socket.close(); } catch (Exception ignored) { }
+            writer.interrupt();
         }
     }
 }

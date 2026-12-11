@@ -242,6 +242,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     protected void onResume() {
         super.onResume();
         if (ui == null) return;
+        Profiles.finishAdding(this); // (an "Add someone" left with Back on RomM's website: back to who it was)
         // another server was chosen in Settings, or someone else signed in (or nobody): its library and that person's
         // rows, not the last one's (CL-D3)
         Store.Server act = store.active();

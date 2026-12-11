@@ -446,14 +446,26 @@ final class StreamInput implements PadBridge.Direct {
 
     boolean isExternal(int s) { return s >= 0 && s < external.length && external[s]; }
 
-    synchronized void externalConnect(int s, String name) {
+    synchronized void externalConnect(int s, String name) { externalConnect(s, name, null); }
+
+    /**
+     * The same for a controller that knows what it holds (the finger controller on this phone's screen, PadSeat):
+     * held runs on the main thread each time its pad is announced to the seat (the first seat list, a reconnect, a
+     * seat that moved), where nothing counts as pressed yet. It says everything held right now again
+     * (externalInput), so a button held through a reconnect is held after it and its lift is sent.
+     */
+    synchronized void externalConnect(int s, String name, Runnable held) {
         extName[s] = name;
+        extHeld[s] = held;
         external[s] = true;
         if (remap()) { if (lastPads != null) onPadsChanged(lastPads); return; }
         java.util.Arrays.fill(sentB[s], 0f);
         java.util.Arrays.fill(sentA[s], 0f);
         announce(s, "Phone: " + name);
     }
+
+    /** Per phone slot: says again what that controller holds (externalConnect), or null. */
+    private final Runnable[] extHeld = new Runnable[PadBridge.SLOTS];
 
     /** The same, and the first message it sends reports when it went out (the phone's own controller's delay). */
     synchronized void externalInput(int s, boolean button, int i, float v, SelkiesSocket.Sent then) {
@@ -614,6 +626,7 @@ final class StreamInput implements PadBridge.Direct {
         releaseKeysAndMouse();
         send("js,d," + s);
         external[s] = false;
+        extHeld[s] = null;
         announced[s] = false;
         if (remap() && lastPads != null) onPadsChanged(lastPads);
     }
@@ -640,6 +653,9 @@ final class StreamInput implements PadBridge.Direct {
                 .getBytes(StandardCharsets.ISO_8859_1), Base64.NO_WRAP);
         send("js,c," + s + "," + id + "," + AXES + "," + BUTTONS);
         announced[s] = true;
+        // a new pad to the seat: a phone's controller that knows what it holds says it again (externalConnect)
+        Runnable held = external[s] ? extHeld[s] : null;
+        if (held != null) main.post(held);
     }
 
     /**

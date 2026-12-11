@@ -211,6 +211,7 @@ public class ProfilesActivity extends TvActivity {
         if (req != REQ_ADD) return;
         if (result == SignInActivity.RESULT_WEB) {
             // this server signs in on its own website: whoever signs in there becomes a profile when the library loads
+            Profiles.addOnWebsite(); // (nobody signs in there: the library puts the last person back)
             startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
             finish();
             return;

@@ -530,6 +530,9 @@ public class InviteActivity extends TvActivity {
     }
 
     private static String noAnswer(ServerInvite i, ServerForm.Result r) {
+        if (r != null && r.probe != null && r.probe.movedTo != null) { // (never followed: the host shown is the host used)
+            return i.host() + " forwards to " + r.probe.movedTo + ", so it wasn't added. Ask for a link to " + r.probe.movedTo + ". Nothing was saved.";
+        }
         return i.host() + " didn't answer as a RomM server. " + (r != null && r.error != null ? r.error.trim() + " " : "")
                 + "Check the link, or try again later. Nothing was saved.";
     }
@@ -573,19 +576,23 @@ public class InviteActivity extends TvActivity {
                 if (viaPhone && phone != null) phone.stage(PhoneLogin.PASTE, i.host() + " didn't answer as a RomM server. Check the link, or paste another.");
                 return;
             case ServerForm.KNOWN: // already saved under this address: used as it is, never renamed
-                use(ServerForm.merge(store, d.server, d, null));
+                use(ServerForm.merge(store, d.server, d, null), i);
                 return;
             // (ServerForm.SAME, a saved copy that only looks like it by RomM's answer: a new server too. An invite never
             // becomes a saved server's away address in one press: that address gets its sign-in. A real second address is
             // added in Settings › Server & sign-in.)
             default:
-                use(ServerForm.create(store, d, i.host()));
+                use(ServerForm.create(store, d, i.host()), i);
         }
     }
 
     // ---- 4: switching to it, then the account ------------------------------------------------------------------------
 
-    private void use(final Store.Server s) {
+    /**
+     * i: the invite s was decided for. It goes along to the account's step: another invite shared while a question
+     * here stood open never has its token sent to this one's server.
+     */
+    private void use(final Store.Server s, final ServerInvite i) {
         say("", Look.MUTED); // (the check is over)
         Store.Server now = store.active();
         if (now != null && now.id.equals(s.id) && signedIn(s)) { // the person here stays: the invite is for someone new
@@ -595,22 +602,23 @@ public class InviteActivity extends TvActivity {
             Dlg.confirm(this, "You're on " + s.displayName() + " already",
                     "You're signed in there as " + who + ". Use this invite for someone else on " + Device.here(this) + "?",
                     "Cancel", "Add someone", false, () -> Party.askFirst(this, "Adding someone", "add someone", () -> {
+                        if (invite != i) return; // another invite came in under the question: that one shows now, nothing was changed for this one
                         if (phone != null) { // the phone reads where to go on, then this page stops (the sign-in has its own)
                             final PhoneLogin was = phone;
                             phone.stage(PhoneLogin.DONE, "Carry on on the TV: it shows a new code for the account.");
                             main.postDelayed(() -> { if (phone == was && was.stage() == PhoneLogin.DONE) stopPhone(); }, 5000); // (Back in those seconds put the page to use again)
                         }
                         Profiles.startAdding(this);
-                        startActivityForResult(signInIntent(), REQ_ADD);
+                        startActivityForResult(signInIntent(i), REQ_ADD);
                     }));
             return;
         }
-        if (now != null && now.id.equals(s.id)) { account(s); return; }
+        if (now != null && now.id.equals(s.id)) { account(s, i); return; }
         final String was = now == null ? null : now.id;
         Who.serverAsked(this, store, s, () -> { // (never under a game; a party asked first)
             before = was;
             DebugLog.add(this, DebugLog.EVENT, "Invite: switched servers for the account");
-            account(s);
+            account(s, i);
         }, () -> {
             say("You're still in a game. Leave it first, then press " + addWord() + " again.", Look.AMBER);
             if (viaPhone && phone != null) phone.stage(PhoneLogin.WAIT, "The TV is still in a game. Look at the TV.");
@@ -622,19 +630,19 @@ public class InviteActivity extends TvActivity {
     }
 
     /** The account on s, now the server in use: from the phone page that brought the invite, else the sign-in screen. */
-    private void account(Store.Server s) {
+    private void account(Store.Server s, ServerInvite i) {
+        invite = i; // (the one s was decided for, also when another was shared under a question meanwhile)
         if (viaPhone && phone != null && phone.isRunning()) onPhone(s);
-        else startActivityForResult(FirstRun.tag(this, signInIntent()), REQ_SIGNIN);
+        else startActivityForResult(FirstRun.tag(this, signInIntent(i)), REQ_SIGNIN);
     }
 
     /**
      * The sign-in screen, with RomM's invite when there is one ("Make your account"). Add someone's too, so the first
      * run's mark (FirstRun.tag) goes on at the account's call only: a second person gets none of the first run.
      */
-    private Intent signInIntent() {
+    private Intent signInIntent(ServerInvite v) {
         Intent i = new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_SETUP, true)
                 .putExtra(SignInActivity.EXTRA_BACK, "Cancel");
-        ServerInvite v = invite;
         if (v != null && v.token != null) i.putExtra(SignInActivity.EXTRA_INVITE, v.token);
         return i;
     }
