@@ -83,7 +83,7 @@ final class Look {
      * where they are used, never copied into another static. A screen built before a change keeps its old line until
      * it is built again (the library and Settings do that as they come back to the front).
      */
-    static final int EDGE_X = 40, EDGE_Y = 32, EDGE_X_MAX = 120, EDGE_Y_MAX = 72, EDGE_STEP = 4;
+    static final int EDGE_X = 40, EDGE_Y = 32, EDGE_X_MAX = 96, EDGE_Y_MAX = 72, EDGE_STEP = 4;
     /**
      * The least the line may be, and how far inside it Screen edges draws its marks: a focus ring's room (Look.inset, 7)
      * and a pixel. The player puts the marks on what the TV still shows; the line keeps this much more, so a focused

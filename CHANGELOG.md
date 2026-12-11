@@ -2,6 +2,16 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.72 (2026-12-10)
+
+**A save that couldn't be read is asked about, not skipped.** When your server didn't answer for a game's save states, Resume used to start from the title screen without a word; and when the memory card that goes with a save couldn't be set, the game started on a newer card. Now the app asks first: Try again, Start anyway, or Back. Nothing is started until you choose.
+
+**Opening or closing a running game to others says what it is doing.** The screen went blank for a few seconds with nothing on it. It now says it is saving and that the game starts again by itself, until it does.
+
+**Signing out with someone else saved goes to "Who's playing?".** It used to land on a bare sign-in screen, with the other person only reachable through Settings.
+
+**Smaller fixes.** After you add or switch a server, the top bar no longer shows the last server's person. Screen edges: the sides now stop at 96, the most the pages actually move.
+
 ## 0.27.71 (2026-12-10)
 
 **3DS and DS games on your phone show both screens whole.** Held upright, a 3DS or DS game used to show its bottom screen cut off under the controller, so messages there could only be half read. Now both screens show whole, with the hand button on or off. On an older, shorter phone where both would be too small, the top screen shows alone with nothing cut off under it. Tapping the hand button no longer resizes anything.

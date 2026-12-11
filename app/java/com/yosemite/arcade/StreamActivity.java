@@ -671,7 +671,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         }
         // where to start: save states RomM offers for streams, in-game saves when the system can boot from one
         java.util.Set<Integer> pickable = new java.util.HashSet<>();
-        for (int id : session.resumableStates()) pickable.add(id);
+        int[] offered = session.resumableStates();
+        if (offered == null && !statesAnyway && !getIntent().getBooleanExtra(EXTRA_FRESH, false)) {
+            // not read is not "none": Resume would start from the title screen without a word (rule 8). Nothing is claimed yet.
+            DebugLog.add(this, DebugLog.ERROR, "Native stream: the save states couldn't be read, asked before starting");
+            savesAsk("Couldn't read your save states", "Your server didn't answer when the app asked for this game's save states. "
+                    + "Starting anyway begins without one: from your newest in-game save, or from the title screen.",
+                    this::prepare, () -> { statesAnyway = true; prepare(); });
+            return;
+        }
+        if (offered != null) for (int id : offered) pickable.add(id);
         int forced = getIntent().getIntExtra(EXTRA_STATE, 0);
         if (forced > 0 && pickable.contains(forced)) { claim(forced, null, null); return; }
         int forcedSave = getIntent().getIntExtra(EXTRA_SAVE, 0);
@@ -1202,10 +1211,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      * and the game freezes on its next card read or write (Pikmin 2, 2026-12-03). So the archive filed with this
      * state is made the one RomM restores (makeRestored). Upstream: romm#5847.
      */
-    private boolean cardForState(int stateId) {
+    private int cardForState(int stateId) {
         org.json.JSONArray saves = session.savesList();
         JSONObject paired = SaveArchives.pairedWith(session.state(stateId), saves);
-        if (paired == null) return false;
+        if (paired == null) return CARD_OK;
         return makeRestored(paired, saves, "state " + stateId, "Getting the memory card that goes with this save state");
     }
 
@@ -1219,31 +1228,67 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         org.json.JSONArray saves = session.savesList();
         JSONObject sv = SaveArchives.byId(saves, saveId);
         // (only an archive can be made the one RomM restores; such a console never boots a bare save)
-        if (sv != null && SaveArchives.isArchive(sv) && !cardAnyway && makeRestored(sv, saves, "in-game save " + saveId, "Getting your in-game save ready")) {
-            cardRefused(() -> claim(null, null, null));
-            return;
-        }
+        int card = sv != null && SaveArchives.isArchive(sv) && !cardAnyway ? makeRestored(sv, saves, "in-game save " + saveId, "Getting your in-game save ready") : CARD_OK;
+        if (card == CARD_REFUSED) { cardRefused(() -> claim(null, null, null)); return; }
+        if (card == CARD_FAILED) { cardFailed(() -> startWithSave(saveId), () -> claim(null, null, null)); return; }
         claim(null, null, null);
     }
 
     /**
      * RomM restores the archive written last (updated_at). Writing this one back onto itself (same bytes) makes it
      * that one; skipped when it already is, or when the one RomM would restore holds the same game save files.
-     * True when RomM refused it (401 / 403: a sign-in without the right to write saves, e.g. a code sign-in made
-     * before 0.26.7 asked for it): the game would start with a newer memory card, so the player is asked first.
+     * CARD_REFUSED when RomM refused it (401 / 403: a sign-in without the right to write saves, e.g. a code sign-in made
+     * before 0.26.7 asked for it), CARD_FAILED when it could not be done for any other reason (no answer, a server
+     * error): either way the game would start with a newer memory card, so the player is asked first (rule 8).
      */
-    private boolean makeRestored(JSONObject want, org.json.JSONArray saves, String why, String sub) {
+    private int makeRestored(JSONObject want, org.json.JSONArray saves, String why, String sub) {
         int pid = want.optInt("id");
         JSONObject now = SaveArchives.restored(saves, str(want, "emulator"));
-        if (now == null || now.optInt("id") == pid) return false;
-        if (SaveArchives.sameCard(apiOrigin, want, now)) return false;
+        if (now == null || now.optInt("id") == pid) return CARD_OK;
+        if (SaveArchives.sameCard(apiOrigin, want, now)) return CARD_OK;
         main.post(() -> { if (launch != null) launch.setSub(sub); });
         long t0 = android.os.SystemClock.elapsedRealtime();
         RommApi.Reply r = session.rewriteSave(pid, str(want, "file_name"), new java.io.File(getCacheDir(), "card-" + pid + ".zip"));
         DebugLog.add(this, r.ok() ? DebugLog.EVENT : DebugLog.ERROR, "Native stream: " + why + ": made in-game save " + pid
                 + " the one RomM restores (was " + now.optInt("id") + ") -> " + r.code
                 + " in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
-        return r.code == 401 || r.code == 403;
+        return r.ok() ? CARD_OK : r.code == 401 || r.code == 403 ? CARD_REFUSED : CARD_FAILED;
+    }
+
+    /** What makeRestored found. */
+    private static final int CARD_OK = 0, CARD_REFUSED = 1, CARD_FAILED = 2;
+    /** "Start anyway" after the save states could not be read: this start goes on as if there were none. */
+    private volatile boolean statesAnyway;
+
+    /** The save's own memory card could not be set (not a refusal): Try again, Start anyway (with the card RomM restores), Back. */
+    private void cardFailed(Runnable again, Runnable go) {
+        savesAsk("Couldn't get this save ready", "Your server didn't answer when the app set the memory card that goes with this "
+                + "save. Starting anyway uses a newer card, and the game may freeze when it saves.",
+                again, () -> { cardAnyway = true; go.run(); });
+    }
+
+    /**
+     * A save of the player's could not be read or made ready before the start: asked before anything is claimed, so
+     * no console is held while this is up. again and go run on the work thread.
+     */
+    private void savesAsk(String title, String text, final Runnable again, final Runnable go) {
+        main.post(() -> {
+            if (!Ui.alive(this) || game.ending()) return;
+            if (launch != null) launch.asking();
+            Ui.dialog(this, title)
+                    .setMessage(text)
+                    .setDisc(Dlg.DISC_WARN)
+                    .setPositiveButton("Try again", (d, w) -> { if (!game.ending()) work.post(again); })
+                    .setNeutralButton("Start anyway", (d, w) -> {
+                        if (game.ending()) return;
+                        DebugLog.add(this, DebugLog.EVENT, "Native stream: started anyway (" + title + ")");
+                        work.post(go);
+                    })
+                    .setNegativeButton("Back", (d, w) -> leave())
+                    .setOnCancelListener(d -> leave())
+                    .setPrimaryFirst(true)
+                    .show();
+        });
     }
 
     /**
@@ -1302,10 +1347,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             pickedSave = pairedSave(stateId);
             if (pickedSave != null) DebugLog.add(this, DebugLog.EVENT, "Native stream: state " + stateId + " starts with the in-game save " + pickedSave + " from the same quit");
         }
-        if (stateId != null && pickedSave == null && !session.savePicker && !cardAnyway && cardForState(stateId)) {
-            cardRefused(() -> claim(stateId, null, cardImport)); // asked before the claim: no console held meanwhile
-            return;
-        }
+        int card = stateId != null && pickedSave == null && !session.savePicker && !cardAnyway ? cardForState(stateId) : CARD_OK;
+        // asked before the claim: no console held meanwhile
+        if (card == CARD_REFUSED) { cardRefused(() -> claim(stateId, null, cardImport)); return; }
+        if (card == CARD_FAILED) { cardFailed(() -> claim(stateId, null, cardImport), () -> claim(stateId, null, cardImport)); return; }
         final Integer saveId = pickedSave;
         if (game.ending()) return; // (Back while the memory card was being made ready)
         settle(); // a game this app just ended on this console: until its seat has let it go
@@ -1930,7 +1975,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             try { party.room.sayEnding(gameOver.word().put("restart", true)); } catch (Exception ignored) { }
         }
         teardown();
-        Toasts.show(this, open ? "Saving, then opening your game to others…" : "Saving, then closing your game to others…", Toasts.INFO, 3500);
+        // said on the screen until the game is back (the save can take a while: a toast went and left a dead screen)
+        Overlays.notice(this, root, open ? "Saving, then opening your game to others. It starts again by itself…"
+                : "Saving, then closing your game to others. It starts again by itself…", 180_000);
         final StreamSession s = session;
         final String at = s.claimedAt;
         Lockout.ending(at, s.platform);

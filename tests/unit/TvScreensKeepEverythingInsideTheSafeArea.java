@@ -35,7 +35,7 @@ public final class TvScreensKeepEverythingInsideTheSafeArea {
     public static void testScreenEdgesKeepsTheLineInItsRange() {
         T.eq(Look.EDGE_MIN, Look.edgeX(-40), "never nearer the side than a focus ring's room");
         T.eq(Look.EDGE_MIN, Look.edgeY(0), "nor the top or bottom");
-        T.eq(120, Look.edgeX(500), "at most 120 from the sides (Google's 5% is 96)");
+        T.eq(96, Look.edgeX(500), "at most 96 from the sides (Google's 5%): the pages' own side margin, so the setting never promises more than they move");
         T.eq(72, Look.edgeY(500), "at most 72 from the top and bottom (5% is 54)");
         T.eq(Look.EDGE_X, Look.edgeX(Look.EDGE_X), "the standard line is inside the range");
         T.eq(Look.EDGE_Y, Look.edgeY(Look.EDGE_Y), "both of it");
