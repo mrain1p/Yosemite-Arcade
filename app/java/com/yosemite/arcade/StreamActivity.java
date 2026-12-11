@@ -192,6 +192,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Who.streamUp(this);
         if (getIntent().getBooleanExtra(EXTRA_KEEPER, false)) {
             // a tap on the game's notification found no game screen to bring back (the game just ended): the start screen
             startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -495,7 +496,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         MineControl mine = party.mine;
         if (mine != null) mine.stop();
         // the phones stay on the app's phone page, waiting for the next game with their number
-        if (party.hub != null) { Phones.detach(party.phoneHost); party.hub = null; }
+        if (party.hub != null) { Phones.onNewCode.remove(party.newCode); Phones.detach(party.phoneHost); party.hub = null; }
         if (touchPad != null) touchPad.hide(); // its seat goes with the game
         video.stop();
         audio.stop();

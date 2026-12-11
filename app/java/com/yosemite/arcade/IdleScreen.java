@@ -51,7 +51,7 @@ final class IdleScreen {
             if (a == null) return;
             MAIN.postDelayed(this, CHECK_MS);
             int min = UiPrefs.idleMinutes(a);
-            if (min <= 0 || shown != null || !a.hasWindowFocus() || !Ui.alive(a) || TrailerPlayer.isUp(a)) return;
+            if (min <= 0 || shown != null || !a.hasWindowFocus() || !Ui.alive(a) || TrailerPlayer.isUp(a) || PartyCall.active()) return; // (never over a party's cameras and voices)
             if (SystemClock.uptimeMillis() - lastPress >= min * 60_000L) show(a);
         }
     };

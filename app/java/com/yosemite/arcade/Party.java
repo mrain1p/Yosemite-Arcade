@@ -699,6 +699,10 @@ final class Party {
                 return true; // (nothing to redraw)
             case "party-refused":
                 if (hosting || !hostSays(m.optString("fromKey"))) return true;
+                if (m.optBoolean("elsewhere")) { // we are in it on another device of ours (or this is our own reconnect: then we stay)
+                    if (!synced) endedBy("You're in " + host + "'s party on another device");
+                    return true;
+                }
                 endedBy("You can't join " + host + "'s party: it's for invited people only");
                 return true;
             case "party-join": {
@@ -708,6 +712,8 @@ final class Party {
                     // their connection in the party is still here: another one under their name doesn't replace it
                     // (a copied name, or another device of theirs). It counts once that one is gone (people()).
                     joinedLater.put(k, fk);
+                    // (said, so a second device of theirs isn't left with "No answer"; their own reconnect ignores it)
+                    try { Hangout.send("party-refused", new JSONObject().put("pid", pid).put("elsewhere", true), from); } catch (Exception ignored) { }
                     return true;
                 }
                 joinedLater.remove(k);
@@ -792,6 +798,14 @@ final class Party {
                     cameBackAt = System.currentTimeMillis();
                     to(host, "party-join", null);
                     return true;
+                }
+                if (!synced) { // not in yet: is the one the host has under our name another device of ours, still here?
+                    JSONObject ks = m.optJSONObject("keys");
+                    String theirs = ks == null ? "" : ks.optString(Hangout.me().toLowerCase(java.util.Locale.ROOT), ks.optString(Hangout.me()));
+                    if (!theirs.isEmpty() && !theirs.equals(Hangout.myKey()) && Hangout.alive(theirs)) {
+                        endedBy("You're in " + host + "'s party on another device");
+                        return true;
+                    }
                 }
                 read(m);
                 break;

@@ -391,6 +391,9 @@ final class StreamSession {
      */
     private RommApi.Reply control(String method, String path, String more, String body) {
         String c = container;
+        // (the claim was given up meanwhile, claimOnceMore: a release that names no claim is never sent, it could
+        // only end a game that is not this one)
+        if (claimedAt == null && "DELETE".equals(method)) return new RommApi.Reply(404, "");
         RommApi.Reply r = call(method, path + query(c, claimedAt) + more, body);
         if (!askWithoutContainer(r.code, c)) return r;
         RommApi.Reply again = call(method, path + query(null, claimedAt) + more, body);

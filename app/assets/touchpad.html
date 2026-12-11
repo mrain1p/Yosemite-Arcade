@@ -244,8 +244,13 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
       var d = [r.left - 2, r.top - 2, r.right + 2, r.bottom + 2];
       if (!out.some(function (o) { return d[0] >= o[0] && d[1] >= o[1] && d[2] <= o[2] && d[3] <= o[3]; })) out.push(d);
     });
+    // the bar where it sits unfolded (folded, it is measured pushed off the top), the purple line that brings it back,
+    // and the settings strip while it is open: a finger on any of them is the page's, never the game's
     var bar = $('bar').getBoundingClientRect();
-    if (bar.width && bar.height) out.push([bar.left, bar.top, bar.right, bar.bottom]);
+    if (bar.width && bar.height) out.push(folded() ? [bar.left, 0, bar.right, bar.height] : [bar.left, bar.top, bar.right, bar.bottom]);
+    if (foldable()) out.push([window.innerWidth / 2 - 36, 0, window.innerWidth / 2 + 36, 30]);
+    var strip = $('sets');
+    if (strip && strip.classList.contains('on')) { var sb = strip.getBoundingClientRect(); if (sb.width && sb.height) out.push([sb.left, sb.top, sb.right, sb.bottom]); }
     A.keep(JSON.stringify(out.map(function (d) { return [Math.floor(d[0]), Math.floor(d[1]), Math.ceil(d[2]), Math.ceil(d[3])]; })));
   }
 
@@ -432,6 +437,7 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
     $('sets').classList.toggle('on', on);
     $('setsBtn').className = on ? 'c' : '';
     if (on) { touch.releaseAll(); chatOpen(false); setsDraw(); setsPlace(); }
+    sayKeep(); // (the strip's box comes and goes with it)
   }
   function setsPlace() { $('sets').style.top = Math.round($('bar').getBoundingClientRect().bottom) + 'px'; }
   var setsDraw = PadTouch.band($('sets'), setsItems, function () { setsOpen(false); });

@@ -272,7 +272,14 @@ final class Messages {
                 else missed.add(n);
             }
             boolean ok = true;
-            if (!direct.isEmpty()) {
+            // a phone: each line through the Outbox, which watches for its receipt and sends it again when it got none
+            // (it writes the chat line itself). A TV keeps no history and watches its own way (sendWatched).
+            final boolean watched = hangout == null && !Device.tv(a) && !direct.isEmpty();
+            if (watched) {
+                final List<String> them = new ArrayList<>(direct);
+                final String line = title;
+                a.runOnUiThread(() -> { for (String n : them) Outbox.sendNow(a, n, line); });
+            } else if (!direct.isEmpty()) {
                 try {
                     ok = hangout == null && Device.tv(a) ? sendWatched(a, direct, title)
                             : Hangout.send(hangout != null ? "invite" : "msg", hangout != null ? hangout : new JSONObject().put("text", title), direct);
@@ -281,7 +288,7 @@ final class Messages {
             RommApi.Reply sent = notify.isEmpty() ? new RommApi.Reply(200, "") : Presence.send(base, notify, title, body, link, data);
             int code = sent.code;
             if (hangout == null) { // a phone's chat history keeps what went out (an invite is not a chat line)
-                if (ok) for (String n : direct) ChatStore.said(a, n, title, "");
+                if (ok && !watched) for (String n : direct) ChatStore.said(a, n, title, "");
                 if (code >= 200 && code < 300) for (String n : notifyNames) ChatStore.said(a, n, title, "");
             }
             // a phone keeps a message for those who aren't on: it goes to them when both are (Outbox; invites never wait)

@@ -55,6 +55,7 @@ final class SettingsServer extends SettingsPage {
                 Party.askFirst(a, "Signing out", "sign out", () -> Dlg.confirm(a, "Sign out of RomM?", "The server stays; " + Device.say(a, "you sign in again with your phone. ", "you sign in again. ")
                         + Device.hereCap(a) + " also forgets your Visibility, recent searches and inbox here. " // (ST-D3: said, not silent)
                         + (Profiles.list(a).size() > 1 ? "Who's playing opens next." : "The sign-in screen opens next."), "Cancel", "Sign out", true, () -> {
+                    if (Who.stillInGame(a, "sign out")) return;
                     if (Party.in()) Party.leave();
                     Auth.signOut(a); // RomM's web sign-in and this TV's code sign-in
                     Who.person(true); // out of the hangout too: it carries that person's name
@@ -83,6 +84,7 @@ final class SettingsServer extends SettingsPage {
                 + "Your games, saves and RomM account are not touched.", 18, 4);
         ((TextView) rt.getChildAt(1)).setMaxWidth(px(760));
         TextView rbtn = key("reset", ui.button(LibraryUi.DANGER, "Reset…", null, LibraryUi.S_56, () -> {
+            if (Who.stillInGame(a, "reset")) return;
             Party.askFirst(a, "Resetting Yosemite Arcade", "reset", () -> {
                 Dlg d = Dlg.confirm(a, "Reset Yosemite Arcade?", "Forgets your servers, players and settings on " + Device.here(a) + ". Nothing on your server changes.",
                         "Cancel", "Reset", true, () -> Profiles.reset(a));

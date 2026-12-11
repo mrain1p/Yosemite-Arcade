@@ -484,6 +484,9 @@ final class Store {
      */
     int firstRunOwed() { return p.getInt("firstRunOwed", 0); }
     void setFirstRunOwed(int step) { p.edit().putInt("firstRunOwed", step).commit(); }
+    /** The first run was finished or skipped on this device once: it is never owed again (until a Reset). */
+    boolean firstRunDone() { return p.getBoolean("firstRunDone", false); }
+    void setFirstRunDone() { p.edit().putBoolean("firstRunDone", true).commit(); }
     /** Recent library searches, newest first. */
     java.util.List<String> recentSearches() {
         java.util.List<String> out = new java.util.ArrayList<>();

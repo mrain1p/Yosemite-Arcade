@@ -96,6 +96,7 @@ public class ProfilesActivity extends TvActivity {
             View tile = tile(ui.avatar(p.name, Profiles.colour(this, p), circle, circle * 88 / 200, 0), p.name, isNow ? (Device.tv(this) ? "Using the TV now" : "Using " + Device.here(this) + " now") : "", cell,
                     () -> {
                         if (isNow) { finish(); return; }
+                        if (Who.stillInGame(this, "switch to " + p.name)) return;
                         partyFirst("Switching to " + p.name, "switch", () -> Profiles.switchTo(this, p.id));
                     });
             tile.setOnLongClickListener(v -> { remove(p); return true; });
@@ -195,7 +196,7 @@ public class ProfilesActivity extends TvActivity {
         return t;
     }
 
-    private void add() { partyFirst("Adding someone signs you out, which", "add someone", this::startAdd); }
+    private void add() { if (Who.stillInGame(this, "add someone")) return; partyFirst("Adding someone signs you out, which", "add someone", this::startAdd); }
 
     private void startAdd() {
         Profiles.startAdding(this);
@@ -226,6 +227,7 @@ public class ProfilesActivity extends TvActivity {
                         + (isNow ? (Device.tv(this) ? " They're using the TV now:" : " They're using " + Device.here(this) + " now:") + " it switches to someone else." : ""),
                 "Cancel", "Remove " + p.name, true, () -> {
                     if (!isNow) { Profiles.remove(this, p.id); build(); return; }
+                    if (Who.stillInGame(this, "remove " + p.name)) return;
                     partyFirst("Removing " + p.name, "remove them", () -> Profiles.remove(this, p.id));
                 });
     }

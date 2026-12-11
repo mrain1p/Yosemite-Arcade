@@ -137,9 +137,10 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Who.pageUp(this);
         Device.enter(this);
         store = new Store(this);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // (the screen is kept on only while a game runs, gameToggled: an idle RomM page lets the TV dim and sleep)
         root = new FrameLayout(this);
         root.setBackgroundColor(Look.PAGE);
         setContentView(root);
@@ -579,11 +580,19 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                         rebuildWith(life.takeKept(), currentUrl.isEmpty() ? base() : currentUrl);
                         return true;
                     default: // The page's renderer crashed (often memory on small TVs): rebuild and reload.
+                        boolean wasGame = PageRoutes.isGame(currentUrl);
                         DebugLog.add(MainActivity.this, DebugLog.CRASH, "The page crashed" + (detail.didCrash() ? "" : " (closed for memory)")
-                                + " on " + currentUrl + "; reloaded");
+                                + " on " + currentUrl + (inFront ? "; reloaded" : "; behind another app: loaded again on return"));
                         destroyWebView();
+                        if (!inFront) { // never rebuilt behind another app (a game's page came to the front by itself)
+                            currentUrl = "";
+                            life.forget();
+                            if (libraryGame > 0) { libraryGame = 0; finish(); } // (a game opened from the library: back there, as when it ends)
+                            return true;
+                        }
                         buildWebView();
                         web.loadUrl(base());
+                        if (wasGame) Toasts.show(MainActivity.this, "The game's page stopped working, and the game with it. Start it again from its page.", Toasts.WARN, 6000);
                         return true;
                 }
             }
@@ -1369,7 +1378,12 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
      * A game started or stopped: the music follows it. True when the page is about to be restarted (the restart
      * applies waiting settings too) or rebuilt for settings that waited for the game.
      */
+    /** The page is a game's player right now (Who.gameHere). */
+    boolean inGameNow() { return web != null && PageRoutes.isGame(currentUrl); }
+
     private boolean gameToggled(boolean inGame) {
+        if (inGame) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (inGame) { music.pause(); return false; }
         if (inFront) startMusic();
         if (life.recycleDue()) return true;

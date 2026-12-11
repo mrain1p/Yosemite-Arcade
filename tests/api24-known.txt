@@ -93,8 +93,10 @@ StreamTouchPad.java | cannot find symbol | class VibrationEffect | package andro
 StreamTouchPad.java | cannot find symbol | class VibrationEffect | package android.os
 StreamTouchPad.java | cannot find symbol | method hasAmplitudeControl() | variable v of type Vibrator
 TogetherUi.java | cannot find symbol | class RenderEffect | package android.graphics
+TouchFace.java | cannot find symbol | class RenderProcessGoneDetail | package android.webkit
 TouchFace.java | cannot find symbol | class VibrationEffect | package android.os
 TouchFace.java | cannot find symbol | class VibrationEffect | package android.os
+TouchFace.java | method does not override or implement a method from a supertype |  | 
 TrailerPlayer.java | cannot find symbol | class DisplayCutout | package android.view
 TrailerPlayer.java | cannot find symbol | method getDisplayCutout() | class WindowInsets
 TrailerPlayer.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | class TrailerPlayer.Line

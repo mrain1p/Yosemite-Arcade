@@ -34,6 +34,7 @@ final class FirstRun {
     /** A new device is being set up: Check is owed from now on. A step already reached stays. */
     static void owe(Context c) {
         Store s = new Store(c);
+        if (s.firstRunDone()) return; // (the only server removed and added again: not a new device)
         int now = known(s.firstRunOwed()), then = afterOwe(now);
         if (then != now) s.setFirstRunOwed(then);
     }
@@ -46,7 +47,7 @@ final class FirstRun {
     }
 
     /** Skip or Start playing: nothing more is owed. */
-    static void done(Context c) { new Store(c).setFirstRunOwed(NONE); }
+    static void done(Context c) { Store s = new Store(c); s.setFirstRunOwed(NONE); s.setFirstRunDone(); }
 
     /** Signed in on the server in use: this device's own token, or RomM's web sign-in. */
     static boolean signedIn(Store s) {

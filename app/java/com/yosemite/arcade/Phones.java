@@ -100,7 +100,17 @@ final class Phones {
     /** The phone page's address (starting it if needed), or null when the TV has no home network. Main thread. */
     static synchronized String start(Context c) {
         app = c.getApplicationContext();
-        if (hub != null) return url;
+        if (hub != null) {
+            // the device's address changed (another Wi-Fi, a new lease): the page listens on every address, so the
+            // same code works at the new one; whoever shows it draws it again
+            String ip = Lan.address(c), was = url == null ? null : android.net.Uri.parse(url).getHost();
+            if (ip != null && was != null && !ip.equals(was)) {
+                url = url.replace("//" + was + ":", "//" + ip + ":");
+                DebugLog.add(c, DebugLog.EVENT, "Phone page: this device's address changed; the code follows it");
+                newCode();
+            }
+            return url;
+        }
         hub = new PhoneHub(c.getApplicationContext(), RELAY);
         url = hub.start();
         if (url == null) hub = null;

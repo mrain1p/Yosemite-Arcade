@@ -442,8 +442,11 @@ final class RoomMedia {
 
         private boolean retired; // let go for good (retire): a frame that took it before that opens nothing again
 
+        private long retryAt, retryWait; // a decoder that broke is made again after a wait that doubles (0.5 s to 4 s)
+
         synchronized void opus(byte[] b, int off, int n) {
             if (retired) return;
+            if (dec == null && SystemClock.elapsedRealtime() < retryAt) return; // (bits that can't be decoded: not a new decoder per packet)
             try {
                 if (dec == null) {
                     MediaFormat f = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, 48000, 1);
@@ -473,11 +476,14 @@ final class RoomMedia {
                         out.position(info.offset);
                         out.get(pcm, 0, info.size);
                         play(pcm, 0, info.size, 48000);
+                        retryWait = 0; // it decodes
                     }
                     dec.releaseOutputBuffer(o, false);
                 }
             } catch (Exception e) {
-                release(); // a broken decoder: start over with the next packet
+                release(); // a broken decoder: start over, a little later each time it breaks again
+                retryWait = retryWait == 0 ? 500 : Math.min(4000, retryWait * 2);
+                retryAt = SystemClock.elapsedRealtime() + retryWait;
                 problem = "can't be decoded (" + e + ")";
             }
         }
@@ -611,8 +617,12 @@ final class RoomMedia {
             try {
                 MediaFormat f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_VP8, 320, 240);
                 // Android's own software VP8 decoder: tiny pictures, and the TV's hardware one is busy with the game
+                // (before Android 10 the same software decoder has its older name; only then whatever the device lists first)
                 try { d = MediaCodec.createByCodecName("c2.android.vp8.decoder"); }
-                catch (Exception e) { d = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_VP8); }
+                catch (Exception e) {
+                    try { d = MediaCodec.createByCodecName("OMX.google.vp8.decoder"); }
+                    catch (Exception e2) { d = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_VP8); }
+                }
                 d.configure(f, s, null, 0);
                 d.start();
             } catch (Exception e) {
