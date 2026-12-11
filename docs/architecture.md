@@ -500,7 +500,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   they fit at least 3/4 as wide as the upper one alone (`GameLayout.bothFit`), Touch on or off; else the upper screen
   alone sits on the controller, so no strip of the lower one shows. The controller is sized for the upper screen
   either way (`StreamActivity.padShape`): the hand button never moves anything. A trackpad
-  (the 3DS and Switch faces on a phone beside a TV) moves a pointer the app keeps inside that
+  (the 3DS face on a phone beside a TV; the Switch face has none, on purpose: Michael 2026-12-10, it bent the face out of shape) moves a pointer the app keeps inside that
   touch screen and sends as absolute points (`StreamInput.setTouchZone`, `StreamActivity.touchZone`); the seat draws
   no pointer, so `SeatPointer` draws a ring there over the picture for a few seconds (host only: a guest's mouse moves
   nothing). A tap on the game

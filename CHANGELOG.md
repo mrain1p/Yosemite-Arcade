@@ -2,6 +2,10 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.76 (2026-12-10)
+
+**The Switch controller is back the way it was.** The touch pad and Touch button added to it in 0.27.64 pushed the D-pad and right stick out of place. They're gone and every button is where it was before. On a phone showing the game, the bar's **Touch** still lets you touch a Switch game's screen with your finger.
+
 ## 0.27.75 (2026-12-10)
 
 **Two players never get the same spot.** When a guest joined in the same moment someone at the TV picked up a controller, both could be handed the same player number. A spot just given out is now held until the game lists it.
