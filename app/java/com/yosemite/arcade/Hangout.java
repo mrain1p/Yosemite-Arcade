@@ -974,8 +974,14 @@ final class Hangout {
                 if (v != null) vs.add(v);
             }
             final Kept kp = kept; // (both into the same object)
-            heardHidden(kp, from, allHidden(hs));
-            kp.versions.put(from.toLowerCase(java.util.Locale.ROOT), oldest(vs));
+            // Only while this room's server is the one in use (Auth: the one home for that). After a switch the old
+            // room goes on until this thread leaves it (server(), whoChanged()): a word in between is about the last
+            // server's people, and would be kept, and written to the store, as this one's.
+            final String b = base;
+            if (b != null && Auth.ours(b)) {
+                heardHidden(kp, from, allHidden(hs));
+                kp.versions.put(from.toLowerCase(java.util.Locale.ROOT), oldest(vs));
+            }
         }
         if (vouches(direct, m.optString("v"))) vouched.add(k);
         if (direct && m.has("away")) Library.learnAway(app, m.optString("away"), from);

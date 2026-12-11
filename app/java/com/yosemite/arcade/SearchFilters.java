@@ -52,16 +52,26 @@ final class SearchFilters {
     }
 
     private static volatile Kept kept = new Kept();
-    /** Held while the consoles are read and while they are forgotten (it was the map itself, before Kept). */
+    /** Held while the consoles are read: one read at a time. (Never by forget: it would wait out a request on the main thread.) */
     private static final Object PLATFORMS_LOCK = new Object();
 
     /** How long the kept values and consoles are taken as they are: after that they are read again (a console added on the server). */
     private static final long FRESH_MS = 5 * 60_000L;
-    /** Another server or another person (Who): read again at the next search. */
+    /**
+     * Another server or another person (Who): read again at the next search. On the main thread, so it only replaces
+     * the object: a read of the consoles under way finishes into the one it started with.
+     */
     static void forget() {
         // (the values go too: kept, Filters listed the last server's genres until this one answered, for good when it didn't)
-        synchronized (PLATFORMS_LOCK) { kept = new Kept(); } }
+        kept = new Kept();
+    }
     private static boolean fresh(long at) { long age = android.os.SystemClock.elapsedRealtime() - at; return age >= 0 && age < FRESH_MS; }
+
+    /**
+     * True when base is an address of the server in use (Auth: the one home for that). A read asked for on one
+     * server and carried out after a switch has the last server's address: what it brings is not kept as this one's.
+     */
+    private static boolean inUse(String base) { return base != null && Auth.ours(base); }
 
     /**
      * RomM's genre / region / player-count values for the whole library: the console page's own reader
@@ -69,7 +79,7 @@ final class SearchFilters {
      */
     static void loadValues(String base) {
         final Kept k = kept;
-        if (base == null || (k.valuesLoaded && base.equals(k.valuesBase) && fresh(k.valuesAt))) return;
+        if (!inUse(base) || (k.valuesLoaded && base.equals(k.valuesBase) && fresh(k.valuesAt))) return;
         JSONObject o = BrowseData.filterValues(base, Library.GROUPED);
         if (o == null) return; // (no answer: what was read before stays)
         k.valuesAt = android.os.SystemClock.elapsedRealtime();
@@ -116,7 +126,7 @@ final class SearchFilters {
             if (d != null && !d.byCount.isEmpty()) {
                 for (LibraryActivity.Console c : d.byCount) { got.put(c.slug, c.id); total += c.count; }
             } else if (base != null) {
-                JSONArray a = Library.array(base + "/api/platforms");
+                JSONArray a = RommApi.array(base + "/api/platforms");
                 if (a != null) for (int i = 0; i < a.length(); i++) {
                     JSONObject o = a.optJSONObject(i);
                     if (o == null) continue;
@@ -124,7 +134,8 @@ final class SearchFilters {
                     total += o.optInt("rom_count");
                 }
             }
-            if (!got.isEmpty()) {
+            // (kept only as the server in use's: the caller still gets what was read, for its own question)
+            if (!got.isEmpty() && (base == null || inUse(base))) {
                 k.PLATFORM_IDS.clear();
                 k.PLATFORM_IDS.putAll(got);
                 k.platformsBase = base;
@@ -282,6 +293,8 @@ final class SearchFilters {
                 a.runOnUiThread(() -> {
                     if (!Ui.alive(a)) return;
                     final Kept now = kept; // (read again: loadValues may have filled it)
+                    // (another server or person meanwhile: nothing was read for this one yet, so nothing is said of it)
+                    if (now != k) { show(a, row, true, changed); return; }
                     if ((isGenre ? now.genres : now.regions).isEmpty()) {
                         Toasts.show(a, "Your server has no " + (isGenre ? "genres" : "regions") + " to filter by", Toasts.WARN);
                         show(a, row, true, changed);

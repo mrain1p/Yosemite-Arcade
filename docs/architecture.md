@@ -63,7 +63,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
     `LibraryFeed`, `TogetherData`, `Presence`, `IdleScreen`, `Favorites`, `QuickActions`, `Hangout`). A method that
     touches several takes `final Kept k = kept` once and a background answer writes into the `k` it started with (an
     answer another class asks for carries it, as `Favorites.now()` / `learn`); a lock, an epoch (`gen`) and an object
-    whose forget keeps work in flight stay outside. **Where a setting lives is in `Prefs`**; a new file, per-person setting or
+    whose forget keeps work in flight stay outside. `forget` only replaces the object: it takes no lock a read holds
+    (it runs on the main thread). An answer that would show something (a card, a menu, a list) is dropped when
+    `k != kept` by then; one that arrives with an address is kept only when that address is the server in use's
+    (`Auth.ours`: a read asked before a switch and carried out after it has the last server's). **Where a setting lives is in `Prefs`**; a new file, per-person setting or
     per-server key is added there. In full: `docs/people.md`. Check: `EachSettingHasOneOwner`.
 13. **One look.** Colours, sizes and type come from `Look`; sizes are design pixels at 1920 wide, scaled
     (`Look.k`), and layout reads `Device.width` / `Device.height`, never the display's own size. Upright on a

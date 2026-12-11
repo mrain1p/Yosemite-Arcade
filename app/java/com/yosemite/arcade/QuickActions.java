@@ -53,19 +53,21 @@ final class QuickActions {
         final Store.Server s = store.active();
         final String key = s == null ? "" : s.id;
         final Kept k = kept; // (the answer below goes here: after a switch, into the last one's)
+        // (taken with k, here: the hearts learnt from the answer go where they were asked from, as the collections do)
+        final Object favs = Favorites.now();
         final JSONArray have = key.equals(k.knownFor) ? k.known : null;
-        if (have != null) open(a, store, s, g, changed, hearts, have, Favorites.now());
+        if (have != null) open(a, store, s, g, changed, hearts, have, favs);
         else opening = true; // the first time: one quick question to RomM, then the menu
         final long asked = android.os.SystemClock.uptimeMillis();
         Work.NET.execute(() -> {
             final String b = s == null ? null : Library.base(s);
-            final Object favs = Favorites.now(); // (the hearts learnt from this answer go where they were asked from)
             final JSONArray cols = b == null ? null : Library.array(b + "/api/collections");
             if (cols != null) { k.known = cols; k.knownFor = key; }
             // (a slow answer opens nothing: the player has moved on, and Play would sit under their next OK; the next hold opens at once)
             if (have == null) a.runOnUiThread(() -> {
                 opening = false;
-                if (a.hasWindowFocus() && android.os.SystemClock.uptimeMillis() - asked < LATE_MS) open(a, store, s, g, changed, hearts, cols, favs);
+                // (nor one asked before a switch: the menu would list the last person's collections)
+                if (k == kept && a.hasWindowFocus() && android.os.SystemClock.uptimeMillis() - asked < LATE_MS) open(a, store, s, g, changed, hearts, cols, favs);
             });
         });
     }

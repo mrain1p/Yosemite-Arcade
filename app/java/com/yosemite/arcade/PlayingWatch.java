@@ -282,6 +282,8 @@ final class PlayingWatch {
             final org.json.JSONArray notes = Presence.notifications(base); // messages and invites (RomM 5.5+), else null
             MAIN.post(() -> {
                 if (front != a || !Ui.alive(a)) return;
+                // another server or person since this was asked: its list and its cards are the last one's (the next tick asks again)
+                if (k != kept) return;
                 StringBuilder keys = new StringBuilder();
                 for (LibraryActivity.Playing p : now) keys.append(p.key()).append(';');
                 if (listener != null && k.given.give(keys.toString())) listener.playing(now);
