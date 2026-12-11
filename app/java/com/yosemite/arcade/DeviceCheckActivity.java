@@ -318,7 +318,14 @@ public class DeviceCheckActivity extends TvActivity {
             + "setTimeout(run,300);</script></body></html>";
 
     private void runWebTest() {
-        final WebView w = new WebView(this);
+        final WebView w;
+        try { // no system web view (turned off, or being updated): the card says so, the screen stays
+            if (androidx.webkit.WebViewCompat.getCurrentWebViewPackage(this) == null) throw new IllegalStateException("no web view");
+            w = new WebView(this);
+        } catch (Throwable e) {
+            t.set(speed, "Unknown", "No system web view to test", ToolsUi.PLAIN);
+            return;
+        }
         w.getSettings().setJavaScriptEnabled(true);
         w.getSettings().setAllowFileAccess(false);
         w.getSettings().setAllowContentAccess(false);

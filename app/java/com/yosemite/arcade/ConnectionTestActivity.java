@@ -123,6 +123,7 @@ public class ConnectionTestActivity extends TvActivity {
     @Override
     protected void onDestroy() {
         running = false;
+        left.set(true); // the pings and downloads under way stop: nothing goes on against the server behind the screen
         super.onDestroy();
     }
 
@@ -277,7 +278,7 @@ public class ConnectionTestActivity extends TvActivity {
                         continue;
                     }
                     ui(() -> { line.setText("Testing " + Romm.shortForm(addr) + "…"); t.set(card, "…", Romm.shortForm(addr) + " · testing", ToolsUi.PLAIN); });
-                    final Result r = measure(addr);
+                    final Result r = measure(addr, left);
                     if (!r.reachable) {
                         ui(() -> t.set(card, "No answer", Romm.shortForm(addr) + (isHome ? " · normal when you're away from home" : " · didn't answer from here"),
                                 isHome ? ToolsUi.WARN : ToolsUi.BAD));
@@ -413,11 +414,18 @@ public class ConnectionTestActivity extends TvActivity {
 
     static final class Result { boolean reachable; double delayMs, spreadMs, mbps = -1; }
 
-    static Result measure(String base) {
+    /** This screen was closed: its test stops (each screen has its own). */
+    private final java.util.concurrent.atomic.AtomicBoolean left = new java.util.concurrent.atomic.AtomicBoolean();
+
+    static Result measure(String base) { return measure(base, null); }
+
+    /** stop: set true to end the test early (its result is then thrown away by the caller). */
+    static Result measure(String base, java.util.concurrent.atomic.AtomicBoolean stop) {
         Result r = new Result();
         if (!Romm.probe(base, 3000).isRomm) return r; // also warms up the connection (TLS etc.)
         List<Double> times = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
+            if (stop != null && stop.get()) return r;
             double ms = ping(base);
             if (ms >= 0) times.add(ms);
         }
@@ -427,7 +435,7 @@ public class ConnectionTestActivity extends TvActivity {
         r.delayMs = times.get(times.size() / 2);
         // spread between the faster and slower requests, ignoring the single worst outlier
         r.spreadMs = times.get(times.size() - 2) - times.get(0);
-        r.mbps = throughput(base);
+        r.mbps = throughput(base, stop);
         return r;
     }
 
@@ -445,7 +453,9 @@ public class ConnectionTestActivity extends TvActivity {
     }
 
     /** Download RomM's own web app files (cache-busted) for a few seconds; Mbps or -1. */
-    static double throughput(String base) {
+    static double throughput(String base) { return throughput(base, null); }
+
+    static double throughput(String base, final java.util.concurrent.atomic.AtomicBoolean stop) {
         try {
             String html = get(base + "/");
             if (html == null) return -1;
@@ -461,8 +471,8 @@ public class ConnectionTestActivity extends TvActivity {
             for (int w = 0; w < 4; w++) {
                 final int start = w;
                 Thread th = new Thread(() -> {
-                    for (int round = 0; System.nanoTime() < deadline && bytes.get() < 40_000_000L && round < 6; round++) {
-                        for (int i = start; i < files.size() && System.nanoTime() < deadline; i += 4) {
+                    for (int round = 0; System.nanoTime() < deadline && bytes.get() < 40_000_000L && round < 6 && !(stop != null && stop.get()); round++) {
+                        for (int i = start; i < files.size() && System.nanoTime() < deadline && !(stop != null && stop.get()); i += 4) {
                             bytes.addAndGet(download(base + files.get(i) + "?arcade-speedtest=" + nonce + round));
                         }
                     }

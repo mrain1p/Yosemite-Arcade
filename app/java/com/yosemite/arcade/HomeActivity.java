@@ -217,6 +217,7 @@ public class HomeActivity extends TvActivity {
 
     private void go() {
         if (discovery != null) discovery.cancel();
+        scanning = false; // (a cancelled search never says it's done: Back from the sign-in searches again)
         // test hook (debug mode only): --ei firstRun 3|4|5 owes that first-run step (Check, Make it yours, the Tour) and
         // opens it, for screenshots beside the boards
         int firstRun = getIntent().getIntExtra("firstRun", 0);

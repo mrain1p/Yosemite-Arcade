@@ -135,6 +135,11 @@ final class Lockout {
         over.put(claimedAt, new Over(claimedAt, platform == null ? "" : platform, name == null ? "" : name, now));
     }
 
+    /** An end on that console is under way, or RomM answered one within ms: its new save state may not be listed yet. */
+    static synchronized boolean justEnded(String platform, long now, long ms) {
+        return ending.containsValue(platform == null ? "" : platform) || recent(platform, now, ms) != null;
+    }
+
     /** The newest end this run made on that console within ms before now, or null. */
     static synchronized Over recent(String platform, long now, long ms) {
         String p = platform == null ? "" : platform;

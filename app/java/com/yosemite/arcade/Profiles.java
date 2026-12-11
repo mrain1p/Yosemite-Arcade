@@ -445,6 +445,8 @@ final class Profiles {
         synchronized (LOCK) {
             for (Profile f : list(c, serverId)) { ChatStore.forget(c, serverId, f.name); Outbox.forget(c, serverId, f.name); }
             p(c).edit().remove(key(serverId)).commit();
+            Store.Server s = new Store(c).active();
+            if (s != null && s.id.equals(serverId)) putPrefs(c, null); // the server in use: the next person starts with their own inbox, searches and visibility
         }
     }
 

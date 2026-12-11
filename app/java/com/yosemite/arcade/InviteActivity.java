@@ -140,6 +140,11 @@ public class InviteActivity extends TvActivity {
     /** In the hand, turned: the header and the pinned buttons take the form's places (rule 16: nothing built again). */
     @Override
     protected void onResize(int form, boolean newForm) {
+        if (col != null && col.getLayoutParams() != null) { // turned: the column is never wider than the screen it is on now
+            int w = Math.min(ui.px(Device.tv(this) ? 1300 : 900), Device.width(this));
+            ViewGroup.LayoutParams lp = col.getLayoutParams();
+            if (lp.width != w) { lp.width = w; col.setLayoutParams(lp); }
+        }
         if (steps != null) steps.arrange();
         if (handHeader) headerTop();
         if (pinnedBox != null) {
@@ -585,6 +590,10 @@ public class InviteActivity extends TvActivity {
         say("", Look.MUTED); // (the check is over)
         Store.Server now = store.active();
         if (now != null && now.id.equals(s.id) && signedIn(s)) { // the person here stays: the invite is for someone new
+            if (Notify.game() != null) { // adding someone signs this person out, under a game still running
+                Toasts.show(this, "You're still in a game. Leave it first, then use the invite for someone else.", Toasts.WARN, 5000);
+                return;
+            }
             Profiles.Profile p = Profiles.active(this);
             String who = p != null && p.name != null ? p.name : "someone";
             Dlg.confirm(this, "You're on " + s.displayName() + " already",
@@ -593,7 +602,7 @@ public class InviteActivity extends TvActivity {
                         if (phone != null) { // the phone reads where to go on, then this page stops (the sign-in has its own)
                             final PhoneLogin was = phone;
                             phone.stage(PhoneLogin.DONE, "Carry on on the TV: it shows a new code for the account.");
-                            main.postDelayed(() -> { if (phone == was) stopPhone(); }, 5000);
+                            main.postDelayed(() -> { if (phone == was && was.stage() == PhoneLogin.DONE) stopPhone(); }, 5000); // (Back in those seconds put the page to use again)
                         }
                         Profiles.startAdding(this);
                         startActivityForResult(signInIntent(), REQ_ADD);

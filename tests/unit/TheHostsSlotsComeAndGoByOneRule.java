@@ -38,6 +38,16 @@ public final class TheHostsSlotsComeAndGoByOneRule {
         T.eq(-1L, o.nextLetGo(), "the books follow the server's list");
     }
 
+    public static void testAGiveBackTheRoomNeverTookIsForgottenOnceTheSlotIsUsedAgain() {
+        OwnSlots o = new OwnSlots();
+        o.seen(new int[]{0, 1}, set(1), 0);                // player 2 idle from the start
+        T.eq(Arrays.asList(2), o.letGo(30_000), "given back after 30 s");
+        o.seen(new int[]{0, 1}, set(1, 2), 31_000);        // the room never took it, and player 2 plays again
+        o.seen(new int[]{0, 1}, set(1), 60_000);           // idle again, much later
+        T.eq(Arrays.<Integer>asList(), o.letGo(61_000), "a fresh 30 s, not the old give-back's 5 s");
+        T.eq(Arrays.asList(2), o.letGo(90_000), "then it goes");
+    }
+
     public static void testASlotUsedAgainStopsItsClock() {
         OwnSlots o = new OwnSlots();
         o.seen(new int[]{0, 1}, set(1), 0);

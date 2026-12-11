@@ -29,7 +29,7 @@ public final class AMessageIsCutToOneLengthEverywhere {
 
     public static void testThePartysChatCutsEveryWayIn() throws Exception {
         String party = src("Party.java");
-        int at = party.indexOf("static void say(String text) {");
+        int at = party.indexOf("static boolean say(String text) {");
         T.yes(at > 0, "Party.say found");
         T.yes(party.substring(at, party.indexOf("\n    }\n", at)).contains("ChatLog.cut(text)"), "a game's chat or a notification too");
     }

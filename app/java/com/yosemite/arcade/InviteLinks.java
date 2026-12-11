@@ -18,6 +18,8 @@ final class InviteLinks {
     private InviteLinks() { }
 
     /** The first invite link in the text, as a plain player link; null when there is none. */
+    private static final int MAX_LINK = 8192;
+
     static String find(String text) {
         if (text == null) return null;
         int from = 0;
@@ -26,6 +28,7 @@ final class InviteLinks {
             if (at < 0) return null;
             int end = at;
             while (end < text.length() && !Character.isWhitespace(text.charAt(end)) && "<>\"".indexOf(text.charAt(end)) < 0) end++;
+            if (end - at > MAX_LINK) { from = end; continue; } // no link is this long; skipped whole, so a huge pasted run stays quick
             String link = one(trim(text.substring(at, end)));
             if (link != null) return link;
             from = at + 4;
@@ -56,7 +59,7 @@ final class InviteLinks {
         try { u = new java.net.URI(main); } catch (Exception e) { return null; }
         String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(java.util.Locale.ROOT);
         String host = u.getHost();
-        if (host == null || host.isEmpty() || !(scheme.equals("http") || scheme.equals("https"))) return null;
+        if (host == null || host.isEmpty() || u.getRawUserInfo() != null || !(scheme.equals("http") || scheme.equals("https"))) return null; // (name@host shows one host and opens another)
         Map<String, String> hp = PadLink.hashParams(fragment);
         String query = u.getRawQuery();
         if (hp.containsKey("tv") || param(query, "tv") != null) return null; // a controller code for one TV

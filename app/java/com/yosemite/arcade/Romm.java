@@ -163,7 +163,7 @@ final class Romm {
                 if (code != 200) { p.error = "Found a web server there, but it isn't RomM."; return p; }
                 JSONObject hb;
                 try { hb = new JSONObject(scan ? read(c.getInputStream(), SCAN_MAX_BYTES) : read(c.getInputStream())); } // a router's page answers 200 with HTML (SI-D6)
-                catch (org.json.JSONException e) { p.error = "Found a web server there, but it isn't RomM."; return p; }
+                catch (org.json.JSONException | StackOverflowError e) { p.error = "Found a web server there, but it isn't RomM."; return p; } // (a deeply nested answer overflows the reader: not RomM either)
                 JSONObject sys = hb.optJSONObject("SYSTEM");
                 if (sys == null || sys.optString("VERSION").isEmpty()) {
                     p.error = "Found a web server there, but it isn't RomM.";

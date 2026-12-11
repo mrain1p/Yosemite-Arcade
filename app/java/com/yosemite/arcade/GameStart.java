@@ -41,7 +41,9 @@ final class GameStart {
             sub = w[1];
             // (as the words say when pressed; during a refresh the stream picks: the newest state here may be the
             // one from before the game just played)
-            go = () -> Library.playStream(a, a.store, a.romId, a.refreshing ? 0 : resumeState());
+            // (nor right after a game ended on this console: its state may not be in the list yet, so the stream picks)
+            go = () -> Library.playStream(a, a.store, a.romId,
+                    a.refreshing || Lockout.justEnded(a.slug(), System.currentTimeMillis(), 10_000) ? 0 : resumeState());
         } else if (tv) {
             label = How.HERE.action(Device.here(a));
             sub = Device.tv(a) ? "runs on this TV" : "in RomM's browser player";

@@ -1159,9 +1159,11 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             Icons.Icon[] icons = {Icons.I.CHAT, Icons.I.PEOPLE};
             Ui.dialog(this, who).setItems(what, icons, (d, w) -> {
                 if (w == 0) { write(who, false); return; }
-                if (!Party.in()) { if (!Hangout.on()) return; Party.create(this); }
-                Party.invite(java.util.Collections.singletonList(who));
-                Toasts.person(this, "Invited " + who + " to the party", who, Look.face(who));
+                if (!Party.in()) {
+                    if (!Hangout.on()) { Toasts.show(this, "Not sent: reconnecting to the others. Try again in a moment.", Toasts.INFO, 3000); return; }
+                    Party.create(this);
+                }
+                if (Party.invite(java.util.Collections.singletonList(who))) Toasts.person(this, "Invited " + who + " to the party", who, Look.face(who));
                 startActivity(Party.screen(this));
             }).show();
         };

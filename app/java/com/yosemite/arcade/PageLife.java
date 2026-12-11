@@ -141,6 +141,9 @@ final class PageLife {
     /** A route to open once there is a page (the first load, or after connecting). */
     void routeLater(String route) { pendingRoute = route; }
 
+    /** The route waiting for a page, left waiting. */
+    String route() { return pendingRoute; }
+
     /** The route waiting for a page, handed over once. */
     String takeRoute() {
         String r = pendingRoute;

@@ -341,12 +341,14 @@ final class Party {
     /** A party its host only looked at: alone, nothing invited, said or picked. Leaving the screen ends it. */
     static boolean untouched() { return id != null && hosting && !touched && members.size() == 1 && next == null && game == null && !open; }
 
-    static void invite(List<String> names) {
-        if (id == null || names.isEmpty()) return;
+    /** False: nothing went (no party, or a moment between connections, which it says itself). */
+    static boolean invite(List<String> names) {
+        if (id == null || names.isEmpty()) return false;
         touched = true;
-        if (!Hangout.on()) { toast("Not sent: reconnecting to the others. Try again in a moment."); return; } // (SA-D2)
+        if (!Hangout.on()) { toast("Not sent: reconnecting to the others. Try again in a moment."); return false; } // (SA-D2)
         allow(names); // (before the invite: the host knows them by the time they say yes)
         try { to(names, "party-invite", new JSONObject().put("host", host)); } catch (Exception ignored) { } // anyone in it may invite
+        return true;
     }
 
     // ---- who may come in -------------------------------------------------------------------------
@@ -379,18 +381,20 @@ final class Party {
         return false;
     }
 
-    static void say(String text) {
-        if (id == null || text.isEmpty()) return;
+    /** False: the line went nowhere (no party, or a moment between connections, which it says itself). */
+    static boolean say(String text) {
+        if (id == null || text.isEmpty()) return false;
         text = ChatLog.cut(text); // (every way in: the party screen, the chat screen, a game's chat, a notification)
         if (!Hangout.on() && !others().isEmpty()) { // a moment between connections: it would go nowhere (SA-D2)
             toast("Not sent: reconnecting to the others. Try again in a moment.");
-            return;
+            return false;
         }
         touched = true;
         addChat(Hangout.me(), text);
         Phones.partyChat(Hangout.me(), text);
         try { to(others(), "party-chat", new JSONObject().put("text", text)); } catch (Exception ignored) { }
         touch();
+        return true;
     }
 
     /** A phone that is a controller on this TV wrote in its chat between games: the party reads it under the
