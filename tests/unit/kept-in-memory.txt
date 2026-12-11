@@ -307,16 +307,10 @@ Toasts.personColor | kept: the toast on screen
 Toasts.text | kept: the toast on screen
 Toasts.view | kept: the toast on screen
 TogetherData.FRIENDS | forgotten: TogetherData.forget
-TogetherData.GAMES | forgotten: TogetherData.forget
-TogetherData.MAXP | forgotten: TogetherData.forget
-TogetherData.MISSED | forgotten: TogetherData.forget
 TogetherData.RECENT | forgotten: TogetherData.forget
-TogetherData.SINCE | forgotten: TogetherData.forget
-TogetherData.asking | forgotten: TogetherData.forget
 TogetherData.changed | kept: listeners of the screens up now
 TogetherData.gen | forgotten: TogetherData.forget
-TogetherData.myName | forgotten: TogetherData.forget
-TogetherData.myRole | forgotten: TogetherData.forget
+TogetherData.kept | forgotten: TogetherData.forget
 TrailerPlayer.upOn | kept: the screen in front
 TvActivity.front | kept: the screen in front
 TvActivity.place | kept: the screen in front

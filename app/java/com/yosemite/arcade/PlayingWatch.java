@@ -424,7 +424,7 @@ final class PlayingWatch {
     /** "Mario Kart: Double Dash · GameCube" (the console when it's known). */
     static String gameLine(int romId, String game, String platform) {
         String console = "";
-        Library.Game g = TogetherData.GAMES.get(romId);
+        Library.Game g = TogetherData.game(romId);
         if (g != null && !g.platformName.isEmpty()) console = g.platformName;
         if (console.isEmpty() && platform != null && !platform.isEmpty()) {
             LibraryActivity.Data d = LibraryActivity.lastData();

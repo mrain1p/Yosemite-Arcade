@@ -448,7 +448,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
 
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        String me = !TogetherData.myName.isEmpty() ? TogetherData.myName : !Hangout.me().isEmpty() ? Hangout.me() : "You";
+        String myName = TogetherData.myName(), me = !myName.isEmpty() ? myName : !Hangout.me().isEmpty() ? Hangout.me() : "You";
         head.addView(ui.avatar(me, Look.ACCENT, 64, 28, 3, store.hidden() ? Look.FAINT : Look.LAVENDER));
         LinearLayout names = new LinearLayout(this);
         names.setOrientation(LinearLayout.VERTICAL);
@@ -1008,7 +1008,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     /** Someone who is playing: their game's box art, who they are, how long, and Join / Ask to join / Game page. */
     private View person(final LibraryActivity.Playing p, int i) {
         final String who = p.host.isEmpty() ? "Someone" : p.host;
-        Library.Game g = TogetherData.GAMES.get(p.romId);
+        Library.Game g = TogetherData.game(p.romId);
         final String game = g != null && !g.name.isEmpty() ? g.name : p.game.isEmpty() ? "a game" : p.game;
         final boolean ask = !p.joinable && PlayingWatch.canAsk(p);
         final Runnable go = () -> {
