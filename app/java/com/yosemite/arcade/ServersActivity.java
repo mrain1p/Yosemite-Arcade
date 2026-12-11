@@ -634,6 +634,9 @@ public class ServersActivity extends TvActivity {
             return;
         }
         Store.Server s = target != null ? target : store.newServer(n);
+        // (an edit of the same RomM: the web sign-in on the old address follows to the new one; with "Save and sign
+        //  out" above it was dropped already, so there is nothing to carry)
+        final java.util.Map<String, java.util.Map<String, String>> webWas = target != null ? Auth.web(target) : null;
         s.name = n;
         s.local = local;
         s.remote = remote;
@@ -641,6 +644,7 @@ public class ServersActivity extends TvActivity {
         store.save(s);
         ServerCheck.forget();
         if (target != null) Library.forgetBase(); // (its old address isn't asked any more, with or without the token)
+        if (target != null) Auth.carryWeb(s, webWas);
         if (target != null) Auth.load(this); // (an edit of the server in use: its addresses are what the token goes to)
         boolean miss = h != null && !h.ok() || a != null && !a.ok();
         Runnable said = () -> {

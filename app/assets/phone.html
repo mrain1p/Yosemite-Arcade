@@ -704,9 +704,10 @@
     if (idx === D.idx) return;
     if (D.idx >= 0) selSend('js,d,' + D.idx);
     D.idx = idx;
-    touch.forget();
+    if (idx < 0) touch.forget();
     if (idx >= 0) {
       selSend('js,c,' + idx + ',' + btoa(('Phone: ' + D.name).replace(/[^\x20-\x7e]/g, '?')) + ',4,17');
+      touch.resay(); // (a button held through a reconnect or a change of seat is held there, and its lift is sent)
       buzz(30);
       toast("You're player " + (idx + 1));
     }

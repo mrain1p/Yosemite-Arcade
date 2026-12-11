@@ -65,7 +65,7 @@ final class Auth {
             Store.Server s = store.active();
             active = s == null ? new Active(null, null, null, null, null)
                     : new Active(store.token(s.id), s.id, Romm.origin(s.local), Romm.origin(s.remote),
-                            s.id.equals(reachedServer) ? reachedAt : null);
+                            s.id.equals(reachedServer) ? redirected(reachedAt, s.local, s.remote) : null); // (still its host after an edit, or nothing)
         }
     }
 
@@ -115,7 +115,7 @@ final class Auth {
     static List<String> origins(Store.Server s) {
         List<String> out = new ArrayList<>();
         if (s == null) return out;
-        for (String a : new String[]{s.local, s.remote, s.id.equals(reachedServer) ? reachedAt : null}) {
+        for (String a : new String[]{s.local, s.remote, s.id.equals(reachedServer) ? redirected(reachedAt, s.local, s.remote) : null}) {
             String o = Romm.origin(a);
             if (o != null && !out.contains(o)) out.add(o);
         }
@@ -190,6 +190,47 @@ final class Auth {
             out.put(o, j);
         }
         return out;
+    }
+
+    /**
+     * Puts a kept web sign-in on s's own addresses, and only there (never an address it no longer has: that may be
+     * another server's now). The session lives on the server, not in the address: when the server's address was
+     * edited since and nothing is kept for an address it has now, the kept sign-in goes on the ones it has. Not flushed.
+     */
+    private static void putWeb(Store.Server s, Map<String, Map<String, String>> kept) {
+        List<String> mine = origins(s);
+        Map<String, String> moved = null;
+        boolean any = false;
+        for (Map.Entry<String, Map<String, String>> e : kept.entrySet()) {
+            String o = Romm.origin(e.getKey());
+            if (e.getValue() == null || o == null || e.getValue().get("romm_session") == null) continue;
+            if (!mine.contains(o)) { if (moved == null) moved = e.getValue(); continue; }
+            any = true;
+            for (String n : ROMM_COOKIES) {
+                String v = e.getValue().get(n);
+                if (v != null) putCookie(o, n, v);
+            }
+        }
+        if (any || moved == null) return;
+        for (String o : mine) {
+            for (String n : ROMM_COOKIES) {
+                String v = moved.get(n);
+                if (v != null) putCookie(o, n, v);
+            }
+        }
+    }
+
+    /**
+     * A server's address was edited (the same RomM): the web sign-in on the device follows to the new address. was:
+     * web(s) read before the edit was saved. Nothing when the new addresses are signed in already.
+     */
+    static void carryWeb(Store.Server s, Map<String, Map<String, String>> was) {
+        if (s == null || was == null || was.isEmpty()) return;
+        synchronized (WHO) {
+            if (!web(s).isEmpty()) return;
+            putWeb(s, was);
+            android.webkit.CookieManager.getInstance().flush();
+        }
     }
 
     /** Takes RomM's web sign-in for this server off the device (all its origins, never another server's: SI-D4). */
@@ -298,14 +339,7 @@ final class Auth {
             new Store(c).setToken(s.id, to.token);
             if (to.cookies != null) {
                 dropWeb(s);
-                for (Map.Entry<String, Map<String, String>> e : to.cookies.entrySet()) {
-                    if (e.getValue() == null || Romm.origin(e.getKey()) == null) continue;
-                    if (!origins(s).contains(Romm.origin(e.getKey()))) continue; // (kept for an address this server no longer has: it may be another server's now)
-                    for (String n : ROMM_COOKIES) {
-                        String v = e.getValue().get(n);
-                        if (v != null) putCookie(e.getKey(), n, v);
-                    }
-                }
+                putWeb(s, to.cookies);
                 android.webkit.CookieManager.getInstance().flush();
             }
             after = new Stamp(c, s, epoch, now(c, s).who());
