@@ -640,6 +640,7 @@ public class ServersActivity extends TvActivity {
         if (any != null) s.fingerprint = any.fingerprint;
         store.save(s);
         ServerCheck.forget();
+        if (target != null) Library.forgetBase(); // (its old address isn't asked any more, with or without the token)
         if (target != null) Auth.load(this); // (an edit of the server in use: its addresses are what the token goes to)
         boolean miss = h != null && !h.ok() || a != null && !a.ok();
         Runnable said = () -> {

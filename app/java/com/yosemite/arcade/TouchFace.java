@@ -133,7 +133,8 @@ final class TouchFace {
 
     private final Activity a;
     private final Sink sink;
-    private final WebView web;
+    private WebView web; // (made again when its page process dies)
+    private boolean gone;
     private final Handler main = new Handler(Looper.getMainLooper());
     private boolean pageReady;
     private String loaded = "", barSent = "";
@@ -156,7 +157,13 @@ final class TouchFace {
         // the chat's field never moves the window: its sheet is sized for the keyboard, which slides over the quick pad
         // (Android 11+, where the keyboard's height is still told; older ones keep their own way)
         if (Build.VERSION.SDK_INT >= 30) a.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
-        web = new WebView(a) {
+        web = make();
+    }
+
+    /** The page's view, loading the page. */
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private WebView make() {
+        final WebView web = new WebView(a) {
             @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
                 int act = e.getActionMasked();
                 if (act == android.view.MotionEvent.ACTION_DOWN || act == android.view.MotionEvent.ACTION_POINTER_DOWN) {
@@ -175,7 +182,33 @@ final class TouchFace {
         web.setHapticFeedbackEnabled(false);
         web.addJavascriptInterface(new Bridge(), "ArcadePad");
         web.setVisibility(View.GONE);
+        // the page's process died (memory, a web view update): without an answer Android closes the whole app, with the
+        // game left on its console. The page is made again in its place; it starts from nothing (Bridge.ready).
+        web.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override public boolean onRenderProcessGone(final WebView view, android.webkit.RenderProcessGoneDetail d) {
+                a.runOnUiThread(() -> again(view));
+                return true;
+            }
+        });
         web.loadUrl("file:///android_asset/touchpad.html");
+        return web;
+    }
+
+    private void again(WebView dead) {
+        if (gone || dead != web) { try { dead.destroy(); } catch (Exception ignored) { } return; }
+        DebugLog.add(a, DebugLog.CRASH, "Touch controller: its page stopped; made again");
+        android.view.ViewParent p = dead.getParent();
+        WebView fresh = make();
+        fresh.setVisibility(dead.getVisibility());
+        if (p instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) p;
+            int at = g.indexOfChild(dead);
+            android.view.ViewGroup.LayoutParams lp = dead.getLayoutParams();
+            g.removeView(dead);
+            g.addView(fresh, at, lp);
+        }
+        web = fresh;
+        try { dead.destroy(); } catch (Exception ignored) { }
     }
 
     WebView view() { return web; }
@@ -343,6 +376,7 @@ final class TouchFace {
     }
 
     void destroy() {
+        gone = true;
         pageReady = false;
         try { web.destroy(); } catch (Exception ignored) { }
     }

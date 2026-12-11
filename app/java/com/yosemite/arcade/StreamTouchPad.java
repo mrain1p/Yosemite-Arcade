@@ -261,7 +261,9 @@ final class StreamTouchPad implements TouchFace.Sink {
     int room(int w, int h) {
         if (folded()) return h - h / 2;
         // (a face the player wants higher: that much of its panel lies under it, and the face is sized for what is left)
-        return TouchFace.stackedRoom(a.getResources().getDisplayMetrics().density, w, h, a.topInset(), faceH, a.padShape(), a.store.padSize(), lift());
+        int want = TouchFace.stackedRoom(a.getResources().getDisplayMetrics().density, w, h, a.topInset(), faceH, a.padShape(), a.store.padSize(), lift());
+        // a short window (split screen): the picture keeps a third of it, the face is drawn smaller in what is left
+        return Math.min(want, Math.max(0, h - a.topInset() - h / 3));
     }
 
     /** The player's choice of a higher face (Store.padLift), in px: that much of the face's panel lies under it. */

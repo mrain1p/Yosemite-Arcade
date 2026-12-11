@@ -28,6 +28,34 @@ final class Who {
      * then left. switched runs once s is the one in use (at once when it already is or none was); stayed (may be null)
      * when a game kept it from switching. "Stay in the party" leaves everything as it was. Main thread.
      */
+    private static java.lang.ref.WeakReference<StreamActivity> stream;
+    private static java.lang.ref.WeakReference<MainActivity> page;
+
+    /** A stream screen opened (it counts as a game until it is gone). Main thread. */
+    static void streamUp(StreamActivity s) { stream = new java.lang.ref.WeakReference<>(s); }
+
+    /** RomM's website view opened (a game while its page is a player). Main thread. */
+    static void pageUp(MainActivity m) { page = new java.lang.ref.WeakReference<>(m); }
+
+    /** A game is held on this device: a stream screen, an in-browser game, or a seat on the controller screen. */
+    static boolean gameHere() {
+        if (Notify.game() != null) return true;
+        StreamActivity s = stream == null ? null : stream.get();
+        if (Ui.alive(s)) return true;
+        MainActivity m = page == null ? null : page.get();
+        return Ui.alive(m) && m.inGameNow();
+    }
+
+    /**
+     * Before anything that changes who or where this device is (a server or person switched, added or removed, sign
+     * out, Reset): with a game held it says so and answers true, and nothing is changed under the game.
+     */
+    static boolean stillInGame(android.app.Activity a, String then) {
+        if (!gameHere()) return false;
+        Toasts.show(a, "You're still in a game. Leave it first, then " + then + ".", Toasts.WARN, 5000);
+        return true;
+    }
+
     static void serverAsked(android.app.Activity a, Store store, final Store.Server s, final Runnable switched, Runnable stayed) {
         Store.Server now = store.active();
         if (now == null || now.id.equals(s.id)) {
@@ -35,8 +63,7 @@ final class Who {
             if (switched != null) switched.run();
             return;
         }
-        if (Notify.game() != null) {
-            Toasts.show(a, "You're still in a game. Leave it first, then switch to " + s.displayName() + ".", Toasts.WARN, 5000);
+        if (stillInGame(a, "switch to " + s.displayName())) {
             if (stayed != null) stayed.run();
             return;
         }

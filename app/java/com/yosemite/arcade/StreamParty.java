@@ -170,6 +170,14 @@ final class StreamParty {
      * Phones on the TV's Wi-Fi: controllers as players 2-4, chat; once the game runs. The phone page is the app's
      * (Phones): phones already waiting on it get their seats now, without scanning again.
      */
+    /** The phone page was started again under the game (Remove the phones) or moved address: the one in use now, and its code. */
+    final Runnable newCode = () -> {
+        PhoneHub now = Phones.hub();
+        if (hub == null || now == null) return;
+        hub = now;
+        hubUrl = Phones.url();
+    };
+
     void startPhoneHub() {
         if (hub != null) return; // phones play on a friend's game too (however we joined it), on our seat there
         phoneHost = new PhoneHub.Host() {
@@ -242,6 +250,7 @@ final class StreamParty {
         };
         hub = Phones.attach(a, phoneHost);
         hubUrl = Phones.url();
+        Phones.onNewCode.add(newCode);
         Work.NET.execute(this::findPhonePage); // not on the stream's own thread: the console claim's heartbeat runs there
     }
 

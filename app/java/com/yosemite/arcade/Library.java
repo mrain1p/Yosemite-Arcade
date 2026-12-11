@@ -46,6 +46,9 @@ final class Library {
     private static volatile String base, baseServer;
     private static volatile boolean baseHome;
     private static volatile long baseAt;
+
+    /** A server's addresses were edited: the address found for it before is no longer asked (nor kept when nothing answers). */
+    static void forgetBase() { base = null; baseServer = null; baseAt = 0; }
     private static final Object PROBING = new Object(); // one probe at a time; readers don't wait for it
 
     /** The address that answers (home first), remembered for a minute. Not on the main thread. */

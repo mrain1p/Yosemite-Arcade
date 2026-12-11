@@ -815,7 +815,8 @@
       var mine = ++run, tries = 0;
       try { history.replaceState(history.state, '', location.pathname); } catch (e) { }
       var tick = function () {
-        if (mine !== run || !isPlayer() || emulator() || ++tries > 60) return;
+        if (mine !== run || !isPlayer() || emulator()) return;
+        if (++tries > 60) { missing("Play on this TV found no Play button it could press on RomM's player page"); return; }
         var p = playButton();
         // (an EmulatorJS launch screen waits for its save panel, 6d; DOS's has none)
         if (p && !p.disabled && (launchUi() || !isEjsLaunch() || tries > 12)) { pressPlay(); return; }
@@ -1057,11 +1058,19 @@
   };
   // RomM's Quit shuts the emulator down before it leaves: note the game while it runs
   var gameTicks = 0; // 2 s steps of a running game on this page (11. self-check)
+  var blindTicks = 0; // 2 s steps of a canvas in the player with no emulator seen
   whilePlayer(2000, function () { // (off a game's page ejsWatch has nothing to watch but the route, told below)
     ejsWatch(); // (whether this visit's game started: its play time goes to RomM only then)
     if (!isPlayer()) return;
     noteGame();
-    if (!emulator()) return;
+    if (!emulator()) {
+      // a game is drawing and the page layer can't see its emulator: Back, saves and play time go without it
+      var drawing = false;
+      try { drawing = typeof window.EJS_player === 'string' && !!document.querySelector(window.EJS_player + ' canvas'); } catch (e) { }
+      if (drawing && ++blindTicks === 10) missing("a game is drawing but EJS_emulator isn't there or never says it started");
+      return;
+    }
+    blindTicks = 0;
     gameTicks++;
     if (gameTicks <= 15) noZipSave();
     if (gameTicks === 5) checkEmulator();

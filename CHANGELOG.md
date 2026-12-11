@@ -2,6 +2,22 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.74 (2026-12-10)
+
+**The controller on your phone survives its page stopping.** If Android closed the controller's page (low memory, a web view update), the whole app closed with it and the game stayed on the console. The controller is now made again in place and the game carries on.
+
+**Nothing changes who you are under a running game.** Switching, adding or removing a person, signing out and Reset now say "You're still in a game" instead of ending it, also from a game in RomM's own player.
+
+**One person, two devices, one party.** Joining a party from your phone while your TV is already in it said "No answer", or left the phone half in. It now says you're in it on another device.
+
+**Messages from a phone inside a game are watched.** They said "Sent" and were never checked; a line that didn't arrive now waits and goes again by itself.
+
+**Phone codes follow the device's address.** After the TV changed Wi-Fi or got a new address, its phone codes led nowhere until the app restarted. And with a phone or tablet as host, "Remove the phones" during a game no longer leaves the phones with dead buttons.
+
+**Changed on purpose.** An invite to a server always adds it as a new server (it could become a saved server's away address in one press). RomM's website view keeps the screen on only while a game runs. The first run isn't shown again after the only server is removed and added back. The idle screen never comes over a party.
+
+**Smaller fixes.** Switch on a phone held sideways with Touch on: the purple line and the settings strip can be tapped again. Split screen keeps a third of the window for the picture. Reset shows "Resetting…" and takes no presses while it erases. A game page that crashed says so, and never reloads behind another app. An edited server address is used at once.
+
 ## 0.27.73 (2026-12-10)
 
 **Resume right after a save and quit starts from the save you just made.** Pressing Resume within a few seconds could start the state from before the session you had just played.

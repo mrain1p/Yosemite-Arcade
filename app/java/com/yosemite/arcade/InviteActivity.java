@@ -26,8 +26,8 @@ import android.widget.TextView;
  * <li>The host shown large with "Only add servers from people you know": nothing is saved before Add this server.</li>
  * <li>Add: RomM is asked whether it is there (ServerForm.check), and saving decides as Add a server decides
  *     (ServerForm.decide): a server already saved under that address is used, not renamed; one that looks like a saved
- *     server only by RomM's answer (a home-only copy) is asked about (askSame: only "Add to it" gives it the away
- *     address); else a new server.</li>
+ *     server only by RomM's answer (a home-only copy) is a new server, as any other (an invite never gives a saved
+ *     server an address).</li>
  * <li>Switching to it (rule 12, Who.serverAsked): never under a game, the party asked first. Signed in there already:
  *     the person stays and the invite is offered for someone new (Profiles' Add someone). Then the account: on a phone
  *     SignInActivity with EXTRA_INVITE ("Make your account"); on a TV from the phone page (stage MAKE, or SIGNIN for an
@@ -575,10 +575,9 @@ public class InviteActivity extends TvActivity {
             case ServerForm.KNOWN: // already saved under this address: used as it is, never renamed
                 use(ServerForm.merge(store, d.server, d, null));
                 return;
-            case ServerForm.SAME: // a saved copy that looks like it (say, by its home address only): asked
-                ServerForm.askSame(this, d, () -> use(ServerForm.merge(store, d.server, d, null)),
-                        () -> use(ServerForm.create(store, d, i.host())));
-                return;
+            // (ServerForm.SAME, a saved copy that only looks like it by RomM's answer: a new server too. An invite never
+            // becomes a saved server's away address in one press: that address gets its sign-in. A real second address is
+            // added in Settings › Server & sign-in.)
             default:
                 use(ServerForm.create(store, d, i.host()));
         }
@@ -590,10 +589,7 @@ public class InviteActivity extends TvActivity {
         say("", Look.MUTED); // (the check is over)
         Store.Server now = store.active();
         if (now != null && now.id.equals(s.id) && signedIn(s)) { // the person here stays: the invite is for someone new
-            if (Notify.game() != null) { // adding someone signs this person out, under a game still running
-                Toasts.show(this, "You're still in a game. Leave it first, then use the invite for someone else.", Toasts.WARN, 5000);
-                return;
-            }
+            if (Who.stillInGame(this, "use the invite for someone else")) return; // adding someone signs this person out, under a game still running
             Profiles.Profile p = Profiles.active(this);
             String who = p != null && p.name != null ? p.name : "someone";
             Dlg.confirm(this, "You're on " + s.displayName() + " already",

@@ -278,7 +278,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
             int ph = ViewGroup.LayoutParams.MATCH_PARENT;
             if (tall) {
                 // (a face the player wants higher: that much stays empty under it)
-                ph = TouchFace.uprightHeight(this, w, faceH, store.padSize()) + TouchFace.liftPx(this, store.padLift());
+                ph = Math.min(h, TouchFace.uprightHeight(this, w, faceH, store.padSize()) + TouchFace.liftPx(this, store.padLift())); // (never taller than a short window)
                 // the chat is open: its sheet in the face's place and the room above it, up to the header, as tall
                 // as the keyboard needs (nothing moves for the keyboard)
                 if (face.chatOpen()) {

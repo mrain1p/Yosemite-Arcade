@@ -136,10 +136,23 @@ final class Prefs {
     /** The first thing a new process does after a Reset: the web view's folder goes before any web view exists. */
     static void wipeWebIfAsked(Context c) {
         java.io.File mark = new java.io.File(c.getFilesDir(), WIPE_WEB);
-        if (!mark.exists() || !mainProcess()) return; // (RestartActivity's own process starts while the last one still runs)
+        if (!mark.exists() || !mainProcess()) { sweepOldWeb(c); return; } // (RestartActivity's own process starts while the last one still runs)
         java.io.File data = c.getFilesDir().getParentFile();
-        if (data != null) deleteIn(new java.io.File(data, "app_webview"));
+        if (data != null) {
+            // moved aside now (one rename, before any web view exists), deleted off the main thread (rule 7)
+            final java.io.File web = new java.io.File(data, "app_webview"), old = new java.io.File(data, "app_webview_old");
+            if (old.exists()) { deleteIn(old); old.delete(); } // (a leftover: rare, so done here)
+            if (web.exists() && web.renameTo(old)) Work.DISK.execute(() -> { deleteIn(old); old.delete(); });
+            else if (web.exists()) deleteIn(web);
+        }
         mark.delete();
+    }
+
+    /** A moved-aside web folder a killed process left behind goes at the next start. */
+    private static void sweepOldWeb(Context c) {
+        java.io.File data = c.getFilesDir().getParentFile();
+        final java.io.File old = data == null ? null : new java.io.File(data, "app_webview_old");
+        if (old != null && old.exists() && mainProcess()) Work.DISK.execute(() -> { deleteIn(old); old.delete(); });
     }
 
     /** This is the app's main process, not RestartActivity's ":restart". */
