@@ -70,6 +70,11 @@ Pick the rows the change could reach.
 - RomM recycles a worker now and then; every socket drops and reconnects in about 3 s. One such blip in a run
   is not a finding.
 - Three or more devices have never been tested together. Don't claim it works.
+- The Fire TV (Android 7) takes no `input gamepad keyevent` and no hold-OK from adb (`--longpress` is a plain
+  OK: on a person's tile it switches to them). A guest there proves its presses with a pretend phone on its own
+  page; a second person is removed with Settings, Sign out, then Who's playing to go back.
+- Two more people for a pairing without an emulator: add the test account on the Fire TV (Who's playing, Add
+  someone, Approve with a code), and remove it after.
 
 ## What counts as done
 
