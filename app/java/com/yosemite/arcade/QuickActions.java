@@ -44,17 +44,18 @@ final class QuickActions {
         final Store.Server s = store.active();
         final String key = s == null ? "" : s.id;
         final JSONArray have = key.equals(knownFor) ? known : null;
-        if (have != null) open(a, store, s, g, changed, hearts, have);
+        if (have != null) open(a, store, s, g, changed, hearts, have, Favorites.now());
         else opening = true; // the first time: one quick question to RomM, then the menu
         final long asked = android.os.SystemClock.uptimeMillis();
         Work.NET.execute(() -> {
             final String b = s == null ? null : Library.base(s);
+            final Object favs = Favorites.now(); // (the hearts learnt from this answer go where they were asked from)
             final JSONArray cols = b == null ? null : Library.array(b + "/api/collections");
             if (cols != null) { known = cols; knownFor = key; }
             // (a slow answer opens nothing: the player has moved on, and Play would sit under their next OK; the next hold opens at once)
             if (have == null) a.runOnUiThread(() -> {
                 opening = false;
-                if (a.hasWindowFocus() && android.os.SystemClock.uptimeMillis() - asked < LATE_MS) open(a, store, s, g, changed, hearts, cols);
+                if (a.hasWindowFocus() && android.os.SystemClock.uptimeMillis() - asked < LATE_MS) open(a, store, s, g, changed, hearts, cols, favs);
             });
         });
     }
@@ -68,7 +69,7 @@ final class QuickActions {
     }
 
     private static void open(final Activity a, final Store store, final Store.Server s, final Library.Game g, final Runnable changed,
-                             final android.view.View hearts, final JSONArray cols) {
+                             final android.view.View hearts, final JSONArray cols, final Object favs) {
         {
             int favId = -1;
             boolean fav = g.favorite;
@@ -79,7 +80,7 @@ final class QuickActions {
                 if (c.optBoolean("is_favorite")) {
                     favId = c.optInt("id");
                     fav = has(c.optJSONArray("rom_ids"), g.id);
-                    Favorites.learn(s, c); // the heart's toggle then starts from what this menu says
+                    Favorites.learn(favs, s, c); // the heart's toggle then starts from what this menu says
                 }
                 else if (!c.optBoolean("is_virtual") && !c.optBoolean("is_smart")) mine.add(c);
             }
