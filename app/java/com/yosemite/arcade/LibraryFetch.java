@@ -82,11 +82,12 @@ final class LibraryFetch {
 
         // collections: yours (Favorites first: its way in when Home's Favorites row is hidden) + smart,
         // then RomM's automatic ones by type
+        final Object favs = Favorites.now(); // (an answer after a switch is learnt into the last one's)
         JSONArray mine = Library.array(base + "/api/collections");
         if (mine != null) for (int i = 0; i < mine.length(); i++) {
             JSONObject o = mine.optJSONObject(i);
             if (o == null || o.optBoolean("is_virtual")) continue;
-            if (o.optBoolean("is_favorite")) Favorites.learn(s, o); // hearts on covers follow this
+            if (o.optBoolean("is_favorite")) Favorites.learn(favs, s, o); // hearts on covers follow this
             LibraryActivity.Coll c = coll(o, "collection_id=");
             if (c == null) continue;
             if (o.optBoolean("is_favorite")) { c.favorite = true; d.mine.add(0, c); }

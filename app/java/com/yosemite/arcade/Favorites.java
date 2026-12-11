@@ -21,15 +21,30 @@ final class Favorites {
     private Favorites() { }
 
     private static final String HEART = "favorite-heart";
-    private static volatile HashSet<Integer> ids; // the games in the Favorites collection; null: not read yet
-    private static volatile int collection = -1;
-    private static volatile String forServer;
 
-    /** Someone else is signed in now. */
-    static void forget() { ids = null; collection = -1; forServer = null; }
+    /**
+     * What is known of this person's Favorites collection, all in one object (rule 12): forget() replaces it, so a
+     * field added here is forgotten with the rest. An answer from RomM goes into the object there was when it was
+     * asked for (now()): after a switch it lands in the last one's, which nobody reads any more.
+     */
+    private static final class Kept {
+        volatile HashSet<Integer> ids; // the games in the Favorites collection; null: not read yet
+        volatile int collection = -1;
+        volatile String forServer;
+    }
 
-    static boolean is(Library.Game g) {
-        HashSet<Integer> have = ids;
+    private static volatile Kept kept = new Kept();
+
+    /** Someone else is signed in now (Who, through QuickActions.forget), or a game page changed a favourite: read again. */
+    static void forget() { kept = new Kept(); }
+
+    /** What is kept now, taken just before the collections are asked for and handed back to learn() with the answer. */
+    static Object now() { return kept; }
+
+    static boolean is(Library.Game g) { return is(kept, g); }
+
+    private static boolean is(Kept k, Library.Game g) {
+        HashSet<Integer> have = k.ids;
         return g != null && (have != null ? have.contains(g.id) : g.favorite);
     }
 
@@ -38,14 +53,17 @@ final class Favorites {
      * own website makes it the same way on its first heart: POST /api/collections?is_favorite=true, named Favorites).
      * Off the main thread. Answers its id; 0 when the server can't be reached; -1 when RomM didn't make it.
      */
-    static synchronized int ensure(Store.Server s) {
+    static int ensure(Store.Server s) { return ensure(kept, s); }
+
+    /** ensure() with what is kept now taken by the caller; what RomM says goes into k. (The lock is the class, never replaced.) */
+    private static synchronized int ensure(Kept k, Store.Server s) {
         if (s == null) return 0;
-        int known = collection;
-        if (known > 0 && s.id.equals(forServer)) return known;
+        int known = k.collection;
+        if (known > 0 && s.id.equals(k.forServer)) return known;
         String b = Library.base(s);
         JSONArray cols = b == null ? null : Library.array(b + "/api/collections");
         if (cols == null) return 0;
-        int id = find(s, cols);
+        int id = find(k, s, cols);
         if (id > 0) return id;
         java.util.Map<String, String> f = new java.util.LinkedHashMap<>();
         f.put("name", "Favorites");
@@ -54,35 +72,40 @@ final class Favorites {
         if (r.code == 0) return 0;
         JSONObject made = r.ok() ? r.json() : null;
         if (made != null && made.optBoolean("is_favorite") && made.optInt("id") > 0) {
-            learn(s, made);
+            learnInto(k, s, made);
             return made.optInt("id");
         }
         // 409: this account already has a collection called Favorites (another device may have just made it): look again
         JSONArray again = r.code == 409 ? Library.array(b + "/api/collections") : null;
-        id = again == null ? -1 : find(s, again);
+        id = again == null ? -1 : find(k, s, again);
         return id > 0 ? id : -1;
     }
 
-    /** The Favorites collection in a list RomM gave (learnt for the hearts), or -1. */
-    private static int find(Store.Server s, JSONArray cols) {
+    /** The Favorites collection in a list RomM gave (learnt for the hearts, into k), or -1. */
+    private static int find(Kept k, Store.Server s, JSONArray cols) {
         for (int i = 0; i < cols.length(); i++) {
             JSONObject c = cols.optJSONObject(i);
             if (c == null || !c.optBoolean("is_favorite") || c.optInt("id") <= 0) continue;
-            learn(s, c);
+            learnInto(k, s, c);
             return c.optInt("id");
         }
         return -1;
     }
 
-    /** RomM's Favorites collection as just read (the library's own load passes it on, so hearts are right from the start). */
-    static void learn(Store.Server s, JSONObject c) {
-        if (s == null || c == null) return;
+    /**
+     * RomM's Favorites collection as just read (the library's own load passes it on, so hearts are right from the
+     * start). asked: now() as it was when the collections were asked for.
+     */
+    static void learn(Object asked, Store.Server s, JSONObject c) { learnInto((Kept) asked, s, c); }
+
+    private static void learnInto(Kept k, Store.Server s, JSONObject c) {
+        if (k == null || s == null || c == null) return;
         HashSet<Integer> got = new HashSet<>();
         JSONArray roms = c.optJSONArray("rom_ids");
         for (int j = 0; roms != null && j < roms.length(); j++) got.add(roms.optInt(j));
-        ids = got;
-        collection = c.optInt("id");
-        forServer = s.id;
+        k.ids = got;
+        k.collection = c.optInt("id");
+        k.forServer = s.id;
     }
 
     /**
@@ -101,18 +124,19 @@ final class Favorites {
         final boolean was = is(g);
         mark(box, !was);
         Library.WRITES.execute(() -> {
-            final int col = ensure(s);
-            final boolean wasNow = col > 0 ? is(g) : was; // what RomM really holds
+            final Kept k = kept; // (what RomM answers goes here: after a switch, into the last one's)
+            final int col = ensure(k, s);
+            final boolean wasNow = col > 0 ? is(k, g) : was; // what RomM really holds
             final RommApi.Reply r = col <= 0 ? null
                     : Library.send(s, wasNow ? "DELETE" : "POST", "/api/collections/" + col + "/roms", "{\"rom_ids\":[" + g.id + "]}");
             final boolean ok = r != null && r.ok();
             final boolean noServer = col == 0 || (col > 0 && (r == null || r.code == 0));
             if (ok) {
-                HashSet<Integer> have = ids; // null: forgotten meanwhile, read again next time
+                HashSet<Integer> have = k.ids; // null: not read yet, read next time
                 if (have != null) {
                     HashSet<Integer> next = new HashSet<>(have);
                     if (wasNow) next.remove(g.id); else next.add(g.id);
-                    ids = next;
+                    k.ids = next;
                 }
                 g.favorite = !wasNow;
                 QuickActions.stale(); // its copy of the collections is old now

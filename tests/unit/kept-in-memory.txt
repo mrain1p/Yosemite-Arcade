@@ -44,9 +44,7 @@ Device.tv | kept: about the device and its window
 Device.w | kept: about the device and its window
 DeviceCheckActivity.h264 | kept: about the device (hardware H.264)
 Dlg.SHOWING | kept: the dialogs up now
-Favorites.collection | forgotten: Favorites.forget via QuickActions.forget
-Favorites.forServer | forgotten: Favorites.forget via QuickActions.forget
-Favorites.ids | forgotten: Favorites.forget via QuickActions.forget
+Favorites.kept | forgotten: Favorites.forget via QuickActions.forget
 GameCounts.ONCE | kept: keyed by server id and console; only what is being asked now
 GameCounts.rounds | kept: keyed by server id; only while a count runs
 GameData.config | kept: checked against the server's address at each read, three minutes at most; the same for each person
