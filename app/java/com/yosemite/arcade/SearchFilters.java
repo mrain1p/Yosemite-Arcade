@@ -34,20 +34,33 @@ final class SearchFilters {
 
     // ---- what RomM offers (one answer per server, kept while the app runs) --------------------------------------
 
-    private static volatile String valuesBase;
-    private static volatile List<String> genres = Collections.emptyList(), regions = Collections.emptyList(),
-            playerCounts = Collections.emptyList();
-    private static volatile boolean valuesLoaded;
+    /**
+     * What is kept of the server in use and its person, all in one object (rule 12): forget() replaces it, so a field
+     * added here is forgotten with the rest. A method that reads or writes several takes the reference once; an answer
+     * that comes after a switch lands in the object it started with, which nobody reads any more.
+     */
+    private static final class Kept {
+        volatile String valuesBase;
+        volatile List<String> genres = Collections.emptyList(), regions = Collections.emptyList(),
+                playerCounts = Collections.emptyList();
+        volatile boolean valuesLoaded;
+        volatile long valuesAt, platformsAt;
+        // ---- consoles: RomM ids by slug (read and written under PLATFORMS_LOCK)
+        final Map<String, Integer> PLATFORM_IDS = new HashMap<>();
+        volatile String platformsBase;
+        volatile int libraryTotal;
+    }
+
+    private static volatile Kept kept = new Kept();
+    /** Held while the consoles are read and while they are forgotten (it was the map itself, before Kept). */
+    private static final Object PLATFORMS_LOCK = new Object();
+
     /** How long the kept values and consoles are taken as they are: after that they are read again (a console added on the server). */
     private static final long FRESH_MS = 5 * 60_000L;
-    private static volatile long valuesAt, platformsAt;
     /** Another server or another person (Who): read again at the next search. */
     static void forget() {
         // (the values go too: kept, Filters listed the last server's genres until this one answered, for good when it didn't)
-        genres = Collections.emptyList(); regions = Collections.emptyList(); playerCounts = Collections.emptyList();
-        valuesBase = null;
-        valuesAt = 0; platformsAt = 0; valuesLoaded = false;
-        synchronized (PLATFORM_IDS) { PLATFORM_IDS.clear(); platformsBase = null; libraryTotal = 0; } }
+        synchronized (PLATFORMS_LOCK) { kept = new Kept(); } }
     private static boolean fresh(long at) { long age = android.os.SystemClock.elapsedRealtime() - at; return age >= 0 && age < FRESH_MS; }
 
     /**
@@ -55,15 +68,16 @@ final class SearchFilters {
      * (BrowseData.filterValues: /api/roms/filter-values, else a games list's filter_values). Not on the main thread.
      */
     static void loadValues(String base) {
-        if (base == null || (valuesLoaded && base.equals(valuesBase) && fresh(valuesAt))) return;
+        final Kept k = kept;
+        if (base == null || (k.valuesLoaded && base.equals(k.valuesBase) && fresh(k.valuesAt))) return;
         JSONObject o = BrowseData.filterValues(base, Library.GROUPED);
         if (o == null) return; // (no answer: what was read before stays)
-        valuesAt = android.os.SystemClock.elapsedRealtime();
-        genres = names(o.opt("genres"));
-        regions = names(o.opt("regions"));
-        playerCounts = names(o.opt("player_counts"));
-        valuesBase = base;
-        valuesLoaded = true;
+        k.valuesAt = android.os.SystemClock.elapsedRealtime();
+        k.genres = names(o.opt("genres"));
+        k.regions = names(o.opt("regions"));
+        k.playerCounts = names(o.opt("player_counts"));
+        k.valuesBase = base;
+        k.valuesLoaded = true;
     }
 
     /** A list of strings, or of objects with a name / value: tolerant of how RomM writes it. */
@@ -90,15 +104,12 @@ final class SearchFilters {
 
     // ---- consoles: RomM ids by slug ---------------------------------------------------------------------------
 
-    private static final Map<String, Integer> PLATFORM_IDS = new HashMap<>();
-    private static volatile String platformsBase;
-    private static volatile int libraryTotal;
-
     /** Console slug -> RomM id, from the library's data or /api/platforms. Not on the main thread. */
     static Map<String, Integer> platforms(String base) {
-        synchronized (PLATFORM_IDS) {
-            boolean kept = base != null && base.equals(platformsBase) && !PLATFORM_IDS.isEmpty();
-            if (kept && fresh(platformsAt)) return new HashMap<>(PLATFORM_IDS);
+        synchronized (PLATFORMS_LOCK) {
+            final Kept k = kept;
+            boolean held = base != null && base.equals(k.platformsBase) && !k.PLATFORM_IDS.isEmpty();
+            if (held && fresh(k.platformsAt)) return new HashMap<>(k.PLATFORM_IDS);
             Map<String, Integer> got = new HashMap<>();
             int total = 0;
             LibraryActivity.Data d = LibraryActivity.lastData();
@@ -114,19 +125,20 @@ final class SearchFilters {
                 }
             }
             if (!got.isEmpty()) {
-                PLATFORM_IDS.clear();
-                PLATFORM_IDS.putAll(got);
-                platformsBase = base;
-                libraryTotal = total;
-                platformsAt = android.os.SystemClock.elapsedRealtime();
-            } else if (kept) return new HashMap<>(PLATFORM_IDS); // (no answer: what was read before stays)
+                k.PLATFORM_IDS.clear();
+                k.PLATFORM_IDS.putAll(got);
+                k.platformsBase = base;
+                k.libraryTotal = total;
+                k.platformsAt = android.os.SystemClock.elapsedRealtime();
+            } else if (held) return new HashMap<>(k.PLATFORM_IDS); // (no answer: what was read before stays)
             return got;
         }
     }
 
     /** How many games the library holds (0 until known). */
     static int libraryTotal() {
-        if (libraryTotal > 0) return libraryTotal;
+        int total = kept.libraryTotal;
+        if (total > 0) return total;
         LibraryActivity.Data d = LibraryActivity.lastData();
         int n = 0;
         if (d != null) for (LibraryActivity.Console c : d.byCount) n += c.count;
@@ -155,7 +167,7 @@ final class SearchFilters {
         StringBuilder q = new StringBuilder();
         if (players > 0) {
             List<String> vals = new ArrayList<>();
-            for (String v : playerCounts) {
+            for (String v : kept.playerCounts) {
                 boolean one = v.trim().equals("1");
                 if (players == 1 ? one : !one) vals.add(v);
             }
@@ -259,7 +271,8 @@ final class SearchFilters {
     /** Genre or Region: a list of RomM's values (Any first). Back returns to Filters. */
     private void pick(final Activity a, final int row, final Changed changed) {
         final boolean isGenre = row == 3;
-        final List<String> vals = isGenre ? genres : regions;
+        final Kept k = kept;
+        final List<String> vals = isGenre ? k.genres : k.regions;
         if (vals.isEmpty()) {
             // not read yet (or the server has none): ask, then come back here
             Toasts.show(a, isGenre ? "Getting the genres from your server…" : "Getting the regions from your server…");
@@ -268,7 +281,8 @@ final class SearchFilters {
                 loadValues(Library.base(s));
                 a.runOnUiThread(() -> {
                     if (!Ui.alive(a)) return;
-                    if ((isGenre ? genres : regions).isEmpty()) {
+                    final Kept now = kept; // (read again: loadValues may have filled it)
+                    if ((isGenre ? now.genres : now.regions).isEmpty()) {
                         Toasts.show(a, "Your server has no " + (isGenre ? "genres" : "regions") + " to filter by", Toasts.WARN);
                         show(a, row, true, changed);
                     } else pick(a, row, changed);

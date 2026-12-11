@@ -300,16 +300,7 @@ SaveArchives.BLANK | kept: keyed by server address and the save's content
 SaveArchives.CARDS | kept: keyed by server address and save id
 SavePictureUpload.CLAIMS | kept: by game id on purpose (its comment): two servers' same id within a minute would only cost a picture
 SavePictureUpload.listeners | kept: listeners of the screens up now
-SearchFilters.PLATFORM_IDS | forgotten: SearchFilters.forget
-SearchFilters.genres | forgotten: SearchFilters.forget
-SearchFilters.libraryTotal | forgotten: SearchFilters.forget
-SearchFilters.platformsAt | forgotten: SearchFilters.forget
-SearchFilters.platformsBase | forgotten: SearchFilters.forget
-SearchFilters.playerCounts | forgotten: SearchFilters.forget
-SearchFilters.regions | forgotten: SearchFilters.forget
-SearchFilters.valuesAt | forgotten: SearchFilters.forget
-SearchFilters.valuesBase | forgotten: SearchFilters.forget
-SearchFilters.valuesLoaded | forgotten: SearchFilters.forget
+SearchFilters.kept | forgotten: SearchFilters.forget
 ServerCheck.doneAt | kept: the screen that asked last
 ServerCheck.doneRun | kept: the screen that asked last
 ServerCheck.last | forgotten: ServerCheck.forget
