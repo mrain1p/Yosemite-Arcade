@@ -494,8 +494,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
   whole Switch picture) that is the seat's absolute mouse (`touchScreen()`, `desk()`, `StreamInput.pointerAt`); a
   finger on the face's own controls stays the face's (`StreamTouchPad.onFace`, the face's `keep`). Touch is off until
   the bar's button turns it on, per console. With the picture on the phone the face leaves out its touch pad and
-  Touch key (`TouchFace.screenPad`; touchpad.html `leaveOutScreenPad`) and an upright face ends under its last
-  control (`TouchFace.faceHeight(.., noPad)`): the picture is what is touched. A trackpad
+  Touch key (`TouchFace.screenPad`; touchpad.html `leaveOutScreenPad`), what sat under the pad on its side moves up
+  into its place (`TouchFace.risesBy`: the 3DS's Select and Start), and an upright face ends under its last control
+  (`TouchFace.faceHeight(.., noPad)`): the picture is what is touched. Upright, a DS / 3DS shows both screens wherever
+  they fit at least 3/4 as wide as the upper one alone (`GameLayout.bothFit`), Touch on or off; else the upper screen
+  alone sits on the controller, so no strip of the lower one shows. The controller is sized for the upper screen
+  either way (`StreamActivity.padShape`): the hand button never moves anything. A trackpad
   (the 3DS and Switch faces on a phone beside a TV) moves a pointer the app keeps inside that
   touch screen and sends as absolute points (`StreamInput.setTouchZone`, `StreamActivity.touchZone`); the seat draws
   no pointer, so `SeatPointer` draws a ring there over the picture for a few seconds (host only: a guest's mouse moves

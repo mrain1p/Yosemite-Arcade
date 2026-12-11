@@ -49,7 +49,7 @@ final class GameLayout {
         /**
          * The game's part of the stream's picture {x0, y0, x1, y1 (0..1), its shape, the game's own shape}
          * (StreamActivity.gamePart) with something under the picture, and with nothing under it (a DS's lower screen is
-         * cut off only while the controller sits there and Touch is off).
+         * cut off only while the controller sits there, Touch is off and the upper screen alone fills the room: bothFit).
          */
         float[] partUnder = {0, 0, 1, 1, 16 / 9f, 16 / 9f}, partAlone = {0, 0, 1, 1, 16 / 9f, 16 / 9f};
         /** A DS / 3DS's lower screen, or the whole Switch picture, inside the game {left, top, right, bottom} (StreamTouchPad.touchScreen), or null. */
@@ -126,9 +126,11 @@ final class GameLayout {
         // the room the picture leaves under it: the controller's when shown, also while the menu is open over where it
         // was; none when hidden, menu or not. The picture never moves for the menu
         p.under = !stack ? 0 : !in.pad ? padH : under(in.menu, in.shown, room, padH);
-        float[] part = p.under > 0 ? in.partUnder : in.partAlone;
+        float[] part = p.under > 0 && !(stack && bothFit(w, h, in.top, p.under, in.partUnder[4], in.partAlone[4])) ? in.partUnder : in.partAlone;
         float shape = part[4];
         float[] at = stack ? place(w, h, in.top, p.under, shape) : middle(w, h, shape);
+        // the upper screen alone with room under it: it sits on the controller, so no strip of the lower one shows
+        if (stack && part == in.partUnder && in.partUnder[3] < in.partAlone[3] - 1e-4f) at[1] = Math.max(at[1], h - p.under - at[3]);
         // others' cameras, stacked: the picture first (a strip is the one thing that moves it; never what lies at the
         // bottom now), then the chat's sheet from its foot, then the tiles around both
         CameraPlace.Plan pic = null;
@@ -260,6 +262,22 @@ final class GameLayout {
         if (ph > room) { ph = room; pw = ph * shape; }
         return new float[]{(w - pw) / 2, top, pw, ph};
     }
+
+    /**
+     * Stacked: a DS or 3DS's upper screen alone (of shape upper), as wide as the w x h px screen, leaves room under it
+     * above the controller (padH px; top: the camera cut-out), and both screens (of shape both) fit there at least
+     * BOTH_LEAST as wide: then both show, rather than the top of the lower screen cut off by the controller (P24,
+     * 2026-12-10). Otherwise the upper screen shows alone, sitting on the controller (plan): nothing of the lower one
+     * is left to see. A 20:9 phone shows both at about 96 % of the width, an 18:9 one at 78 %; a 16:9 one the upper alone.
+     */
+    static boolean bothFit(int w, int h, int top, int padH, float upper, float both) {
+        float room = h - top - padH;
+        if (upper <= 0 || both <= 0 || both >= upper || w / upper >= room - 1) return false;
+        return Math.min(w, room * both) >= BOTH_LEAST * w;
+    }
+
+    /** Both screens of a DS / 3DS show upright only this wide at least, against the upper screen alone (bothFit). */
+    static final float BOTH_LEAST = 0.75f;
 
     /**
      * Stacked: the px the picture leaves under it (place's padH). menu: a game menu is open (over where the controller

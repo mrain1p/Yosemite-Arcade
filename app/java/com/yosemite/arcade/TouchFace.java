@@ -364,13 +364,23 @@ final class TouchFace {
             h = m.optInt("h", h);
             if (!noPad) return h;
             org.json.JSONArray cs = m.optJSONArray("controls");
-            java.util.List<Integer> kept = new java.util.ArrayList<>();
+            java.util.List<double[]> pads = new java.util.ArrayList<>(); // {side, top, bottom} of each pad left out
             boolean any = false;
             for (int i = 0; cs != null && i < cs.length(); i++) {
                 JSONObject k = cs.getJSONObject(i);
-                if (screenPad(k.optString("t"), k.optString("idx"))) { any = true; continue; }
+                if (!screenPad(k.optString("t"), k.optString("idx"))) continue;
+                any = true;
+                double y = k.optDouble("y"), ph = k.optDouble("h", 0);
+                if ("trackpad".equals(k.optString("t"))) pads.add(new double[]{k.optString("side").hashCode(), y - ph / 2, y + ph / 2});
+            }
+            java.util.List<Integer> kept = new java.util.ArrayList<>();
+            for (int i = 0; any && i < cs.length(); i++) {
+                JSONObject k = cs.getJSONObject(i);
+                if (screenPad(k.optString("t"), k.optString("idx"))) continue;
                 double size = k.has("s") ? k.optDouble("s") : k.has("B") ? k.optDouble("B") : k.has("d") ? k.optDouble("d") : k.optDouble("h", 0);
-                kept.add((int) Math.ceil(k.optDouble("y") + size / 2));
+                double y = k.optDouble("y"), up = 0;
+                for (double[] g : pads) up += risesBy(k.optString("side").hashCode() == g[0], y - size / 2, g[1], g[2]);
+                kept.add((int) Math.ceil(y - up + size / 2));
             }
             if (any) h = withoutScreenPad(h, kept);
         } catch (Exception ignored) { }
@@ -380,6 +390,15 @@ final class TouchFace {
     /** A face's control that is there for touching a console's touch screen from a phone beside a TV: its pad, its Touch key. */
     static boolean screenPad(String type, String idx) {
         return ("trackpad".equals(type) && "pointer".equals(idx)) || ("key".equals(type) && idx != null && idx.startsWith("mouse:"));
+    }
+
+    /**
+     * How far up a control moves when a touch pad (from padTop to padBottom, design px) is left out: by the pad's
+     * height when it sits wholly below the pad on the pad's side (the 3DS's Select and Start under its pad), else not
+     * at all. touchpad.html leaveOutScreenPad moves the drawing the same way.
+     */
+    static double risesBy(boolean sameSide, double top, double padTop, double padBottom) {
+        return sameSide && top >= padBottom ? padBottom - padTop : 0;
     }
 
     /** Below the last control the Switch face kept 43 design px before it had a touch row (398 tall, controls ending at 355). */

@@ -4009,8 +4009,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         return new float[]{x0, y0, x1, y1, (x1 - x0) * f / (y1 - y0), c};
     }
 
-    /** The picture's shape (its width over its height) with the controller under it: what the controller is sized for. */
-    float padShape() { return shown(true)[4]; }
+    /**
+     * The picture's shape (its width over its height) with the controller under it: what the controller is sized for.
+     * A DS / 3DS's upper screen whether Touch is on or not, so the hand button never resizes the controller (where
+     * both screens fit, both show either way: GameLayout.bothFit).
+     */
+    float padShape() { return gamePart(true)[4]; }
 
     /**
      * Phone or tablet: how far down the camera cut-out reaches at the top of the screen, in px (0 without one, before

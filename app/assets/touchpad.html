@@ -337,6 +337,24 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
     // the pad's "Touch screen" words are drawn apart from it, at its place (an aria-hidden span)
     if (gone.some(function (c) { return c.t === 'trackpad'; }))
       Array.prototype.forEach.call(f.el.querySelectorAll('span[aria-hidden]'), function (e) { if (/^touch screen$/i.test(e.textContent.trim())) e.remove(); });
+    // what sat wholly below a pad on its side moves up into its place (the 3DS's Select and Start; TouchFace.risesBy)
+    gone.filter(function (g) { return g.t === 'trackpad'; }).forEach(function (g) {
+      var top = g.y0 - g.h / 2, bottom = g.y0 + g.h / 2;
+      f.controls.forEach(function (c) {
+        var size = c.s || c.B || c.d || c.h || 0;
+        if (c.side !== g.side || c.y0 - size / 2 < bottom) return;
+        c.y0 -= bottom - top; c.y = c.y0;
+        var el = f.el.querySelector('[data-c="' + c.n + '"]'), at = el && el.parentNode;
+        if (at && at !== f.el && at.style.top) at.style.top = (parseFloat(at.style.top) - (bottom - top)) + 'px';
+      });
+    });
+    // and the wells drawn round what was left out go with it
+    if (f.ink) f.ink = f.ink.filter(function (k) {
+      return !gone.some(function (g) {
+        var w = g.w || 40, h = g.h || 40;
+        return k[1] >= g.x0 - w / 2 - 12 && k[3] <= g.x0 + w / 2 + 12 && k[2] >= g.y0 - h / 2 - 12 && k[4] <= g.y0 + h / 2 + 12;
+      });
+    });
     if (opts.tall && opts.h > 0) f.h = opts.h;
   }
 
