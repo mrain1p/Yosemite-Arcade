@@ -126,11 +126,16 @@
   #bar button.plain { background: transparent; color: var(--muted); }
   #bar button.open { background: rgba(255,255,255,.22); }
   /* narrow bar (phone held upright on the https copy: Mic + camera too): icons only, tighter gaps */
-  #bar #chatBtn .ci, #bar #tvMenuBtn .ci { display: none; }
+  #bar #chatBtn .ci, #bar #tvMenuBtn .ci, #bar #touchBtn .ci { display: none; }
   #bar.narrow { gap: 6px; }
-  #bar.narrow #micBtn .lbl, #bar.narrow #chatBtn .lbl, #bar.narrow #tvMenuBtn .lbl { display: none; }
-  #bar.narrow #micBtn, #bar.narrow #chatBtn, #bar.narrow #tvMenuBtn { padding: 0 8px; min-width: 30px; justify-content: center; }
-  #bar.narrow #chatBtn .ci, #bar.narrow #tvMenuBtn .ci { display: inline-flex; }
+  #bar.narrow #micBtn .lbl, #bar.narrow #chatBtn .lbl, #bar.narrow #tvMenuBtn .lbl, #bar.narrow #touchBtn .lbl { display: none; }
+  #bar.narrow #micBtn, #bar.narrow #chatBtn, #bar.narrow #tvMenuBtn, #bar.narrow #touchBtn { padding: 0 8px; min-width: 30px; justify-content: center; }
+  #bar.narrow #chatBtn .ci, #bar.narrow #tvMenuBtn .ci, #bar.narrow #touchBtn .ci { display: inline-flex; }
+  /* Touch on: the controller area is one touch surface (a ring on the TV, a tap touches) */
+  #stage .touchface { position: absolute; left: 8px; top: 52px; right: 8px; bottom: 8px; border-radius: 22px; background: rgba(255,255,255,.05);
+    box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.14); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    color: rgba(255,255,255,.72); font-size: 17px; line-height: 1.45; text-align: center; }
+  #stage .touchface b { font-size: 22px; color: #fff; }
   #bar .badge { min-width: 18px; height: 18px; border-radius: 9px; background: var(--live); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
   .panel { position: absolute; right: 10px; top: 52px; background: rgba(24,21,29,.97); box-shadow: inset 0 0 0 1px var(--key), 0 14px 36px rgba(0,0,0,.55); border-radius: 18px; padding: 10px; display: none; flex-direction: column; gap: 6px; }
   .panel.on { display: flex; }
@@ -239,6 +244,7 @@
     <span class="sp"></span>
     <button id="micBtn" hidden></button>
     <button id="camBtn" class="icon" hidden aria-label="Camera"></button>
+    <button id="touchBtn" hidden aria-label="Touch"><span class="ci" data-i="touch:15"></span><span class="lbl">Touch</span></button>
     <button id="tvMenuBtn" hidden aria-label="Game menu"><span class="ci" data-i="menu:15"></span><span class="lbl">Menu</span></button>
     <button id="chatBtn" aria-label="Chat"><span class="ci" data-i="text:15"></span><span class="lbl">Chat</span><span class="badge" id="unread" hidden></span></button>
     <button id="gear" class="icon" aria-label="Controller settings"><span data-i="pad:18"></span></button>
@@ -303,7 +309,8 @@
     share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
     text: '<path d="M4 5h16v11H9l-5 4z"/>',
-    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>'
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    touch: '<path d="M9 13V5.5a1.5 1.5 0 0 1 3 0V11l5.2 1a2.5 2.5 0 0 1 2 2.8l-.6 4A2.5 2.5 0 0 1 16.1 21H11a3 3 0 0 1-2.3-1.1L5.4 16a1.6 1.6 0 0 1 2.3-2.2L9 15"/>'
   };
   function icon(n, size) {
     return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (n === 'pad' ? 1.9 : 2) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON[n] || '') + '</svg>';
@@ -726,6 +733,7 @@
     if (((b[1] << 8) | b[2]) !== +hp.tv) return; // another TV's menu
     var open = b[0] === 1, was = tvMenu();
     menuUntil = open ? Date.now() + 2500 : 0;
+    if (open && !was && touchOn) setTouch(false); // the buttons back: they work the menu
     if (open && !was) releaseAll(); // nothing stays held in the game under the menu
     showTvMenu(open);
   }
@@ -771,7 +779,38 @@
   // as a controller's Home asks for it. Shown while this phone plays on a TV (its page, or RomM's copy opened from a
   // TV's code); away from a TV the controller button (gear) is the only menu.
   function tvMenuShown() { return (!!out && !direct) || byTv; }
-  function tvMenuBar() { $('tvMenuBtn').hidden = !tvMenuShown(); }
+  function tvMenuBar() { $('tvMenuBtn').hidden = !tvMenuShown(); touchBar(); }
+  // Touch (a console with a touch screen, playing on a TV: its page, or RomM's copy opened from its code): the
+  // controller area becomes one touch surface. A drag moves a ring on the TV, a tap touches there, still for a moment
+  // and then a drag draws. The TV does the touching with its own mouse (StreamParty: its page's 'm,' / 'mb,', or room
+  // frame 0x56 here), so it reaches the game from the game's host TV only. Off at first; off again for another game.
+  var TOUCH_SLUGS = ['nds', 'nintendo-ds-lite', 'nintendo-dsi', 'nintendo-dsi-xl', '3ds', 'new-nintendo-3ds', 'switch', 'psvita'];
+  var touchOn = false, touchSlug = '';
+  function touchShown() { return tvMenuShown() && TOUCH_SLUGS.indexOf(info.slug || '') >= 0; }
+  function touchBar() {
+    if (touchOn && (!touchShown() || touchSlug !== (info.slug || ''))) { releaseAll(); touchOn = false; if (pad && pad.touchFace) build(info.slug || ''); }
+    $('touchBtn').hidden = !touchShown();
+    $('touchBtn').classList.toggle('on', touchOn);
+  }
+  function setTouch(on) {
+    releaseAll(); // (a touch held is let go first, the way it went out)
+    touchOn = !!on && touchShown(); touchSlug = info.slug || '';
+    touchBar();
+    build(info.slug || '');
+  }
+  $('touchBtn').onclick = function () { setTouch(!touchOn); };
+  function touchFace() {
+    return { name: 'Touch', touchFace: true, shell: pad && pad.shell || '#18151d', ink: [],
+      controls: [{ n: 0, t: 'trackpad', idx: 'pointer', hold: true, side: 'c', x: 422, y: 221, w: 828, h: 338 }] };
+  }
+  function touchToTv(dx, dy, mask) {
+    var k = byTv ? +hp.tv : 0;
+    if (!k || !D.room || D.room.readyState !== 1) return;
+    var f = new Uint8Array(16);
+    f[8] = 0x56; f[9] = mask & 1; f[10] = (k >> 8) & 0xFF; f[11] = k & 0xFF;
+    f[12] = (dx >> 8) & 0xFF; f[13] = dx & 0xFF; f[14] = (dy >> 8) & 0xFF; f[15] = dy & 0xFF;
+    D.room.send(f.buffer);
+  }
   $('tvMenuBtn').onclick = function () {
     releaseAll();
     if (out && !direct) { out.button(16, 1); setTimeout(function () { if (out) out.button(16, 0); }, 90); }
@@ -812,8 +851,14 @@
         if (v) { if (haveKeys()) { keysDown[s] = 1; selSend('kd,' + s); } }
         else if (keysDown[s]) { delete keysDown[s]; selSend('ku,' + s); }
       },
-      mouse: function (dx, dy) { if (haveKeys()) selSend('m2,' + dx + ',' + dy + ',' + (D.mask || 0) + ',0'); },
-      mouseMask: function (m) { D.mask = m; if (haveKeys()) selSend('m2,0,0,' + m + ',' + (m & 24 ? 1 : 0)); },
+      mouse: function (dx, dy) {
+        if (touchOn) return touchToTv(dx, dy, D.touchMask || 0); // Touch: the TV moves its ring and touches
+        if (haveKeys()) selSend('m2,' + dx + ',' + dy + ',' + (D.mask || 0) + ',0');
+      },
+      mouseMask: function (m) {
+        if (touchOn) { D.touchMask = m; return touchToTv(0, 0, m); }
+        D.mask = m; if (haveKeys()) selSend('m2,0,0,' + m + ',' + (m & 24 ? 1 : 0));
+      },
       chat: function (t) { D.sentChat.push(t); if (D.sentChat.length > 8) D.sentChat.shift(); roomSend({ action: 'send_chat_message', message: t }); addMsg('You', t); },
       close: function () { }
     };
@@ -1137,7 +1182,7 @@
   }
   // "· GameCube": the console's pad name when its own pad is showing, else the console's name
   function barConsole() {
-    var c = pad && pad.fam !== 'Default' ? pad.name : (info.console || (pad && pad.native !== 'Default' ? pad.native : ''));
+    var c = pad && pad.fam !== 'Default' && !pad.touchFace ? pad.name : (info.console || (pad && pad.native !== 'Default' ? pad.native : ''));
     $('con').textContent = c ? '· ' + c : '';
   }
   function openPad() {
@@ -1253,6 +1298,13 @@
   function releaseAll() { if (touch) touch.releaseAll(); }
 
   function build(slug) {
+    if (touchOn) {
+      releaseAll();
+      pad = touch.load('<div class="touchface"><b>Touch</b><span>Drag to move the ring on the ' + DEV + '. Tap to touch.<br>Hold still a moment, then drag, to draw.</span></div>', touchFace());
+      pad.fam = 'Touch'; pad.native = 'Touch';
+      barConsole(); layout(); markIdle();
+      return;
+    }
     var idx = padIndex ? Promise.resolve(padIndex) : getJSON('pad_index.json').catch(function () { return {}; }).then(function (j) { return (padIndex = j); });
     idx.then(function (map) {
       var fam = prefs.look === 'default' ? 'Default' : (map[slug] || 'Default');
@@ -1270,12 +1322,18 @@
     }).catch(function () { toast("Couldn't load the controller"); });
   }
 
+  // the touch surface: the screen's whole height and width (its design width grows; its one control with it)
+  function touchPlace(W, H) {
+    var s = H / 390, extra = Math.max(0, W / s - 844), c = pad.controls[0];
+    c.w0 = c.w = 828 + extra;
+    return { s: s, ox: 0, sh: { l: 0, c: extra / 2, r: 0 }, extra: extra };
+  }
   function layout() {
     var W = window.innerWidth, H = window.innerHeight;
     // the face at a phone's size at most (PadTouch.SIDE_MAX: thumb-sized on a tablet too), always at the bottom, its
     // spare width between the hands; the player's Spread brings each hand a thumb's reach in from the edge (place)
     var s0 = PadTouch.sideScale(H, 390, prefs.size), st = $('stage');
-    var p = pad ? PadTouch.place(pad, W, { w: 844, h: 390, scale: s0, spread: prefs.spread }) : { s: Math.min(s0, W / 844), ox: 0, sh: { l: 0, c: 0, r: 0 }, extra: 0 };
+    var p = pad && pad.touchFace ? touchPlace(W, H) : pad ? PadTouch.place(pad, W, { w: 844, h: 390, scale: s0, spread: prefs.spread }) : { s: Math.min(s0, W / 844), ox: 0, sh: { l: 0, c: 0, r: 0 }, extra: 0 };
     scale = p.s; offX = p.ox; offY = Math.max(0, H - 390 * scale);
     if (!pad) offX = (W - 844 * scale) / 2;
     stageW = 844 + (p.extra || 0);

@@ -586,7 +586,8 @@ final class StreamTouchPad implements TouchFace.Sink {
      * The console's touch screen inside the game's own picture {left, top, right, bottom} (0..1), as the seats lay it
      * out (docs/stream-protocol.md): the DS's lower half; the 3DS's centred 320 of the 400 wide lower half; the whole
      * Switch picture (Eden takes a click on its window as a touch, but only a game it runs handheld listens: the seats
-     * run handheld only the games that need touch, skill arcade-server). Null for any other console.
+     * run handheld only the games that need touch, skill arcade-server); the Vita's whole front screen (Vita3K takes a
+     * click on its window as a touch: a tap on BonkBots' menu started the game, 2026-12-11). Null for any other console.
      */
     static float[] touchScreen(String slug) {
         if (slug == null) return null;
@@ -595,7 +596,7 @@ final class StreamTouchPad implements TouchFace.Sink {
                 return new float[]{0f, .5f, 1f, 1f};
             case "3ds": case "new-nintendo-3ds":
                 return new float[]{.1f, .5f, .9f, 1f};
-            case "switch":
+            case "switch": case "psvita":
                 return new float[]{0f, 0f, 1f, 1f};
             default: return null;
         }

@@ -365,7 +365,7 @@ final class PadSeat implements PadConn {
                 if (w >= 0) main.post(() -> l.tvMenu(w == 1));
                 return;
             }
-            if (type == StreamParty.FRAME_PAD || type == StreamParty.FRAME_HOME) return; // other phones' presses for a TV
+            if (type == StreamParty.FRAME_PAD || type == StreamParty.FRAME_HOME || type == StreamParty.FRAME_TOUCH) return; // other phones' presses for a TV
             l.mediaFrame(data, len);
         }
         @Override public void keyframeWanted() { l.keyframeWanted(); }

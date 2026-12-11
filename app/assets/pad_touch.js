@@ -8,6 +8,8 @@
 // 9 start, 10/11 stick clicks, 12-15 d-pad, 16 home (the app's game menu, never the game's), 17 extra; axes 0/1 left,
 // 2/3 right.
 //
+// A trackpad control with hold (the phone page's Touch): a finger kept still for 350 ms holds the left button until it
+// lifts, so a drag after it draws; a tap that never moved clicks whatever its length.
 // opts: surface (the element that takes the pointers), stage (the element the face is drawn into),
 // out() -> {button(i, v), axis(i, v), key(name, v), mouse(dx, dy), mouseMask(m)} or null, buzz(ms),
 // skip(target) -> true for a pointer that is not the face's (a bar or menu over it).
@@ -143,6 +145,9 @@
       if (c.t === 'stick') { if (c.digital) { st.ox = c.x; st.oy = c.y; } stickMove(st, p); buzz(8); }
       else if (c.t === 'dpad') dpadSet(st, c, dirsOf(p.x - c.x, p.y - c.y, c.s * 0.11));
       else if (c.t !== 'trackpad') press(c, 1);
+      else if (c.hold) st.holdT = setTimeout(function () {   // still for a moment: the touch is held while the finger drags
+        if (pointers[e.pointerId] === st && st.moved < 8) { st.held = true; mouseBtn(1, 1); buzz(20); }
+      }, 350);
     }
     function onMove(e) {
       var st = pointers[e.pointerId]; if (!st) return;
@@ -166,7 +171,11 @@
       var c = st.c, quick = taps && Date.now() - st.t < 220;
       if (c.t === 'stick') { stickRelease(st); if (c.click != null && quick && st.moved < 8) tap(c.click); }
       else if (c.t === 'dpad') dpadSet(st, c, []);
-      else if (c.t === 'trackpad') { if (quick && st.moved < 6) { mouseBtn(1, 1); setTimeout(function () { mouseBtn(1, 0); }, 60); } }
+      else if (c.t === 'trackpad') {
+        clearTimeout(st.holdT);
+        if (st.held) mouseBtn(1, 0);
+        else if ((quick || c.hold && taps) && st.moved < 6) { mouseBtn(1, 1); setTimeout(function () { mouseBtn(1, 0); }, 60); }
+      }
       else press(c, 0);
     }
     function onUp(e) { end(e.pointerId, true); }

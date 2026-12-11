@@ -5,6 +5,10 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+**Touch from the phone beside the TV.** Playing a DS, 3DS, Switch or Vita game with a phone as the controller, the bar has a Touch button. Turn it on and the whole controller area becomes a touch surface: drag to move a ring on the TV, tap to touch the game, or hold still a moment and then drag to draw. Tap Touch again for the buttons. It works from the TV that started the game.
+
+**Vita touch screen.** Vita games take touch now: on the phone's own game screen too, as DS, 3DS and Switch games already do.
+
 **Favourites after a switch.** Right after switching servers or signing in as someone else, the hearts on covers no longer show the last person's favourites while a list from before is still on its way.
 
 ## 0.27.82 (2026-12-11)
