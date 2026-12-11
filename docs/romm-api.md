@@ -151,6 +151,10 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   A bare save sits in a channel (`channel_id` set); `POST /api/saves/delete` refuses the whole batch with 409 when a
   channel or branch snapshot holds one of them (none held Zelda's on 2026-12-07). The game page lists bare saves beside
   archives (one tile per `content_hash`), and so does the start screen's in-game save card.
+- Deleting a save state: `POST /api/states/delete` with `{"states":[id]}` (200 and the ids; seen 2026-12-11). A
+  state RomM's in-browser player made sits in a channel (`channel_id` set) and answers 409 "belongs to a sync
+  channel and can't be changed directly"; `DELETE /api/channels/{id}` removes the line but leaves its newest states
+  as loose ones (no `channel_id`), which then delete as usual. The app deletes stream states only (`SaveStates`).
 - A save's picture (read from RomM 5.5.0-beta.3's code and `/openapi.json`, 2026-12-07). A save or state shows the
   screenshot of the same rom and user whose `file_name` or `file_name_no_ext` equals its own `file_name` or
   `file_name_no_ext` (`db_screenshot_handler.get_screenshot`; the exact stem first, then the newest). `file_name_no_ext`

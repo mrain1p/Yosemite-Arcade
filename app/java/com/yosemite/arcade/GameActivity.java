@@ -478,7 +478,10 @@ public class GameActivity extends TvActivity {
         v.setOnLongClickListener(x -> { openMore(); return true; });
     }
 
-    void openMore() {
+    void openMore() { openMore(null); }
+
+    /** held: the save state whose tile was held (null from anything else); its Delete comes first. */
+    void openMore(final JSONObject held) {
         if (rom == null || !alive()) return;
         final List<String> labels = new ArrayList<>();
         final List<Icons.Icon> icons = new ArrayList<>();
@@ -486,6 +489,10 @@ public class GameActivity extends TvActivity {
         final List<Runnable> runs = new ArrayList<>();
         boolean st = streamed(), tv = onTv();
         final Library.Game asGame = Library.Game.from(rom);
+        if (held != null) {
+            labels.add("Delete this save state"); icons.add(Icons.I.CLOSE); notes.add(GameFacts.friendly(GameData.when(held), true));
+            runs.add(() -> saveRows.deleteState(held));
+        }
         if (Party.canStartNow(asGame)) {
             labels.add("Start for the party now"); icons.add(Icons.I.PEOPLE); notes.add(Party.startNote());
             runs.add(() -> Party.startNow(this, asGame));
@@ -533,6 +540,7 @@ public class GameActivity extends TvActivity {
                 .setItems(labels.toArray(new String[0]), icons.toArray(new Icons.Icon[0]), (d, w) -> runs.get(w).run())
                 .setItemNotes(notes.toArray(new String[0]));
         if (!hidden) b.setDangerItem(labels.indexOf("Hide this game"));
+        b.setDangerItem(labels.indexOf("Delete this save state"));
         b.show();
     }
 

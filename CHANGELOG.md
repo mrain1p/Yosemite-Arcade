@@ -13,6 +13,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Favourites after a switch.** Right after switching servers or signing in as someone else, the hearts on covers no longer show the last person's favourites while a list from before is still on its way.
 
+**Delete a save state.** On a game's page, hold OK on a save state (or press and hold it on a phone) and pick Delete this save state. It asks first, then removes that one from RomM for good.
+
 ## 0.27.82 (2026-12-11)
 
 **A late answer from the last server stays there.** Right after switching servers, or signing in as someone else, an answer still on its way from before could land with the new person: player counts, your name in Play together, who is playing, a game's details. Those answers are now dropped.

@@ -39,12 +39,39 @@ final class GameSaves {
             if (i == 0) a.tag(box, "Newest");
             a.ui.clickable(box, () -> Library.playStream(a, a.store, a.romId, id));
             Hands.guard(box, "a save state", () -> id); // (a newer one may take this tile's place)
-            a.holdForMore(box);
+            box.setOnLongClickListener(x -> { a.openMore(st); return true; }); // the menu, with this one's Delete
             a.name(box, "state" + id);
             LinearLayout col = a.tile(box, GameFacts.friendly(GameData.when(st), true), slotName(st), 326, false);
             a.add(items, col, 24);
         }
         a.page.addView(sec);
+    }
+
+    /** "Delete this save state" (hold OK on its tile): asked first, then gone from RomM; the page is read again. */
+    void deleteState(final JSONObject st) {
+        final int id = st.optInt("id");
+        Dlg.confirm(a, "Delete this save state?", "Saved: " + GameFacts.friendly(GameData.when(st), true)
+                        + ". It goes from RomM for good, on every device. Your other save states and your in-game saves stay.",
+                "Cancel", "Delete", true, () -> {
+                    final String b = a.base;
+                    final int rom = a.romId;
+                    Work.NET.execute(() -> {
+                        final int done = SaveStates.delete(b, id);
+                        DebugLog.add(a, DebugLog.EVENT, "Game page: delete save state " + id + " of " + rom + ": " + SaveStates.word(done));
+                        if (done == SaveStates.GONE) LibraryFeed.changed(rom); // (a list's Resume may be Play now)
+                        a.runOnUiThread(() -> {
+                            if (!Ui.alive(a)) return;
+                            if (done == SaveStates.GONE) Toasts.show(a, "Save state deleted", Toasts.OK);
+                            else if (done == SaveStates.SIGN_IN) Dlg.confirm(a, "Sign in again to delete it", "RomM didn't let your sign-in here "
+                                    + "delete a save state. Sign in again, then try again.", "Not now", "Sign in again", false,
+                                    () -> Party.askFirst(a, "Signing in again", "sign in", () -> a.startActivity(
+                                            new Intent(a, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Not now"))));
+                            else if (done == SaveStates.HELD) Toasts.show(a, "RomM keeps this one for its own player. It can be deleted on RomM's website.", Toasts.INFO, 5000);
+                            else Toasts.show(a, "Couldn't delete it just now. Nothing was removed.");
+                            if (a.romId == rom) a.load(false);
+                        });
+                    });
+                });
     }
 
     // ---- in-game saves ------------------------------------------------------------------------------
