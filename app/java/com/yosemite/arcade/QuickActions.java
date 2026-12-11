@@ -21,15 +21,24 @@ final class QuickActions {
     /** changed (may be null): run on the main thread after a favorite or collection change, to refresh a list. */
     // Your collections as RomM last gave them: the menu opens at once from these, and they're asked for again
     // behind it (and after every change), so "Add to" / "Remove from" is right the next time too.
-    private static volatile JSONArray known;
-    private static volatile String knownFor;
+    // All in one object (rule 12): forget() replaces it, so a field added here is forgotten with the rest. An answer
+    // goes into the object there was when it was asked for: after a switch it lands in the last one's.
+    private static final class Kept {
+        volatile JSONArray known;
+        volatile String knownFor;
+    }
+
+    private static volatile Kept kept = new Kept();
     private static boolean opening;
 
     /** Someone else is signed in now: their favorites and collections are asked for anew. */
-    static void forget() { known = null; knownFor = null; Favorites.forget(); }
+    static void forget() { kept = new Kept(); Favorites.forget(); }
 
-    /** A favorite changed elsewhere: the collections are asked for again the next time the menu opens. */
-    static void stale() { known = null; knownFor = null; }
+    /**
+     * A favorite changed elsewhere: the collections are asked for again the next time the menu opens. (Cleared in the
+     * object there is, not replaced: an answer on its way still lands, as before; this is no switch.)
+     */
+    static void stale() { final Kept k = kept; k.known = null; k.knownFor = null; }
 
     static void show(final Activity a, final Store store, final Library.Game g, final Runnable changed) {
         show(a, store, g, changed, null);
@@ -43,7 +52,8 @@ final class QuickActions {
         if (g == null || !Ui.alive(a) || opening) return;
         final Store.Server s = store.active();
         final String key = s == null ? "" : s.id;
-        final JSONArray have = key.equals(knownFor) ? known : null;
+        final Kept k = kept; // (the answer below goes here: after a switch, into the last one's)
+        final JSONArray have = key.equals(k.knownFor) ? k.known : null;
         if (have != null) open(a, store, s, g, changed, hearts, have, Favorites.now());
         else opening = true; // the first time: one quick question to RomM, then the menu
         final long asked = android.os.SystemClock.uptimeMillis();
@@ -51,7 +61,7 @@ final class QuickActions {
             final String b = s == null ? null : Library.base(s);
             final Object favs = Favorites.now(); // (the hearts learnt from this answer go where they were asked from)
             final JSONArray cols = b == null ? null : Library.array(b + "/api/collections");
-            if (cols != null) { known = cols; knownFor = key; }
+            if (cols != null) { k.known = cols; k.knownFor = key; }
             // (a slow answer opens nothing: the player has moved on, and Play would sit under their next OK; the next hold opens at once)
             if (have == null) a.runOnUiThread(() -> {
                 opening = false;
@@ -61,10 +71,11 @@ final class QuickActions {
     }
 
     private static void refresh(final Store.Server s) {
+        final Kept k = kept; // (the answer goes here: after a switch, into the last one's)
         Work.NET.execute(() -> {
             final String b = s == null ? null : Library.base(s);
             final JSONArray cols = b == null ? null : Library.array(b + "/api/collections");
-            if (cols != null) { known = cols; knownFor = s.id; }
+            if (cols != null) { k.known = cols; k.knownFor = s.id; }
         });
     }
 
