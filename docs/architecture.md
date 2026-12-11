@@ -57,7 +57,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
     else, server switch and reset all go through `Party.askFirst`, because they end or leave a running party.
     `Who.server(...)` makes a server the one in use and `Who.person(...)` marks another person (or nobody) on it;
     both forget what the app keeps in memory by game id, person or server (`Who.forgetKept`). A new cache keyed
-    that way is added to `forgetKept`. **Where a setting lives is in `Prefs`**; a new file, per-person setting or
+    that way is added to `forgetKept`. A class's fields that are forgotten together live as plain fields of one
+    private nested `Kept`, held in `private static volatile Kept kept`, and its `forget` replaces the object (`kept =
+    new Kept()`), so a field added there is forgotten without being named (`SearchFilters`, `PlayingWatch`,
+    `LibraryFeed`, `TogetherData`). A method that touches several takes `final Kept k = kept` once and a background
+    answer writes into the `k` it started with; a lock, an epoch (`gen`) and an object whose forget keeps work in flight
+    stay outside. **Where a setting lives is in `Prefs`**; a new file, per-person setting or
     per-server key is added there. In full: `docs/people.md`. Check: `EachSettingHasOneOwner`.
 13. **One look.** Colours, sizes and type come from `Look`; sizes are design pixels at 1920 wide, scaled
     (`Look.k`), and layout reads `Device.width` / `Device.height`, never the display's own size. Upright on a
