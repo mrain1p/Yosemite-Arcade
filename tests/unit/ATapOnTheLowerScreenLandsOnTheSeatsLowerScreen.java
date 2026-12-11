@@ -54,6 +54,7 @@ public class ATapOnTheLowerScreenLandsOnTheSeatsLowerScreen {
         T.yes(StreamTouchPad.touchScreen("nds") != null, "DS");
         T.yes(StreamTouchPad.touchScreen("3ds") != null, "3DS");
         T.yes(StreamTouchPad.touchScreen("switch") != null, "Switch (only the games the seats run handheld listen)");
+        T.yes(StreamTouchPad.touchScreen("psvita") != null, "Vita (Vita3K takes a click as a touch on the front screen)");
         T.eq(null, StreamTouchPad.touchScreen("nes"), "NES has none");
         T.eq(null, StreamTouchPad.touchScreen("wiiu"), "Wii U's GamePad screen is the seat's own layout, not this");
         T.eq(null, StreamTouchPad.touchScreen(null), "no console");

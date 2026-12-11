@@ -179,9 +179,10 @@ RomM never lets an account join its own session. Testing a join needs a second a
   `m,` / `m2,` / `kd,` go nowhere. The pointer's shape comes back as a `cursor` message for the client to
   draw; it is not part of the video. (Read from the seat's code, 2026-12-06; live taps 2026-12-10: `seatpad/pad.mjs`
   as host picked a menu item in a DS game and in a Switch game, docked and handheld.)
-  The app sends `m,` for two things only, as host: a finger on a DS / 3DS lower screen or a Switch picture on a phone,
+  The app sends `m,` for two things only, as host: a finger on a DS / 3DS lower screen or a Switch / Vita picture on a phone,
   with Touch on (`StreamTouchPad`, `StreamInput.pointerAt`), and a trackpad on a console with a touch screen, whose
-  pointer the app keeps inside that screen and draws itself (`StreamInput.setTouchZone`, `SeatPointer`; the seat's
+  pointer the app keeps inside that screen and draws itself (`StreamInput.setTouchZone`, `SeatPointer`; a phone's page
+  with Touch on is such a trackpad, the whole controller area; the seat's
   `cursor` message is still ignored). Other trackpads (DOS, ScummVM, computers) send `m2,`. The point is mapped to the stream's picture size (the seat's
   display; before the first frame the size SETTINGS asked for), and a tap is held at least 80 ms, as buttons are.
   Eden takes a click on its window as a touch (`touchscreen_enabled=true`, `mouse_enabled=false`), docked too; a
@@ -344,7 +345,7 @@ go through this table again then.
   member: there is no way to ask for none, and a member that leaves the room loses its slot (read from the seat's
   `room.py`, 2026-12-09). So a controller phone's room socket (`PadSeat`) takes in everyone's voices and cameras and
   drops them (one camera and one voice: about 7 KB/s, 2026-12-10).
-- Six frame types of our own ride the same relay (the server passes any type on; RomM's web player ignores
+- Seven frame types of our own ride the same relay (the server passes any type on; RomM's web player ignores
   them). `0x50` from a TV (host or guest: every TV in the game sends it), id all zero:
   `[flags][open][TV number hi][lo]`, open 1 while that TV's game menu is open, repeated every 0.7 s while it is, once per number the TV answers to (kept numbers too);
   a phone heeds only the one carrying the number from the QR it scanned. `0x51` from a phone on the https page:
@@ -376,6 +377,11 @@ go through this table again then.
   never by anything in the frame, and answers only an online `participant` who is not talk-only and already holds a
   seat. The grant itself is the room's own `assign_slot`. Older apps, the phone page and RomM's web player skip the
   type: a guest whose host never answers waits (three asks, then one a minute) and says so in its event log.
+  `0x56` (`FRAME_TOUCH`) from a phone on the https page opened from a TV's QR, with the bar's Touch on (a console with
+  a touch screen, `StreamTouchPad.touchScreen`): `[held][TV number hi][lo][dx hi][lo][dy hi][lo]`, dx / dy signed,
+  held 1 while touching. Only the TV whose number it carries, only for a phone that scanned it, and only as host,
+  moves its ring by dx / dy and touches with its own mouse (`StreamParty.roomTouch`: the seat hears only the host's
+  mouse, so a phone by a guest TV gets no touch). A phone on the TV's Wi-Fi page sends the same as `m,` / `mb,`.
 - A device never counts itself among the others: the host is the `controller` line; a guest knows its own line by
   the session context's `userPublicId` (one in by an invite link: the seat the link gave, when the context has none),
   `RoomLink.isMe`: not in the list of others, nor told it joined. The relay never sends a sender's frames back to it.

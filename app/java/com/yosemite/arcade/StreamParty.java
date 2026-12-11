@@ -121,7 +121,12 @@ final class StreamParty {
     // And seats for a guest's device with more players than seats (RoomLink.askSeat; only the host gives or takes them):
     //   FRAME_SEAT: [id 8][0x55][op][slot]: 1 a guest asks for one more, 2 a guest gives slot back; from the host,
     //     3 none for you: [id 8][0x55][3][0][that guest's media id, 8 bytes]
-    static final int FRAME_MENU = 0x50, FRAME_PAD = 0x51, FRAME_HOME = 0x52, FRAME_KEY = 0x53, FRAME_END = 0x54, FRAME_SEAT = 0x55;
+    // And touch from a phone beside its TV with Touch on (a console with a touch screen: StreamTouchPad.touchScreen):
+    //   FRAME_TOUCH: [id 8][0x56][buttons held, 1 = touching][that TV's number hi][lo][dx hi][lo][dy hi][lo] (signed):
+    //     that TV moves its ring and touches with its own mouse (StreamInput.mouse / mouseButtons), as for a phone on its
+    //     Wi-Fi page: only the host's mouse reaches the seat, so a phone by a guest TV has no touch
+    static final int FRAME_MENU = 0x50, FRAME_PAD = 0x51, FRAME_HOME = 0x52, FRAME_KEY = 0x53, FRAME_END = 0x54, FRAME_SEAT = 0x55,
+            FRAME_TOUCH = 0x56;
     private boolean menuSaid;
     private long menuSaidAt;
 
@@ -162,6 +167,27 @@ final class StreamParty {
         if (!rm.scannedHere(id)) return; // its room number is ours too (the host: and no three wrong ones)
         a.main.post(a::homePressed);
     }
+
+    private int roomTouchMask;
+
+    /**
+     * A phone that scanned this TV's code, Touch on: its finger moves this TV's ring over the touch screen and touches
+     * there (FRAME_TOUCH). Only on a console with one; a guest TV's mouse reaches nothing, so it is not sent.
+     */
+    private void roomTouch(RoomMedia rm, byte[] d) {
+        if (!RoomLink.isLocal(((d[10] & 0xFF) << 8) | (d[11] & 0xFF))) return;
+        String id = new String(d, 0, 8, java.nio.charset.StandardCharsets.US_ASCII);
+        if (!rm.scannedHere(id) || !touchConsole() || a.guest()) return;
+        StreamInput in = a.input;
+        if (in == null) return;
+        int dx = (short) (((d[12] & 0xFF) << 8) | (d[13] & 0xFF)), dy = (short) (((d[14] & 0xFF) << 8) | (d[15] & 0xFF));
+        if (dx != 0 || dy != 0) in.mouse(Math.max(-200, Math.min(200, dx)), Math.max(-200, Math.min(200, dy)));
+        int mask = d[9] & 1;
+        if (mask != roomTouchMask) { roomTouchMask = mask; in.mouseButtons(mask); }
+    }
+
+    /** True for a console with a touch screen (StreamTouchPad.touchScreen): a phone's Touch moves the ring and touches. */
+    boolean touchConsole() { return StreamTouchPad.touchScreen(a.consoleSlug()) != null; }
 
     /** This game's side of the app-wide phone page (Phones): attached while the game runs. */
     PhoneHub.Host phoneHost;
@@ -238,11 +264,11 @@ final class StreamParty {
             }
             @Override public void mouse(int dx, int dy) {
                 StreamInput in = a.input;
-                if (in != null && padHasKeys()) in.mouse(Math.max(-200, Math.min(200, dx)), Math.max(-200, Math.min(200, dy)));
+                if (in != null && (padHasKeys() || touchConsole())) in.mouse(Math.max(-200, Math.min(200, dx)), Math.max(-200, Math.min(200, dy)));
             }
             @Override public void mouseButtons(int mask) {
                 StreamInput in = a.input;
-                if (in != null && padHasKeys()) in.mouseButtons(mask); // (the whole mask: StreamInput keeps the five buttons)
+                if (in != null && (padHasKeys() || touchConsole())) in.mouseButtons(mask); // (the whole mask: StreamInput keeps the five buttons)
             }
             @Override public void chat(String from, String text) {
                 a.main.post(() -> {
@@ -775,6 +801,7 @@ final class StreamParty {
                     @Override public void mediaFrame(byte[] data, int len) {
                         if (len >= 12 && (data[8] & 0xFF) == FRAME_PAD) { roomPad(rm, data); return; }
                         if (len >= 12 && (data[8] & 0xFF) == FRAME_HOME) { roomHome(rm, data); return; }
+                        if (len >= 16 && (data[8] & 0xFF) == FRAME_TOUCH) { roomTouch(rm, data); return; }
                         rm.onFrame(data, len);
                     }
                     @Override public void keyframeWanted() { MineControl m = mine; if (m != null) m.keyframe(); }

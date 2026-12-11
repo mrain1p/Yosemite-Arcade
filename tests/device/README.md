@@ -157,6 +157,8 @@ node tests/device/faces.mjs app/assets tests/device/shots
 node tests/device/faces.mjs app/assets tests/device/shots --family GameCube --set tall --shots
 ```
 
+**[`touchmode.mjs`](touchmode.mjs)** checks the phone page's Touch (the bar's button for DS, 3DS, Switch and Vita) on the same kind of pretend hub: Touch shows (and not on SNES), turns the controller area into one surface, a drag sends `m,dx,dy`, a tap `mb,1` then `mb,0`, a finger kept still then dragged holds `mb,1` through the drag, and Touch off brings the face back. `node tests/device/touchmode.mjs app/assets [--shots <dir>]`; ports 8768 and 9340. It does not exercise RomM's copy (room frame `0x56`), the TV's ring or the seat.
+
 **[`padcams.mjs`](padcams.mjs)** checks the phone page's camera strip (the pictures shown while playing, on the https copy) against every sideways face, with no TV and no stream server: the same kind of pretend hub, made-up tiles (a friend; you and a friend; you and three friends) at six sideways phone sizes and two upright ones. Every tile must stay inside the face and below the bar, cover no drawing, hold no face px that `pad_touch.js`'s own rules give to a control, and real touches on it must send nothing; the waiting note must not overlap it. Per size it prints how many tiles showed and their height in face px (`4@60`, or `3/4@36` when one gave way). Run it after changing a face, `pad_touch.js` or the strip in `phone.html`. It says nothing about real pictures coming and going or a real phone's notch.
 
 ```
