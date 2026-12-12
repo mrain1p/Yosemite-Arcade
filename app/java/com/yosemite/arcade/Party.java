@@ -297,11 +297,25 @@ final class Party {
     static void leave() {
         if (id == null) return;
         if (hosting && open) closedAd();
-        if (hosting) { to(others(), "party-end", null); }
+        if (hosting) { to(toldOfTheEnd(others(), invited, Hangout.me()), "party-end", null); }
         else to(host, "party-leave", null);
         if (app != null) DebugLog.add(app, DebugLog.EVENT, hosting ? "Party: ended by us" : "Party: left");
         over();
         touch();
+    }
+
+    /**
+     * Who the host tells that the party ended: everyone in it, and the people invited who never came in (or left).
+     * Their invite would say "Join" for hours otherwise, with nothing to join.
+     */
+    static List<String> toldOfTheEnd(List<String> others, java.util.Collection<String> invited, String me) {
+        List<String> out = new ArrayList<>(others);
+        for (String n : invited) {
+            boolean have = me != null && n.equalsIgnoreCase(me);
+            for (String o : out) have |= o.equalsIgnoreCase(n);
+            if (!have) out.add(n);
+        }
+        return out;
     }
 
     private static boolean synced; // a member: the host's first party-state arrived
@@ -676,6 +690,10 @@ final class Party {
         if (id == null || !id.equals(pid)) {
             if ("party-join".equals(type)) { // that party of ours is over
                 try { Hangout.send("party-end", new JSONObject().put("pid", pid), from); } catch (Exception ignored) { }
+            }
+            if ("party-end".equals(type) && app != null) { // invited, not in it: that invite has nothing to join any more
+                TogetherData.partyOver(app, pid, from);
+                Notify.inviteOver(app, pid);
             }
             if ("party-state".equals(type) && listsMe(m)) { // a party we aren't in (any more: Yosemite Arcade restarted) still lists us
                 // ("stray": not a goodbye. Another device signed in as the same person may be the one in the party.)
