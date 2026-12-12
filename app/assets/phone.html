@@ -702,6 +702,9 @@
   }
   function selSend(m) { if (D.sel && D.sel.readyState === 1) D.sel.send(m); }
   function seat(sl) {
+    // the server names one seat (a number) or several (a list): this page plays one, the first. A list read as "no
+    // seat" left the page on "Waiting" while the TV said the phone had joined as two players.
+    if (sl && typeof sl === 'object' && sl.length) sl = sl[0];
     var idx = typeof sl === 'number' && sl > 0 ? sl - 1 : -1;
     if (idx === D.idx) return;
     if (D.idx >= 0) selSend('js,d,' + D.idx);

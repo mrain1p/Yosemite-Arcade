@@ -526,12 +526,18 @@ final class RoomLink implements SelkiesSocket.Listener {
                 if (now - seen < 1500) { later = true; continue; }
                 if (seated.contains(id)) continue; // that page's guest was given a slot once; the host's choice since
             }
+            // sent its first seat a moment ago and the room's list doesn't show it yet: not a second one. A phone's
+            // words (what it wants, the TV it sits by) each run this again on the old list, and with the seat just
+            // sent counted as taken the phone got the next one too: "players 2 and 3", and the phone page, which
+            // reads one seat, stood on "Waiting" (Game.com, whose pad asks for the keyboard with a second word)
+            if (firstSeatPending(firstSeatOf.get(id), now, CLAIM_MS)) { later = true; continue; }
             int slot = guestSlot(taken, hostSlots, here.contains(id));
             if (slot == 0) continue;
             taken.add(slot);
             guests.add(slot);
             seated.add(id);
             firstSeats.put(slot, now);
+            firstSeatOf.put(id, now);
             send(v, id, slot);
         }
         events.guestSlots(guests);
@@ -544,8 +550,15 @@ final class RoomLink implements SelkiesSocket.Listener {
      */
     private final java.util.Map<Integer, Long> firstSeats = new java.util.HashMap<>();
 
+    /** Host: who was just sent a first seat (publicId -> when), kept CLAIM_MS like firstSeats: nobody is sent two. */
+    private final java.util.Map<String, Long> firstSeatOf = new java.util.HashMap<>();
+
+    /** Was this guest sent a first seat less than `ms` ago (sentAt null: never)? Plain logic (unit-tested). */
+    static boolean firstSeatPending(Long sentAt, long now, long ms) { return sentAt != null && now - sentAt < ms; }
+
     private java.util.Set<Integer> firstSeatsNow(long now) {
         for (java.util.Iterator<Long> it = firstSeats.values().iterator(); it.hasNext(); ) if (now - it.next() >= CLAIM_MS) it.remove();
+        for (java.util.Iterator<Long> it = firstSeatOf.values().iterator(); it.hasNext(); ) if (now - it.next() >= CLAIM_MS) it.remove();
         return new java.util.HashSet<>(firstSeats.keySet());
     }
 
