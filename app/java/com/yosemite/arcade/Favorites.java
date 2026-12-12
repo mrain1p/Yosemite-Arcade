@@ -145,7 +145,8 @@ final class Favorites {
                 if (!Ui.alive(a)) return;
                 mark(box, is(g));
                 if (ok) {
-                    Toasts.show(a, g.favorite ? "Added to favorites" : "Removed from favorites", Toasts.OK);
+                    if (g.favorite) Toasts.show(a, "Added to favorites", Toasts.OK);
+                    else Toasts.undoable(a, "Removed from favorites", () -> toggle(a, store, g, box, then)); // a slip of the thumb: back in with one hold
                     if (then != null) then.run();
                 } else Toasts.show(a, noServer ? "Can't reach your server" : "RomM didn't save that. Try again.", Toasts.WARN);
             });

@@ -295,6 +295,7 @@ Toasts.endsAt | kept: the toast on screen
 Toasts.keptFor | kept: a toast waiting a second for its screen
 Toasts.keptMs | kept: a toast waiting a second for its screen
 Toasts.kind | kept: the toast on screen
+Toasts.offer | kept: the toast on screen (its undo, gone with it)
 Toasts.on | kept: the toast on screen (the screen it is on)
 Toasts.person | kept: the toast on screen
 Toasts.personColor | kept: the toast on screen

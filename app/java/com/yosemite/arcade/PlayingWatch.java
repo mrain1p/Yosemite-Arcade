@@ -892,10 +892,11 @@ final class PlayingWatch {
 
     private static long heldAt; // > 0: OK or Select went down at this time; -1: the offer was taken, swallow until up
     private static final Runnable holdFired = () -> {
-        Runnable r = cardAction;
+        boolean card = cardUp() && cardAction != null; // a card's offer first; else a note's undo (Toasts.undoable)
+        Runnable r = card ? cardAction : Toasts.offerOn(front);
         if (heldAt <= 0 || r == null) return;
         heldAt = -1;
-        hideCard();
+        if (card) hideCard(); else Toasts.taken();
         heldAt = -1;
         r.run();
     };
@@ -913,7 +914,7 @@ final class PlayingWatch {
             if (e.getAction() == android.view.KeyEvent.ACTION_UP) heldAt = 0;
             return true;
         }
-        if (front != a || !cardUp() || cardAction == null || TrailerPlayer.isUp(a)) { heldAt = 0; return false; } // (hidden under a trailer: OK is the trailer's)
+        if (front != a || !((cardUp() && cardAction != null) || Toasts.offerOn(a) != null) || TrailerPlayer.isUp(a)) { heldAt = 0; return false; } // (hidden under a trailer: OK is the trailer's)
         if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) {
             if (e.getRepeatCount() == 0) { heldAt = e.getEventTime(); MAIN.removeCallbacks(holdFired); MAIN.postDelayed(holdFired, Look.HOLD_MS); }
             // the system's own "this is a long press" (remotes that repeat the key say it this way)

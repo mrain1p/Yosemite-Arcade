@@ -153,8 +153,31 @@ final class Toasts {
     /** Its time is up: it fades out. */
     private static void hide() { hide(true); }
 
+    /** What holding OK does while this note is up (undo), or null. It goes with the note. */
+    private static Runnable offer;
+
+    /**
+     * A note that can be taken back: holding OK (or Select) while it is up runs undo; by finger, a tap on it does.
+     * words: what happened ("Removed from favorites"); the note adds how to undo. Main thread.
+     */
+    static void undoable(final Activity a, String words, final Runnable undo) {
+        if (!Ui.alive(a)) return;
+        show(a, words + "  \u00b7  " + (Device.touch(a) ? "tap to undo" : "hold OK to undo"), OK, 6000);
+        if (!upOn(a)) return; // (it went somewhere a key cannot answer: a phone's strip, Android's own toast)
+        offer = undo;
+        final View v = view;
+        if (Device.touch(a)) v.setOnClickListener(x -> { if (v == view && offer == undo) { hide(); undo.run(); } });
+    }
+
+    /** The undo of the note on this screen now, or null. */
+    static Runnable offerOn(Activity a) { return a != null && upOn(a) ? offer : null; }
+
+    /** The offer was taken: the note goes. */
+    static void taken() { hide(); }
+
     /** fade false: gone at once (a newer note takes its place, or it moves to another screen). */
     private static void hide(boolean fade) {
+        offer = null;
         MAIN.removeCallbacks(hide);
         MAIN.removeCallbacks(late); // (one at a time: a newer toast replaces one still waiting for a screen)
         keptFor = null;

@@ -134,8 +134,8 @@ final class Popups {
                 "Player 2’s controller is at 10%  ·  8BitDo Lite 2, charge it soon", Toasts.PAD, HOLD)));
         l.add(new Sample("new-pad-lost", NOTES, "A controller dropped out in a game (proposed)", a -> Toasts.show(a,
                 "Player 2’s controller disconnected  ·  press a button on it to come back", Toasts.PAD, HOLD)));
-        l.add(new Sample("new-undo", NOTES, "Undo on a note that removes (proposed)", a -> Toasts.show(a,
-                "Removed from favorites  ·  hold OK to undo", Toasts.OK, HOLD)));
+        l.add(new Sample("new-undo", NOTES, "Undo on a note that removes (proposed)", a -> Toasts.undoable(a,
+                "Removed from favorites", () -> Toasts.show(a, "Added to favorites", Toasts.OK))));
 
         // ---- over a game (the same pill and card; the game has the keys)
         l.add(new Sample("game-joined", GAME, "A player joined", a -> Overlays.person(a, layer(a), "Sam", "Sam joined with a phone  ·  player 2")));
