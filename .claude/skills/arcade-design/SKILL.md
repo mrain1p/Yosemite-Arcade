@@ -108,7 +108,7 @@ tiles. Bands (People are playing, Random pick) line their items up with the page
   Upright on a phone it is a tab ("Together") and reads top down by what is live: what waits for you, who is
   playing, then the three cards as short rows (People, Messages, On this phone), who is on, open parties, Host a
   game, and your own switches last.
-- **Dialogs** are the app's own card (`Dlg`), open on the safe choice ("Stay in the party", "Cancel"), and a
+- **Dialogs** are the app's own card (`Dlg`), open on the safe choice ("Stay", "Cancel"), and a
   form opens without the keyboard; OK on a field brings it up.
 - **Notices come to you**, all in the bottom right corner: a corner card with "Hold OK to ..." for anything about
   other people; a note (the pill, `Toasts`) for results. Neither takes focus. The rules are under "Pop-ups" below. The one corner card that does is a decision with a safe
@@ -144,7 +144,7 @@ sample of every kind; a new kind gets a sample there.
 - **A list of things to do has an icon on each row**, red on the row that leaves or removes (`setDangerItem`). Bare
   words only for lists of names (people, consoles, games, phrases to send).
 - **A pop-up that waits shows it** (`setBusy`: the moving line), and says what it waits for.
-- **A code to scan is always the one card** (`PlayMenu.bigQr`): the code, what it is for, the three steps, what it needs.
+- **A code to scan is always the one card** (`PlayMenu.bigQr`): the code, what it is for, two steps (scan and tap, what happens then), what it needs.
 - Check: `python tests/popups.py --flags` lists the pop-ups in the source that break these; `tests/device/popups.sh`
   photographs every sample, and `popups_sheet.py before after` lays two runs side by side.
 

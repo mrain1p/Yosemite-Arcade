@@ -119,8 +119,8 @@ final class PlayingWatch {
             Party.missedGame = false;
             PartyService.say(a, "");
             artCard(a, "PARTY", g.optString("host"), g.optInt("rom_id"), g.optString("rom_name"), g.optString("platform"), base,
-                    g.optString("host") + " started", gameLine(g.optInt("rom_id"), g.optString("rom_name", "the game"), g.optString("platform")),
-                    "Hold OK to join  ·  or hold Select on a controller", null, 30_000, () -> Party.follow(a));
+                    g.optString("host") + " started a game", gameLine(g.optInt("rom_id"), g.optString("rom_name", "the game"), g.optString("platform")),
+                    "Hold OK to join  ·  or hold Select", null, 30_000, () -> Party.follow(a));
         }, 800);
     }
 
@@ -172,12 +172,12 @@ final class PlayingWatch {
                 e.container = p.container;
                 e.host = p.host;
                 TogetherData.record(a, e);
-                artCard(a, "INVITE", who, p.romId, p.game, p.platform, base, who + " invites you", gameLine(p.romId, p.game.isEmpty() ? "a game" : p.game, p.platform),
-                        "Hold OK to join  ·  or hold Select on a controller", null, 25_000, () -> join(a, p, base));
+                artCard(a, "INVITE", who, p.romId, p.game, p.platform, base, who + " invites you to play", gameLine(p.romId, p.game.isEmpty() ? "a game" : p.game, p.platform),
+                        "Hold OK to join  ·  or hold Select", null, 25_000, () -> join(a, p, base));
                 return true;
             }
             case "answer":
-                if (m.optBoolean("ok")) card(a, "ASK TO JOIN", who, who + " said yes", null, "You join as soon as their game is open to others", null, 12_000, null);
+                if (m.optBoolean("ok")) card(a, "ASK TO JOIN", who, who + " said yes", "Nothing to press", "You join by yourself when their game opens", null, 12_000, null);
                 else {
                     // (a "no" about another game doesn't cancel the ask, nor a "not now, later": they're away from their
                     // game and see the ask when back, and a yes then still lets us in by ourselves)
@@ -195,8 +195,8 @@ final class PlayingWatch {
                 e.host = partyHost;
                 if (partyHost.equalsIgnoreCase(from)) e.hostKey = m.optString("fromKey");
                 TogetherData.record(a, e);
-                card(a, "PARTY", who, who + " invites you", partyHost.equalsIgnoreCase(from) ? "to a party · talk, pick a game, play together" : "to " + partyHost + "’s party",
-                        "Hold OK to join the party  ·  or hold Select on a controller", null, 30_000, () -> {
+                card(a, "PARTY", who, who + " invites you to " + (partyHost.equalsIgnoreCase(from) ? "a party" : partyHost + "’s party"), "Talk, pick a game, play together",
+                        "Hold OK to join the party  ·  or hold Select", null, 30_000, () -> {
                     // from the host itself: its connection (RomM named it) is the one that speaks for the party
                     Runnable join = () -> {
                         Party.join(a, pid, partyHost, partyHost.equalsIgnoreCase(from) ? m.optString("fromKey") : "");
@@ -339,8 +339,8 @@ final class PlayingWatch {
                 e.host = p.host;
                 e.at = System.currentTimeMillis() - Math.max(0, age);
                 TogetherData.record(a, e);
-                artCard(a, "INVITE", from, p.romId, p.game, p.platform, base, from + " invites you", gameLine(p.romId, p.game.isEmpty() ? "a game" : p.game, p.platform),
-                        "Hold OK to join  ·  or hold Select on a controller", others(now, p), 25_000, () -> join(a, p, base));
+                artCard(a, "INVITE", from, p.romId, p.game, p.platform, base, from + " invites you to play", gameLine(p.romId, p.game.isEmpty() ? "a game" : p.game, p.platform),
+                        "Hold OK to join  ·  or hold Select", others(now, p), 25_000, () -> join(a, p, base));
             } else {
                 String title = RommApi.str(n, "title"), body = RommApi.str(n, "body");
                 TogetherData.Entry e = new TogetherData.Entry();
@@ -366,8 +366,8 @@ final class PlayingWatch {
             Party.missedGame = false;
             PartyService.say(a, "");
             DebugLog.add(a, DebugLog.EVENT, "Card PARTY " + p.host + " " + p.romId + " 30000ms");
-            artCard(a, "PARTY", who, p.romId, p.game, p.platform, base, who + " started", gameLine(p.romId, p.game.isEmpty() ? "the game" : p.game, p.platform),
-                    "Hold OK to join  ·  or hold Select on a controller", others(now, p), 30_000, () -> Party.follow(a), gameKey(p));
+            artCard(a, "PARTY", who, p.romId, p.game, p.platform, base, who + " started a game", gameLine(p.romId, p.game.isEmpty() ? "the game" : p.game, p.platform),
+                    "Hold OK to join  ·  or hold Select", others(now, p), 30_000, () -> Party.follow(a), gameKey(p));
             return;
         }
         String line = gameLine(p.romId, game, p.platform), also = alsoPlaying(now, p);
@@ -377,7 +377,7 @@ final class PlayingWatch {
         long ms;
         Runnable action;
         if (p.joinable) {
-            hint = "Hold OK to join  ·  " + (also != null ? also : "or hold Select on a controller");
+            hint = "Hold OK to join  ·  " + (also != null ? also : "or hold Select");
             ms = 15_000;
             action = () -> join(a, p, base);
         } else if (canAsk(p)) {
@@ -839,7 +839,7 @@ final class PlayingWatch {
         cornerChanged(v);
     }
 
-    /** Puts the older cards above the newest one (or in its place when it has gone), right edges in line. */
+    /** Puts the older cards above the newest one (or in its place when it has gone), right edges in line; each glides to its new place. */
     private static void restack() {
         if (older.isEmpty()) return;
         android.content.Context c = older.get(0).getContext();
@@ -848,7 +848,7 @@ final class PlayingWatch {
         if (cardUp()) y += cardView.getHeight() + gap;
         for (View v : older) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) v.getLayoutParams();
-            if (lp.bottomMargin != y) { lp.bottomMargin = y; v.setLayoutParams(lp); }
+            if (lp.bottomMargin != y) { int by = y - lp.bottomMargin; lp.bottomMargin = y; v.setLayoutParams(lp); Motion.moved(v, by); }
             y += v.getHeight() + gap;
         }
     }

@@ -73,7 +73,7 @@ public class PartyActivity extends TvActivity {
         super.onCreate(b);
         if (!Party.in()) {
             if (!Hangout.on()) { // nobody to have a party with until this TV is in the hangout
-                Toasts.show(this, "Still connecting to the other Yosemite Arcade devices on your server. Try again in a moment.", Toasts.WARN, 3500);
+                Toasts.show(this, "Still connecting to the others on your server  ·  try again in a moment", Toasts.WARN, 3500);
                 finish();
                 return;
             }
@@ -1740,8 +1740,8 @@ public class PartyActivity extends TvActivity {
     /** Anyone with Yosemite Arcade open on the server, not in the party yet (also from the game menu). */
     static void pickInvite(final android.app.Activity a) {
         if (!Party.in() && !Hangout.on()) {
-            Toasts.show(a, Hangout.needsWebSignIn() ? "Inviting needs a sign-in with your password once: see “Turn on messages and parties” on Play together."
-                    : "Still connecting to the other Yosemite Arcade devices on your server. Try again in a moment.", Toasts.WARN, 3500);
+            Toasts.show(a, Hangout.needsWebSignIn() ? "Inviting needs one sign-in with your password  ·  see “Turn on messages and parties” on Play together"
+                    : "Still connecting to the others on your server  ·  try again in a moment", Toasts.WARN, 3500);
             return;
         }
         final List<String> can = new ArrayList<>();

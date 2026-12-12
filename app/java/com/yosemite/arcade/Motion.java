@@ -54,6 +54,13 @@ final class Motion {
         v.animate().alpha(0f).translationYBy(Look.px(v.getContext(), RISE / 2)).setDuration(OUT_MS).setInterpolator(Look.EASE).withEndAction(gone).start();
     }
 
+    /** A note or a card that was pushed up by a newer one, or let down when one went (by: px upwards): it glides there. */
+    static void moved(View v, int by) {
+        if (by == 0 || !on(v.getContext()) || !v.isLaidOut()) return;
+        v.setTranslationY(v.getTranslationY() + by);
+        v.animate().translationY(0f).setDuration(IN_MS).setInterpolator(SETTLE).start();
+    }
+
     /**
      * A question arriving: the dark behind it fades in (scrim: the drawable, null for none) and its card fades in,
      * growing the last few per cent (grow) or rising into its corner (a corner card, or a sheet that slides by itself:

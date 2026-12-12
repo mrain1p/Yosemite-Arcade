@@ -47,7 +47,7 @@ final class Popups {
                 "Cancel", "Reset", true, null)));
         l.add(new Sample("long-buttons", DIALOGS, "A question with long answers", a -> Dlg.confirm(a, "End the party for everyone?",
                 "You're hosting a party. Signing out ends it for everyone in it: they go back to their own screens and the party is gone.",
-                "Stay in the party", "End the party and sign out", true, null)));
+                "Stay", "End party  ·  sign out", true, null)));
         l.add(new Sample("info", DIALOGS, "Something to know", a -> Ui.dialog(a, "Nobody was playing")
                 .setMessage("Super Mario Sunshine was saved and closed after 20 minutes without a press, so the console is free for others. "
                         + "Your game continues from where it was saved.")
@@ -103,25 +103,37 @@ final class Popups {
         l.add(new Sample("card-playing", CARDS, "Someone is playing", a -> PlayingWatch.sample(a, "PLAYING NOW", "Sam", cover(a),
                 "Sam is playing", "Mario Kart: Double Dash · Orbit", "Hold OK to join as Player 2", "Jo is playing too")));
         l.add(new Sample("card-invite", CARDS, "An invite to a game", a -> PlayingWatch.sample(a, "INVITE", "Sam", cover(a),
-                "Sam invites you", "Mario Kart: Double Dash · Orbit", "Hold OK to join  ·  or hold Select on a controller", null)));
+                "Sam invites you to play", "Mario Kart: Double Dash · Orbit", "Hold OK to join  ·  or hold Select", null)));
         l.add(new Sample("card-party", CARDS, "An invite to a party", a -> PlayingWatch.sample(a, "PARTY", "Sam", null,
-                "Sam invites you", "to a party · talk, pick a game, play together", "Hold OK to join the party  ·  or hold Select on a controller", null)));
+                "Sam invites you to a party", "Talk, pick a game, play together", "Hold OK to join the party  ·  or hold Select", null)));
         l.add(new Sample("card-message", CARDS, "A message", a -> PlayingWatch.sample(a, "MESSAGE", "Sam", null,
                 "Sam", "Want to play? One more round?", "Hold OK to reply", null)));
         l.add(new Sample("card-answer", CARDS, "An answer to your ask", a -> PlayingWatch.sample(a, "ASK TO JOIN", "Sam", null,
-                "Sam said yes", null, "You join as soon as their game is open to others", null)));
+                "Sam said yes", "Nothing to press", "You join by yourself when their game opens", null)));
         l.add(new Sample("card-two", CARDS, "Two at once", a -> {
             PlayingWatch.sample(a, "MESSAGE", "Alex", null, "Alex", "gg", "Hold OK to reply", null);
             PlayingWatch.sample(a, "PLAYING NOW", "Sam", cover(a), "Sam is playing", "Mario Kart: Double Dash · Orbit", "Hold OK to join as Player 2", null);
         }));
         l.add(new Sample("card-toast", CARDS, "A card and a note together", a -> {
-            PlayingWatch.sample(a, "INVITE", "Sam", cover(a), "Sam invites you", "Mario Kart: Double Dash · Orbit",
-                    "Hold OK to join  ·  or hold Select on a controller", null);
+            PlayingWatch.sample(a, "INVITE", "Sam", cover(a), "Sam invites you to play", "Mario Kart: Double Dash · Orbit",
+                    "Hold OK to join  ·  or hold Select", null);
             Toasts.show(a, "Added to favorites", Toasts.OK, HOLD);
         }));
 
         l.add(new Sample("card-online", CARDS, "Someone came online (proposed, not in the app yet)", a -> PlayingWatch.sample(a, "ONLINE", "Sam", null,
-                "Sam is online", "on your server", "Hold OK to invite to a party", null)));
+                "Sam is online", "Not in a game yet", "Hold OK to invite to a party", null)));
+
+        // ---- proposed: designs only, nothing in the app shows these yet
+        l.add(new Sample("new-party", CARDS, "A friend opened a party (proposed)", a -> PlayingWatch.sample(a, "PARTY", "Sam", null,
+                "Sam opened a party", "Alex is in it", "Hold OK to join the party  ·  or hold Select", null)));
+        l.add(new Sample("new-update", CARDS, "An update is ready (proposed)", a -> PlayingWatch.sample(a, "UPDATE", null, null,
+                "Version 0.27.84 is ready", "Takes about a minute", "Hold OK to install", null)));
+        l.add(new Sample("new-battery", NOTES, "Controller battery low (proposed)", a -> Toasts.show(a,
+                "8BitDo Lite 2 is at 10%  ·  charge it soon", Toasts.WARN, HOLD)));
+        l.add(new Sample("new-pad-lost", NOTES, "A controller dropped out in a game (proposed)", a -> Toasts.show(a,
+                "Player 2’s controller disconnected  ·  press a button on it to come back", Toasts.WARN, HOLD)));
+        l.add(new Sample("new-undo", NOTES, "Undo on a note that removes (proposed)", a -> Toasts.show(a,
+                "Removed from favorites  ·  hold OK to undo", Toasts.OK, HOLD)));
 
         // ---- over a game (the same pill and card; the game has the keys)
         l.add(new Sample("game-joined", GAME, "A player joined", a -> Overlays.person(a, layer(a), "Sam", "Sam joined with a phone  ·  player 2")));

@@ -731,7 +731,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
                     if (w == 3) { startActivity(new Intent(this, PadActivity.class)); return; } // (the scanner first)
                     if (w == 2) { startActivity(new Intent(this, JoinActivity.class)); return; }
                     if (!Party.in() && !Hangout.on() && Hangout.needsWebSignIn()) {
-                        Toasts.show(this, "Parties need a sign-in with your password once: see “Turn on messages and parties”.", Toasts.WARN, 3500);
+                        Toasts.show(this, "Parties need one sign-in with your password  ·  see “Turn on messages and parties”", Toasts.WARN, 3500);
                         return;
                     }
                     if (w == 0) PartyActivity.pickInvite(this);
@@ -982,11 +982,14 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         c.outer.setOnLongClickListener(x -> {
             List<String> items = new ArrayList<>();
             final List<Runnable> acts = new ArrayList<>();
+            final List<Icons.Icon> marks = new ArrayList<>(); // a list of things to do: an icon on each row
+            boolean talk = act.equals("Reply") || act.equals("Message");
             items.add(act.equals("Reply") ? "Reply to " + who : act.equals("Message") ? "Message " + who : act + (act.equals("Join") ? "" : " the party"));
             acts.add(go);
-            if (!act.equals("Reply") && !act.equals("Message")) { items.add("Message " + who); acts.add(() -> write(who, false)); }
-            if (e.romId > 0) { items.add("Game page"); acts.add(() -> Library.openPage(this, e.romId)); }
-            Ui.dialog(this, who).setItems(items.toArray(new String[0]), (dlg, w) -> acts.get(w).run()).show();
+            marks.add(talk ? Icons.I.CHAT : act.equals("Join") ? Icons.I.PLAY : Icons.I.PEOPLE);
+            if (!talk) { items.add("Message " + who); acts.add(() -> write(who, false)); marks.add(Icons.I.CHAT); }
+            if (e.romId > 0) { items.add("Game page"); acts.add(() -> Library.openPage(this, e.romId)); marks.add(Icons.I.INFO); }
+            Ui.dialog(this, who).setItems(items.toArray(new String[0]), marks.toArray(new Icons.Icon[0]), (dlg, w) -> acts.get(w).run()).show();
             return true;
         });
         ui.lift(c.outer, 1.02f);
@@ -1176,7 +1179,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             Ui.dialog(this, who).setItems(what, icons, (d, w) -> {
                 if (w == 0) { write(who, false); return; }
                 if (!Party.in()) {
-                    if (!Hangout.on()) { Toasts.show(this, "Not sent: reconnecting to the others. Try again in a moment.", Toasts.INFO, 3000); return; }
+                    if (!Hangout.on()) { Toasts.show(this, "Not sent  ·  still reconnecting to the others, try again in a moment", Toasts.WARN, 3000); return; }
                     Party.create(this);
                 }
                 if (Party.invite(java.util.Collections.singletonList(who))) Toasts.person(this, "Invited " + who + " to the party", who, Look.face(who));

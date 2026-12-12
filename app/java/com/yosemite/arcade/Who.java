@@ -26,7 +26,7 @@ final class Who {
      * Another server from a screen that the person asked for (Add a server, an invite, Settings' server cards; rule 12):
      * never under a game of ours (Notify.game: said, not switched), and a party is asked about first (Party.askFirst),
      * then left. switched runs once s is the one in use (at once when it already is or none was); stayed (may be null)
-     * when a game kept it from switching. "Stay in the party" leaves everything as it was. Main thread.
+     * when a game kept it from switching. "Stay" leaves everything as it was. Main thread.
      */
     private static java.lang.ref.WeakReference<StreamActivity> stream;
     private static java.lang.ref.WeakReference<MainActivity> page;

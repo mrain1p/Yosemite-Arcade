@@ -1220,8 +1220,8 @@ final class PlayMenu extends FrameLayout {
     static void bigQr(Activity a, String title, String link) { bigQr(a, title, link, PHONE_THEN, sameWifi(a)); }
 
     /**
-     * A code to scan, as one card (every bigger code in the app): the code beside what it is for (title), the three
-     * steps a person who never did it needs (open the camera, point, what happens then: then), and what it takes
+     * A code to scan, as one card (every bigger code in the app): the code beside what it is for (title), the two
+     * steps a person who never did it needs (scan and tap, what happens then: then), and what it takes
      * (note, null for none). Upright on a phone the code sits above the words.
      */
     static void bigQr(Activity a, String title, String link, String then, String note) {
@@ -1246,15 +1246,15 @@ final class PlayMenu extends FrameLayout {
         Look.lineHeight(head, 1.15f);
         head.setPadding(0, Look.px(a, 8), 0, Look.px(a, 10));
         words.addView(head);
-        String[] steps = {"Open the phone's camera", "Point it at the code and tap the link", then};
+        String[] steps = {"Scan the code and tap the link", then};
         for (int i = 0; i < steps.length; i++) {
             if (steps[i] == null) continue;
             LinearLayout row = new LinearLayout(a);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(0, Look.px(a, 12), 0, 0);
-            TextView n = ui.text(String.valueOf(i + 1), 17, i == 2 ? Look.GREEN : Look.TEXT, 700);
+            TextView n = ui.text(String.valueOf(i + 1), 17, i == steps.length - 1 ? Look.GREEN : Look.TEXT, 700);
             n.setGravity(Gravity.CENTER);
-            n.setBackground(Look.oval(i == 2 ? Look.GREEN_BG : Look.KEY));
+            n.setBackground(Look.oval(i == steps.length - 1 ? Look.GREEN_BG : Look.KEY));
             row.addView(n, new LinearLayout.LayoutParams(Look.px(a, 34), Look.px(a, 34)));
             TextView t = ui.text(steps[i], 21, Look.TEXT, 400);
             Look.lineHeight(t, 1.25f);

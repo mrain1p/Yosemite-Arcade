@@ -1157,7 +1157,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 Overlays.person(this, root, who, who + (m.optBoolean("ok") ? " said yes" : " " + m.optString("text", "can't let you in right now")));
                 return true;
             case "invite":
-                card("INVITE", who, who + " invites you", m.optString("rom_name", "A game"), "It waits for you after this game", 10_000);
+                card("INVITE", who, who + " invites you to play", m.optString("rom_name", "A game"), "It waits for you after this game", 10_000);
                 return false; // the card comes up again on the next of our screens
             case "party-invite":
                 card("PARTY", who, who + " invites you to a party", "", "It waits for you after this game", 10_000);
