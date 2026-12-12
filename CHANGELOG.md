@@ -5,7 +5,7 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
-**Small tidy-ups.** The code for using a phone as a controller in Settings › Players & controllers is now the same card as everywhere else, with the two steps beside the code. On Play together, the Visibility text no longer gets cut off, and your letter circle has your own colour, as on the top bar. In a party with no game picked yet, the host's how-to under Up next is shown in full instead of stopping mid-word.
+**Small tidy-ups.** The code for using a phone as a controller in Settings › Players & controllers is now the same card as everywhere else, with the two steps beside the code. On Play together, the Visibility text no longer gets cut off, and your letter circle has your own colour, as on the top bar. In a party with no game picked yet, the host's how-to under Up next is shown in full instead of stopping mid-word. Editing a server no longer gives a different number of consoles from Server & sign-in.
 
 ## 0.27.84 (2026-12-12)
 

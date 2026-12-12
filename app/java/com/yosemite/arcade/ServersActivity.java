@@ -525,9 +525,10 @@ public class ServersActivity extends TvActivity {
                     line(MARK_BAD, "These are two different RomM servers: save them as separate servers.");
                     stripe = Look.RED;
                 } else if (any != null) {
-                    String what = "RomM " + Romm.shortVersion(any.version) + (any.consoles >= 0 ? ", " + any.consoles + " consoles" : "");
-                    line(MARK_OK, bothOk ? "Both are the same RomM (" + (any.consoles >= 0 ? any.consoles + " consoles, " : "")
-                            + "RomM " + Romm.shortVersion(any.version) + ")" : "It’s " + what);
+                    // no console count: the heartbeat counts the folders on disk (89 with empty ones), not the 70 with games
+                    // that Server & sign-in shows, so the two screens disagreed
+                    String what = "RomM " + Romm.shortVersion(any.version);
+                    line(MARK_OK, bothOk ? "Both are the same server: " + what : "It’s " + what);
                     boolean miss = hasH && (h == null || !h.ok()) || hasA && (a == null || !a.ok());
                     stripe = miss ? Look.AMBER : Look.GREEN;
                 } else {
