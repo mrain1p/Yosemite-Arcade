@@ -164,6 +164,71 @@ final class ChatLog {
         return hidden && !"failed".equals(state) ? "" : stateWord(state, to);
     }
 
+    // ---- times as the chat screen says them (the phone's clock: zone and language passed in, so the tests can fix them)
+
+    /** Calendar days from `at` to `now` on this clock: 0 the same day, 1 the day before (a line from the future: 0). */
+    static long daysBetween(long at, long now, java.util.TimeZone tz) {
+        java.util.Calendar a = midnight(at, tz), b = midnight(now, tz);
+        return Math.max(0, Math.round((b.getTimeInMillis() - a.getTimeInMillis()) / 86_400_000.0)); // (a 23 or 25 hour day rounds)
+    }
+
+    private static java.util.Calendar midnight(long t, java.util.TimeZone tz) {
+        java.util.Calendar c = java.util.Calendar.getInstance(tz);
+        c.setTimeInMillis(t);
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        c.set(java.util.Calendar.MINUTE, 0);
+        c.set(java.util.Calendar.SECOND, 0);
+        c.set(java.util.Calendar.MILLISECOND, 0);
+        return c;
+    }
+
+    private static String format(String pattern, long t, java.util.TimeZone tz, java.util.Locale loc) {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat(pattern, loc);
+        f.setTimeZone(tz);
+        return f.format(new java.util.Date(t));
+    }
+
+    /** A date: "Dec 2" this year, "Dec 2, 2025" another. */
+    private static String date(long at, long now, java.util.TimeZone tz, java.util.Locale loc) {
+        boolean thisYear = format("yyyy", at, tz, loc).equals(format("yyyy", now, tz, loc));
+        return format(thisYear ? "MMM d" : "MMM d, yyyy", at, tz, loc);
+    }
+
+    /**
+     * The time beside a conversation in the chat list: today how long ago ("now", "2 min", "1 h"), then "Yesterday",
+     * the weekday this past week ("Mon"), then the date ("Dec 2").
+     */
+    static String listTime(long at, long now, java.util.TimeZone tz, java.util.Locale loc) {
+        if (at <= 0) return "";
+        long days = daysBetween(at, now, tz);
+        if (days == 0) {
+            long min = Math.max(0, now - at) / 60_000L;
+            return min < 1 ? "now" : min < 60 ? min + " min" : (min / 60) + " h";
+        }
+        if (days == 1) return "Yesterday";
+        if (days < 7) return format("EEE", at, tz, loc);
+        return date(at, now, tz, loc);
+    }
+
+    /** The mark between one day's lines and the next's: "Today", "Yesterday", the weekday this past week ("Monday"), the date. */
+    static String dayLabel(long at, long now, java.util.TimeZone tz, java.util.Locale loc) {
+        long days = daysBetween(at, now, tz);
+        if (days == 0) return "Today";
+        if (days == 1) return "Yesterday";
+        if (days < 7) return format("EEEE", at, tz, loc);
+        return date(at, now, tz, loc);
+    }
+
+    /** The time under a line: "8:02 PM", or "20:02" on a phone set to the 24-hour clock. */
+    static String clock(long at, boolean h24, java.util.TimeZone tz, java.util.Locale loc) {
+        return format(h24 ? "HH:mm" : "h:mm a", at, tz, loc);
+    }
+
+    /** True when the line at `at` is the first of its day (prev: the line before it, 0 for none). */
+    static boolean newDay(long prev, long at, java.util.TimeZone tz) {
+        return prev <= 0 || midnight(prev, tz).getTimeInMillis() != midnight(at, tz).getTimeInMillis();
+    }
+
     /** The conversation with one person. */
     static String personKey(String name) { return "p:" + (name == null ? "" : name.toLowerCase(java.util.Locale.ROOT)); }
 
