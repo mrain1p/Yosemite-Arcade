@@ -323,12 +323,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     /** Party chat during the game: a notice over the picture (the game menu's Party button answers). */
     private final Party.Lines partyLines = (from, text) -> {
-        card("PARTY", from.isEmpty() ? null : from, from.isEmpty() ? "Party" : from, text, "Open the game menu to answer", 8000);
+        card("PARTY", from.isEmpty() ? null : from, from.isEmpty() ? "Party" : from, text, partyHint(this.panel != null, this.menuTab == 1), 8000);
         if (from.isEmpty()) return; // news like "Sam joined the party"
         // the party's game on the host's TV: the game's room reads the party too (not a line that came from it)
         if (!this.bridgingIn && bridgesParty()) toRoom(from + ": " + text); // (this.: declared below)
         main.post(() -> chatIn(from));
     };
+
+    /** Where a party line is answered, said on its card: by where the player is now (null: right there, on the open Party tab). */
+    static String partyHint(boolean menuOpen, boolean onPartyTab) {
+        return !menuOpen ? "Open the game menu to answer" : onPartyTab ? null : "Answer under Party";
+    }
 
     private long chatDrawnAt;      // when chatIn last filled the open Party tab again
     private boolean chatDrawWaits; // a refill is posted for after the 1.5 s gap

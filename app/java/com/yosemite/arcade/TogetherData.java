@@ -435,16 +435,28 @@ final class TogetherData {
     }
 
     /** That party is over: its invites go (main thread). */
-    static void partyOver(Context c, String pid) {
+    static void partyOver(Context c, String pid) { partyOver(c, pid, null); }
+
+    /**
+     * The same on the word of someone whose party we are not in: only an invite to that person's party goes
+     * (by: who said the party ended; null: we were in it and know).
+     */
+    static void partyOver(Context c, String pid, String by) {
         if (c == null || pid == null || pid.isEmpty()) return;
         JSONArray out = new JSONArray();
         boolean any = false;
         for (Entry e : inbox(c)) {
-            if ("party".equals(e.kind) && pid.equals(e.pid)) any = true; else out.put(e.json());
+            if (endsWith(e, pid, by)) any = true; else out.put(e.json());
         }
         if (!any) return;
         prefs(c).edit().putString(KEY, out.toString()).apply();
         Listeners.run(changed);
+    }
+
+    /** Is this entry an invite to that party, and may the one who says it ended say so (its host)? */
+    static boolean endsWith(Entry e, String pid, String by) {
+        if (!"party".equals(e.kind) || !pid.equals(e.pid)) return false;
+        return by == null || by.equalsIgnoreCase(e.host.isEmpty() ? e.from : e.host);
     }
 
     static boolean isNew(Context c, Entry e) { return e.at > prefs(c).getLong(SEEN, 0); }

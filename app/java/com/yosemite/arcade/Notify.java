@@ -376,6 +376,12 @@ final class Notify {
         cancel(c, "pgame:" + pid, ID_PGAME);
     }
 
+    /** An invite to a party that ended before we came in (a phone: its notification goes). */
+    static void inviteOver(Context c, String pid) {
+        if (c == null || Device.tv(c) || pid == null) return;
+        cancel(c, "pinv:" + pid, ID_INVITE);
+    }
+
     /** The party ended by itself (the host ended it, its connection was lost, or it took us out) while no screen of ours
      *  is up: one quiet line says so. False: not posted (a TV, or a screen is up), the caller's toast says it. */
     static boolean partyEnded(Context c, String pid, String host, String why) {
