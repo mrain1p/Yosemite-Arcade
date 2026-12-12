@@ -732,18 +732,9 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
     void usePhone() {
         String url = Phones.start(a);
         if (url == null) { Toasts.show(a, Device.hereCap(a) + " isn't on a network phones can reach right now", Toasts.WARN); return; }
-        android.widget.ImageView q = new android.widget.ImageView(a);
-        q.setImageBitmap(Ui.qr(url, 700));
-        q.setBackground(Look.round(a, Look.WHITE, 18));
-        int p = Look.px(a, 18);
-        q.setPadding(p, p, p, p);
-        LinearLayout box = new LinearLayout(a);
-        box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.addView(q, new LinearLayout.LayoutParams(Look.px(a, 460), Look.px(a, 460)));
-        Ui.dialog(a, "Use a phone as a controller")
-                .setSubtitle("Scan with the phone's camera. It has to be on the same Wi-Fi as " + Device.here(a) + ". The phone gets a touch pad "
-                        + "and keeps its player number from game to game.")
-                .setView(box).setPositiveButton("Done", (d, w) -> a.renderBody(a.focusedKey(), false)).show();
+        // the one scan card every bigger code uses (it was a bare code and a lone Done here)
+        PlayMenu.bigQr(a, "Use a phone as a controller", url, "The phone gets a touch pad and keeps its player number from game to game",
+                PlayMenu.sameWifi(a)).setOnDismissListener(d -> a.renderBody(a.focusedKey(), false));
     }
 
     /** A phone's seat: change its seat, show the code again, or drop the phones. */

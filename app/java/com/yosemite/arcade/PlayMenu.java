@@ -1224,7 +1224,7 @@ final class PlayMenu extends FrameLayout {
      * steps a person who never did it needs (scan and tap, what happens then: then), and what it takes
      * (note, null for none). Upright on a phone the code sits above the words.
      */
-    static void bigQr(Activity a, String title, String link, String then, String note) {
+    static android.app.Dialog bigQr(Activity a, String title, String link, String then, String note) {
         LibraryUi ui = new LibraryUi(a);
         boolean narrow = Look.narrow(a);
         ImageView q = new ImageView(a);
@@ -1273,7 +1273,9 @@ final class PlayMenu extends FrameLayout {
                 : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         if (narrow) wl.topMargin = Look.px(a, 24); else wl.leftMargin = Look.px(a, 36);
         box.addView(words, wl);
-        bigQrOpen = new java.lang.ref.WeakReference<>(Ui.dialog(a, null).setView(box).setPositiveButton("Done", null).show());
+        android.app.Dialog d = Ui.dialog(a, null).setView(box).setPositiveButton("Done", null).show();
+        bigQrOpen = new java.lang.ref.WeakReference<>(d);
+        return d;
     }
 
     private Drawable mirrored(final Drawable d) {
