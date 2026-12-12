@@ -296,6 +296,16 @@ MAME (core `mame`, tested 0.289 by hand on a seat 2026-12-10) for consoles no ot
 3. Library loads on the TV; then run the `arcade-upstream` pass (drift check).
 4. Roll back = the old tag and that dump.
 
+## After the NAS restarts: seats need /dev/nvidia-modeset
+
+The seats pass `/dev/nvidia-modeset` through, and Debian creates `/dev/nvidia0`, `nvidiactl` and `nvidia-uvm` at boot
+but never that one. On 2026-12-12 all three seats stayed `Exited (128)` after a restart: `docker inspect` said
+`error gathering device information while adding custom device "/dev/nvidia-modeset": no such file or directory`,
+and Docker does not retry that error. Fixed for good the same day: the unit `nvidia-modeset-node.service`
+(`nvidia-modprobe -c0 -u -m`, `Before=docker.service`, enabled; Michael installed it, it needs his sudo). If a seat
+is down after a restart anyway: `nvidia-modprobe -m` (setuid, no sudo) then `docker start` the three seats, then
+`seat-check.sh`.
+
 ## Things that look broken and aren't
 
 - "save upload ... failed: All connection attempts failed" on every stream exit: by design. RomM pulls the
