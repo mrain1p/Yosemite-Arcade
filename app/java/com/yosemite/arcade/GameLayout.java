@@ -126,18 +126,11 @@ final class GameLayout {
         // the room the picture leaves under it: the controller's when shown, also while the menu is open over where it
         // was; none when hidden, menu or not. The picture never moves for the menu
         p.under = !stack ? 0 : !in.pad ? padH : under(in.menu, in.shown, room, padH);
-        float[] part = p.under > 0 && !(stack && bothFit(w, h, in.top, p.under, in.partUnder[4], in.partAlone[4])) ? in.partUnder : in.partAlone;
-        float shape = part[4];
-        float[] at = stack ? place(w, h, in.top, p.under, shape) : middle(w, h, shape);
-        // the upper screen alone with room under it: it sits on the controller, so no strip of the lower one shows
-        if (stack && part == in.partUnder && in.partUnder[3] < in.partAlone[3] - 1e-4f) at[1] = Math.max(at[1], h - p.under - at[3]);
-        // others' cameras, stacked: the picture first (a strip is the one thing that moves it; never what lies at the
-        // bottom now), then the chat's sheet from its foot, then the tiles around both
-        CameraPlace.Plan pic = null;
-        if (in.cameras && stack) {
-            pic = CameraPlace.stackedPicture(w, h, in.top, p.under, shape, in.k, in.friends, in.self, in.overGame);
-            at = pic.picture;
-        }
+        float[] part = part(in, stack, p.under);
+        // stacked: the picture first, with others' cameras' kind of place (a strip is the one thing that moves it; never
+        // what lies at the bottom now), then the chat's sheet from its foot, then the tiles around both
+        CameraPlace.Plan pic = stack ? stackedPicture(in, p.under, part) : null;
+        float[] at = stack ? pic.picture : middle(w, h, part[4]);
         int foot = stack ? Math.round(at[1] + at[3]) : 0;
         // the chat upright: a sheet in the controller's place and the empty room above it, sized for the keyboard;
         // brief where the whole sheet doesn't fit under the picture
@@ -216,10 +209,31 @@ final class GameLayout {
      * up its bar stays, on top of the sheet: the sheet leaves it its room, so on a phone the bar is where it was.
      */
     static int menuHeight(In in) {
-        int room = in.pad ? in.room : 0;
-        boolean on = in.pad && in.shown;
-        float[] at = place(in.w, in.h, in.top, on ? room : 0, (on ? in.partUnder : in.partAlone)[4]);
+        int room = in.pad ? in.room : 0, under = in.pad && in.shown ? room : 0;
+        float[] at = stackedPicture(in, under, part(in, true, under)).picture; // (where plan puts it)
         return menuSheet(room, in.h, at[1] + at[3], in.tablet) - (in.pad && in.shown && in.live ? barPx(in.d) : 0);
+    }
+
+    // ---- the picture's part and place: one home, for plan and menuHeight ----------------------------------
+
+    /**
+     * The game's part of the stream's picture that shows (In.partUnder or partAlone) with under px left under the picture
+     * (stack: above the controller; sideways nothing is under it): a DS / 3DS's upper screen alone only where both screens
+     * don't fit (bothFit).
+     */
+    static float[] part(In in, boolean stack, int under) {
+        return under > 0 && !(stack && bothFit(in.w, in.h, in.top, under, in.partUnder[4], in.partAlone[4])) ? in.partUnder : in.partAlone;
+    }
+
+    /**
+     * Stacked: where the picture of part goes with under px left under it, and others' cameras' kind of place
+     * (CameraPlace.stackedPicture; none without cameras). The upper screen alone with the lower one under it in the
+     * stream's picture sits on the controller, so no strip of the lower one shows (P24); the tiles then go above it.
+     */
+    private static CameraPlace.Plan stackedPicture(In in, int under, float[] part) {
+        boolean sits = part == in.partUnder && in.partUnder[3] < in.partAlone[3] - 1e-4f;
+        return CameraPlace.stackedPicture(in.w, in.h, in.top, under, part[4], in.k, in.cameras ? in.friends : 0, in.cameras && in.self,
+                in.overGame, sits);
     }
 
     // ---- the pieces ---------------------------------------------------------------------------------------

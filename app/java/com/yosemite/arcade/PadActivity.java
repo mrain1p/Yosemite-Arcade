@@ -121,7 +121,13 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     }
 
     private void build() {
-        root = new FrameLayout(this);
+        root = new FrameLayout(this) {
+            // a finger on the face's controls is the face's, also while another is on the touch screen (PadScreen.dispatch)
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+                PadScreen s = screen;
+                return s == null ? super.dispatchTouchEvent(e) : s.dispatch(e, super::dispatchTouchEvent);
+            }
+        };
         root.setBackgroundColor(Look.PAGE);
 
         head = new LinearLayout(this);
@@ -325,7 +331,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                         : PadScreen.between(w, h, shape, face.drawnFace(0, 0), px(TOP_BAND_DP), px(SIDE_MARGIN_DP), px(SIDE_GAP_DP));
                 if (tall) at[1] = h - pad - at[3];
                 picAt = new int[]{Math.round(at[0]), Math.round(at[1]), Math.round(at[2]), Math.round(at[3])};
-                screen.place(picAt[0], picAt[1], picAt[2], picAt[3], !face.chatOpen());
+                screen.place(picAt[0], picAt[1], picAt[2], picAt[3], !face.chatOpen() && !route.menuOpen(SystemClock.uptimeMillis()));
             }
             load(tall);
             face.hole(pic && !tall ? picAt : null);
@@ -553,10 +559,19 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     @Override public void tvMenu(boolean open) {
         // only a phone by the TV works its menu (the TV takes our presses only then): else the word changes nothing
         if (link == null || !link.byTheTv()) return;
-        if (route.menu(open, SystemClock.uptimeMillis())) face.releaseAll(); // nothing stays held in the game under it
+        long now = SystemClock.uptimeMillis();
+        boolean was = route.menuOpen(now);
+        if (route.menu(open, now)) face.releaseAll(); // nothing stays held in the game under it
         if (open && touchOn && !screen.on()) touch(); // the buttons back: they work the menu (with the touch screen shown they never left)
+        // the touch screen shown here takes no finger under the menu (a finger on it lets go): placed again as it opens
+        // or closes, and when the TV stops saying it is open (PadRoute.MENU_MS)
+        main.removeCallbacks(menuGone);
+        if (open) main.postDelayed(menuGone, PadRoute.MENU_MS + 50);
+        if (was != route.menuOpen(now) && screen.on()) arrange();
         header();
     }
+
+    private final Runnable menuGone = this::arrange;
 
     @Override public void connection(boolean isUp) {
         up = isUp;

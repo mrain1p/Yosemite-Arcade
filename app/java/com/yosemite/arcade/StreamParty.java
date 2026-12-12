@@ -168,12 +168,71 @@ final class StreamParty {
         a.main.post(a::homePressed);
     }
 
-    private int roomTouchMask;
+    private final HeldTouch heldTouch = new HeldTouch();
     private String touchSaid = "";
 
     /**
+     * Whose FRAME_TOUCH holds this TV's mouse button down (one mouse, so one phone at a time), and when it last said so.
+     * A phone says its hold again every HeldTouch.AGAIN_MS (PadSeat's beat, phone.html's), so one that dropped mid-touch
+     * (its Wi-Fi, its app killed, its page closed) lets go after QUIET_MS without a word, or as it leaves the room
+     * (2026-12-12 review: the game's touch screen stayed pressed). Plain Java; any thread.
+     */
+    static final class HeldTouch {
+        /** A phone holding a touch says so again this often; the TV lets go after QUIET_MS without a word from it. */
+        static final long AGAIN_MS = 1000, QUIET_MS = 3500;
+        private String by;
+        private long heard;
+
+        /** Phone id says mask (1: touching) at now (uptime ms): the mouse buttons to set now, or -1 for no change. */
+        synchronized int said(String id, int mask, long now) {
+            if (by != null && !by.equals(id)) return -1; // another phone holds it: its own release lets go
+            if (mask != 0) {
+                heard = now;
+                if (by != null) return -1;
+                by = id;
+                return 1;
+            }
+            if (by == null) return -1;
+            by = null;
+            return 0;
+        }
+
+        /** Who is in the room now (media ids): a holder gone lets go (0), else -1. */
+        synchronized int left(java.util.Set<String> here) {
+            if (by == null || here.contains(by)) return -1;
+            by = null;
+            return 0;
+        }
+
+        /** At now: a holder quiet for QUIET_MS lets go (0), else -1. */
+        synchronized int quiet(long now) {
+            if (by == null || now - heard < QUIET_MS) return -1;
+            by = null;
+            return 0;
+        }
+
+        synchronized boolean held() { return by != null; }
+    }
+
+    /** A held touch whose phone went quiet: let go. Main thread, every AGAIN_MS while one is held. */
+    private final Runnable touchQuiet = new Runnable() {
+        @Override public void run() {
+            if (heldTouch.quiet(android.os.SystemClock.uptimeMillis()) == 0) touchLetGo("its phone went quiet");
+            else if (heldTouch.held()) a.main.postDelayed(this, HeldTouch.AGAIN_MS);
+        }
+    };
+
+    /** The phone that held this TV's mouse button is gone (why): the button goes up. Any thread. */
+    private void touchLetGo(String why) {
+        StreamInput in = a.input;
+        if (in != null) in.mouseButtons(0);
+        DebugLog.add(a, DebugLog.EVENT, "Room: a phone's touch let go: " + why);
+    }
+
+    /**
      * A phone that scanned this TV's code, Touch on: its finger moves this TV's ring over the touch screen and touches
-     * there (FRAME_TOUCH). Only on a console with one; a guest TV's mouse reaches nothing, so it is not sent.
+     * there (FRAME_TOUCH). Only on a console with one; a guest TV's mouse reaches nothing, so it is not sent. The
+     * button is the holding phone's (HeldTouch): another's press waits, and only the holder's release lets go.
      */
     private void roomTouch(RoomMedia rm, byte[] d) {
         if (!RoomLink.isLocal(((d[10] & 0xFF) << 8) | (d[11] & 0xFF))) return;
@@ -189,8 +248,10 @@ final class StreamParty {
         if (no != null) return;
         int dx = (short) (((d[12] & 0xFF) << 8) | (d[13] & 0xFF)), dy = (short) (((d[14] & 0xFF) << 8) | (d[15] & 0xFF));
         if (dx != 0 || dy != 0) in.mouse(Math.max(-200, Math.min(200, dx)), Math.max(-200, Math.min(200, dy)));
-        int mask = d[9] & 1;
-        if (mask != roomTouchMask) { roomTouchMask = mask; in.mouseButtons(mask); }
+        int set = heldTouch.said(id, d[9] & 1, android.os.SystemClock.uptimeMillis());
+        if (set < 0) return;
+        in.mouseButtons(set);
+        if (set == 1) { a.main.removeCallbacks(touchQuiet); a.main.postDelayed(touchQuiet, HeldTouch.AGAIN_MS); }
     }
 
     // ---- a phone by this TV shows the console's touch screen (PadScreen: a DS or 3DS's lower screen) -----------
@@ -893,7 +954,10 @@ final class StreamParty {
                         in.seatFreed();
                         in.roomChanged(); // a player here still waiting for a seat asks again
                     }
-                    @Override public void mediaPeople(java.util.Map<String, RoomMedia.Person> people) { rm.setPeople(people); }
+                    @Override public void mediaPeople(java.util.Map<String, RoomMedia.Person> people) {
+                        rm.setPeople(people);
+                        if (heldTouch.left(people.keySet()) == 0) touchLetGo("its phone left the room");
+                    }
                     // who is in the room (each state update): an open Party tab shows it now, not once it is reopened
                     @Override public void viewers(org.json.JSONArray viewers) {
                         RoomLink r = room;

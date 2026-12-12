@@ -392,7 +392,9 @@ go through this table again then.
   `[held][TV number hi][lo][dx hi][lo][dy hi][lo]`, dx / dy signed,
   held 1 while touching. Only the TV whose number it carries, only for a phone that scanned it, and only as host,
   moves its ring by dx / dy and touches with its own mouse (`StreamParty.roomTouch`: the seat hears only the host's
-  mouse, so a phone by a guest TV gets no touch). A phone on the TV's Wi-Fi page sends the same as `m,` / `mb,`
+  mouse, so a phone by a guest TV gets no touch). The button is the holding phone's (`StreamParty.HeldTouch`): a
+  phone holding a touch says `held` 1 again every second (`PadSeat` beat, phone.html), and the TV lets go after
+  3.5 s without a word from it or when it leaves the room; another phone's release never lets go. A phone on the TV's Wi-Fi page sends the same as `m,` / `mb,`
   (the app's controller screen there: `PadLan.touch`).
   `0x57` (`FRAME_SCREEN`), DS and 3DS, between the app's controller screen and the TV whose code it scanned:
   `[op][TV number hi][lo]`. From the phone (`PadSeat.screenBytes`): op 0 "I don't show the console's touch screen"

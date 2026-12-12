@@ -309,6 +309,25 @@ final class PadScreen implements VideoPipe.Listener, PadSeat.Picture {
 
     // ---- the finger ---------------------------------------------------------------------------------------------
 
+    /** The parent's own dispatch of a touch (its super.dispatchTouchEvent). */
+    interface Dispatch { boolean to(MotionEvent e); }
+
+    /**
+     * The parent of the zone and the face (PadActivity's root) hands every touch here first. A finger that comes down
+     * on the face's own controls is the face's also while another finger is on the touch screen: split touches give a
+     * new finger to the view that already holds one where it lands, so the zone would take a shoulder button pressed
+     * over the picture (sideways, the top band and the middle lie over it: between) and drop it. For that one finger
+     * the zone is passed over (not shown for the moment of the dispatch); it keeps the finger it has. Main thread.
+     */
+    boolean dispatch(MotionEvent e, Dispatch parent) {
+        if (e.getActionMasked() != MotionEvent.ACTION_POINTER_DOWN || finger < 0 || zone.getVisibility() != View.VISIBLE)
+            return parent.to(e);
+        int i = e.getActionIndex();
+        if (!owner.onFace(e.getX(i), e.getY(i))) return parent.to(e);
+        zone.setVisibility(View.INVISIBLE);
+        try { return parent.to(e); } finally { zone.setVisibility(View.VISIBLE); }
+    }
+
     /** The first finger only, kept inside the touch screen; one that comes down on the face's own controls is the face's. */
     private boolean onZone(View v, MotionEvent e) {
         int act = e.getActionMasked();

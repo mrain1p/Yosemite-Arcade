@@ -140,7 +140,9 @@ on the keyboard (`Device.keyboardHeight`). Words that say how to do something co
   into its place (`TouchFace.risesBy`: the 3DS's Select and Start), and an upright face ends under its last control
   (`TouchFace.faceHeight(.., noPad)`): the picture is what is touched. Upright, a DS / 3DS shows both screens wherever
   they fit at least 3/4 as wide as the upper one alone (`GameLayout.bothFit`), Touch on or off; else the upper screen
-  alone sits on the controller, so no strip of the lower one shows. The controller is sized for the upper screen
+  alone sits on the controller, so no strip of the lower one shows; in a game's room too, others' cameras then
+  taking the room above it (`GameLayout.stackedPicture`, `CameraPlace.stackedPicture`'s `sits`), and the game menu's
+  height reads the same picture (`GameLayout.menuHeight`). The controller is sized for the upper screen
   either way (`StreamActivity.padShape`): the hand button never moves anything. A trackpad
   (the 3DS face on a phone beside a TV; the Switch face has none, on purpose: Michael 2026-12-10, it bent the face out of shape) moves a pointer the app keeps inside that
   touch screen and sends as absolute points (`StreamInput.setTouchZone`, `StreamActivity.touchZone`); the seat draws
@@ -171,7 +173,8 @@ on the keyboard (`Device.keyboardHeight`). Words that say how to do something co
   screen largest; Close furthest in). The screen is as wide as the nearer hand lets it be, both sides alike, from
   what the page really drew (`TouchFace.drawnFace`); the shoulder buttons in the top corners and the folded bar
   don't count. Select with no free corner on its own side (the 3DS: the D-pad is there) goes beside Start. A finger
-  that comes down on a control is the face's; anywhere else on the screen it is the touch.
+  that comes down on a control is the face's, also while another is on the screen (`PadScreen.dispatch`); anywhere
+  else on the screen it is the touch, but never while the chat or the TV's menu is open.
 - Notes on a phone's game and controller screens (`StreamActivity`, `PadActivity`, each a `PhoneNotes.Owner`)
   **never lie over the controller, its bar or the keyboard**: one at a time in a see-through strip (`PhoneNotes`)
   in free room the screen names (`slot()`; on the game screen `GameLayout`'s plan, `TouchFace.Sink.barMoved`,

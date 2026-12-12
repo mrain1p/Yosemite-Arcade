@@ -862,6 +862,8 @@
   }
   // the stream server lets go of a pad whose last word is over 2 s old: keep ours alive
   setInterval(function () { if (D.idx >= 0) selSend('js,h,' + D.idx); }, 500);
+  // a touch held on the TV's mouse: said again, or the TV takes this phone as gone and lets go (StreamParty.HeldTouch)
+  setInterval(function () { if (touchOn && D.touchMask) touchToTv(0, 0, 1); }, 1000);
 
   function closeDirect() {
     D.closing = true;

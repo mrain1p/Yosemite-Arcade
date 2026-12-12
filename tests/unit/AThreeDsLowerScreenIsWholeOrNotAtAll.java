@@ -16,7 +16,9 @@ public final class AThreeDsLowerScreenIsWholeOrNotAtAll {
         return new float[]{x0, top, x1, bottom, (x1 - x0) * f / (bottom - top), game};
     }
 
-    private static GameLayout.Plan threeDs(int w, int h) {
+    private static GameLayout.Plan threeDs(int w, int h) { return GameLayout.plan(in(w, h)); }
+
+    private static GameLayout.In in(int w, int h) {
         GameLayout.In in = new GameLayout.In();
         in.w = w; in.h = h; in.d = D; in.k = Math.max(w, h) / 1920f;
         in.live = true; in.pad = true; in.shown = true;
@@ -24,6 +26,16 @@ public final class AThreeDsLowerScreenIsWholeOrNotAtAll {
         in.partAlone = part(BOTH, 0, 1);    // both screens
         in.room = TouchFace.stackedHeight(D, w, h, 0, 370, in.partUnder[4]);
         in.kb = Math.round(TouchFace.KEYBOARD_DP * D);
+        return in;
+    }
+
+    /** The same in a game's room (the normal case: others' cameras, or none yet), friends' tiles and "You" or not. */
+    private static GameLayout.Plan withCameras(int w, int h, int friends, boolean self, boolean overGame) {
+        GameLayout.In in = in(w, h);
+        in.cameras = true;
+        in.friends = friends;
+        in.self = self;
+        in.overGame = overGame;
         return GameLayout.plan(in);
     }
 
@@ -43,6 +55,41 @@ public final class AThreeDsLowerScreenIsWholeOrNotAtAll {
         GameLayout.Plan p = threeDs(1080, 1920);
         T.yes(p.picture[2] / p.picture[3] > 1.5f, "the upper screen alone: " + p.picture[2] + "x" + p.picture[3]);
         T.yes(leftShowing(p, 1920) <= 1, "and no strip of the lower screen: " + leftShowing(p, 1920));
+    }
+
+    /** 2026-12-12 review: in a game's room the camera plan placed the upper screen at the top again, over a strip of the lower. */
+    public static void testInAGamesRoomTheUpperScreenStillSitsOnTheController() {
+        GameLayout.Plan p = withCameras(1080, 1920, 0, false, true);
+        T.yes(p.picture[2] / p.picture[3] > 1.5f, "the upper screen alone: " + p.picture[2] + "x" + p.picture[3]);
+        T.yes(leftShowing(p, 1920) <= 1, "and no strip of the lower screen: " + leftShowing(p, 1920));
+        same(threeDs(1080, 1920).picture, p.picture, "where it is with no room");
+    }
+
+    /** With others' cameras the tiles take the room above the upper screen, which still sits on the controller. */
+    public static void testOthersCamerasGoAboveTheUpperScreen() {
+        int above = 0;
+        for (boolean over : new boolean[]{true, false}) for (int friends = 1; friends <= 3; friends++) {
+            String what = friends + " friends, " + (over ? "over the game" : "a strip");
+            GameLayout.Plan p = withCameras(1080, 1920, friends, true, over);
+            T.yes(leftShowing(p, 1920) <= 1, what + ": no strip of the lower screen: " + leftShowing(p, 1920));
+            T.yes(p.tiles != null && p.tiles.s.length > 0, what + ": tiles shown");
+            if (p.tiles.where == CameraPlace.CORNER) continue;
+            above++;
+            for (int i = 0; i < p.tiles.s.length; i++)
+                T.yes(p.tiles.y[i] + p.tiles.s[i] * CameraPlace.TILE_H * (1920 / 1920f) <= p.picture[1] + .5f, what + ": tile " + i + " above the picture: " + p.tiles.y[i] + " against " + p.picture[1]);
+        }
+        T.yes(above > 0, "some in the free room above it, not all in the corner");
+    }
+
+    /** A tall phone in a game's room shows both screens as it does without, the tiles under them as before. */
+    public static void testATallPhoneInAGamesRoomShowsBothScreensAsBefore() {
+        GameLayout.Plan p = withCameras(1080, 2400, 1, true, true);
+        same(threeDs(1080, 2400).picture, p.picture, "both screens, at the top");
+        T.yes(leftShowing(p, 2400) <= 1, "nothing cut off under them: " + leftShowing(p, 2400));
+    }
+
+    private static void same(float[] a, float[] b, String why) {
+        for (int i = 0; i < 4; i++) T.yes(Math.abs(a[i] - b[i]) < .01f, why + " (" + i + "): " + a[i] + " against " + b[i]);
     }
 
     public static void testAnOlderPhoneShowsBothWhereTheyAreNotTooSmall() {

@@ -108,6 +108,8 @@ final class CameraPlace {
         float[] x = new float[0], y = new float[0], s = new float[0];
         /** The game's picture {left, top, width, height} (px): as given, or moved and shrunk for a strip. */
         float[] picture;
+        /** Stacked: the picture sits on the controller (stackedPicture's sits), so the tiles' room is above it. */
+        boolean above;
     }
 
     /** The setting says over the game for playersHere players on this device (Auto: one at most). */
@@ -158,30 +160,33 @@ final class CameraPlace {
     /** The same, never over the controller (keep: clearOf; the corner's column could reach down to it). */
     static Plan stacked(int w, int h, int top, int under, int now, float shape, float k, int friends, boolean self, boolean overGame,
                         int strip, float[][] keep) {
-        return stackedTiles(stackedPicture(w, h, top, under, shape, k, friends, self, overGame), w, h, top, under, now, k, friends,
-                self, strip, keep);
+        return stackedTiles(stackedPicture(w, h, top, under, shape, k, friends, self, overGame, false), w, h, top, under, now, k,
+                friends, self, strip, keep);
     }
 
     /**
      * Stacked, the first half: what kind of place the tiles get (where: FREE, CORNER or IN_STRIP; NONE without tiles)
      * and where the picture goes (it moves only for a strip). Decided without what lies at the bottom now (the game
      * menu, the chat: under never changes for them), so opening or closing either never moves the picture; where they
-     * cover the tiles' room for now, the tiles wait in the corner (stackedTiles). No tiles placed yet.
+     * cover the tiles' room for now, the tiles wait in the corner (stackedTiles). No tiles placed yet. sits: the
+     * picture sits on the controller rather than at the top (a DS / 3DS's upper screen alone: GameLayout), and the
+     * tiles' room, or strip, is above it.
      */
-    static Plan stackedPicture(int w, int h, int top, int under, float shape, float k, int friends, boolean self, boolean overGame) {
-        float[] p = GameLayout.place(w, h, top, under, shape);
+    static Plan stackedPicture(int w, int h, int top, int under, float shape, float k, int friends, boolean self, boolean overGame,
+                               boolean sits) {
+        float[] p = sat(GameLayout.place(w, h, top, under, shape), h, under, sits);
         Plan out = new Plan();
         out.picture = p;
+        out.above = sits;
         if (friends + (self ? 1 : 0) == 0) return out;
         float f0 = size(friends, self), g = GAP * k;
-        float kept = h - under;
         int where = FREE;
-        if (rowFit(w, kept - (p[1] + p[3]), k, friends, self, f0) < MIN) {
+        if (rowFit(w, free(p, h, top, under, sits), k, friends, self, f0) < MIN) {
             where = CORNER;
             if (!overGame) {
-                // a strip under the picture: the picture shrinks just enough for a row of tiles at their size
-                float[] q = GameLayout.place(w, h, top, Math.round(under + f0 * TILE_H * k + 2 * g), shape);
-                if (q[3] > 0 && rowFit(w, kept - (q[1] + q[3]), k, friends, self, f0) >= MIN) {
+                // a strip beside the picture: the picture shrinks just enough for a row of tiles at their size
+                float[] q = sat(GameLayout.place(w, h, top, Math.round(under + f0 * TILE_H * k + 2 * g), shape), h, under, sits);
+                if (q[3] > 0 && rowFit(w, free(q, h, top, under, sits), k, friends, self, f0) >= MIN) {
                     out.picture = q;
                     where = IN_STRIP;
                 }
@@ -189,6 +194,17 @@ final class CameraPlace {
         }
         out.where = where;
         return out;
+    }
+
+    /** The picture p moved down to sit on the under px at the screen's foot (sits), else as it is. */
+    private static float[] sat(float[] p, int h, int under, boolean sits) {
+        if (sits) p[1] = Math.max(p[1], h - under - p[3]);
+        return p;
+    }
+
+    /** Stacked: the px free for a row of tiles: above the picture p where it sits on the controller (above), else under it. */
+    private static float free(float[] p, int h, int top, int under, boolean above) {
+        return above ? p[1] - top : h - under - (p[1] + p[3]);
     }
 
     /**
@@ -204,8 +220,13 @@ final class CameraPlace {
 
     private static Plan stackedRow(Plan out, int w, int h, int top, int under, int now, float k, int friends, boolean self, int strip) {
         float f0 = size(friends, self);
-        float bottom = h - Math.max(now, under), foot = out.picture[1] + out.picture[3];
         int where = out.where;
+        if (out.above) { // the room above a picture sitting on the controller: nothing at the bottom reaches it
+            float room = out.picture[1] - top, fit = rowFit(w, room, k, friends, self, f0);
+            if (where != CORNER && fit >= MIN) return row(out, where, 0, top, w, room, k, friends, self, fit);
+            return corner(out, w, h, top, k, friends, self, f0, HAND);
+        }
+        float bottom = h - Math.max(now, under), foot = out.picture[1] + out.picture[3];
         float fit = rowFit(w, bottom - foot, k, friends, self, f0);
         if (where != CORNER && strip > 0) {
             float clear = rowFit(w, bottom - strip - foot, k, friends, self, f0);

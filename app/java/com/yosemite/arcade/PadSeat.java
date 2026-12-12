@@ -256,12 +256,25 @@ final class PadSeat implements PadConn {
         return d[10] == 1 ? 1 : 0;
     }
 
-    /** Touch for the TV whose code this was (FRAME_TOUCH): only by the TV, where its number is known. */
-    @Override public boolean touch(int dx, int dy, int mask) {
+    /**
+     * Touch for the TV whose code this was (FRAME_TOUCH): only by the TV, where its number is known. A touch held is
+     * said again every StreamParty.HeldTouch.AGAIN_MS (beat), or the TV takes this phone as gone and lets go.
+     */
+    @Override public synchronized boolean touch(int dx, int dy, int mask) {
+        touchHeld = (mask & 1) != 0;
+        touchSaidAt = android.os.SystemClock.uptimeMillis();
         RoomLink r = room;
         if (r == null || !link.byTheTv()) return false;
         try { return r.sendMedia(touchBytes(Integer.parseInt(link.tv), dx, dy, mask)); }
         catch (NumberFormatException notANumber) { return false; }
+    }
+
+    private boolean touchHeld; // (this object's lock: a release never lies between the check and a "still held")
+    private long touchSaidAt;
+
+    /** A touch held: said again once AGAIN_MS went by without a word (beat). */
+    private synchronized void touchAgain() {
+        if (touchHeld && android.os.SystemClock.uptimeMillis() - touchSaidAt >= StreamParty.HeldTouch.AGAIN_MS) touch(0, 0, 1);
     }
 
     /** [8 id][0x56][held][the TV's number hi][lo][dx hi][lo][dy hi][lo], as phone.html's touchToTv builds it. */
@@ -528,6 +541,8 @@ final class PadSeat implements PadConn {
             if (stopped) return;
             StreamInput in = input;
             if (in != null && up) in.keepAlive();
+            // a touch held on the TV's mouse: said again, so the TV knows this phone still holds it
+            touchAgain();
             // the touch screen on this phone: said while it shows; else the TV is asked until it answered (sayScreen)
             if (++screenBeats * 500 >= SCREEN_MS) {
                 if (picture != null) sayScreen();
