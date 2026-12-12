@@ -7,6 +7,28 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Fixes.** On a game's page, a More from row that your server didn't answer now loads when you pick it again, as its note says. On Play together, the minutes beside each game keep counting while you watch. On the phone page in a browser, the grey hints and labels keep their colour once you set the controller's Brightness. A note in the corner of a screen you left no longer answers a long OK on the next screen. Using Touch on a phone controller, turning Touch off (or the TV's menu opening) no longer leaves the touch held in the game.
 
+**Undo after removing a favorite.** "Removed from favorites · hold OK to undo" now undoes even when you open the game's page or a menu while it shows, and it always puts the game back, even right after another press. The game's page shows the heart again at once.
+
+**Tips after a game.** The tip that can follow a game (Game mode, Wi-Fi, sound) now shows in the corner for its full time and in full. It used to be a brief system message that a TV may not show at all.
+
+**An invite that came while a menu was open.** If its party or game ended in the meantime, it no longer pops up when you close the menu. On a phone, a party invite's notification now goes away only when the party's host ends it.
+
+**Signing in again as yourself** no longer stops the "is online" cards, or shows "opened a party" a second time.
+
+**Starting a game.** Back pressed just as a game starts now always frees the console, so the next start doesn't find it in use. If the connection drops while a game is still loading, the app keeps saying it is reconnecting instead of treating the game as started, so leaving then never saves the loading screen over your last save.
+
+**Low battery with two of the same controller.** Each player now gets their own warning.
+
+**"Still running since …"** shows the date properly: "since Dec 12, 1:19 PM".
+
+**When your sign-in runs out** you go straight to Sign in, not to a Who's playing list with only you on it.
+
+**A slow server and save states.** Games with save states no longer switch to Play when the server is slow to answer, and the game's page keeps Your save states.
+
+**Changing your server's address.** An address that didn't answer when you saved it gets your sign-in only once your own server answers there.
+
+**Your phone as the controller, DS and 3DS.** If your phone drops out while touching the game, the TV lets go within a few seconds instead of keeping it pressed. The lower screen on your phone no longer touches the game while the TV's menu is open. Sideways, a shoulder button pressed while your other finger is on the screen now works. Upright in a game with others, the upper screen no longer shows a cut-off strip of the lower one (friends' cameras sit above the picture), and on a tablet the game menu no longer covers the lower screen.
+
 ## 0.27.85 (2026-12-12)
 
 **Updates are easier to spot and to read.** When a new version is ready, Settings shows a green dot on Updates & about, and the line under it says which version is waiting. The notes there are short to start with, one line per change, with Read the full notes to open them all.

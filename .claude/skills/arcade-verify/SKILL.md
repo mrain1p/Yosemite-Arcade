@@ -47,6 +47,12 @@ Which tool answers which question: `tests/device/README.md`.
 
 ## Traps already paid for
 
+- **A long OK can join Michael's game.** The emulator sits in the same hangout as his TV. While he plays an open
+  game, a "michael is playing · Hold OK to join" corner card comes up for 15 s on whatever screen is in front, and a
+  `--longpress KEYCODE_DPAD_CENTER` meant for the screen joins his game as a guest (2026-12-12: it took player 1 for
+  40 s). Open menus by moving to their button and a short OK; before any hold, look first (`tv.sh` or a screenshot)
+  and wait out any card.
+
 - **Injected controller presses** (`adb shell input gamepad keyevent KEYCODE_BUTTON_A`) come from a virtual
   device and are rejected as "not a controller" unless the app's **Debug mode** is on (Settings → Updates &
   about). With debug off, only a real controller exercises `PadBridge`.

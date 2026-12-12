@@ -175,6 +175,7 @@ final class Favorites {
             a.runOnUiThread(() -> {
                 if (!Ui.alive(a)) return;
                 mark(box, is(g));
+                if (ok) GameActivity.favoriteChanged(g.id, want); // (a game page in front keeps its own heart: an undo from another screen's note)
                 if (ok) {
                     if (want) Toasts.show(a, "Added to favorites", Toasts.OK);
                     else Toasts.undoable(a, "Removed from favorites", () -> set(a, store, g, true, box, then)); // a slip of the thumb: back in with one hold

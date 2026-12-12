@@ -39,9 +39,9 @@ final class SetupTips {
         } else if (Device.tv(c) && !tvSwitchesGameMode(c) && p.getInt("game", 0) < 1) { // a TV's own Game mode
             key = "game";
             text = Build.VERSION.SDK_INT < 30
-                    ? "Turn on your TV's Game mode for this input: this " + (fire ? "Fire TV" : "TV box")
+                    ? "Turn on your TV's Game mode for this input. This " + (fire ? "Fire TV" : "TV box")
                     + " can't switch it on by itself, and it makes controls feel quicker."
-                    : "Turn on your TV's Game mode for this input: the TV doesn't switch to it when a game starts, "
+                    : "Turn on your TV's Game mode for this input. The TV doesn't switch to it when a game starts, "
                     + "and it makes controls feel quicker.";
         }
         if (key == null) return;

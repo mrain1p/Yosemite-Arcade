@@ -382,6 +382,21 @@ public class GameActivity extends TvActivity {
         byKey.put(key, v);
     }
 
+    /**
+     * A favourite changed from a cover (Favorites.set), maybe while this game's page is in front: an undo taken from a
+     * note that followed you here. The page's heart is its own copy (read at load), so it is told. Main thread.
+     */
+    static void favoriteChanged(int romId, boolean on) {
+        TvActivity f = TvActivity.front();
+        if (!(f instanceof GameActivity) || !Ui.alive(f)) return;
+        GameActivity a = (GameActivity) f;
+        if (a.romId != romId || a.favorite == on) return;
+        a.favorite = on;
+        if (a.rom == null || a.scroll == null) return; // (still loading: drawn with it)
+        if (a.trailer != null && a.trailer.showing()) { a.pendingRender = true; return; } // (as a turn: drawn when it closes)
+        a.render(false);
+    }
+
     void render(boolean first) {
         int scrollY = scroll == null ? 0 : scroll.getScrollY();
         // by finger nothing has focus to follow: the section nearest the top stays there (a turn changes the page's height)
