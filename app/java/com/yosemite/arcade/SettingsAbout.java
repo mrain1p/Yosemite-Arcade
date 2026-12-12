@@ -25,6 +25,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
     private TextView updStatusView, cacheSub;
     private View cacheBar;
     private TextView installButton;
+    private TextView notesButton; // "Read the full notes" (null: none on the card)
     private boolean notesOpen; // the update's notes in full (else one line per change)
 
     SettingsAbout(SettingsActivity a) { super(a); }
@@ -97,6 +98,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
             LinearLayout.LayoutParams l2 = LibraryUi.wrap();
             l2.topMargin = px(6);
             left.addView(updStatusView, l2);
+            notesButton = null;
             if (!notes[1].isEmpty()) {
                 // short at first: one line per change (its bold heading); "Read the full notes" opens every item in full
                 LinearLayout list = kit.vcol();
@@ -137,6 +139,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
                     ml.leftMargin = -kit.in;
                     ml.topMargin = px(14) - kit.in;
                     left.addView(more, ml);
+                    notesButton = more;
                 }
             }
             if (upd == null) {
@@ -149,6 +152,12 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
                 final Updates.Result r = upd;
                 installButton = key("install", ui.button(LibraryUi.PRIMARY, UpdateFlow.buttonWords(upd), null, () -> UpdateFlow.install(this, r)));
                 installButton.setEnabled(!UpdateFlow.downloading());
+                if (notesButton != null) { // Left from the install button: the notes' button beside it (it went to the list)
+                    if (notesButton.getId() == View.NO_ID) notesButton.setId(View.generateViewId());
+                    if (installButton.getId() == View.NO_ID) installButton.setId(View.generateViewId());
+                    installButton.setNextFocusLeftId(notesButton.getId());
+                    notesButton.setNextFocusRightId(installButton.getId());
+                }
                 kit.lineUp(c, left, installButton, 28, 16);
                 start = "install";
             } else {
