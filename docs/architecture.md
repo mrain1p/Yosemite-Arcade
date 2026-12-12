@@ -260,7 +260,8 @@ How these work together, with the measurements behind them: `docs/streaming.md`.
   WebView), `Hinge`, `SeatPointer`, `PhoneNotes` and `NoteQueue` (plain Java; notes never lie over the controller,
   its bar or the keyboard).
 - Controller only (a phone as the controller of a game on a TV): `PadLink`, `PadSeat`, `QrScanner`, `PadActivity`,
-  `PadRoute` (plain Java), `PadConn` (`PadSeat` or `PadLan`). `docs/streaming.md`, "A phone as the controller
+  `PadRoute` (plain Java), `PadConn` (`PadSeat` or `PadLan`), `PadScreen` (a DS or 3DS's lower screen there, the
+  finger on it the touch; the TV shows the upper one alone). `docs/streaming.md`, "A phone as the controller
   only".
 
 ### Sign-in and profiles

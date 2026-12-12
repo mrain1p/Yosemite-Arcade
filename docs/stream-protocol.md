@@ -147,6 +147,15 @@ RomM never lets an account join its own session. Testing a join needs a second a
   shared viewer), the host every 0.5 s. Asks because the decoder fell behind (`decoder behind`, `frames lost for 1 s`)
   wait twice as long each time, up to 8 s, back to the base after 30 s without one: one slow device (a software
   decoder) no longer costs everyone a keyframe every few seconds.
+- A frame built on an older one (`DecodeGate.OLDER`, `chainOnly`): after anyone's `LOST_FRAME` the shared encoder
+  builds the next frame on an older frame, often the last keyframe (seen in the frame headers, 2026-12-11: id 41807
+  built on keyframe 41746, 41808 on 41807, 41810 on 41746 again). Every viewer gets those frames, also one that let
+  nothing go. A hardware decoder follows them. Android's software decoder (`c2.android.*`, `OMX.google.*`) draws
+  them on the wrong frame and the picture smears until the next keyframe (the phone emulator with its hardware
+  decoder off, as the controller of a DS game whose host let frames go; the same frames decoded clean with ffmpeg
+  on a PC). On such a decoder a frame not built on the one decoded before it is skipped and a keyframe asked for,
+  with the same growing wait as the asks above (`VideoPipe.OLDER_ASK`). Frame ids skip numbers the seat never sent:
+  a frame is built on the last one that came, not on id - 1.
 - The stream lives only on the server's https address (behind its proxy). RomM's own port answers the stream path
   with its website (`200 text/html`), which the app takes as "this device knows only the home address"
   (`StreamActivity.websiteAnswered`), never as a drop to retry. Another app on the same server says the https
@@ -385,6 +394,19 @@ go through this table again then.
   moves its ring by dx / dy and touches with its own mouse (`StreamParty.roomTouch`: the seat hears only the host's
   mouse, so a phone by a guest TV gets no touch). A phone on the TV's Wi-Fi page sends the same as `m,` / `mb,`
   (the app's controller screen there: `PadLan.touch`).
+  `0x57` (`FRAME_SCREEN`), DS and 3DS, between the app's controller screen and the TV whose code it scanned:
+  `[op][TV number hi][lo]`. From the phone (`PadSeat.screenBytes`): op 0 "I don't show the console's touch screen"
+  (also the question: sent up to five times, 2 s apart, until the TV answered), op 1 "I show it" (said again every
+  2 s, `PadSeat.SCREEN_MS`). From the TV, op 2: "I touch for you" (`StreamParty.roomScreen`: only the TV whose number
+  it carries, only for a phone that scanned it, only as host, only a console with a lower screen, `PadScreen.has`).
+  A phone shows the lower screen only after an op 2; a TV on an older app, or a guest's, never answers and the phone's
+  Touch stays the surface that `0x56` describes. While any phone says op 1 the TV shows the upper screen alone
+  (`StreamParty.touchScreenElsewhere`); a phone that said op 0, or nothing for `SCREEN_GONE_MS` (three beats and a
+  half second), no longer counts.
+  `0x58` (`FRAME_TOUCH_AT`) from such a phone: `[held][TV number hi][lo][u hi][lo][v hi][lo]`, u / v 0..65535 across
+  the console's touch screen (not the stream's picture), held 1 while the finger is down. The same TV, the same
+  conditions, puts its own mouse there (`StreamParty.touchAt`, `StreamTouchPad.desk`, `StreamInput.pointerAt`).
+  The phone page sends neither.
 - A device never counts itself among the others: the host is the `controller` line; a guest knows its own line by
   the session context's `userPublicId` (one in by an invite link: the seat the link gave, when the context has none),
   `RoomLink.isMe`: not in the list of others, nor told it joined. The relay never sends a sender's frames back to it.

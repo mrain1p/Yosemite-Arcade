@@ -160,6 +160,18 @@ on the keyboard (`Device.keyboardHeight`). Words that say how to do something co
 
 ### Notes on the game and controller screens
 
+- The controller screen with a DS or 3DS's lower screen (`PadActivity.arrange`, `PadScreen`; Touch on, by a TV that
+  touches for it). Upright: the lower screen stands on the bar and the controller, full width
+  (`GameLayout.place`), the header above it giving way when the screen would be under 3/4 of the width
+  (`PIC_LEAST`); the face leaves out its Screens pill (`noScreens`: there is nothing to swap). Sideways it looks
+  like the console's lower half: the console's body all over the screen (touchpad.html `shell`, the face's own
+  backdrop, drawn solid with a hole where the screen is: `TP.hole`), the touch screen dead centre
+  (`PadScreen.between`) with `SIDE_MARGIN_DP` of body above and below and `SIDE_GAP_DP` off the nearer hand's
+  buttons, and the hands out at the screen's edges (`pad_touch.js` `SHELL_EDGE`, by Spread: Wide furthest out, the
+  screen largest; Close furthest in). The screen is as wide as the nearer hand lets it be, both sides alike, from
+  what the page really drew (`TouchFace.drawnFace`); the shoulder buttons in the top corners and the folded bar
+  don't count. Select with no free corner on its own side (the 3DS: the D-pad is there) goes beside Start. A finger
+  that comes down on a control is the face's; anywhere else on the screen it is the touch.
 - Notes on a phone's game and controller screens (`StreamActivity`, `PadActivity`, each a `PhoneNotes.Owner`)
   **never lie over the controller, its bar or the keyboard**: one at a time in a see-through strip (`PhoneNotes`)
   in free room the screen names (`slot()`; on the game screen `GameLayout`'s plan, `TouchFace.Sink.barMoved`,

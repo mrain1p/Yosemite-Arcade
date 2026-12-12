@@ -4,7 +4,8 @@ import org.json.JSONObject;
 
 /**
  * The stream connection of a seat of its own: this phone as a controller ({@link PadSeat}). The seat's token goes on
- * the stream socket, the picture is stopped at once (a controller only), and the gamepad slot the server gives is read
+ * the stream socket, the picture is stopped at once (a controller only) unless the owner shows it ({@link Owner#picture}:
+ * a DS or 3DS's lower screen on the phone, PadScreen), and the gamepad slot the server gives is read
  * from AUTH_SUCCESS / ROLE_UPDATE ({@link StationApi#slot}). One connection at a time ({@link WsSlot}): {@link #connect} closes the one
  * before, and only the current connection's events reach the owner, so a late line from a replaced one never sets the
  * slot (PP-D11).
@@ -22,6 +23,13 @@ final class SeatLink {
         default void text(SelkiesSocket from, String t) { }
         /** The connection ended by itself (never after this link closed or replaced it). */
         void closed(SelkiesSocket from, String why);
+        /**
+         * This seat shows the game's picture now: it is left to come. Asked once per connection, as the seat is given;
+         * the seat has no word that starts a stopped picture again (StreamAway), so the owner connects again for one.
+         */
+        default boolean picture() { return false; }
+        /** A frame of the picture (type 0x04, VideoPipe's). On the reading thread; the buffer is reused. */
+        default void frame(SelkiesSocket from, byte[] d, int len) { }
     }
 
     private final WsRoute route;
@@ -42,11 +50,14 @@ final class SeatLink {
         SelkiesSocket s = slot.open(new WsSlot.Listener() {
             @Override public void onOpen(SelkiesSocket from, String protocol) { owner.opened(from); }
             @Override public void onText(SelkiesSocket from, String t) {
-                if (t.startsWith("AUTH_SUCCESS")) from.sendText("STOP_VIDEO"); // a controller only: no picture
+                if (t.startsWith("AUTH_SUCCESS") && !owner.picture()) from.sendText("STOP_VIDEO"); // a controller only: no picture
                 if (t.startsWith("AUTH_SUCCESS,") || t.startsWith("ROLE_UPDATE,")) owner.seated(from, StationApi.slot(t.substring(t.indexOf(',') + 1)));
                 else owner.text(from, t);
             }
-            // (onBinary: the game's sound reaches every seat: the TV plays it once)
+            // (the game's sound reaches every seat: the TV plays it once)
+            @Override public void onBinary(SelkiesSocket from, byte[] d, int len) {
+                if (len > 12 && (d[0] & 0xFF) == 0x04) owner.frame(from, d, len);
+            }
             @Override public void onClosed(SelkiesSocket from, String why) { owner.closed(from, why); }
         });
         s.connect(route, SelkiesSocket.streamPath(station), SelkiesSocket.streamProtocols(token));

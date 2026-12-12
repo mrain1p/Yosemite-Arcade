@@ -69,6 +69,7 @@ Pick the rows the change could reach.
 | Two local players on a guest | The guest (test account, phone emulator: its finger pad plus a fake phone on its own LAN page through `adb forward`) holds a seat, then its second player asks the host: host's log `Room: gave <name> one more player seat, player N`, seat log `slot change: 2 -> [2,3]` for the guest's token, one `connected (token` per device; presses on both of the guest's pads and the host's reach the game (`sdl_watch.py`), no `DENIED`; 30 s after the guest's second player leaves the guest's log says `gave player N back to the host` and the seat `[2,3] -> 2`; the guest leaves: its slots all go (`unassigned from`); both screens number everyone the same. Against a host on an older app: the guest's log says the host `didn't answer 3 asks` and the extra player waits |
 | Voice and camera | Speech track started on the other device; camera tile appears within ~2 s |
 | The app as a controller (code from the TV's screen) | "Player N · on X's TV" upright; the TV says "<name> joined as player N"; presses reach pad N-1 (`fingers.mjs`); the TV's menu open: the pad moves its focus and nothing reaches the seat; Home on the phone: releases at the seat, back within the wait and presses work; host quits: "The game ended" within ~2 s |
+| A DS / 3DS's lower screen on the controller phone (the app, code from the host TV's screen, the bar's Touch) | Phone's log `the TV touches for this phone`, then `the touch screen shows here (nds)` and `the touch screen's picture WxH`; a note says where the two screens are; the TV's log `Picture: the upper screen alone`; a tap on the phone's picture lands there in the game (`Controller only: touch at x%, y%` in Debug mode); Touch off: the TV's log has both screens again and the phone its plain controller; sideways the screen is in the middle of the console's body; the stop line counts the frames shown |
 
 ## Grade it
 
@@ -87,6 +88,12 @@ Pick the rows the change could reach.
 - RomM recycles a worker now and then; every socket drops and reconnects in about 3 s. One such blip in a run
   is not a finding.
 - Three or more devices have never been tested together. Don't claim it works.
+- The app as a controller, on the phone emulator: `padlink` acts only on a fresh start (`am force-stop` first). To
+  turn it sideways: `settings put system accelerometer_rotation 0`, `user_rotation 0`, wait a second, `user_rotation 1`
+  (put both back after). Back from Home goes through recents (`KEYCODE_APP_SWITCH` and a tap), not `am start`.
+  A DevTools forward to its page (`adb forward tcp:9222 ...`) blocks the browser checks until removed.
+- Two emulators and Chrome at once run a 16 GB PC out of memory: the TV emulator then decodes at 10 to 15 fps and
+  everything takes minutes. Stop the one not needed before a browser check.
 - The Fire TV (Android 7) takes no `input gamepad keyevent` and no hold-OK from adb (`--longpress` is a plain
   OK: on a person's tile it switches to them). A guest there proves its presses with a pretend phone on its own
   page; a second person is removed with Settings, Sign out, then Who's playing to go back.

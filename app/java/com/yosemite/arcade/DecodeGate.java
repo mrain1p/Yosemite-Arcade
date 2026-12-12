@@ -45,6 +45,18 @@ final class DecodeGate {
     static final int STALE = 5;
     /** Waiting for a keyframe: skip. */
     static final int NO_KEY = 6;
+    /** Built on an older frame than the one before it, for a decoder that can't follow that: ask for a keyframe. */
+    static final int OLDER = 7;
+
+    /**
+     * The decoder decodes only a frame built on the one before it (Android's software decoder: c2.android.*,
+     * OMX.google.*). After someone's LOST_FRAME the seat's shared encoder builds the next frame on an older one, often
+     * the last keyframe; that decoder draws it on the wrong frame and the picture smears until the next keyframe
+     * (seen 2026-12-11 on the phone emulator, a guest of a host that let frames go: the same frames decoded clean on
+     * a PC). So such a frame is skipped and a keyframe asked for. A hardware decoder follows any reference.
+     */
+    volatile boolean chainOnly;
+    private int last = -1; // the last frame decided for the decoder (-1: none since a keyframe was needed)
 
     private final ArrayDeque<Integer> lost = new ArrayDeque<>();
     private long lostSince, overloadSince;
@@ -81,10 +93,15 @@ final class DecodeGate {
             haveKey = true;
             needKey = false;
             reset();
+            last = id;
             return backlog > OVERLOAD_QUEUE ? FLUSH : DECODE;
         }
         if (!haveKey || needKey) return NO_KEY;
         boolean tracked = ref != id;
+        if (chainOnly && tracked && ref != last) {
+            needKey = true;
+            return OLDER;
+        }
         while (!lost.isEmpty() && ((id - lost.peekFirst()) & 0xFFFF) >= LOST_HORIZON) lost.pollFirst();
         if (tracked && lost.contains(ref)) {
             remember(id);
@@ -106,11 +123,13 @@ final class DecodeGate {
                 if (lostSince == 0) lostSince = now;
                 return DROP;
             }
+            last = id;
             return DECODE;
         }
         // keeping up again: the 1 s clock starts over only here, not on every frame that happens not to need a lost one
         overloadSince = 0;
         lostSince = 0;
+        last = id;
         return DECODE;
     }
 

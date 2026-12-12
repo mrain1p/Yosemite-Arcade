@@ -187,3 +187,16 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   refuses `STOP_AUDIO` from a viewer, and the room has no way to join without the media
   (`docs/stream-protocol.md`). A second player on a TV costs none of that: it rides the TV's own connection
   (`StreamInput`, above).
+- **A DS or 3DS's lower screen on the controller phone** (`PadScreen`; the app only, by the TV's own code, the TV
+  the host). With the bar's Touch on, the phone's stream connection lets the picture come after all
+  (`SeatLink.Owner.picture`, `PadSeat.picture`: `START_VIDEO` / `STOP_VIDEO`), a guest's `VideoPipe` decodes it
+  (rule 10: it asks for a keyframe, nothing else), and a `TextureView` shows only the lower screen of it
+  (`PadScreen.part`, `cut`). A finger on it is a place on the console's touch screen, sent through the room to the TV
+  (`FRAME_TOUCH_AT`), which touches there with its own mouse: the seat hears no other. The TV shows the upper screen
+  alone meanwhile (`StreamActivity.placeTv`, `tvSurface`: the stream's picture drawn larger than the screen, the
+  rest off its edge, a black `lowerCover` where a strip of cameras made it smaller) and both again as soon as no phone
+  shows it (Touch off, the phone left the app, or said nothing for 6.5 s). The phone asks the TV first
+  (`FRAME_SCREEN`); without its answer (an older app, a guest's TV, the Wi-Fi code) Touch stays the trackpad surface.
+  Kept per console, the game screen's own choice (`Store.gameTouch`). The game's sound stays the TV's. The browser
+  phone page has no picture: its Touch is the trackpad surface. The bar's Touch is the one switch, and the phone
+  says each time where the two screens are now (`PadActivity.screenSaid`, the message strip).

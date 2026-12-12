@@ -5,6 +5,10 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+**The DS and 3DS lower screen on your phone.** Playing a DS or 3DS game on the TV with the app as your controller (scan the TV's code), turn on Touch in the bar: your phone shows the console's lower screen and your finger on it is the stylus, right where you touch. The TV shows the top screen alone, as large as it fits. Upright the screen sits above the buttons; sideways your phone looks like the console's lower half, the screen in the middle and the buttons at the edges. Spread in the controller's settings moves the buttons out or in, and the screen grows or shrinks with them. Turn Touch off and both screens are back on the TV; the phone says each time where the two screens are now. The choice is kept for each console. On the phone page in a browser, Touch stays the trackpad it was.
+
+**A smeared picture on some devices.** On a device that decodes the picture in software (some older phones and boxes), the picture could smear for a few seconds whenever another player's device fell behind. It now waits for a clean frame instead.
+
 **Three more controllers.** Casio Loopy, Adventure Vision and Game.com games each get a controller of their own. The Game.com's has Menu, Sound, Pause and Reset, and a Cartridge button that starts the game.
 
 **Touch from the phone beside the TV.** Playing a DS, 3DS, Switch or Vita game with a phone as the controller, the bar has a Touch button, in the app and on the page from the TV's code. Turn it on and the whole controller area becomes a touch surface: drag to move the pointer on the TV, tap to touch the game, or hold still a moment and then drag to draw. Tap Touch again for the buttons. DS touch works for every player on any TV; 3DS, Switch and Vita touch works from the TV that started the game.

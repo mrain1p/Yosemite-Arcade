@@ -363,9 +363,37 @@ final class TouchFace {
      * Where a finger works the face now, in px of the owner's screen with the view's top left at left, top: what
      * others' camera tiles keep clear of (CameraPlace.clearOf). Whether the face shows is the owner's to say.
      */
-    float[][] keep(int left, int top) {
+    float[][] keep(int left, int top) { return px(keep, left, top); }
+
+    /**
+     * A face loaded with shell (the console's body all over the screen): the owner's picture, behind this view, shows
+     * through it at {left, top, width, height} px of this view; null: nowhere. Said again after the page loads a face.
+     */
+    void hole(int[] at) {
         float d = a.getResources().getDisplayMetrics().density;
-        float[][] k = keep, out = new float[k.length][];
+        String s = at == null ? "0,0,0,0" : at[0] / d + "," + at[1] / d + "," + at[2] / d + "," + at[3] / d;
+        if (!pageReady || s.equals(holeSaid)) return;
+        holeSaid = s;
+        web.evaluateJavascript("TP.hole && TP.hole(" + s + ")", null);
+    }
+
+    private String holeSaid;
+
+    /**
+     * What is drawn of the face and its bar, a little around each (the page's DRAWN_OFF), in px as keep's: smaller than
+     * keep, whose touch areas reach well past a control. A touch screen shown beside the controls comes up to these
+     * (PadScreen.between), and a finger on it that is on none of them is the screen's. Empty before the page says it.
+     */
+    float[][] drawn(int left, int top) { return px(drawn, left, top); }
+
+    /** The same without the page's own bar, its line and its settings strip: the face's controls alone. */
+    float[][] drawnFace(int left, int top) { return px(drawnFace, left, top); }
+
+    private volatile float[][] drawn = new float[0][], drawnFace = new float[0][];
+
+    private float[][] px(float[][] k, int left, int top) {
+        float d = a.getResources().getDisplayMetrics().density;
+        float[][] out = new float[k.length][];
         for (int i = 0; i < k.length; i++) out[i] = new float[]{left + k[i][0] * d, top + k[i][1] * d, left + k[i][2] * d, top + k[i][3] * d};
         return out;
     }
@@ -697,6 +725,18 @@ final class TouchFace {
             barRight = px;
             main.post(sink::barMoved); // (the phone turned: the message strip is placed beside the new bar)
         }
+        /**
+         * What is drawn of the face and the bar (drawn), as the page laid it out: [[l, t, r, b], ...] in css px; the
+         * last own of them are the page's own (the bar, the line that brings it back, the settings strip).
+         */
+        @JavascriptInterface public void drawn(String json, int own) {
+            main.post(() -> {
+                float[][] k = json == null ? null : keepFrom(json);
+                if (k == null) return;
+                drawn = k;
+                drawnFace = java.util.Arrays.copyOf(k, Math.max(0, k.length - Math.max(0, own)));
+            });
+        }
         /** Where a finger works the face (keep), as the page laid it out: [[l, t, r, b], ...] in css px. */
         @JavascriptInterface public void keep(String json) {
             main.post(() -> {
@@ -719,6 +759,7 @@ final class TouchFace {
                 overSent = 0;
                 briefSent = null;
                 keepSaid = ""; // (no face in the page yet: it says where its face is once one is in)
+                holeSaid = null;
                 keep = new float[0][];
                 if (was) sink.chatShown(false); // (the page loaded again: its chat is closed)
                 sink.ready();

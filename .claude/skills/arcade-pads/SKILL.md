@@ -116,6 +116,21 @@ how far each hand moves, the same for the phone page, `touchpad.html` (both ways
   Measured 2026-12-08 over a 4:3 picture: Auto covers 12 % of the picture on average (was 17 %), Wide 10 % (was 16 %).
   Two-stick faces (PlayStation, N64, Xbox, Switch, PS4) gain least: their sticks are drawn toward the middle, so the
   hand as a whole can't clear the picture.
+- **Sideways with a DS or 3DS's lower screen on the controller phone** (`PadActivity` + `PadScreen`, Touch on, by a
+  TV that touches for it; `touchpad.html` option `shell`, Michael 2026-12-11: it should look like the console's
+  lower half, the display dead centre with a little margin, the buttons out at the edges). The face's own backdrop
+  is drawn solid over the whole screen with a hole for the touch screen (`TP.hole`), not see-through. `offPicture`
+  puts each hand `SHELL_EDGE[spread]` css px from the screen's edge (Wide 20, Auto 24, Medium 40, Close 60: Close
+  never puts a button on the screen here). The app then sizes the touch screen from what the page really drew
+  (`A.drawn` -> `TouchFace.drawnFace`, `PadScreen.between`): in the middle always, as wide as the nearer hand
+  allows, both sides alike, so hands further out mean a larger screen. Select with no free bottom corner on its
+  side (the 3DS: the D-pad is there) goes beside Start (`tuck`). The Screens pill is left out (`noScreens`).
+  To look at it: skill `arcade-two-device`, "The app as a controller", a DS game, the bar's Touch, turn sideways;
+  the pictures of the first pass are `tests/device/shots/secondscreen/` (git-ignored).
+- **The phone emulator's software decoder smears a moving lower screen** when started with its hardware decoder off
+  (`-feature -HardwareDecoder`) and the host lets frames go: fixed in the app (`DecodeGate.chainOnly`), but the
+  picture then freezes between keyframes there. That is the emulator, not the feature: judge smoothness on a real
+  phone.
 - **The pieces that move on their own** (same screen, `pad_touch.js` `tuck`, Michael 2026-12-08: "the triggers should
   hug the top"): the shoulder buttons go up against the top edge and into the bar beside the picture, side by side
   when they fit, else stacked (the outer one, a trigger, on top), as wide as the bar but never under 12 mm; with no

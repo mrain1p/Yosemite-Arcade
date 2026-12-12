@@ -9,7 +9,8 @@ import org.json.JSONObject;
 import java.util.Map;
 
 /**
- * This phone as a controller in a game on a TV (no picture): a player seat of its own on the stream server, taken
+ * This phone as a controller in a game on a TV (no picture, but for a DS or 3DS's lower screen while its Touch is on:
+ * {@link #picture}, PadScreen): a player seat of its own on the stream server, taken
  * the way the phone page's direct mode takes one (phone.html). The invite from the TV's code gives a seat token; the
  * room (names, chat, voices and cameras, the TV's menu frames) and the stream socket (this seat's gamepad only, the
  * picture stopped) open with it, and the host's {@link RoomLink} hands it the next free player number. The stream
@@ -52,7 +53,12 @@ final class PadSeat implements PadConn {
         default void keyframeWanted() { }
         /** The room is (again) open: say our mic and camera state, for LocalMedia (any thread). */
         default void roomOpen() { }
+        /** The TV said it touches for this phone (PadConn.tvTouches): the console's touch screen may show here. */
+        default void tvTouches() { }
     }
+
+    /** Where the game's picture goes while this phone shows it (PadScreen). On the stream's reading thread; the buffer is reused. */
+    interface Picture { void frame(byte[] d, int len); }
 
     /** How long the seat waits for a connection before it gives up. */
     static final long LOST_MS = 120_000;
@@ -74,6 +80,14 @@ final class PadSeat implements PadConn {
     private volatile boolean stopped, wantKeys, hasKeys;
     private boolean up, checking, ended;
     private int fails;
+    /** The game's picture goes here while this phone shows the console's touch screen (PadScreen); null: none comes. */
+    private volatile Picture picture;
+    /** The TV said it touches for this phone (FRAME_SCREEN, op 2): kept for this seat's life. */
+    private volatile boolean tvTouches;
+    /** Main thread: beats since the last FRAME_SCREEN, and how often the TV was asked without an answer since the room opened. */
+    private int screenBeats, screenAsks;
+    /** The TV is asked this often after the room opens (a guest's TV never answers: this phone's Touch then stays as it was). */
+    private static final int SCREEN_ASKS = 5;
     private long openedAt, downSince;
     /** From the seat context: the game's name and the host's name ("" when not said). */
     volatile String gameName = "", hostName = "";
@@ -264,6 +278,90 @@ final class PadSeat implements PadConn {
         return f;
     }
 
+    // ---- the console's touch screen on this phone (PadScreen) -------------------------------------------
+
+    @Override public boolean canShow() { return true; }
+
+    @Override public boolean tvTouches() { return tvTouches; }
+
+    /**
+     * The picture comes (to) or stops (null). It comes on a new connection: the seat has no word that starts a
+     * stopped picture again (StreamAway), and the one before said STOP_VIDEO as it opened. The TV hears at once that
+     * this phone shows the touch screen, or no longer does (FRAME_SCREEN). Main thread.
+     */
+    @Override public void picture(Picture to) {
+        boolean was = picture != null;
+        picture = to;
+        if (stopped || was == (to != null)) return;
+        if (to == null) {
+            SelkiesSocket s = conn.socket();
+            if (s != null) s.sendText("STOP_VIDEO");
+        } else if (token != null) connect();
+        sayScreen();
+    }
+
+    @Override public void wantKeyframe() {
+        SelkiesSocket s = conn.socket();
+        if (s != null && picture != null) s.sendText("REQUEST_KEYFRAME");
+    }
+
+    /** A finger on the touch screen shown here, for the TV whose code this was (FRAME_TOUCH_AT): only once it said it touches. */
+    @Override public boolean touchAt(float u, float v, boolean held) {
+        RoomLink r = room;
+        if (r == null || !tvTouches || !link.byTheTv()) return false;
+        try { return r.sendMedia(touchAtBytes(Integer.parseInt(link.tv), u, v, held)); }
+        catch (NumberFormatException notANumber) { return false; }
+    }
+
+    /**
+     * Main thread: tells the TV whose code this was whether this phone shows the console's touch screen (op 1) or not
+     * (op 0); the TV that started the game answers (op 2) and shows the upper screen alone meanwhile (StreamParty).
+     * Said again every SCREEN_MS while it shows (the TV takes it as gone after three are missed); while it doesn't,
+     * only until the TV answered, SCREEN_ASKS times per room.
+     */
+    private void sayScreen() {
+        screenBeats = 0;
+        RoomLink r = room;
+        if (r == null || !link.byTheTv() || !PadScreen.has(link.slug)) return;
+        try { r.sendMedia(screenBytes(Integer.parseInt(link.tv), picture != null ? 1 : 0)); }
+        catch (NumberFormatException ignored) { }
+    }
+
+    /** How often a phone that shows the touch screen says so, ms (StreamParty.SCREEN_GONE_MS is three of them). */
+    static final long SCREEN_MS = 2000;
+
+    /** [8 id][0x57][op][the TV's number hi][lo]: op 0 this phone doesn't show the touch screen, 1 it does, 2 the TV's "I touch for you". */
+    static byte[] screenBytes(int tv, int op) {
+        byte[] f = new byte[12];
+        f[8] = (byte) StreamParty.FRAME_SCREEN;
+        f[9] = (byte) op;
+        f[10] = (byte) ((tv >> 8) & 0xFF);
+        f[11] = (byte) (tv & 0xFF);
+        return f;
+    }
+
+    /** A FRAME_SCREEN's op when it carries this code's TV number, else -1 (another TV's, a short frame, no number). */
+    static int screenWord(byte[] d, int len, String tv) {
+        if (d == null || len < 12 || d.length < 12 || tv == null) return -1;
+        int mine;
+        try { mine = Integer.parseInt(tv); } catch (NumberFormatException notANumber) { return -1; }
+        if ((((d[10] & 0xFF) << 8) | (d[11] & 0xFF)) != mine) return -1;
+        return d[9] & 0xFF;
+    }
+
+    /** [8 id][0x58][held][the TV's number hi][lo][u hi][lo][v hi][lo]: u, v 0..65535 across the console's touch screen. */
+    static byte[] touchAtBytes(int tv, float u, float v, boolean held) {
+        int x = Math.round(Math.max(0f, Math.min(1f, u)) * 65535), y = Math.round(Math.max(0f, Math.min(1f, v)) * 65535);
+        byte[] f = new byte[16];
+        f[8] = (byte) StreamParty.FRAME_TOUCH_AT;
+        f[9] = (byte) (held ? 1 : 0);
+        f[10] = (byte) ((tv >> 8) & 0xFF);
+        f[11] = (byte) (tv & 0xFF);
+        f[12] = (byte) ((x >> 8) & 0xFF); f[13] = (byte) (x & 0xFF);
+        f[14] = (byte) ((y >> 8) & 0xFF); f[15] = (byte) (y & 0xFF);
+        return f;
+    }
+
     /** [8 id][0x52][0][the TV's number hi][lo], as phone.html's home() builds it. */
     static byte[] homeBytes(int tv) {
         byte[] f = new byte[12];
@@ -360,6 +458,8 @@ final class PadSeat implements PadConn {
                 if (r == null || stopped) return;
                 SeatLink.sayName(r, name);
                 wants();
+                screenAsks = 0; // (a room that came back: the TV may be another run of the app, asked again)
+                sayScreen();
             });
             l.roomOpen();
         }
@@ -387,7 +487,15 @@ final class PadSeat implements PadConn {
                 if (w >= 0) main.post(() -> l.tvMenu(w == 1));
                 return;
             }
-            if (type == StreamParty.FRAME_PAD || type == StreamParty.FRAME_HOME || type == StreamParty.FRAME_TOUCH) return; // other phones' presses for a TV
+            if (type == StreamParty.FRAME_SCREEN) { // the TV whose code this was touches for us (others' words to a TV: nothing)
+                if (screenWord(data, len, link.tv) == 2 && !tvTouches) {
+                    tvTouches = true;
+                    main.post(() -> { if (!stopped) l.tvTouches(); });
+                }
+                return;
+            }
+            if (type == StreamParty.FRAME_PAD || type == StreamParty.FRAME_HOME || type == StreamParty.FRAME_TOUCH
+                    || type == StreamParty.FRAME_TOUCH_AT) return; // other phones' presses for a TV
             l.mediaFrame(data, len);
         }
         @Override public void keyframeWanted() { l.keyframeWanted(); }
@@ -420,6 +528,12 @@ final class PadSeat implements PadConn {
             if (stopped) return;
             StreamInput in = input;
             if (in != null && up) in.keepAlive();
+            // the touch screen on this phone: said while it shows; else the TV is asked until it answered (sayScreen)
+            if (++screenBeats * 500 >= SCREEN_MS) {
+                if (picture != null) sayScreen();
+                else if (!tvTouches && screenAsks < SCREEN_ASKS) { screenAsks++; sayScreen(); }
+                else screenBeats = 0;
+            }
             if (!up && downSince > 0 && android.os.SystemClock.uptimeMillis() - downSince >= LOST_MS) { end("Lost the connection to the game"); return; }
             main.postDelayed(this, 500);
         }
@@ -445,6 +559,13 @@ final class PadSeat implements PadConn {
         }
 
         @Override public void closed(SelkiesSocket from, String why) { main.post(() -> { if (current(from)) PadSeat.this.closed(); }); }
+
+        @Override public boolean picture() { return picture != null; }
+
+        @Override public void frame(SelkiesSocket from, byte[] d, int len) {
+            Picture p = picture;
+            if (p != null) p.frame(d, len);
+        }
     };
 
     /** Main thread: the server said which gamepad is ours (or none). */
