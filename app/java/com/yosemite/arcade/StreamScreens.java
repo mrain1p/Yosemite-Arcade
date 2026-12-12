@@ -265,6 +265,15 @@ final class StreamScreens {
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(px(820), LayoutParams.WRAP_CONTENT);
             sl.topMargin = px(36);
             col.addView(steps, sl);
+            // under the steps: the game's own description from RomM, something to read while it starts (setAbout)
+            about = ui.text("", 20, MUTED, 400);
+            Look.lineHeight(about, 1.45f);
+            about.setMaxLines(4);
+            about.setEllipsize(TextUtils.TruncateAt.END);
+            about.setVisibility(GONE);
+            LinearLayout.LayoutParams abl = new LinearLayout.LayoutParams(px(820), LayoutParams.WRAP_CONTENT);
+            abl.topMargin = px(28);
+            col.addView(about, abl);
 
             // (no "Hold Select · Game menu" here: the game menu opens once the game runs)
             loadHints = hintsBar(ui, "Back", "Cancel, nothing saved");
@@ -329,6 +338,15 @@ final class StreamScreens {
             t.setBackground(round(CHIP_BG, px(26)));
             t.setVisibility(GONE);
             return t;
+        }
+
+        private TextView about;
+
+        /** The game's description (RomM's summary), shown under the steps while it starts; null or empty: none. */
+        void setAbout(String text) {
+            String t = text == null ? "" : text.replaceAll("\\s+", " ").trim();
+            about.setText(t);
+            about.setVisibility(t.isEmpty() ? GONE : VISIBLE);
         }
 
         private String gameName = "";
@@ -739,6 +757,10 @@ final class StreamScreens {
             LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) stepsCard.getLayoutParams();
             sl.width = up ? LayoutParams.MATCH_PARENT : px(820);
             stepsCard.setLayoutParams(sl);
+            LinearLayout.LayoutParams al = (LinearLayout.LayoutParams) about.getLayoutParams();
+            al.width = up ? LayoutParams.MATCH_PARENT : px(820);
+            about.setLayoutParams(al);
+            about.setMaxLines(up ? 6 : 4);
             LinearLayout.LayoutParams pl = (LinearLayout.LayoutParams) problemCard.getLayoutParams();
             pl.width = up ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT;
             problemCard.setLayoutParams(pl);

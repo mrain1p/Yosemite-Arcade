@@ -239,6 +239,16 @@ public class SettingsActivity extends TvActivity {
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
             tl.leftMargin = kit.px(18);
             item.addView(words, tl);
+            if (i == ABOUT && Updates.own(this) && Updates.newer(store.updateFound())) {
+                // a newer version waits: the section says so, as the library's Update chip does (the way there)
+                TextView up = ui.text("Update", 17, Look.GREEN_TEXT, 700);
+                up.setGravity(Gravity.CENTER);
+                up.setPadding(kit.px(12), 0, kit.px(12), 0);
+                up.setBackground(ui.round(Look.GREEN, 8));
+                LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, kit.px(30));
+                ul.leftMargin = kit.px(10);
+                item.addView(up, ul);
+            }
             ImageView chev = ui.iconView(Icons.I.CHEV, Look.MUTED, 24);
             LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(kit.px(24), kit.px(24));
             cl.leftMargin = kit.px(12);
@@ -305,6 +315,7 @@ public class SettingsActivity extends TvActivity {
             railWhat[i].setVisibility(n ? View.VISIBLE : View.GONE);
             railChevs[i].setVisibility(n ? View.VISIBLE : View.GONE);
             if (n) railWhat[i].setText(whatIsSet(i));
+            if (n) railWhat[i].setTextColor(i == ABOUT && Updates.newer(store.updateFound()) ? Look.GREEN : Look.MUTED);
             railNames[i].setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, kit.px(n ? 30 : 23));
             ViewGroup.LayoutParams icl = railItems[i].getChildAt(0).getLayoutParams();
             icl.width = icl.height = kit.px(n ? 40 : 26);
@@ -329,7 +340,7 @@ public class SettingsActivity extends TvActivity {
             case STREAMING: return store.playWithOthers() ? "Others can join your games" : "Closed: nobody can join your games";
             case WEB: return "How the website view looks";
             default: {
-                return "Version " + BuildInfo.VERSION + (Updates.newer(store.updateFound()) ? " \u00B7 " + store.updateFound() + " is ready" : "");
+                return Updates.newer(store.updateFound()) ? "Update ready: " + store.updateFound() + " (you have " + BuildInfo.VERSION + ")" : "Version " + BuildInfo.VERSION;
             }
         }
     }

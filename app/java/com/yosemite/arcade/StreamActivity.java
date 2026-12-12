@@ -650,8 +650,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         session.loadConfig(str(rom, "platform_slug"));
         emulator = session.label == null ? "" : session.label;
         serverName = Store.Server.inSentence(store.active());
+        final String about = str(rom, "summary");
         main.post(() -> {
             launch.setGame(gameName, platformName, emulator.isEmpty() ? null : emulator + " · streamed from " + serverName, null);
+            launch.setAbout(about);
             // as drawn: "Reserving a GameCube console" (the chips above already say where it streams from)
             launch.rename(0, platformName.isEmpty() ? "Reserving a console on " + serverName
                     : "Reserving " + BrowseUi.aOrAn(platformName) + " " + platformName + " console");

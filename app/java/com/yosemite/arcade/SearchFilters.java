@@ -231,7 +231,8 @@ final class SearchFilters {
         return p;
     }
 
-    int count() { return parts().size(); }
+    /** How many filters differ from how Search starts (Playable here is on by default: not counted). */
+    int count() { return (playable ? 0 : 1) + (players > 0 ? 1 : 0) + (yours > 0 ? 1 : 0) + (genre != null ? 1 : 0) + (region != null ? 1 : 0); }
 
     void clear() {
         playable = true;
@@ -241,14 +242,24 @@ final class SearchFilters {
 
     // ---- the dialog -------------------------------------------------------------------------------------------
 
-    private String[] rows(Activity a) {
-        return new String[]{
-                "Playable here: " + (playable ? "On (streamed or on " + Device.here(a) + ")" : "Off (show every match)"),
-                "Players: " + PLAYERS[players],
-                "Your games: " + YOURS[yours],
-                "Genre: " + (genre == null ? "Any" : genre),
-                "Region: " + (region == null ? "Any" : region),
-                "Clear all"};
+    /** Each line as "Name: value": a value you set stands out (bold lavender), one left as it is stays quiet. */
+    private CharSequence[] rows(Activity a) {
+        return new CharSequence[]{
+                row("Playable here", playable ? "On (streamed or on " + Device.here(a) + ")" : "Off (show every match)", !playable),
+                row("Players", PLAYERS[players], players > 0),
+                row("Your games", YOURS[yours], yours > 0),
+                row("Genre", genre == null ? "Any" : genre, genre != null),
+                row("Region", region == null ? "Any" : region, region != null),
+                count() > 0 ? "Clear all (" + count() + ")" : "Clear all"};
+    }
+
+    private static CharSequence row(String name, String value, boolean set) {
+        android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder(name + ": ");
+        int at = b.length();
+        b.append(value);
+        b.setSpan(new android.text.style.ForegroundColorSpan(set ? Look.LAVENDER : Look.MUTED), at, b.length(), 0);
+        if (set) b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), at, b.length(), 0);
+        return b;
     }
 
     /** The Filters dialog, with focus on row `focus`. */
@@ -257,6 +268,7 @@ final class SearchFilters {
                 .setMessage(Device.say(a, "OK changes a line. Everything here comes from RomM.",
                         "Tap a line to change it. Everything here comes from RomM."))
                 .setFooter("Change", "Done")
+                .setDangerItem(5) // Clear all: red, apart from the lines it clears
                 .setItems(rows(a), (d, i) -> {
                     switch (i) {
                         case 0: playable = !playable; break;
