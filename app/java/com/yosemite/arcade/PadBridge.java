@@ -117,6 +117,8 @@ final class PadBridge {
 
     boolean present(int slot) { return pads[slot] != null; }
     String name(int slot) { return pads[slot] == null ? null : pads[slot].name; }
+    /** The controller's own device descriptor (two of the same model differ), null with none there. */
+    String descriptor(int slot) { return pads[slot] == null ? null : pads[slot].descriptor; }
     float button(int slot, int i) { return pads[slot] == null ? 0f : pads[slot].b[i]; }
     float axis(int slot, int i) { return pads[slot] == null ? 0f : pads[slot].a[i]; }
 

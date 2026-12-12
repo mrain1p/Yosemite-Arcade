@@ -259,6 +259,26 @@ final class StreamSession {
         boolean over;         // RomM ended the claim: it answered the end, or a 404 its status calls over too
         boolean unconfirmed;  // the save was refused only after a try with no answer: it may have been made, nothing was released
         boolean overBefore;   // that 404: it was over before this end reached it (saved and quit elsewhere, or ended by RomM)
+        boolean late;         // a try of the save got no answer in time and was asked again: RomM may have done it meanwhile
+    }
+
+    /**
+     * How a save and quit went, for the event log (StreamRunning's "Save and quit it"): what is known, never "not
+     * saved" when it may have been. A try with no answer in time can still have saved (seen 2026-12-12: a save and
+     * quit held back 40 s, its first try given up at 30 s, and the state was on RomM): the next try then finds the
+     * game over, or refused, and only the first try knows.
+     */
+    static String outcome(End e) {
+        int code = e.reply == null ? 0 : e.reply.code;
+        boolean ok = e.reply != null && e.reply.ok();
+        if (e.overBefore) return e.late ? "no answer in time, then over already: that first try most likely saved it"
+                : "over already (404): saved and quit elsewhere, or ended by RomM";
+        if (e.held && code == 404) return "404, yet RomM's status doesn't call it over: still running";
+        if (e.unconfirmed) return "no answer in time, then " + code + ": whether it saved isn't known; nothing released";
+        if (e.held) return "no answer: whether it saved isn't known; it may still be running";
+        if (e.saved) return "saved";
+        if (e.noStates && ok) return "no save states on this console: its own saves kept";
+        return "not saved, " + code;
     }
 
     /** RomM ended the claim: the end's last call (save, or release after it) went through, or got 404 and the status calls it over. */
@@ -361,6 +381,7 @@ final class StreamSession {
         e.noStates = noStates;
         boolean[] unanswered = {false};
         e.reply = insist(save, unanswered);
+        e.late = save && unanswered[0];
         RommApi.Reply last = e.reply;
         if (save && !again(last.code)) {
             boolean released = true;

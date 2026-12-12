@@ -170,7 +170,9 @@ How these work together, with the measurements behind them: `docs/streaming.md`.
     a game).
   - The decisions it asks (plain Java): `GamePhase` (where the game is; written only by its moves), `StreamRole`
     (whose game it is), `ClaimAnswer` (how a start reads RomM's answers), `PictureWait` (no picture after
-    connecting: sound but no frame blames the server, only nothing at all the network).
+    connecting: sound but no frame blames the server, only nothing at all the network), `GameShows` (when a starting
+    game counts as running: sound, a moving picture, or 15 s of connected time; never while reconnecting), `LowBattery`
+    (the low-battery note, once a game per controller).
   - The game's own connection is a `WsSlot` (`StreamActivity.link`).
 - `StreamSession`: RomM's streaming API (claim, status, heartbeat, save-and-exit, release, states; rule 8).
 - A busy console: `Lockout` (your own game still running there, and ends just over that a new claim waits out),

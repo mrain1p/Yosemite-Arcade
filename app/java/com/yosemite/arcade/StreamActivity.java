@@ -915,8 +915,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (who != null && !who.isEmpty()) store.clearStreamClaim(serverId(), who, claimedAt);
     }
 
+    /**
+     * A time from StreamScreens.when inside a sentence: only its day word goes small ("since today, 8:40 PM", "of
+     * yesterday, ...", "last night, ..."); a date keeps its month's capital ("since Dec 12, 1:19 PM").
+     */
     static String lower(String when) {
-        return when == null || when.isEmpty() ? "" : Character.toLowerCase(when.charAt(0)) + when.substring(1);
+        if (when == null || when.isEmpty()) return "";
+        for (String day : new String[]{"Today", "Yesterday", "Last night"})
+            if (when.startsWith(day)) return Character.toLowerCase(when.charAt(0)) + when.substring(1);
+        return when;
     }
 
     /**
@@ -1494,6 +1501,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         // At home: straight to the NAS for the https name (no router detour), once; then the normal way.
         if (route == null || !route.origin.equals(streamOrigin)) route = WsRoute.of(streamOrigin, directHost);
         video.host = !guest(); // a guest's LOST_FRAME and DECODE_PACE never go out (rule 10)
+        linkUp = false;
         SelkiesSocket socket = link.open(this); // (the older connection closed first: it must not keep feeding the decoder)
         socket.silenceTimeoutMs = 15_000; // a stream sends picture or sound all the time: 15 s of nothing = reconnect
         StreamInput before = input;
@@ -1598,6 +1606,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (!away) audio.start();
         step(3, null);
         main.post(() -> {
+            if (link.current(socket)) linkUp = true;
             pads.setDirect(input);
             input.onPadsChanged(pads);
             if (quiet) stopAcks(); else startAcks();
@@ -1785,6 +1794,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     @Override
     public void onClosed(SelkiesSocket from, String why) {
         main.post(() -> {
+            if (link.current(from)) linkUp = false;
             if (game.ending() || game.endedByRomm() || gameOver.over() || !link.current(from)) return; // (replaced meanwhile: the new one is under way; ended by RomM: its page stays, nothing reconnects)
             pads.setDirect(null);
             emulatorStop.dropped();
@@ -2033,10 +2043,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     /**
      * The first frames are the server's desktop while the emulator opens its window. The game is running
-     * once it makes a sound (the desktop is silent); a game that stays quiet shows after 15 s anyway.
+     * once it makes a sound (the desktop is silent); a game that stays quiet shows after 15 s of connected time
+     * anyway, never while the connection is down or once RomM ended it (GameShows).
      */
     private long firstFrameAt, busyBytes, busyAt;
     private int busyWindows;
+    private final GameShows shows = new GameShows();
+    /** The stream's current connection is open (onOpen) and hasn't dropped since. Main thread. */
+    private boolean linkUp;
     private final Runnable waitForGame = new Runnable() {
         @Override public void run() {
             if (game.ending() || launch.showingProblem()) return;
@@ -2050,7 +2064,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 busyAt = now; busyBytes = bytes;
             }
             boolean moving = busyWindows >= 4; // two seconds of steady picture
-            if (audio.packetsIn > 0 || moving || now - firstFrameAt > 15_000) {
+            if (shows.look(now, audio.packetsIn > 0, moving, linkUp, game.endedByRomm())) {
                 game.runs();
                 if (gameRunsAt == 0) gameRunsAt = System.currentTimeMillis();
                 savePicture.start();
@@ -2137,6 +2151,20 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     /**
+     * A console RomM granted after this screen began to end (Back while the claim was on its way: endSession found
+     * nothing claimed). Ended as every claimed game is (Lockout.ending, endOnServer: asked again until answered, a 404
+     * settled by RomM's status), unsaved: nothing played. On the calling thread, the start's work thread.
+     */
+    void endLateClaim() {
+        final StreamSession s = session;
+        final String at = s.claimedAt;
+        if (at == null) return;
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: the console came after Back: given back unsaved");
+        Lockout.ending(at, s.platform);
+        endOnServer(s, false);
+    }
+
+    /**
      * Ends the game on the server and keeps the notes about it right: the one place every end of a claimed game
      * goes through (quit, save and quit, a problem, the restart that opens or closes it to others). Worker thread,
      * after Lockout.ending(claim) on the main thread. What follows what is StreamSession.end's (rule 8).
@@ -2152,12 +2180,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         } finally { Lockout.ended(at); }
         final RommApi.Reply r = e.reply;
         final String what = StreamSession.notSaved(save, e);
-        if (what != null) DebugLog.add(this, DebugLog.ERROR, "Native stream: not saved on quit: " + what);
+        if (what != null) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (e.unconfirmed ? "maybe not saved on quit (a try got no answer in time): " : "not saved on quit: ") + what);
         if (e.held) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (r.code == 404 ? "RomM found no game by this claim, yet its status doesn't call it over"
                 : e.unconfirmed ? "the save was refused only after a try with no answer"
                 : "no answer to the release") + "; the console may stay held for a few minutes");
         if (e.overBefore) DebugLog.add(this, DebugLog.EVENT, "Native stream: the game was already over on the server"
-                + " (404, and its status calls it over: saved and quit on another device, or ended by RomM)");
+                + (e.late ? " (404 after a try with no answer in time: that first try most likely saved it)"
+                : " (404, and its status calls it over: saved and quit on another device, or ended by RomM)"));
         else if (!r.ok()) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (save ? "save and quit" : "release")
                 + " failed (" + r.code + " " + shortBody(r.body) + ")");
         return e;
@@ -3627,7 +3656,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         }
     }
 
-    private final java.util.Set<String> lowTold = new java.util.HashSet<>(); // controllers told to be low, once a game each
+    private final LowBattery lowTold = new LowBattery(); // controllers told to be low, once a game each
 
     /** Every minute while the game is in front: a controller at 15% or less is said once, by player and name. */
     private final Runnable batteryWatch = new Runnable() {
@@ -3635,7 +3664,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             for (int i = 0; i < PadBridge.SLOTS; i++) {
                 int pct = pads.battery(i);
                 String name = pads.name(i);
-                if (pct < 0 || pct > 15 || name == null || !lowTold.add(name)) continue;
+                if (!lowTold.tell(pads.descriptor(i), i, name, pct)) continue;
                 Toasts.show(StreamActivity.this, root, "Player " + seatOf(i) + "\u2019s controller is at " + pct + "%  \u00b7  " + name + ", charge it soon", 5000, Toasts.PAD);
                 break; // (one note at a time: the next one a minute later)
             }

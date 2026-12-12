@@ -297,7 +297,7 @@ final class StreamStart {
             a.main.post(() -> a.fail("The game didn't start", "RomM couldn't start the game (" + r.code + " " + StreamActivity.shortBody(r.body) + ")."));
             return;
         }
-        if (a.game.ending()) { a.session.release(); return; } // Back while the claim was on its way: free the console
+        if (a.game.ending()) { a.endLateClaim(); return; } // Back while the claim was on its way: free the console as every claimed end does
         if (!a.spots.came()) return; // (the waiting was stopped while this look was on its way: given back)
         DebugLog.add(a, DebugLog.EVENT, "Native stream: claimed " + a.session.platform + " (" + a.session.label + ") for " + a.gameName
                 + " in container " + a.session.container + " at " + a.session.claimedAt

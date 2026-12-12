@@ -283,9 +283,7 @@ final class StreamRunning {
             if (StreamSession.checkFiled(true, done) && g.romId > 0) // (no picture: only whether the game's own save reached RomM; a game nobody could name can't be looked up)
                 SavePictureUpload.after(a, s.api, s.romId, g.claimedAt, "", SavePicture.START_UNKNOWN, 0, null, a.notFiled(oldName));
             DebugLog.add(a, lost ? DebugLog.ERROR : DebugLog.EVENT, "Native stream: saved and quit your running game ("
-                    + (done.held ? (code == 404 ? "404, yet RomM's status doesn't call it over" : "no answer") + ": still running"
-                    : done.saved ? "saved" : done.noStates && done.reply.ok() ? "no save states on this console: its own saves kept"
-                    : "not saved, " + code) + "; container "
+                    + StreamSession.outcome(done) + "; container "
                     + (g.container == null || g.container.isEmpty() ? "not known" : g.container) + ", claimed at " + g.claimedAt + ")");
             a.main.post(() -> {
                 if (!Ui.alive(a) || a.game.ending()) return; // Back meanwhile: it stays quit

@@ -158,7 +158,7 @@ final class StreamScreens {
         private final View barBox, shimmer;
         private ValueAnimator sweep, glide;
         // a line under the steps once one has run LONG_WAIT ms (null: none, e.g. once the game runs). The last step
-        // ("Starting the game") ends by itself 15 s after the first picture (StreamActivity.waitForGame shows the game
+        // ("Starting the game") ends by itself 15 s after the first picture (connected time; StreamActivity.waitForGame shows the game
         // then), so there it comes after LAST_WAIT: seen on a Fire TV, a Switch game spent all 15 s there.
         static final long LONG_WAIT = 15_000, LAST_WAIT = 6_000;
         private final TextView longNote;
