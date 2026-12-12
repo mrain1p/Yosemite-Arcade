@@ -133,13 +133,15 @@ final class Toasts {
     /**
      * The screen to show it on: the caller's, while it is the one in front (or its dialog is); else the screen of ours
      * in front; else none (Android's toast). A late answer to a screen you already left would land unseen behind.
+     * A screen is in front from the start of its own onResume (TvActivity.front), before it has the window's focus
+     * and before PlayingWatch hears of it: a note it gives there (a setup tip, how a held game ended) is its own.
      */
     private static Activity activity(Context c) {
         Activity f = PlayingWatch.front();
         if (f != null && !Ui.alive(f)) f = null;
         if (c instanceof Activity) {
             Activity a = (Activity) c;
-            if (Ui.alive(a) && (a == f || a.hasWindowFocus() || Dlg.topFor(a) != null)) return a;
+            if (Ui.alive(a) && (a == f || a == TvActivity.front() || a.hasWindowFocus() || Dlg.topFor(a) != null)) return a;
         }
         return f;
     }
@@ -165,8 +167,15 @@ final class Toasts {
         show(a, words + "  \u00b7  " + (Device.touch(a) ? "tap to undo" : "hold OK to undo"), OK, 6000);
         if (!upOn(a)) return; // (it went somewhere a key cannot answer: a phone's strip, Android's own toast)
         offer = undo;
+        tapTakes(a);
+    }
+
+    /** By finger, a tap on the note takes its offer: set again each time the note is placed (it moved: a new pill). */
+    private static void tapTakes(Activity a) {
         final View v = view;
-        if (Device.touch(a)) v.setOnClickListener(x -> { if (v == view && offer == undo) { hide(); undo.run(); } });
+        final Runnable undo = offer;
+        if (v == null || undo == null || !Device.touch(a)) return;
+        v.setOnClickListener(x -> { if (v == view && offer == undo) { hide(); undo.run(); } });
     }
 
     /** The undo of the note on this screen now, or null. */
@@ -237,9 +246,11 @@ final class Toasts {
         }
         else if (root == null && a.getWindow().getDecorView() instanceof FrameLayout) root = (FrameLayout) a.getWindow().getDecorView();
         if (root == null) { system(a, t, ms); return; }
-        // the same note moving to another screen or onto a dialog (reattach) is simply there; one that takes another's
-        // place fades in where that was; a new one rises into the corner
+        // the same note moving to another screen or onto a dialog (reattach) is simply there, and what it offers goes
+        // with it (its words still say "hold OK to undo"); one that takes another's place fades in where that was; a
+        // new one rises into the corner
         boolean same = view != null && t != null && t.equals(text), replaces = view != null;
+        Runnable carried = same ? offer : null;
         hide(false);
         text = t;
         kind = k;
@@ -254,6 +265,8 @@ final class Toasts {
         lp.rightMargin = Look.px(a, Look.narrow(a) ? Look.edge(a) : Look.safeX(a, 48));
         lp.bottomMargin = Look.px(a, Look.noticeBottom(a)) + PlayingWatch.stackHeight(a);
         root.addView(view, lp);
+        offer = carried;
+        tapTakes(a);
         if (!same) Motion.in(view, !replaces);
         cornerChanged(a);
         MAIN.postDelayed(hide, ms);
