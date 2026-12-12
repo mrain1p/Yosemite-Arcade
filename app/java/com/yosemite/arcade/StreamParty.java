@@ -338,7 +338,7 @@ final class StreamParty {
                         clearHeld(got);
                         in.externalConnect(got, name, heldHook(got));
                         a.playersChanged(); // (on slot 0 with no seat list the mapping doesn't change: no onSeats)
-                        Overlays.notice(a, a.root, name + " joined with a phone as player " + a.seatOf(got));
+                        Overlays.person(a, a.root, name, name + " joined with a phone  ·  player " + a.seatOf(got));
                         DebugLog.add(a, DebugLog.EVENT, "Phone player " + a.seatOf(got) + ": " + name
                                 + (a.seatOf(got) != got + 1 ? " (seat " + (got + 1) + " on this TV)" : ""));
                     }
@@ -359,7 +359,7 @@ final class StreamParty {
                     if (a.input != null) a.input.externalGone(slot);
                     a.playersChanged();
                     DebugLog.add(a, DebugLog.EVENT, "Phone player " + seat + " left: " + name);
-                    if (!a.game.ending()) Overlays.notice(a, a.root, name + " left (player " + seat + ")");
+                    if (!a.game.ending()) Overlays.person(a, a.root, name, name + " left  ·  was player " + seat);
                 });
             }
             @Override public void input(int slot, boolean button, int index, float value) {
@@ -700,7 +700,7 @@ final class StreamParty {
         p.row(Icons.I.PAD, "A controller", "press a button on it", true, LibraryUi.ROW_PLAIN, this::waitForController);
         if (link != null) {
             p.row(Icons.I.PHONE, "A phone", "scan a code", true, LibraryUi.ROW_PLAIN,
-                    () -> PlayMenu.bigQr(a, "Scan with the phone's camera: it becomes a controller", link));
+                    () -> PlayMenu.bigQr(a, "Play with a phone", link));
         }
         p.head("Not here");
         if (!a.guest() && Messages.canWrite(a.apiOrigin)) {
@@ -781,9 +781,9 @@ final class StreamParty {
                         : "They scan one with a phone. " + reach);
                 p.hints("OK", "Show bigger", "Back", "Players & invites");
                 if (player != null) p.add(m.qrCard(Ui.qr(player, 360), "Join as a player", "A seat and a touch pad for this console.",
-                        () -> { if (!hand || !shareInvite(player, "as a player")) PlayMenu.bigQr(a, "Join as a player", player); }));
+                        () -> { if (!hand || !shareInvite(player, "as a player")) PlayMenu.bigQr(a, "Join as a player", player, "The game opens there, and they take a seat", "Works from anywhere, in Yosemite Arcade or a web browser."); }));
                 if (viewer != null) p.add(m.qrCard(Ui.qr(viewer, 360), "Watch", "Picture and sound, chat and voice. No controller.",
-                        () -> { if (!hand || !shareInvite(viewer, "to watch")) PlayMenu.bigQr(a, "Watch", viewer); }));
+                        () -> { if (!hand || !shareInvite(viewer, "to watch")) PlayMenu.bigQr(a, "Watch this game", viewer, "The game opens there to watch", "Works from anywhere, in Yosemite Arcade or a web browser."); }));
                 m.push(p);
             });
         });
@@ -881,7 +881,7 @@ final class StreamParty {
                     }
                     @Override public int mostPlayers() { return GameFacts.maxPlayers(a.romJson); }
                     @Override public void guestAdded(String name, int slot) {
-                        Overlays.notice(a, a.root, name + " added player " + slot);
+                        Overlays.person(a, a.root, name, name + " added player " + slot);
                         DebugLog.add(a, DebugLog.EVENT, "Stream room: " + name + " added player " + slot);
                     }
                     // a guest: the host has no seat for one more player here; a seat came free in the room

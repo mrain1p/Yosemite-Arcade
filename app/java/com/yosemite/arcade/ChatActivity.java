@@ -806,7 +806,7 @@ public class ChatActivity extends TvActivity {
         } else {
             i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", getPackageName(), null));
         }
-        try { startActivity(i); } catch (Exception e) { Toasts.show(this, "Android's settings didn't open here.", Toasts.INFO); }
+        try { startActivity(i); } catch (Exception e) { Toasts.show(this, "Android's settings didn't open here", Toasts.WARN); }
     }
 
     @Override

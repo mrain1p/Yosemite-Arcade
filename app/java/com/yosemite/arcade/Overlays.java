@@ -20,11 +20,16 @@ final class Overlays {
 
     // ---- notices --------------------------------------------------------------------
 
-    /** A short message in the lower-left corner (players joining, settings applied...): the toast pill. */
+    /** A short note in the bottom right corner (players joining, settings applied...): the toast pill. */
     static void notice(Activity a, FrameLayout root, String text) { notice(a, root, text, 3000); }
 
     static void notice(Activity a, FrameLayout root, String text, long ms) {
         Toasts.show(a, root, text, ms, Toasts.INFO);
+    }
+
+    /** The same about a person (joined, left, asks, said): their initial in their colour instead of the info mark. */
+    static void person(Activity a, FrameLayout root, String name, String text) {
+        Toasts.person(a, root, text, name == null || name.isEmpty() ? "?" : name, 3000);
     }
 
     // ---- nobody playing ---------------------------------------------------------------------

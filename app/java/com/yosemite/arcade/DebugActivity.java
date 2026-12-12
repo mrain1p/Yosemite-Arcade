@@ -69,6 +69,13 @@ public class DebugActivity extends TvActivity {
         LinearLayout.LayoutParams ol = (LinearLayout.LayoutParams) only.getLayoutParams();
         ol.bottomMargin = -in;
         head.addView(only, ol);
+        if (store.debug()) { // every kind of pop-up with made-up words, to look at them side by side
+            final TextView pops = ui.chipI(null, "Every pop-up", () -> startActivity(new android.content.Intent(this, PopupsActivity.class)));
+            LinearLayout.LayoutParams pl = (LinearLayout.LayoutParams) pops.getLayoutParams();
+            pl.leftMargin = t.px(14) - 2 * in;
+            pl.bottomMargin = -in;
+            head.addView(pops, pl);
+        }
         // a plain chip, as on the board: the confirm dialog says what it removes
         final TextView clear = ui.chipI(null, "Clear", this::askClear);
         LinearLayout.LayoutParams cl = (LinearLayout.LayoutParams) clear.getLayoutParams();

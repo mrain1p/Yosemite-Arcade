@@ -195,7 +195,7 @@ public final class TvScreensKeepEverythingInsideTheSafeArea {
         T.yes(src("StreamActivity.java").contains("rm.onTv(w, h, game, playersHere())"), "a TV's camera tiles: CameraPlace.onTv");
         T.yes(src("PageNotes.java").contains("Look.safeY(a, 24)), Look.px(a, Look.safeX(a, 48))"), "the website's notes");
         T.yes(src("PartyCall.java").contains("Look.safeX(a, 56)"), "the party call's tiles on a TV");
-        T.yes(src("Dlg.java").contains("lp.rightMargin = px(Look.safeX(c, 60));"), "a corner dialog");
+        T.yes(src("Dlg.java").contains("lp.rightMargin = px(Look.safeX(c, 48));"), "a corner dialog, at the corner cards' margin");
         String menu = src("PlayMenu.java");
         T.yes(menu.contains("int left = Device.tv(a) ? px(Look.SAFE_X) - Look.inset(a) : px(17);")
                 && menu.contains("side.setPadding(left, px(Look.safeY(a, 40))"),

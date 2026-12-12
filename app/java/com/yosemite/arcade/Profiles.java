@@ -466,7 +466,7 @@ final class Profiles {
         if (Party.in()) Party.leave();
         Who.person(true); // (out of the hangout, which carries the last person's name)
         // nothing can be pressed while it erases: a setting changed now would outlive the Reset, a game started now would be cut off
-        try { Ui.dialog(a, "Resetting…").setMessage("Yosemite Arcade starts again by itself in a moment.").setCancelable(false).show(); }
+        try { Ui.dialog(a, "Resetting…").setMessage("Yosemite Arcade starts again by itself in a moment.").setBusy(true).setCancelable(false).show(); }
         catch (Exception e) { Toasts.show(a, "Resetting…", Toasts.INFO, 4000); }
         // everything is erased on a worker (thousands of cached pictures on a slow TV used to freeze the screen
         // here, CL-D1)

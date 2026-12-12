@@ -70,6 +70,21 @@ tests/device/go.sh page 8 DPAD_DOWN DPAD_CENTER
 tests/device/ui.sh tv
 ```
 
+**[`popups.sh`](popups.sh)** photographs one of every kind of pop-up (questions, menus, notes, corner cards, the codes
+to scan), each over the library: the samples in `Popups.java`, shown by the start hook `--es popup <key>`. Run it
+before and after a change to how pop-ups look, read or move, then **[`popups_sheet.py`](popups_sheet.py)** lays the two
+folders side by side in one page. `--film` records each one arriving. By hand: Recent errors & events, "Every pop-up"
+(Debug mode on). It restarts the app for each sample, so about five minutes for all of them.
+
+```
+tests/device/popups.sh emu before
+tests/device/popups.sh emu after
+python tests/device/popups_sheet.py before after
+```
+
+What it cannot tell you: whether the real pop-up at each of the 300 places says the right thing. For that,
+`python tests/popups.py` lists every pop-up in the source with its words, and `--flags` the ones that break a rule.
+
 **[`cdp.mjs`](cdp.mjs)** runs JavaScript inside the app's web view (the RomM website view and in-browser games) and prints its console. For page-level questions only; the native screens have no page. Needs Debug mode and `loop.ps1 connect`.
 
 ```

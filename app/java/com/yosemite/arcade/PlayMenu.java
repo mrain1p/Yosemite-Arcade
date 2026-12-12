@@ -1211,17 +1211,69 @@ final class PlayMenu extends FrameLayout {
         if (d != null && d.isShowing()) { try { d.dismiss(); } catch (RuntimeException ignored) { } } // (its window may be gone)
     }
 
-    /** A bigger QR in a dialog ("Show bigger"). */
-    static void bigQr(Activity a, String title, String link) {
+    /** What a scan of a phone-controller code does, and what it needs. */
+    static final String PHONE_THEN = "The phone becomes a controller for this game";
+
+    static String sameWifi(Activity a) { return "The phone has to be on the same Wi-Fi as " + Device.here(a) + "."; }
+
+    /** A code for a phone that plays here: the card says the phone becomes a controller, on the same Wi-Fi. */
+    static void bigQr(Activity a, String title, String link) { bigQr(a, title, link, PHONE_THEN, sameWifi(a)); }
+
+    /**
+     * A code to scan, as one card (every bigger code in the app): the code beside what it is for (title), the three
+     * steps a person who never did it needs (open the camera, point, what happens then: then), and what it takes
+     * (note, null for none). Upright on a phone the code sits above the words.
+     */
+    static void bigQr(Activity a, String title, String link, String then, String note) {
+        LibraryUi ui = new LibraryUi(a);
+        boolean narrow = Look.narrow(a);
         ImageView q = new ImageView(a);
         q.setImageBitmap(Ui.qr(link, 700));
+        q.setContentDescription("A code to scan with a phone");
         q.setBackground(Look.round(a, Look.WHITE, 18));
-        int p = Look.px(a, 18);
+        int p = Look.px(a, 16);
         q.setPadding(p, p, p, p);
         LinearLayout box = new LinearLayout(a);
-        box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.addView(q, new LinearLayout.LayoutParams(Look.px(a, 480), Look.px(a, 480)));
-        bigQrOpen = new java.lang.ref.WeakReference<>(Ui.dialog(a, title).setView(box).setPositiveButton("Done", null).show());
+        box.setOrientation(narrow ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        box.setGravity(narrow ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
+        box.setPadding(0, Look.px(a, 4), 0, Look.px(a, 4));
+        int side = Look.px(a, 380);
+        box.addView(q, new LinearLayout.LayoutParams(side, side));
+        LinearLayout words = new LinearLayout(a);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(ui.eyebrow("Scan with a phone"));
+        TextView head = ui.text(title, 30, Look.TEXT, 700);
+        Look.lineHeight(head, 1.15f);
+        head.setPadding(0, Look.px(a, 8), 0, Look.px(a, 10));
+        words.addView(head);
+        String[] steps = {"Open the phone's camera", "Point it at the code and tap the link", then};
+        for (int i = 0; i < steps.length; i++) {
+            if (steps[i] == null) continue;
+            LinearLayout row = new LinearLayout(a);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, Look.px(a, 12), 0, 0);
+            TextView n = ui.text(String.valueOf(i + 1), 17, i == 2 ? Look.GREEN : Look.TEXT, 700);
+            n.setGravity(Gravity.CENTER);
+            n.setBackground(Look.oval(i == 2 ? Look.GREEN_BG : Look.KEY));
+            row.addView(n, new LinearLayout.LayoutParams(Look.px(a, 34), Look.px(a, 34)));
+            TextView t = ui.text(steps[i], 21, Look.TEXT, 400);
+            Look.lineHeight(t, 1.25f);
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            tl.leftMargin = Look.px(a, 14);
+            row.addView(t, tl);
+            words.addView(row);
+        }
+        if (note != null) {
+            TextView nt = ui.text(note, 17, Look.MUTED, 400);
+            Look.lineHeight(nt, 1.35f);
+            nt.setPadding(0, Look.px(a, 18), 0, 0);
+            words.addView(nt);
+        }
+        LinearLayout.LayoutParams wl = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        if (narrow) wl.topMargin = Look.px(a, 24); else wl.leftMargin = Look.px(a, 36);
+        box.addView(words, wl);
+        bigQrOpen = new java.lang.ref.WeakReference<>(Ui.dialog(a, null).setView(box).setPositiveButton("Done", null).show());
     }
 
     private Drawable mirrored(final Drawable d) {

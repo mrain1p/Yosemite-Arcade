@@ -1763,7 +1763,7 @@ public class PartyActivity extends TvActivity {
                 .setPositiveButton("Invite", (d, w) -> {
                     List<String> to = new ArrayList<>();
                     for (int i = 0; i < on.length; i++) if (on[i]) to.add(names[i]);
-                    if (to.isEmpty()) { Toasts.show(a, "Nobody picked."); return; } // as Messages says it
+                    if (to.isEmpty()) { Toasts.show(a, "Nobody picked. Tick a name first.", Toasts.WARN); return; } // as Messages says it
                     List<String> old = new ArrayList<>();
                     for (String n : to) if (Hangout.tooOld(n)) old.add(n);
                     to.removeAll(old);

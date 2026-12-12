@@ -7,7 +7,7 @@ description: Yosemite Arcade's design system for native screens — surfaces, co
 
 The approved spec is the design canvas; its link and local copies (boards, 1920-wide renders, the generator)
 are listed in `.claude/OPERATOR.local.md` and live under `design/redesign/`. Every board was approved.
-Code home: `Look` (tokens), `LibraryUi`, `Ui`, `Dlg`, `Toasts`, `SettingsKit`.
+Code home: `Look` (tokens), `LibraryUi`, `Ui`, `Dlg`, `Toasts`, `SettingsKit`, `Motion` (how pop-ups move).
 `docs/layout.md` before changing a size, a margin, a grid, a screen that turns, or a phone's game screen: the
 rules of `Look`, `Device`, `Hands` and `GameLayout` in full.
 
@@ -110,14 +110,43 @@ tiles. Bands (People are playing, Random pick) line their items up with the page
   game, and your own switches last.
 - **Dialogs** are the app's own card (`Dlg`), open on the safe choice ("Stay in the party", "Cancel"), and a
   form opens without the keyboard; OK on a field brings it up.
-- **Notices come to you**: a corner card (bottom right) with "Hold OK to ..." for anything about other
-  people; toasts for results. Neither takes focus. The one corner card that does is a decision with a safe
+- **Notices come to you**, all in the bottom right corner: a corner card with "Hold OK to ..." for anything about
+  other people; a note (the pill, `Toasts`) for results. Neither takes focus. The rules are under "Pop-ups" below. The one corner card that does is a decision with a safe
   default: the end of a game others were in ("Sam ended the game" / "Played with Sam and Alex": Back first and
   focused, Stay together or Join the party, Message; `Dlg.Builder.setCorner`, a sheet upright on a phone). It
   never blocks: Back or 10 s goes back to where the game was started.
 - **Empty is a state**: say what would fill it ("It's quiet on your server"). In the library its note is
   `LibraryUi.emptyNote` (shown and hidden with `LibraryUi.say`), never a hand-made line.
 - A waiting or loading screen says what it is waiting for, and anything over a few seconds shows steps.
+
+## Pop-ups
+
+Three families, each with one code home, so a pop-up is never drawn by hand in a screen. `Popups.java` holds one
+sample of every kind; a new kind gets a sample there.
+
+| What it is | Where | Built by |
+|---|---|---|
+| A question, a menu, a form, a code to scan: it needs an answer | centre card on the dark (a sheet upright on a phone) | `Dlg` (`Ui.dialog`, `Dlg.confirm`) |
+| A note: the result of your own press, or news that needs no answer | bottom right pill | `Toasts` (`Overlays.notice` / `person` over a game) |
+| From another person: playing, invite, message, an answer | bottom right card | `PlayingWatch` (`card`, `artCard`, `gameCard`) |
+
+- **One corner.** Everything that comes to you is bottom right, on one line (`Look.noticeBottom`) at one margin
+  (`Look.safeX(…, 48)`); a note sits above the cards that are up. Nothing pops up on the left (the game menu is there).
+  Top right is only for standing status (the controllers' badge, the "hold Back" hint).
+- **One motion** (`Motion`): arriving fades in while settling (a card or note rises 24, a question's card grows from
+  94% while the dark fades in), going fades out. Nothing appears or vanishes at once. A new moving piece uses `Motion`,
+  never its own numbers.
+- **A note says what happened, then what to do.** Write it `"What happened  ·  what to do"` or as two sentences: the
+  pill shows a heading and a quieter line under it (`NoteWords.split`). A chat line is `"Name:  words"`. It stays as
+  long as its words take to read (`NoteWords.readMs`), so don't pad times by hand.
+- **A note's mark says its kind**: a tick when it worked (`Toasts.OK`), "!" when it didn't (`Toasts.WARN`: anything
+  with couldn't, didn't, can't), the person's initial when it is about a person (`Toasts.person`, `Overlays.person`).
+- **A list of things to do has an icon on each row**, red on the row that leaves or removes (`setDangerItem`). Bare
+  words only for lists of names (people, consoles, games, phrases to send).
+- **A pop-up that waits shows it** (`setBusy`: the moving line), and says what it waits for.
+- **A code to scan is always the one card** (`PlayMenu.bigQr`): the code, what it is for, the three steps, what it needs.
+- Check: `python tests/popups.py --flags` lists the pop-ups in the source that break these; `tests/device/popups.sh`
+  photographs every sample, and `popups_sheet.py before after` lays two runs side by side.
 
 ## Wording
 

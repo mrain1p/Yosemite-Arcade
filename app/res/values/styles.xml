@@ -4,4 +4,10 @@
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:colorAccent">#9205F2</item>
     </style>
+    <!-- The app's pop-ups (Dlg): no arrival of Android's own (Motion.dialogIn fades the dark in and lifts the card),
+         and a fade when they go. -->
+    <style name="PopMotion">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/pop_out</item>
+    </style>
 </resources>
