@@ -1193,6 +1193,7 @@ public class PartyActivity extends TvActivity {
         TextView title = TogetherUi.one(ui, nextName(g), 42, Look.TEXT, 800);
         tx.addView(title, padded(10));
         TextView lv = TogetherUi.one(ui, nextLine(g, romId, known), 19, Look.SOFT, 400);
+        if (g == null) { lv.setSingleLine(false); lv.setMaxLines(3); } // what to do: in full (on one line it was cut at "Everyone gets rea…")
         tx.addView(lv, padded(10));
         if (g != null) tx.addView(seats(romId), padded(12));
 
