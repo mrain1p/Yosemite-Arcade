@@ -24,10 +24,11 @@ public final class AGuestIsGivenItsFirstSeatOnce {
     /** What went wrong, in the seating's own terms: the seat just sent is taken, so a second run picks the next one. */
     public static void testTheSecondRunWouldHavePickedTheNextSeat() {
         HashSet<Integer> taken = new HashSet<>();
-        int first = RoomLink.guestSlot(taken, Arrays.asList(1), false);
-        T.eq(2, first, "the phone's first seat: player 2 (the TV keeps 1)");
+        taken.add(1); // (someone plays at the TV)
+        int first = RoomLink.guestSlot(taken);
+        T.eq(2, first, "the phone's first seat: player 2 (player 1 plays at the TV)");
         taken.add(first); // (firstSeats: sent, not listed yet)
-        T.eq(3, RoomLink.guestSlot(taken, Arrays.asList(1), false), "a second run for the same phone would give player 3 too");
+        T.eq(3, RoomLink.guestSlot(taken), "a second run for the same phone would give player 3 too");
         T.yes(RoomLink.firstSeatPending(10_000L, 10_050, 5_000), "so that run never comes: the phone was sent one 50 ms ago");
     }
 }

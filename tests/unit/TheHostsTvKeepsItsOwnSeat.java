@@ -8,24 +8,40 @@ import java.util.List;
 import java.util.concurrent.BlockingQueue;
 
 /**
- * The host's TV keeps its own seat (player 1, the one its remote's fallback pad moves) while nobody plays there: a
- * guest elsewhere is given the next free one, never the TV's (RoomLink.guestSlot). Only a phone by this TV (it scanned
- * this TV's code: it plays on this screen) may take it. Until 2026-12-10 (0.27.65 and before) a guest joining a TV with
- * only its remote was seated as player 1, assign_slot took the slot from the host, the TV said "watching (no player
- * seat yet)", and nothing ever asked for it back: after the guest left the host held no seat at all. Now a host with no
- * seat and nobody here asks for its own again once nobody in the room holds player 1 (StreamInput.seatMap, OWN_SEAT).
+ * A TV with only its remote plays on no seat (the remote is no player), so a guest is given its player 1, by this TV
+ * or elsewhere (RoomLink.guestSlot): the host watches and the friend plays, as the party's seats say. While someone
+ * plays at the TV its seats are taken and the guest gets the next one. A host left with no seat and nobody there asks
+ * for its own again once nobody in the room holds player 1 (StreamInput.seatMap, OWN_SEAT); until 2026-12-10 nothing
+ * asked, and after the guest left the host held no seat at all. From 12-10 to 12-11 a guest elsewhere was kept off the
+ * TV's seat instead: with a remote-only host nobody was player 1 and a one-player game was nobody's (two-TV pass
+ * 2026-12-11; the owner's call the same day).
  */
 public final class TheHostsTvKeepsItsOwnSeat {
 
     private static HashSet<Integer> set(Integer... s) { return new HashSet<>(Arrays.asList(s)); }
 
-    public static void testAGuestElsewhereNeverGetsTheTvsOwnSeat() {
-        T.eq(2, RoomLink.guestSlot(set(), Arrays.asList(1), false), "nobody plays at the TV: the guest is player 2, not 1");
-        T.eq(3, RoomLink.guestSlot(set(2), Arrays.asList(1), false), "another guest has 2: player 3");
-        T.eq(0, RoomLink.guestSlot(set(2, 3, 4), Arrays.asList(1), false), "the rest held: the guest watches, the TV keeps its seat");
-        T.eq(1, RoomLink.guestSlot(set(), Arrays.asList(1), true), "a phone by this TV may take player 1 (it plays on this screen)");
-        T.eq(1, RoomLink.guestSlot(set(), new ArrayList<Integer>(), false), "a TV that holds no seat (a server with none for hosts): the lowest");
-        T.eq(3, RoomLink.guestSlot(set(), Arrays.asList(1, 2), false), "the TV holds two: the guest gets player 3");
+    public static void testAGuestTakesPlayerOneFromATvWithOnlyItsRemote() {
+        T.eq(1, RoomLink.guestSlot(set()), "nobody plays at the TV: the guest is player 1");
+        T.eq(2, RoomLink.guestSlot(set(1)), "a first guest has 1: the next is player 2");
+    }
+
+    public static void testWhileSomeonePlaysAtTheTvItsSeatsAreNotAGuests() {
+        T.eq(2, RoomLink.guestSlot(set(1)), "a controller plays player 1 at the TV: the guest is player 2");
+        T.eq(3, RoomLink.guestSlot(set(1, 2)), "the TV holds two: player 3");
+        T.eq(0, RoomLink.guestSlot(set(1, 2, 3, 4)), "all four held: the guest watches");
+    }
+
+    /** What the TV calls its own (RoomLink.Events.localSlots): nothing with only the remote, every slot it holds with a player. */
+    public static void testATvCountsItsSeatsOnlyWhileSomeonePlaysThere() throws Exception {
+        try {
+            android.os.Handler.forget();
+            android.os.SystemClock.set(10_000);
+            StreamInput in = new StreamInput(new SelkiesSocket(null));
+            in.setAllowed(new int[]{0});                          // AUTH_SUCCESS {"slot":1}: the TV's own seat
+            T.eq(set(), in.heldSlots(), "only the remote: no seat counts as played here, a guest may have player 1");
+            in.externalConnect(0, "Sam");                         // a phone by the TV plays
+            T.eq(set(1), in.heldSlots(), "someone plays here: player 1 is the TV's");
+        } finally { android.os.SystemClock.set(-1); }
     }
 
     private static final class Line {
