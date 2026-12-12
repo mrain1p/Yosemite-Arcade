@@ -288,6 +288,13 @@ argument starts with `/`). A review of a few families runs each tool once per fa
 - **GameCube:** the face follows Dolphin (B west, X east). Do not change the seats' `GCPadNew.ini`: pads 2 to 4
   only look different.
 - **DS / 3DS:** touch is its own control; test it apart from A (on the 3DS, Touch and A once both fired).
+- **The 3DS face is a New 3DS** (2026-12-11): C-Stick (right stick) and ZL / ZR (triggers), because the seats' Azahar
+  binds them (`docs/stream-protocol.md`, the 3DS line). The four buttons sit no lower than they do: beside a touch
+  screen (`shell`) Select and Start go under them, and a lower diamond squeezed them against A and B. The C-Stick
+  makes the right hand wider, so the lower screen on the controller phone is a little narrower than a DS's.
+- **`check_tall.py` reads the sideways faces from the main folder's `app/assets`**, also when you work in a worktree:
+  a sideways face changed only in the worktree is reported as "not on the sideways face". Run it with its `ASSETS`
+  pointed at the worktree, or after the change is on main.
 - **One pressed button is drawn in.** Most faces draw one button already pressed (a design-board demo baked in);
   it still darkens when pressed. Known, not a bug unless the owner says so.
 - **`check_tall.py` must follow `pad_touch.js`.** It and `check_faces.py` carry a copy of the touch rules; change

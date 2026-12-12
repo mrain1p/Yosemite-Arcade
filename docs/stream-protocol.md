@@ -428,6 +428,9 @@ The two consoles with a touch screen, as the seats set them up (read from their 
   256x384 together, no gap.
 - 3DS: Azahar on its own (not a RetroArch core), fullscreen, layout 0: the 400x240 top screen above a
   centred 320x240 lower screen. Its touch input is the window's mouse (a left click on the lower screen).
+  It runs as a New 3DS (`is_new_3ds=true`) and its profile binds the C-Stick to the pad's right stick and ZL / ZR
+  to the triggers (`qt-config.ini` `profiles\1\c_stick`, `button_zl`, `button_zr`; the same on all three seats,
+  read 2026-12-11), so the 3DS face has them: a stick on axes 2 / 3 and buttons 6 / 7.
 
 Phone pads are generated per console family from one description (positions at 844x390, the gamepad index
 each control sends, keys, pointer) so they match what each core reads.
