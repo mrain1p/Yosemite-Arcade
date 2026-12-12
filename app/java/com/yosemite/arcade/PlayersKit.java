@@ -75,7 +75,7 @@ final class PlayersKit {
     }
 
     private void saveAndPair() {
-        Dlg.confirm(a, "Save and pair a controller?", "The game saves and closes, then "
+        Dlg.confirm(a, "Save and pair a controller?", "The game saves and quits, then "
                 + (Device.tv(a) ? "the TV's" : Device.here(a) + "'s") + " Bluetooth settings open. Start the game again once the controller is paired.",
                 "Cancel", "Save and pair", false, this::bluetoothSettings);
     }
