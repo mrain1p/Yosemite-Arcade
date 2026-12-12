@@ -112,7 +112,9 @@ final class Popups {
                 "Sam said yes", "Nothing to press", "You join by yourself when their game opens", null)));
         l.add(new Sample("card-two", CARDS, "Two at once", a -> {
             PlayingWatch.sample(a, "MESSAGE", "Alex", null, "Alex", "gg", "Hold OK to reply", null);
-            PlayingWatch.sample(a, "PLAYING NOW", "Sam", cover(a), "Sam is playing", "Mario Kart: Double Dash · Orbit", "Hold OK to join as Player 2", null);
+            a.getWindow().getDecorView().postDelayed(() -> { // a moment later, as it happens: the first one is pushed up
+                if (Ui.alive(a)) PlayingWatch.sample(a, "PLAYING NOW", "Sam", cover(a), "Sam is playing", "Mario Kart: Double Dash · Orbit", "Hold OK to join as Player 2", null);
+            }, 1200);
         }));
         l.add(new Sample("card-toast", CARDS, "A card and a note together", a -> {
             PlayingWatch.sample(a, "INVITE", "Sam", cover(a), "Sam invites you to play", "Mario Kart: Double Dash · Orbit",

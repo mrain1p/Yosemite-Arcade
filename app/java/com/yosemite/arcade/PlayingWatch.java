@@ -485,8 +485,7 @@ final class PlayingWatch {
         View v = cardView;
         cardView = null;
         cardAction = null;
-        if (v != null) leave(v);
-        restack();
+        if (v != null) leave(v); else restack();
         if (front != null) { MAIN.postDelayed(next, 700); MAIN.postDelayed(again, 800); MAIN.postDelayed(drain, 900); } // what waited behind this card
     }
 
@@ -805,13 +804,14 @@ final class PlayingWatch {
         });
         root.addView(c, lp);
         cornerChanged(c);
-        Motion.in(c); // fades in, rising into the corner
+        // fades in, rising into the corner; with others up, after they have moved up out of its place
+        if (!older.isEmpty() || Toasts.upOn(a)) Motion.inAfterPush(c); else Motion.in(c);
         fill.animate().scaleX(0f).setDuration(ms).setInterpolator(new android.view.animation.LinearInterpolator()).start();
         cardView = c;
         cardAction = action;
         partyCardUp = line;
         if (game != null) GAME_OF.put(c, game);
-        final Runnable gone = () -> { if (c == cardView) hideCard(); else if (older.remove(c)) { leave(c); restack(); } };
+        final Runnable gone = () -> { if (c == cardView) hideCard(); else if (older.remove(c)) leave(c); };
         c.setTag(gone);
         MAIN.postDelayed(gone, ms);
         c.addOnLayoutChangeListener((v, l, t2, r, b, ol, ot, or2, ob) -> { restack(); Toasts.restack(); }); // its height is known now: the ones above sit on it
@@ -835,8 +835,7 @@ final class PlayingWatch {
         if (v.getTag() instanceof Runnable) MAIN.removeCallbacks((Runnable) v.getTag());
         if (!(v.getParent() instanceof ViewGroup)) return;
         v.setOnClickListener(null);
-        Motion.out(v, null);
-        cornerChanged(v);
+        Motion.out(v, () -> { restack(); cornerChanged(v); }); // it fades first; then the ones above come down into its place
     }
 
     /** Puts the older cards above the newest one (or in its place when it has gone), right edges in line; each glides to its new place. */
