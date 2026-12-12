@@ -135,6 +135,9 @@ final class Presence {
             p.platform = RommApi.str(o, "platform_slug");
             p.container = "";
             p.streamed = "streaming".equalsIgnoreCase(RommApi.str(o, "device_type"));
+            // when it started, fresh with every answer: kept per person and game instead, a game they quit and started
+            // again kept its first start ("Open · 15 min" three minutes in, 2026-12-11)
+            p.since = StreamScreens.isoTime(RommApi.str(o, "started_at"));
             if (!has(out, p)) out.add(p);
         }
         for (LibraryActivity.Playing j : LibraryActivity.playingNow(base)) { // open to others: can be joined

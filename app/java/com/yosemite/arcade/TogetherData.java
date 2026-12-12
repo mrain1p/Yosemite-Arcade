@@ -228,6 +228,11 @@ final class TogetherData {
         }
     }
 
+    /** How long their game has run: from its own start time when the list brought one, else what was asked before. */
+    static String running(LibraryActivity.Playing p) {
+        return p.since > 0 ? ago(p.since, false) : running(p.host, p.romId);
+    }
+
     /** "25 min", "1 h 5 min", or "" when unknown. */
     static String running(String user, int romId) {
         Long t = kept.SINCE.get((user == null ? "" : user.toLowerCase(java.util.Locale.ROOT)) + "|" + romId);

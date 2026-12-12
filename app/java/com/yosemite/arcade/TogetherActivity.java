@@ -268,11 +268,12 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         playing.addAll(now);
         asked = true;
         if (!same) renderLater(); // (asked every 10 s here: the page is only built again when something changed)
+        else for (Runnable r : timeLines) r.run(); // (how long each game has run, said again)
         art();
         // how long each game has run: asked again when someone new shows up (at most every 30 s)
         final String b0 = base;
         boolean missing = false;
-        for (LibraryActivity.Playing p : playing) missing |= TogetherData.running(p.host, p.romId).isEmpty();
+        for (LibraryActivity.Playing p : playing) missing |= TogetherData.running(p).isEmpty();
         if (missing && b0 != null && System.currentTimeMillis() - sinceAt > 30_000) {
             sinceAt = System.currentTimeMillis();
             Work.NET.execute(() -> {
@@ -296,6 +297,18 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
      * it (afterHandsOff) and with the card nearest the top kept where it was (at the very top it stays at the top),
      * so a tap on its way down lands on what it was aimed at. A TV draws it now, as it always did.
      */
+    /** The Playing now cards' status lines: each says its line again (playing), without building the page. */
+    private final List<Runnable> timeLines = new ArrayList<>();
+
+    /** "●  Open  ·  25 min  ·  Nintendo 64": the console stays, the card is the only place it shows. */
+    private static CharSequence stateLine(LibraryActivity.Playing p, String console) {
+        String time = TogetherData.running(p);
+        SpannableStringBuilder ss = new SpannableStringBuilder("●  " + (p.joinable ? "Open" : "Closed")
+                + (time.isEmpty() ? "" : "  ·  " + time) + (console.isEmpty() ? "" : "  ·  " + console));
+        if (!p.joinable) ss.setSpan(new ForegroundColorSpan(Look.DIM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); // private: a dim dot
+        return ss;
+    }
+
     private void renderLater() {
         afterHandsOff("page", () -> {
             if (!alive()) return;
@@ -313,6 +326,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         final int hostScroll = hostRow != null && hostRow.getParent() instanceof View ? ((View) hostRow.getParent()).getScrollX() : 0;
         ids = newIds();
         firstPerson = null;
+        timeLines.clear();
         col.removeAllViews();
         ui.setTogether(playing.size());
 
@@ -1059,14 +1073,16 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = ui.px(6);
         info.addView(title, tl);
-        String time = TogetherData.running(p.host, p.romId);
-        String console = g != null && !g.platformName.isEmpty() ? g.platformName : "";
-        String state = (p.joinable ? "Open" : "Closed") + (time.isEmpty() ? "" : "  ·  " + time)
-                + (console.isEmpty() ? "" : "  ·  " + console); // (the console stays: the card is the only place it shows)
-        TextView st = TogetherUi.one(ui, "", 17, p.joinable ? Look.GREEN : Look.MUTED, 700);
-        SpannableStringBuilder ss = new SpannableStringBuilder("●  " + state);
-        if (!p.joinable) ss.setSpan(new ForegroundColorSpan(Look.DIM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); // private: a dim dot
-        st.setText(ss);
+        final String console = g != null && !g.platformName.isEmpty() ? g.platformName : "";
+        final TextView st = TogetherUi.one(ui, "", 17, p.joinable ? Look.GREEN : Look.MUTED, 700);
+        st.setText(stateLine(p, console));
+        // said again with every answer (playing): the minutes go on, and a game quit and started again within one
+        // answer keeps its line but has a new start. From the list as it is then, never from this card's own copy.
+        final String host = p.host;
+        final int rom = p.romId;
+        timeLines.add(() -> {
+            for (LibraryActivity.Playing q : playing) if (q.romId == rom && q.host.equalsIgnoreCase(host)) { st.setText(stateLine(q, console)); return; }
+        });
         LinearLayout.LayoutParams stl = LibraryUi.wrap();
         stl.topMargin = ui.px(8);
         info.addView(st, stl);
