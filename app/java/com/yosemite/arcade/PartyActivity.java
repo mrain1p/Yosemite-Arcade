@@ -243,16 +243,16 @@ public class PartyActivity extends TvActivity {
         if (newForm || Look.narrow(this)) render();
     }
 
-    /** The bar along the bottom upright, in design px: the field, the mic and Send. */
+    /** The bar along the bottom upright, in design px: the field, your mic and camera and Send (taller with the words under those). */
     private static final int BAR_N = 120;
 
     /** Upright, notices keep above the typing bar (Look.noticeBottom). */
     @Override
-    int tabsHeight() { return sayBar != null && sayBar.getParent() != null ? BAR_N : 0; }
+    int tabsHeight() { return sayBar != null && sayBar.getParent() != null ? barN : 0; }
 
     private LinearLayout sayBar;   // upright: typed chat along the bottom (kept over re-renders: what is typed stays)
     private EditText sayField;
-    private FrameLayout micButton;
+    private LinearLayout micButton;
     private android.widget.ScrollView mid; // upright: Up next, Pick a game and the chat, under the people
     private int keyboard;          // upright: how high the keyboard stands (px; 0 when down)
 
@@ -260,7 +260,7 @@ public class PartyActivity extends TvActivity {
      * Upright on a phone. A fixed top: the header (who hosts, the buttons wrapping) and the people's four tiles, two
      * to a line, with their camera pictures laid in (PartyCall.cards). Under it, scrolling: Up next with its button
      * across the width, Pick a game, and the whole chat with the quick lines. Along the bottom: a field to type in,
-     * the mic and Send. While the keyboard is up the tiles go four to a smaller line and the bar rides on it.
+     * your mic and camera, and Send. While the keyboard is up the tiles go four to a smaller line and the bar rides on it.
      */
     private void renderNarrow() {
         View had = getCurrentFocus();
@@ -320,7 +320,7 @@ public class PartyActivity extends TvActivity {
         // the bar along the bottom (made once: what is typed stays)
         sayBar();
         showMic();
-        if (sayBar.getParent() == null) root.addView(sayBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(BAR_N), Gravity.BOTTOM));
+        if (sayBar.getParent() == null) root.addView(sayBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(barN), Gravity.BOTTOM));
         placeBottom();
 
         if (had != sayField) { // (typing: the field keeps the keyboard)
@@ -348,7 +348,7 @@ public class PartyActivity extends TvActivity {
         FrameLayout.LayoutParams bl = (FrameLayout.LayoutParams) sayBar.getLayoutParams();
         if (bl != null && bl.bottomMargin != keyboard) { bl.bottomMargin = keyboard; sayBar.setLayoutParams(bl); }
         FrameLayout.LayoutParams ml = (FrameLayout.LayoutParams) mid.getLayoutParams();
-        int b = ui.px(BAR_N) + keyboard;
+        int b = ui.px(barN) + keyboard;
         if (ml != null && ml.bottomMargin != b) { ml.bottomMargin = b; mid.setLayoutParams(ml); }
     }
 
@@ -529,7 +529,7 @@ public class PartyActivity extends TvActivity {
         into.addView(qs, ql);
     }
 
-    /** The bar along the bottom upright: "Say something" to type in, your mic, and Send. Made once. */
+    /** The bar along the bottom upright: "Say something" to type in, your mic and camera (round, their words under them), and Send. Made once. */
     private void sayBar() {
         if (sayBar != null) return;
         int e = ui.px(ui.edge());
@@ -558,28 +558,77 @@ public class PartyActivity extends TvActivity {
         Look.noShadow(sayField);
         sayField.setOnEditorActionListener((v, action, ev) -> { sendTyped(); return true; });
         sayBar.addView(sayField, new LinearLayout.LayoutParams(0, ui.px(Look.TAP_N) + 2 * in, 1));
+        boolean words = false; // the round buttons' words go under them: the field and Send sit level with the buttons
         if (LocalMedia.hasMic(this)) {
-            micButton = new FrameLayout(this);
-            micButton.addView(new ImageView(this), new FrameLayout.LayoutParams(ui.px(32), ui.px(32), Gravity.CENTER));
-            Look.noShadow(micButton);
-            ui.clickable(micButton, () -> toggleMedia(false));
-            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(ui.px(Look.TAP_N) + 2 * in, ui.px(Look.TAP_N) + 2 * in);
-            ml.leftMargin = ui.px(10) - 2 * in;
-            sayBar.addView(micButton, ml);
+            micButton = roundButton(() -> toggleMedia(false));
+            micWord = (TextView) micButton.getChildAt(1);
+            words = true;
         }
+        if (LocalMedia.hasCamera(this)) {
+            camButton = roundButton(() -> toggleMedia(true));
+            camWord = (TextView) camButton.getChildAt(1);
+            words = true;
+        }
+        barN = words ? BAR_WORDS_N : BAR_N;
+        if (words) ((LinearLayout.LayoutParams) sayField.getLayoutParams()).bottomMargin = ui.px(WORDS_N);
+        if (micButton != null) sayBar.addView(micButton);
+        if (camButton != null) sayBar.addView(camButton);
         TextView send = ui.button(LibraryUi.PRIMARY, "Send", null, LibraryUi.S_64, this::sendTyped);
         LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) send.getLayoutParams();
         sl.leftMargin = ui.px(10) - 2 * in;
+        if (words) sl.bottomMargin = ui.px(WORDS_N);
         sayBar.addView(send, sl);
     }
 
-    /** Your mic on the bar: green while the party hears you. */
+    /** The bar's height with words under its round buttons, and the room the words take (design px). */
+    private static final int BAR_WORDS_N = 160, WORDS_N = 34;
+    private int barN = BAR_N;
+    private LinearLayout camButton;
+    private TextView micWord, camWord;
+
+    /** A round button on the bar (your mic, your camera): the button, and its word under it ("Mic off"). */
+    private LinearLayout roundButton(Runnable click) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        FrameLayout b = new FrameLayout(this);
+        b.addView(new ImageView(this), new FrameLayout.LayoutParams(ui.px(36), ui.px(36), Gravity.CENTER));
+        Look.noShadow(b);
+        ui.clickable(b, click);
+        col.addView(b, new LinearLayout.LayoutParams(ui.px(Look.TAP_N) + 2 * in, ui.px(Look.TAP_N) + 2 * in));
+        TextView w = ui.text("", 17, Look.MUTED, 500);
+        w.setSingleLine(true);
+        w.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        w.setPadding(ui.px(4), ui.px(4), ui.px(4), 0);
+        // (up into the button's focus-ring room: the words take WORDS_N under the button as it shows)
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(WORDS_N) + in);
+        wl.topMargin = -in;
+        col.addView(w, wl);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cl.leftMargin = ui.px(10) - 2 * in;
+        col.setLayoutParams(cl);
+        return col;
+    }
+
+    /** Your mic and camera on the bar: green while the party hears / sees you, the card's colour while off. */
     private void showMic() {
-        if (micButton == null) return;
-        boolean on = LocalMedia.micOn(this);
-        ((ImageView) micButton.getChildAt(0)).setImageDrawable(Icons.draw(on ? Icons.I.MIC : Icons.I.MUTE, on ? Look.GREEN_TEXT : Look.MUTED, ui.px(32)));
-        micButton.setBackground(Look.control(this, ui.round(on ? Look.GREEN : Look.RAISED, LibraryUi.PILL), LibraryUi.PILL));
-        micButton.setContentDescription(on ? "Mic on" : "Mic off");
+        if (micButton != null) showRound(micButton, micWord, LocalMedia.micOn(this), Icons.I.MIC, Icons.I.MIC_OFF, "Mic");
+        if (camButton != null) {
+            boolean on = new Store(this).sendCam() && LocalMedia.allowed(this, android.Manifest.permission.CAMERA);
+            showRound(camButton, camWord, on, Icons.I.CAMERA, Icons.I.CAMERA_OFF, "Camera");
+        }
+    }
+
+    private void showRound(LinearLayout col, TextView word, boolean on, Icons.Icon onIcon, Icons.Icon offIcon, String what) {
+        FrameLayout b = (FrameLayout) col.getChildAt(0);
+        ((ImageView) b.getChildAt(0)).setImageDrawable(Icons.draw(on ? onIcon : offIcon, on ? Look.GREEN_TEXT : Look.TEXT, ui.px(36)));
+        GradientDrawable face = ui.round(on ? Look.GREEN : Look.CARD, LibraryUi.PILL);
+        if (!on) face.setStroke(Math.max(1, ui.px(2)), Look.KEY);
+        b.setBackground(Look.control(this, face, LibraryUi.PILL));
+        String s = what + (on ? " on" : " off");
+        b.setContentDescription(s);
+        word.setText(s);
+        word.setTextColor(on ? Look.GREEN : Look.MUTED);
     }
 
     /** Sends what is typed to the party's chat (the field empties; the keyboard stays for the next line). */
@@ -593,7 +642,7 @@ public class PartyActivity extends TvActivity {
     /** The header's eyebrow, wide and upright: how many are here, and who may come in. */
     private static String eyebrowLine() {
         int n = Party.members.size();
-        return "Party  ·  " + (n <= 4 ? n + " of 4 here" : n + " here") + (Party.open ? "  ·  open" : "  ·  invited people only");
+        return "Party  ·  " + (n <= 4 ? n + " of 4 here" : n + " here") + (Party.open ? "  ·  open" : "  ·  invite only");
     }
 
     /** Who may do what, wide and upright: the host picks the game, starts it for everyone and can end the party; everyone suggests. */
@@ -859,7 +908,8 @@ public class PartyActivity extends TvActivity {
         String withPhones = noTile.get(t.name.toLowerCase(java.util.Locale.ROOT));
         if (withPhones != null) bits.add("+ " + withPhones + " on a phone");
         // the camera switch lives in your tile's menu (Y is the mic): say so where you look for it
-        if (t.me && !cam && !talk && LocalMedia.hasCamera(this)) bits.add(Device.say(this, "OK: camera", "Tap your tile: camera"));
+        // (upright the bar's Camera button says it)
+        if (t.me && !cam && !talk && LocalMedia.hasCamera(this) && !Look.narrow(this)) bits.add(Device.say(this, "OK: camera", "Tap your tile: camera"));
         t.sub.setText(TextUtils.join("  ·  ", bits));
     }
 

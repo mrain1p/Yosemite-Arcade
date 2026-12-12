@@ -211,7 +211,7 @@ final class WelcomeYours implements WelcomePage {
             keepScroll = scroll != null ? scroll.getScrollY() : -1;
             a.rebuild("acc_" + i);
         });
-        p.addView(row(SWATCHES, "Accent colour", accentRow).v);
+        p.addView(row(SWATCHES, "Accent color", accentRow).v);
         ((TextView) rows.get(rows.size() - 1).words.getChildAt(1))
                 .setText("Buttons and highlights everywhere · " + UiPrefs.ACCENT_NAMES[UiPrefs.accent(a)]);
 

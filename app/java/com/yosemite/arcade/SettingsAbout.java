@@ -196,7 +196,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
             DebugLog.shareCopy(a, on); // the adb-readable copy of the event log follows Debug mode
             a.renderBody("debug", false);
         }));
-        View licences = key("licences", kit.link("Third-party licences", "The libraries inside the app", null, 84,
+        View licences = key("licences", kit.link("Third-party licenses", "The libraries inside the app", null, 84,
                 () -> a.startActivity(new Intent(a, LicencesActivity.class))));
         kit.add(col, own ? kit.grid(16, 2, check, thisTv, errorsLink, debug, licences)
                 : kit.grid(16, 2, thisTv, errorsLink, debug, licences), true);

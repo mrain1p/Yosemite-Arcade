@@ -38,6 +38,8 @@ public class GameActivity extends TvActivity {
     @Override protected boolean ofOneLibrary() { return true; }
 
     static final String EXTRA_ROM = "rom";
+    /** The screen Back goes to, named for the hint ("GameCube", "Search", "Home"; TvActivity.placeName). */
+    static final String EXTRA_BACK = "back";
 
     Store store;
     LibraryUi ui;
@@ -97,6 +99,10 @@ public class GameActivity extends TvActivity {
 
     @Override
     boolean backFloats() { return true; }
+
+    /** Another game's page opened from here (another version, a game like it): Back · this game's name. */
+    @Override
+    String placeName() { return rom == null || hero == null ? null : hero.gameName(); }
 
     /** Upright on a phone the tabs stay under a game's page, the one it was opened from lit. */
     @Override
@@ -398,7 +404,8 @@ public class GameActivity extends TvActivity {
         page.setClipToPadding(false);
         page.setPadding(0, 0, 0, ui.px(60));
         scroll.addView(page);
-        ui.mountHints(root, scroll, "OK", "Choose", "Hold OK", "More", "Back", "Where you came from");
+        String back = getIntent().getStringExtra(EXTRA_BACK); // the screen it was opened from, by name
+        ui.mountHints(root, scroll, "OK", "Choose", "Hold OK", "More", "Back", back != null ? back : "Where you came from");
 
         page.addView(hero.build());
         if (first) {

@@ -39,7 +39,7 @@ final class Look {
             FAINT = 0xFF5C536B, RADIO_RING = 0xFF6A5A88, WHITE = 0xFFFFFFFF;
 
     // ---- accents
-    // the accent family follows Settings > Home & library > Accent colour (applyAccent): not final on purpose, and read
+    // the accent family follows Settings > Home & library > Accent color (applyAccent): not final on purpose, and read
     // from here where it is used (a copy in another class's static would keep the old colour)
     static int ACCENT = 0xFF9205F2, LAVENDER = 0xFFC08CFF, PRIMARY_A = 0xFFB13BFF, PRIMARY_B = 0xFF9205F2,
             PRIMARY_C = 0xFF7A03CF, PRIMARY_GLOW = 0x739205F2;

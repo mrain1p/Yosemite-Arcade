@@ -335,9 +335,10 @@ final class Library {
         return out;
     }
 
-    /** Yosemite Arcade's own game page. */
+    /** Yosemite Arcade's own game page (its hint names the screen Back goes to: this one). */
     static void openPage(Activity a, int romId) {
-        a.startActivity(new Intent(a, GameActivity.class).putExtra(GameActivity.EXTRA_ROM, romId));
+        a.startActivity(new Intent(a, GameActivity.class).putExtra(GameActivity.EXTRA_ROM, romId)
+                .putExtra(GameActivity.EXTRA_BACK, TvActivity.placeOf(a)));
     }
 
     /** A RomM page in the app's RomM view. */

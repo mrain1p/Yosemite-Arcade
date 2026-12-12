@@ -452,11 +452,11 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         return Seats.arrange(names, phone, order, Hangout.me(), Party.hosting);
     }
 
-    /** "Your party · 2 here · invited people only ›": green (people who are here), opens the party screen. */
+    /** "Your party · 2 here · invite only ›": green (people who are here), opens the party screen. */
     private View partyChip() {
         int n = Party.members.size();
         TextView t = ui.text((Party.hosting ? "Your party" : Party.host + "'s party") + "  ·  " + n + " here  ·  "
-                + (Party.open ? "open" : "invited people only") + "  ›", 17, Look.GREEN, 700);
+                + (Party.open ? "open" : "invite only") + "  ›", 17, Look.GREEN, 700);
         t.setSingleLine(true);
         t.setGravity(Gravity.CENTER);
         t.setPadding(kit.px(18) + kit.in, 0, kit.px(18) + kit.in, 0);

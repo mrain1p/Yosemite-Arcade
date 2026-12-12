@@ -148,7 +148,7 @@ party and in-game pictures are drawn from the app's own screens and controllers.
 4. **Back to the room.** Save and quit takes the whole party back to the party room for the next game.
 
 - **Who may join.** The host sets the game: **Open** (anyone on your server walks in), **Closed** (people ask,
-  the host gets a card to let them in) or **Invited people only**.
+  the host gets a card to let them in) or **Invite only**.
 - **Four players a game.** Seats are P1 to P4, the same four on every TV in the party.
 - **Friends with only a phone** install the app and play on the phone; friends with no app at all can still
   play on a phone controller beside a TV that is in the party.
@@ -212,7 +212,7 @@ party and in-game pictures are drawn from the app's own screens and controllers.
 - **Friends can still join.** Seats your couch doesn't use are free for friends on their own TVs and phones.
 - **Pair without leaving the app.** On Android 12 and newer, "Pair a controller" finds Bluetooth
   controllers itself, even in the middle of a game.
-- **Players & controllers** shows the four seats lit in their player colours, with the phone code always
+- **Players & controllers** shows the four seats lit in their player colors, with the phone code always
   on the page.
 
 ### Your library
@@ -227,7 +227,7 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   screenshots and trailers. Favourite any game
   with one button from anywhere.
 - **Your own collections**, made on the TV.
-- **Make it yours.** Which rows Home shows and in what order, the artwork behind it, an accent colour,
+- **Make it yours.** Which rows Home shows and in what order, the artwork behind it, an accent color,
   titles, region flags, console badges and completion bars on covers, menu sounds, where the app starts,
   and an idle screen that slowly shows artwork from your library.
 - **Fits your TV.** If your TV cuts off the edges of the picture, **Screen edges** fits the app inside them.
@@ -447,7 +447,7 @@ Get-FileHash YosemiteArcade.apk -Algorithm SHA256
    password, not only with a code, is what opens messages and parties.
 3. **Check and make it yours.** A new TV or phone runs a quick check (server, streamed games, this device,
    Wi-Fi, and on a TV the picture, sound and controllers), then asks the few choices that matter:
-   Visibility, who can join, accent colour, cover shape, menu sounds. Skip it any time.
+   Visibility, who can join, accent color, cover shape, menu sounds. Skip it any time.
 4. **Add players.** **Players & controllers** (the controller button at the top) pairs controllers and
    shows the code for phones.
 5. **More people on this TV?** Each one adds their own RomM account as a profile, and the TV asks
@@ -562,7 +562,7 @@ and stay under it.
 
 The app includes androidx.webkit, androidx.core and ZXing, under the Apache License 2.0: see
 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES). The app shows the same notices under Settings, Updates & about,
-Third-party licences.
+Third-party licenses.
 
 RomM is a separate project with its own license; Yosemite Arcade contains none of its code.
 

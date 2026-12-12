@@ -209,7 +209,7 @@ final class Party {
         MAIN.post(PEOPLE); // a host who isn't there (an old invite): the party ends by itself after the usual wait
     }
 
-    /** Host: open the party to everyone on Yosemite Arcade, or back to invited people only. */
+    /** Host: open the party to everyone on Yosemite Arcade, or back to invite only. */
     static void setOpen(boolean on) {
         if (!hosting || id == null) return;
         if (!on && open) closedAd();
@@ -725,7 +725,7 @@ final class Party {
                     if (!synced) endedBy("You're in " + host + "'s party on another device");
                     return true;
                 }
-                endedBy("You can't join " + host + "'s party: it's for invited people only");
+                endedBy("You can't join " + host + "'s party: it's invite only");
                 return true;
             case "party-join": {
                 if (!hosting) return true;
