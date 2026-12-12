@@ -127,9 +127,9 @@ final class Popups {
 
         // ---- proposed: designs only, nothing in the app shows these yet
         l.add(new Sample("new-party", CARDS, "A friend opened a party (proposed)", a -> PlayingWatch.sample(a, "PARTY", "Sam", null,
-                "Sam opened a party", "Alex is in it", "Hold OK to join the party  ·  or hold Select", null)));
+                "Sam opened a party", "1 other is in it", "Hold OK to join the party", null)));
         l.add(new Sample("new-update", CARDS, "An update is ready (proposed)", a -> PlayingWatch.sample(a, "UPDATE", null, null,
-                "Version 0.27.84 is ready", "About a minute, then the app starts again", "Hold OK to install", null)));
+                "Version 0.27.84 is ready", "About a minute, then the app starts again", "Hold OK to get it", null)));
         l.add(new Sample("new-battery", NOTES, "Controller battery low (proposed)", a -> Toasts.show(a,
                 "Player 2’s controller is at 10%  ·  8BitDo Lite 2, charge it soon", Toasts.PAD, HOLD)));
         l.add(new Sample("new-pad-lost", NOTES, "A controller dropped out in a game (proposed)", a -> Toasts.show(a,

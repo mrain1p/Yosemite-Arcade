@@ -270,6 +270,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     protected void onResume() {
         super.onResume();
         inFront = true;
+        main.removeCallbacks(batteryWatch);
+        main.postDelayed(batteryWatch, 20_000);
         stepAway.keepGame(); // a game that started while this screen was paused but visible (split screen, an overlay)
         Toasts.reattach(this); // a toast from the screen before stays up here
         if (pads != null) pads.reloadOptions();
@@ -372,6 +374,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     @Override
     protected void onPause() {
         inFront = false;
+        main.removeCallbacks(batteryWatch);
         Party.gameLines.remove(partyLines);
         Hangout.unlisten(hang);
         pads.releaseAll();
@@ -3620,6 +3623,22 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             party.kit().joined(seat, name, false, PlayMenu.Kind.ADD_PLAYER, PlayMenu.Kind.PLAYERS);
         }
     }
+
+    private final java.util.Set<String> lowTold = new java.util.HashSet<>(); // controllers told to be low, once a game each
+
+    /** Every minute while the game is in front: a controller at 15% or less is said once, by player and name. */
+    private final Runnable batteryWatch = new Runnable() {
+        @Override public void run() {
+            for (int i = 0; i < PadBridge.SLOTS; i++) {
+                int pct = pads.battery(i);
+                String name = pads.name(i);
+                if (pct < 0 || pct > 15 || name == null || !lowTold.add(name)) continue;
+                Toasts.show(StreamActivity.this, root, "Player " + seatOf(i) + "\u2019s controller is at " + pct + "%  \u00b7  " + name + ", charge it soon", 5000, Toasts.PAD);
+                break; // (one note at a time: the next one a minute later)
+            }
+            main.postDelayed(this, 60_000);
+        }
+    };
 
     @Override
     public void onPlayerLeft(int slot, String name) {
