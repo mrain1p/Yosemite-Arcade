@@ -2518,6 +2518,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                     !host ? "In " + owner + " game" : openToOthers ? "Others can join your game" : "Your game is closed to others", null);
         }
 
+        if (host) { // who may join: right under the line that says it (the list below scrolls)
+            final PlayMenu.Row open = m.switchRow(Icons.I.PEOPLE, "Others can join", "Open", "Closed", openToOthers, null);
+            open.view.setOnClickListener(v -> othersCanJoin());
+        }
+
         PlayMenu.Row start = null;
         if (!asking.isEmpty() && host) {
             final String who = asking.get(0);
@@ -2622,10 +2627,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
         m.head("More");
         m.row(Icons.I.PEOPLE, "Players & invites", null, true, LibraryUi.ROW_PLAIN, party::showInvites);
-        if (host) { // who may take a seat: with the seats
-            final PlayMenu.Row open = m.switchRow(Icons.I.LOCK, "Others can join", "Open", "Closed", openToOthers, null);
-            open.view.setOnClickListener(v -> othersCanJoin());
-        }
         if (Party.in()) {
             m.row(Icons.I.PLAY, Party.hosting ? "Pick the next game" : "Suggest the next game",
                     Party.hosting ? "up next once this one ends" : "the host picks", false, LibraryUi.ROW_PLAIN,
