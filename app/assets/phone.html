@@ -110,7 +110,7 @@
 
   /* ---- pad (board PhonePad) ---- */
   #pad { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; background: #1E1A27; }
-  #stage { position: absolute; left: 0; top: 0; width: 844px; height: 390px; transform-origin: 0 0; overflow: hidden; pointer-events: none; font-family: Roboto, system-ui, sans-serif; filter: brightness(var(--dim, 1)); }
+  #stage { position: absolute; left: 0; top: 0; width: 844px; height: 390px; transform-origin: 0 0; overflow: hidden; pointer-events: none; font-family: Roboto, system-ui, sans-serif; filter: brightness(var(--bright, 1)); }
   #stage button { pointer-events: none; transition: transform .05s, filter .05s; }
   #stage [data-c].on { transform: translateY(3px) !important; filter: brightness(.82); }
   #stage svg[data-kid].on { filter: brightness(.82) drop-shadow(0 2px 3px rgba(0,0,0,.35)) !important; }
@@ -1287,7 +1287,7 @@
     spread: Math.max(0, Math.min(3, +(localStorage.getItem('arcade.padSpread') || 1))),
     size: Math.max(0, Math.min(2, +(localStorage.getItem('arcade.padSize') || 1))),
     dim: Math.max(0, Math.min(2, +(localStorage.getItem('arcade.padDim') || 0))) };
-  function dimNow() { document.documentElement.style.setProperty('--dim', PadTouch.DIM[prefs.dim]); }
+  function dimNow() { document.documentElement.style.setProperty('--bright', PadTouch.DIM[prefs.dim]); }
   dimNow();
 
   function asset(n) { return base + n + (ver ? '?v=' + ver : ''); }

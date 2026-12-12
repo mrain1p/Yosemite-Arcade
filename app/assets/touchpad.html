@@ -23,7 +23,7 @@ body.tall #pad, body.solid #pad { background: #0C0A10; }
 #stage [data-c].on { transform: translateY(3px) !important; filter: brightness(.82); }
 #stage svg[data-kid].on { filter: brightness(.82) drop-shadow(0 2px 3px rgba(0,0,0,.35)) !important; }
 body.wide:not(.solid) #stage { overflow: visible; }
-#stage { filter: brightness(var(--dim, 1)); } /* (Brightness: the player's choice, opts.pDim) */
+#stage { filter: brightness(var(--bright, 1)); } /* (Brightness: the player's choice, opts.pDim) */
 body.wide:not(.solid):not(.shell) #stage { opacity: var(--see, .5); } /* (how see-through: the player's choice, opts.see) */
 /* The app's controller screen showing a DS's lower screen, held sideways (opts.shell; Michael, 2026-12-11: "like a real
    DS"): the console's own body all over the screen, as a real one's lower half, the touch screen (the app's picture,
@@ -408,7 +408,7 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
     load: function (html, map, o) {
       opts = o || {};
       if (opts.see > 0) document.documentElement.style.setProperty('--see', opts.see);
-      document.documentElement.style.setProperty('--dim', PadTouch.DIM[Math.max(0, Math.min(2, opts.pDim | 0))]);
+      document.documentElement.style.setProperty('--bright', PadTouch.DIM[Math.max(0, Math.min(2, opts.pDim | 0))]);
       document.body.classList.remove('tall', 'wide', 'solid', 'shell');
       document.body.classList.add(opts.tall ? 'tall' : 'wide');
       if (opts.solid) document.body.classList.add('solid');

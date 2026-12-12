@@ -187,8 +187,17 @@ final class GameMore {
         fillMore();
     }
 
+    private boolean failedShown; // the row in view says "Your server didn't answer": picking it again asks again
+
+    /**
+     * Plain logic: whether picking row picked, with showing in view, fills the row. Another row always does; the same
+     * row only when its last read failed, as its words promise ("Pick this row again to try once more"). Until 0.27.86
+     * the same row did nothing at all, so the promise was never kept.
+     */
+    static boolean pickFills(int picked, int showing, boolean failedShown) { return picked != showing || failedShown; }
+
     private void pickTab(int i) {
-        if (i == a.moreTab) return;
+        if (!pickFills(i, a.moreTab, failedShown)) return;
         a.moreTab = i;
         for (int j = 0; j < tabViews.size(); j++) a.ui.chipOn(tabViews.get(j), j == i);
         fillMore();
@@ -196,6 +205,7 @@ final class GameMore {
 
     private void fillMore() {
         if (moreItems == null || a.moreTab >= moreTabs.size()) return;
+        failedShown = false;
         // the row keeps its height while another tab loads: the page (at its end) would otherwise shrink and jump up,
         // leaving the new covers under the hints bar
         moreItems.setMinimumHeight(Math.max(moreItems.getMinimumHeight(), moreItems.getHeight()));
@@ -223,6 +233,7 @@ final class GameMore {
         }
         if (s.failed) { // not kept: picking the row again asks again, and a failed read is never shown as "none"
             a.shelves.remove(tab[1]);
+            failedShown = true;
             moreHint.setText(tab[2]);
             TextView none = a.ui.text("Your server didn't answer. Pick this row again to try once more.", 19, LibraryUi.MUTED, 400);
             none.setPadding(a.in, a.ui.px(20), 0, a.ui.px(20));

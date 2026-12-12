@@ -28,7 +28,23 @@ import java.util.Set;
 final class PlayingWatch {
 
     /** A screen that shows the list itself (the library's Home row). Called on the main thread when it changed. */
-    interface Listener { void playing(List<LibraryActivity.Playing> now); }
+    interface Listener {
+        void playing(List<LibraryActivity.Playing> now);
+
+        /**
+         * Every other answer: the same games as last given, but the time goes on (Play together's "25 min") and a
+         * game quit and started again between two answers has a new start. Until 0.27.86 nothing was said then, so
+         * Play together's minutes stood still for as long as nobody started or stopped a game.
+         */
+        default void same(List<LibraryActivity.Playing> now) { }
+    }
+
+    /** Plain logic: each answer goes to the screen in front, as playing when its list changed, else as same. */
+    static void tell(Given g, String keys, Listener l, List<LibraryActivity.Playing> now) {
+        if (l == null) return;
+        if (g.give(keys)) l.playing(now);
+        else l.same(now);
+    }
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final long EVERY_MS = 40_000;
@@ -254,6 +270,11 @@ final class PlayingWatch {
 
     static void pause(Activity a) {
         if (front != a) return;
+        // every card of the screen being left goes with it. hideCard alone made the one above the newest, still on
+        // this hidden screen, the card OK answers, so a Hold OK on the next screen did what that unseen card offered
+        // (until 0.27.86).
+        for (View o : older) leave(o);
+        older.clear();
         hideCard();
         front = null;
         listener = null;
@@ -286,7 +307,7 @@ final class PlayingWatch {
                 if (k != kept) return;
                 StringBuilder keys = new StringBuilder();
                 for (LibraryActivity.Playing p : now) keys.append(p.key()).append(';');
-                if (listener != null && k.given.give(keys.toString())) listener.playing(now);
+                tell(k.given, keys.toString(), listener, now);
                 // a dialog or a trailer is up: the news waits (nothing marked as shown or read) and is asked for again when it closes
                 if (covered(a)) { newsWaited = true; return; }
                 Set<String> here = new HashSet<>();
@@ -990,7 +1011,7 @@ final class PlayingWatch {
             if (e.getAction() == android.view.KeyEvent.ACTION_UP) heldAt = 0;
             return true;
         }
-        if (front != a || !((cardUp() && cardAction != null) || Toasts.offerOn(a) != null) || TrailerPlayer.isUp(a)) { heldAt = 0; return false; } // (hidden under a trailer: OK is the trailer's)
+        if (front != a || !((cardUp() && cardAction != null && cardView.getRootView() == a.getWindow().getDecorView()) || Toasts.offerOn(a) != null) || TrailerPlayer.isUp(a)) { heldAt = 0; return false; } // (hidden under a trailer: OK is the trailer's)
         if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) {
             if (e.getRepeatCount() == 0) { heldAt = e.getEventTime(); MAIN.removeCallbacks(holdFired); MAIN.postDelayed(holdFired, Look.HOLD_MS); }
             // the system's own "this is a long press" (remotes that repeat the key say it this way)
