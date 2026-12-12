@@ -549,7 +549,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         t.setOrientation(LinearLayout.VERTICAL);
         t.addView(ui.text(name, 21, Look.TEXT, 700));
         TextView a = ui.text(about, 17, Look.MUTED, 400);
-        a.setMaxLines(3); // (the Visibility line is long for the column next to the switch: never cut it)
+        a.setMaxLines(Look.narrow(this) ? 6 : 3); // (the Visibility line is long for the column next to the switch: never cut it; upright on a phone 3 cut it)
         a.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams al = LibraryUi.wrap();
         al.topMargin = ui.px(3);
