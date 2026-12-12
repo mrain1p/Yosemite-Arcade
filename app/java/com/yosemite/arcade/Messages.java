@@ -83,7 +83,7 @@ final class Messages {
                         .setPositiveButton(invite == null ? "Next" : "Send invite", (d, w) -> {
                             List<Object[]> to = new ArrayList<>();
                             for (int i = 0; i < on.length; i++) if (on[i]) to.add(users.get(i));
-                            if (to.isEmpty()) { Toasts.show(a, "Nobody picked."); return; }
+                            if (to.isEmpty()) { Toasts.show(a, "Nobody picked. Tick a name first.", Toasts.WARN); return; }
                             if (invite != null) sendInvite(a, base, to, invite);
                             else pickText(a, "Say what?", t -> send(a, base, to, t, null, null, null, null));
                         })

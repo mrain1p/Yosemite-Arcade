@@ -75,7 +75,7 @@ final class GameSaves {
                                     () -> Party.askFirst(a, "Signing in again", "sign in", () -> a.startActivity(
                                             new Intent(a, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Not now"))));
                             else if (done == SaveStates.HELD) Toasts.show(a, "RomM keeps this one for its own player. It can be deleted on RomM's website.", Toasts.INFO, 5000);
-                            else Toasts.show(a, "Couldn't delete it just now. Nothing was removed.");
+                            else Toasts.show(a, "Couldn't delete it just now. Nothing was removed.", Toasts.WARN);
                             if (a.romId == rom) a.load(false);
                         });
                     });
@@ -278,7 +278,7 @@ final class GameSaves {
                         JSONObject fresh = Library.json(b + "/api/roms/" + want);
                         JSONArray us = fresh == null || fresh.optInt("id") != want ? null : fresh.optJSONArray("user_saves");
                         if (us == null) {
-                            a.runOnUiThread(() -> { if (Ui.alive(a)) Toasts.show(a, "Couldn't check your saves with RomM just now. Nothing was removed."); });
+                            a.runOnUiThread(() -> { if (Ui.alive(a)) Toasts.show(a, "Couldn't check your saves with RomM just now. Nothing was removed.", Toasts.WARN); });
                             return;
                         }
                         java.util.Set<Integer> spareNow = new java.util.HashSet<>();
@@ -295,7 +295,7 @@ final class GameSaves {
                                     () -> Party.askFirst(a, "Signing in again", "sign in", () -> a.startActivity(
                                             new Intent(a, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Not now"))));
                             else if (list.isEmpty()) Toasts.show(a, "Nothing to remove: those copies are in use now");
-                            else if (done < list.size()) Toasts.show(a, "Removed " + done + " of " + list.size() + " copies");
+                            else if (done < list.size()) Toasts.show(a, "Removed " + done + " of " + list.size() + " copies. The rest are in use now.", Toasts.OK);
                             else Toasts.show(a, "Removed " + done + (done == 1 ? " old copy" : " old copies"), Toasts.OK);
                             a.load(false);
                         });

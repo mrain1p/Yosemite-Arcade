@@ -132,6 +132,7 @@ final class Pairing {
         dlg = Ui.dialog(a, "Pair a controller")
                 .setMessage("Put the controller in pairing mode: hold its pair button until the light blinks fast. "
                         + "Looking for it…")
+                .setBusy(true)
                 .setNegativeButton("Cancel", null)
                 .setOnDismissListener(d -> { if (d == dlg) end(); })
                 .show();
@@ -222,8 +223,10 @@ final class Pairing {
         }
         CharSequence[] names = new CharSequence[got.size()];
         for (int i = 0; i < names.length; i++) names[i] = name(got.get(i));
+        Icons.Icon[] pads = new Icons.Icon[names.length];
+        java.util.Arrays.fill(pads, Icons.I.PAD);
         dlg = Ui.dialog(a, "Pair which one?")
-                .setItems(names, (d, w) -> pair(a, got.get(w)))
+                .setItems(names, pads, (d, w) -> pair(a, got.get(w)))
                 .setNeutralButton("Look again", (d, w) -> MAIN.post(() -> start(a, () -> { })))
                 .setNegativeButton("Cancel", null)
                 .setOnDismissListener(d -> { if (d == dlg) end(); })
@@ -243,6 +246,7 @@ final class Pairing {
         DebugLog.add(a, DebugLog.EVENT, "Pairing: asked the TV to pair a controller");
         dlg = Ui.dialog(a, "Pairing " + name(d) + "…")
                 .setMessage("Keep it close to " + (Device.tv(a) ? "the TV" : Device.here(a)) + ". This takes a few seconds.")
+                .setBusy(true)
                 .setNegativeButton("Cancel", null)
                 .setOnDismissListener(x -> { if (x == dlg) end(); })
                 .show();

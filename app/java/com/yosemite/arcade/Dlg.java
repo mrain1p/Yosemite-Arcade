@@ -58,7 +58,8 @@ final class Dlg extends Dialog {
     private final FrameLayout root;
     private final Activity owner;
     private boolean cancelable = true;
-    private View first;
+    private View first, card;
+    private boolean cornerCard, arrived;
     private final TextView[] buttons = new TextView[3]; // positive, negative, neutral
 
     private Dlg(Context c) {
@@ -70,7 +71,7 @@ final class Dlg extends Dialog {
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             w.setBackgroundDrawable(new ColorDrawable(0));
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
-            w.setWindowAnimations(android.R.style.Animation_Dialog);
+            w.setWindowAnimations(R.style.PopMotion); // (0 on a window: shown and gone at once, a pop-up put up again in place of itself)
         }
         root = Device.touch(c) ? new SheetRoot(c, w) : new FrameLayout(c);
         root.setBackgroundColor(Look.SCRIM);
@@ -214,11 +215,25 @@ final class Dlg extends Dialog {
         super.onStart();
         SHOWING.remove(this);
         SHOWING.add(this);
+        arrive();
         // the first focus now, so a caller's requestFocus() right after show() still wins
         if (first != null) first.requestFocus();
         root.post(() -> { if (first != null && root.findFocus() == null) first.requestFocus(); });
         // a toast that is up stays readable above the dialog (once show() has finished: until then it isn't "showing")
         root.post(() -> Toasts.reattach(owner));
+    }
+
+    /**
+     * How it arrives (Motion): the dark fades in and the card grows the last bit; a corner card rises into its corner;
+     * a phone's sheet slides up by itself (SheetRoot) and only fades. Once, and not for a window shown with no
+     * animation (one put up again in place of itself).
+     */
+    private void arrive() {
+        Window w = getWindow();
+        if (arrived || card == null || w == null || w.getAttributes().windowAnimations == 0) return;
+        arrived = true;
+        boolean tv = !(root instanceof SheetRoot);
+        Motion.dialogIn(root.getBackground(), card, tv && !cornerCard, tv && cornerCard);
     }
 
     @Override protected void onStop() {
@@ -269,7 +284,7 @@ final class Dlg extends Dialog {
         private final CharSequence[] labels = new CharSequence[3];
         private final DialogInterface.OnClickListener[] clicks = new DialogInterface.OnClickListener[3];
         private final boolean[] danger = new boolean[3];
-        private boolean cancelable = true, primaryFirst, corner;
+        private boolean cancelable = true, primaryFirst, corner, busy;
         private final java.util.Set<Integer> dangerItems = new java.util.HashSet<>();
         private int disc = -1;
         private float retryProgress;
@@ -336,6 +351,8 @@ final class Dlg extends Dialog {
          * usual sheet along the bottom.
          */
         Builder setCorner(boolean b) { corner = b; return this; }
+        /** It is waiting for something ("Checking…", "Looking for it…"): a line that keeps moving says so. */
+        Builder setBusy(boolean b) { busy = b; return this; }
         /** The view sits above the list rows instead of under them (a row of quick reactions). */
         Builder setViewFirst(boolean b) { viewFirst = b; return this; }
 
@@ -493,6 +510,7 @@ final class Dlg extends Dialog {
                 col.addView(view, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             if (retryText != null) col.addView(retryLine());
+            if (busy) col.addView(busyLine());
             ScrollView sv = new ScrollView(c);
             sv.setVerticalScrollBarEnabled(false);
             sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -572,11 +590,14 @@ final class Dlg extends Dialog {
                     corner ? Gravity.BOTTOM | Gravity.END : Gravity.CENTER);
             lp.topMargin = px(60);
             lp.bottomMargin = px(60);
-            if (corner) {
-                lp.rightMargin = px(Look.safeX(c, 60));
+            if (corner) { // where the corner cards sit (PlayingWatch): the same margin, on the notices' line
+                lp.rightMargin = px(Look.safeX(c, 48));
+                lp.bottomMargin = px(Look.noticeBottom(c));
                 if (Device.tv(c)) d.root.setBackgroundColor(0);
             }
             d.root.addView(box, lp);
+            d.card = box;
+            d.cornerCard = corner;
             if (d.root instanceof SheetRoot) ((SheetRoot) d.root).card(box, lp, hasField(view));
             return d;
         }
@@ -600,6 +621,31 @@ final class Dlg extends Dialog {
             item.addView(k, kl);
             item.addView(text(word, 17, Look.MUTED, 400));
             return item;
+        }
+
+        /** A track with a short piece of the accent sliding along it, over and over: something is being waited for. */
+        private View busyLine() {
+            final FrameLayout track = new FrameLayout(c);
+            track.setBackground(round(Look.RAISED, 3));
+            track.setClipToOutline(true);
+            final View piece = new View(c);
+            piece.setBackground(round(Look.ACCENT, 3));
+            track.addView(piece, new FrameLayout.LayoutParams(px(140), ViewGroup.LayoutParams.MATCH_PARENT));
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(6));
+            tl.topMargin = px(20);
+            track.setLayoutParams(tl);
+            track.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                if (r - l == or - ol && piece.getTag() != null) return;
+                piece.setTag(Boolean.TRUE);
+                piece.animate().cancel();
+                if (!Motion.on(c)) { piece.setTranslationX((r - l - px(140)) / 2f); return; } // (no animations: it rests in the middle)
+                android.animation.ObjectAnimator slide = android.animation.ObjectAnimator.ofFloat(piece, "translationX", -px(140), r - l);
+                slide.setDuration(1200);
+                slide.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+                slide.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+                slide.start();
+            });
+            return track;
         }
 
         private View retryLine() {

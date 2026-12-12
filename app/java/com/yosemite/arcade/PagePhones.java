@@ -61,7 +61,7 @@ final class PagePhones {
                 return Ui.callAndWait(main, () -> {
                     int got = host.gameUrl().isEmpty() ? -1 : pads.addPhone(name, prefer);
                     if (got >= 0) {
-                        host.notice(name + " joined with a phone as player " + (got + 1));
+                        host.notice(name + " joined with a phone  ·  player " + (got + 1));
                         DebugLog.add(activity, DebugLog.EVENT, "Phone player " + (got + 1) + ": " + name + " (in-browser game)");
                         host.playersChanged();
                     }

@@ -451,13 +451,28 @@ final class PlayingWatch {
 
     /** A corner card (a message, an invite, someone playing...) is on this screen now. */
     static boolean cardsOn(Activity a) {
+        if (Toasts.upOn(a)) return true; // (a short note sits in the same corner)
         View root = a.getWindow().getDecorView();
         if (cardView != null && cardView.getParent() == root) return true;
         for (View o : older) if (o.getParent() == root) return true;
         return false;
     }
 
+    /**
+     * How much of the corner the cards on this screen take, px upwards from the notices' line (each card and the gap
+     * above it): a note (Toasts) sits above them.
+     */
+    static int stackHeight(Activity a) {
+        if (a == null) return 0;
+        View root = a.getWindow().getDecorView();
+        int gap = Math.round(12 * Look.k(a)), h = 0;
+        if (cardView != null && cardView.getParent() == root) h += cardView.getHeight() + gap;
+        for (View o : older) if (o.getParent() == root) h += o.getHeight() + gap;
+        return h;
+    }
+
     private static void cornerChanged(View card) {
+        Toasts.restack();
         if (!(card.getContext() instanceof Corner)) return;
         final Corner s = (Corner) card.getContext();
         MAIN.post(s::cornerChanged);
@@ -470,7 +485,7 @@ final class PlayingWatch {
         View v = cardView;
         cardView = null;
         cardAction = null;
-        if (v != null) drop(v);
+        if (v != null) leave(v);
         restack();
         if (front != null) { MAIN.postDelayed(next, 700); MAIN.postDelayed(again, 800); MAIN.postDelayed(drain, 900); } // what waited behind this card
     }
@@ -554,6 +569,12 @@ final class PlayingWatch {
     static void gameCard(Activity a, String eyebrow, String who, String title, String sub, String hint, long ms) {
         if (!Ui.alive(a)) return;
         card(a, eyebrow, who, title, sub, hint, null, ms, null);
+    }
+
+    /** One card with made-up words, for the "Every pop-up" screen (Popups): the same card, nothing behind it. */
+    static void sample(Activity a, String eyebrow, String who, android.graphics.drawable.Drawable art, String title, String sub, String hint, String more) {
+        if (!Ui.alive(a)) return;
+        show(a, eyebrow, who, art, 0, null, title, sub, hint, more, 12_000, null, false);
     }
 
     /**
@@ -782,20 +803,18 @@ final class PlayingWatch {
             hideCard();
             action.run();
         });
-        c.setAlpha(0f);
-        c.setTranslationY(30 * k);
         root.addView(c, lp);
         cornerChanged(c);
-        c.animate().alpha(1f).translationY(0).setDuration(220).start();
+        Motion.in(c); // fades in, rising into the corner
         fill.animate().scaleX(0f).setDuration(ms).setInterpolator(new android.view.animation.LinearInterpolator()).start();
         cardView = c;
         cardAction = action;
         partyCardUp = line;
         if (game != null) GAME_OF.put(c, game);
-        final Runnable gone = () -> { if (c == cardView) hideCard(); else if (older.remove(c)) { drop(c); restack(); } };
+        final Runnable gone = () -> { if (c == cardView) hideCard(); else if (older.remove(c)) { leave(c); restack(); } };
         c.setTag(gone);
         MAIN.postDelayed(gone, ms);
-        c.addOnLayoutChangeListener((v, l, t2, r, b, ol, ot, or2, ob) -> restack()); // its height is known now: the ones above sit on it
+        c.addOnLayoutChangeListener((v, l, t2, r, b, ol, ot, or2, ob) -> { restack(); Toasts.restack(); }); // its height is known now: the ones above sit on it
     }
 
     /** Cards that were up when a newer one came: newest first, drawn above it, each until its own time is over. */
@@ -808,6 +827,16 @@ final class PlayingWatch {
         GAME_OF.remove(v);
         if (v.getTag() instanceof Runnable) MAIN.removeCallbacks((Runnable) v.getTag());
         if (v.getParent() instanceof ViewGroup) { ((ViewGroup) v.getParent()).removeView(v); cornerChanged(v); }
+    }
+
+    /** A card whose time is up, or that was answered: it fades out (Motion), then is gone as with drop. */
+    private static void leave(final View v) {
+        GAME_OF.remove(v);
+        if (v.getTag() instanceof Runnable) MAIN.removeCallbacks((Runnable) v.getTag());
+        if (!(v.getParent() instanceof ViewGroup)) return;
+        v.setOnClickListener(null);
+        Motion.out(v, null);
+        cornerChanged(v);
     }
 
     /** Puts the older cards above the newest one (or in its place when it has gone), right edges in line. */

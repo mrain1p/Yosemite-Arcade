@@ -1113,13 +1113,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 if (opennessUnknown) { // gone back into a game another device started: its joining can't be changed here
                     answer(from, false, "can't open this game to others right now");
                     DebugLog.add(this, DebugLog.EVENT, who + " asks to join (started on another device)");
-                    Overlays.notice(this, root, who + " asks to join  ·  started on another device: Others can join can't be changed here");
+                    Overlays.person(this, root, who, who + " asks to join  ·  this game was started on another device, so it can't be opened to others from here");
                     return true;
                 }
                 if (!openToOthers && !session.liveStates) { // opening a running game = save state, quit, start from it: not on this console
                     answer(from, false, "can't open this game to others while it runs");
                     DebugLog.add(this, DebugLog.EVENT, who + " asks to join (this console can't open a running game)");
-                    Overlays.notice(this, root, who + " asks to join  ·  this console can't open a running game. Start it with Others can join on.");
+                    Overlays.person(this, root, who, who + " asks to join  ·  this console can't open a game that is already running. To let people in, start it with Others can join on.");
                     return true;
                 }
                 if (!asking.contains(from)) asking.add(from);
@@ -1154,7 +1154,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 }
                 return true;
             case "answer":
-                Overlays.notice(this, root, who + (m.optBoolean("ok") ? " said yes" : " " + m.optString("text", "can't let you in right now")));
+                Overlays.person(this, root, who, who + (m.optBoolean("ok") ? " said yes" : " " + m.optString("text", "can't let you in right now")));
                 return true;
             case "invite":
                 card("INVITE", who, who + " invites you", m.optString("rom_name", "A game"), "It waits for you after this game", 10_000);
@@ -2182,9 +2182,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private void leaveAsk() {
         final Runnable game = () -> { closeMenu(); endSession(false, "Left the session"); finish(); };
         if (!Party.in()) { game.run(); return; }
-        Ui.dialog(this, "Leave?").setItems(new String[]{"Stay", "Leave this game", "Leave the party"}, (d, w) -> {
-            if (w == 1) game.run(); else if (w == 2) leaveParty(false);
-        }).show();
+        Ui.dialog(this, "Leave?").setSubtitle("You're playing with " + (Party.host == null || Party.host.isEmpty() ? "a party" : Party.host + "’s party") + ".")
+                .setItems(new String[]{"Stay", "Leave this game  ·  stay in the party", "Leave the party too"},
+                        new Icons.Icon[]{Icons.I.PLAY, Icons.I.LEAVE, Icons.I.PEOPLE}, (d, w) -> {
+                    if (w == 1) game.run(); else if (w == 2) leaveParty(false);
+                }).setDangerItem(2).setFooter("Choose", "Stay").show();
     }
 
     private void quitWithoutSaving() {
@@ -2564,7 +2566,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                         if (!group) toOne.run();
                         else if (!canWrite) toGroup.run();
                         else Ui.dialog(this, "Message who?").setItems(new String[]{partyTalk() ? "The party" : "Everyone in this game", "One person…"},
-                                    (d, w) -> (w == 0 ? toGroup : toOne).run()).show();
+                                    new Icons.Icon[]{Icons.I.PEOPLE, Icons.I.USER}, (d, w) -> (w == 0 ? toGroup : toOne).run()).show();
                     });
         }
         final String to = group ? null : lastFrom; // one press: to the party or this game, else to who wrote last
@@ -2830,7 +2832,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     /** A chat line from someone else (the game's room, a phone on this TV's Wi-Fi), as it comes in. Main thread. */
     void lineIn(String from, String text) {
         if (notes != null) notes.message(from, text);
-        else Overlays.notice(this, root, from + ":  " + text);
+        else Overlays.person(this, root, from, from + ":  " + text);
     }
 
     /** The game menu on its Party tab (an ask to join is answered there). */

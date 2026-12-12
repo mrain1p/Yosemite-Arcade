@@ -289,6 +289,13 @@ public class HomeActivity extends TvActivity {
         if (getIntent().getBooleanExtra("party", false) && store.debug()) debugParty(new android.os.Handler(android.os.Looper.getMainLooper()), 0);
         // test hook (debug mode only): --ez edges true opens Screen edges (the TV-safe line's marks) straight away
         if (getIntent().getBooleanExtra("edges", false) && store.debug()) startActivity(new Intent(this, ScreenEdgesActivity.class));
+        // test hook (debug mode only): --es popup <key> shows that sample pop-up (Popups) over the library, for a
+        // screenshot; --es popup list opens the screen that lists them all
+        String popup = getIntent().getStringExtra("popup");
+        if (popup != null && store.debug()) {
+            if (Popups.find(popup) == null) startActivity(new Intent(this, PopupsActivity.class));
+            else Popups.whenInFront(popup, new android.os.Handler(android.os.Looper.getMainLooper()), 0);
+        }
         finish();
     }
 
@@ -824,7 +831,7 @@ public class HomeActivity extends TvActivity {
             return;
         }
         final Dlg wait = Ui.dialog(this, "Checking…").setMessage(Romm.clean((home != null ? home : away)[0]))
-                .setCancelable(false).show();
+                .setBusy(true).setCancelable(false).show();
         Work.SOON.execute(() -> { // (what a press asks, as the server form in Settings)
             final ServerForm.Result hr = check(home), ar = check(away);
             runOnUiThread(() -> {

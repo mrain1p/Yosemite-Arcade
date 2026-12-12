@@ -100,7 +100,7 @@ final class PlayersKit {
      * panel; a stream's Players & invites too) goes, back to the game. True when it closed.
      */
     boolean joined(int seat, String name, boolean rejoined, PlayMenu.Kind... closes) {
-        h.notice("Player " + seat + (rejoined ? " is back" : " joined") + "  ·  " + name);
+        h.notice(name + (rejoined ? " is back" : " joined") + "  ·  player " + seat);
         return seatTaken(closes);
     }
 
@@ -119,6 +119,6 @@ final class PlayersKit {
 
     /** The controller on seat `seat` (1-based) went: says so over the game; the seat stays its own. */
     void left(int seat) {
-        h.notice("Player " + seat + " disconnected  ·  their spot is kept");
+        h.notice("Player " + seat + " disconnected  ·  their seat is kept for them");
     }
 }

@@ -2,6 +2,7 @@ package com.yosemite.arcade;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -10,12 +11,14 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Short messages in the lower left ("Saved", "Sam let you in"): the redesign's toast pill, one at a time. It sits on
+ * Short notes ("Saved", "Sam let you in"): a pill in the bottom right corner, the corner everything that comes to you
+ * shares (PlayingWatch's cards; the pill sits above a card that is up), one at a time. What happened is its first
+ * line; what to do about it, when the words say so, a quieter second line (split). It fades in rising into place and
+ * fades out (Motion), and stays long enough to be read (NoteWords). It sits on
  * the window (screens that rebuild their content don't wipe it), above an open dialog, and follows you to the next of
  * our screens when one was shown just before the screen changed. With none of our screens in front (a background
  * service, a screen that just closed) Android's own toast is used. A phone's game or controller screen shows it in its
@@ -39,13 +42,16 @@ final class Toasts {
 
     static void show(Context c, CharSequence text, int kind) { show(c, text, kind, 3000); }
 
+    /** How long a note stays at least (NoteWords.readMs). */
+    static long readMs(CharSequence text, long asked) { return NoteWords.readMs(text, asked); }
+
     static void show(final Context c, final CharSequence text, final int kind, final long ms) {
         if (Looper.myLooper() != Looper.getMainLooper()) { MAIN.post(() -> show(c, text, kind, ms)); return; }
         Activity a = activity(c);
         if (a == null && c instanceof Activity && Ui.alive((Activity) c)) { keep(c, text, kind, ms); return; }
         if (a == null) { system(c, text, ms); return; }
         UiSounds.popup(a, false);
-        place(a, null, text, kind, null, 0, ms);
+        place(a, null, text, kind, null, 0, readMs(text, ms));
     }
 
     /**
@@ -60,7 +66,7 @@ final class Toasts {
         text = t;
         kind = k;
         person = null;
-        keptMs = ms;
+        keptMs = readMs(t, ms);
         keptFor = c.getApplicationContext();
         MAIN.postDelayed(late, KEEP_MS);
     }
@@ -81,14 +87,21 @@ final class Toasts {
         Activity a = activity(c);
         if (a == null) { system(c, text, 3000); return; }
         UiSounds.popup(a, false);
-        place(a, null, text, INFO, name, color, 3000);
+        place(a, null, text, INFO, name, color, readMs(text, 3000));
+    }
+
+    /** About a person, on a given layer of a screen (Overlays.person: over a game). */
+    static void person(Activity a, FrameLayout root, CharSequence text, String name, long ms) {
+        if (!Ui.alive(a)) { system(a, text, ms); return; }
+        UiSounds.popup(a, false);
+        place(a, root, text, INFO, name, Look.face(name), readMs(text, ms));
     }
 
     /** On a given layer of a screen (Overlays.notice: the website and stream screens). */
     static void show(Activity a, FrameLayout root, CharSequence text, long ms, int kind) {
         if (!Ui.alive(a)) { system(a, text, ms); return; }
         UiSounds.popup(a, false);
-        place(a, root, text, kind, null, 0, ms);
+        place(a, root, text, kind, null, 0, readMs(text, ms));
     }
 
     /** Puts the toast that is still up (more than half a second left) on this screen, or on its open dialog. */
@@ -137,23 +150,60 @@ final class Toasts {
         android.widget.Toast.makeText(app, text, ms > 2500 ? android.widget.Toast.LENGTH_LONG : android.widget.Toast.LENGTH_SHORT).show();
     }
 
-    private static void hide() {
+    /** Its time is up: it fades out. */
+    private static void hide() { hide(true); }
+
+    /** fade false: gone at once (a newer note takes its place, or it moves to another screen). */
+    private static void hide(boolean fade) {
         MAIN.removeCallbacks(hide);
         MAIN.removeCallbacks(late); // (one at a time: a newer toast replaces one still waiting for a screen)
         keptFor = null;
         carriedFrom = null;
         View v = view;
         view = null;
-        if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+        Activity was = on;
+        on = null;
+        if (v != null) {
+            if (fade) Motion.out(v, null);
+            else if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+        }
+        cornerChanged(was);
     }
 
-    private static void place(Activity a, FrameLayout on, CharSequence t, int k, String who, int whoColor, long ms) {
-        FrameLayout root = on;
+    /** The screen the pill is on (null: none). */
+    private static Activity on;
+
+    /** A note is up on this screen (its corner is taken: PlayingWatch.cardsOn). */
+    static boolean upOn(Activity a) { return view != null && on == a && view.getParent() != null; }
+
+    private static void cornerChanged(Activity a) {
+        if (a instanceof PlayingWatch.Corner && Ui.alive(a)) MAIN.post(((PlayingWatch.Corner) a)::cornerChanged);
+    }
+
+    /** A card came or went in the corner (PlayingWatch): the pill moves to sit above the cards that are up. */
+    static void restack() {
+        View v = view;
+        Activity a = on;
+        if (v == null || a == null || !(v.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) v.getLayoutParams();
+        int y = Look.px(a, Look.noticeBottom(a)) + PlayingWatch.stackHeight(a);
+        if (lp.bottomMargin == y) return;
+        int from = lp.bottomMargin;
+        lp.bottomMargin = y;
+        v.setLayoutParams(lp);
+        if (!Motion.on(a)) return;
+        v.setTranslationY(v.getTranslationY() + (y - from)); // it glides from where it was
+        v.animate().translationY(0f).setDuration(Motion.IN_MS).setInterpolator(Look.EASE).start();
+    }
+
+    private static void place(Activity a, FrameLayout layer, CharSequence t, int k, String who, int whoColor, long asked) {
+        final long ms = asked;
+        FrameLayout root = layer;
         Dlg d = Dlg.topFor(a);
         if (d != null) root = d.root(); // readable above the dialog
         else if (a instanceof PhoneNotes.Owner && ((PhoneNotes.Owner) a).notes() != null) {
             // a phone's game or controller screen: its one message strip, never over the controller or its bar
-            hide();
+            hide(false);
             text = t;
             kind = k;
             person = who;
@@ -166,67 +216,99 @@ final class Toasts {
         }
         else if (root == null && a.getWindow().getDecorView() instanceof FrameLayout) root = (FrameLayout) a.getWindow().getDecorView();
         if (root == null) { system(a, t, ms); return; }
-        hide();
+        // the same note moving to another screen or onto a dialog (reattach) is simply there; one that takes another's
+        // place fades in where that was; a new one rises into the corner
+        boolean same = view != null && t != null && t.equals(text), replaces = view != null;
+        hide(false);
         text = t;
         kind = k;
         person = who;
         personColor = whoColor;
         endsAt = System.currentTimeMillis() + ms;
         view = pill(a, t, k, who, whoColor);
+        on = a;
+        // the corner the cards use, on their line (Look.noticeBottom), above the ones that are up
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
-        lp.leftMargin = Look.px(a, Look.edge(a));
-        lp.bottomMargin = Look.px(a, Look.noticeBottom(a));
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        lp.rightMargin = Look.px(a, Look.narrow(a) ? Look.edge(a) : Look.safeX(a, 48));
+        lp.bottomMargin = Look.px(a, Look.noticeBottom(a)) + PlayingWatch.stackHeight(a);
         root.addView(view, lp);
+        if (!same) Motion.in(view, !replaces);
+        cornerChanged(a);
         MAIN.postDelayed(hide, ms);
     }
 
-    /** 58 high (grows for a second line), raised, a disc with what kind of news it is, then the text. */
+    /**
+     * 58 high (grows with its lines), raised, as wide as its words up to the cards' width: a disc with what kind of
+     * news it is (a tick: it worked; "!": it didn't; a person's initial), what happened, and under it, quieter, what
+     * to do or what follows (NoteWords.split).
+     */
     private static View pill(Activity a, CharSequence t, int k, String who, int whoColor) {
+        String[] parts = NoteWords.split(t);
+        boolean two = parts[1] != null;
         LinearLayout p = new LinearLayout(a);
         p.setGravity(Gravity.CENTER_VERTICAL);
         p.setFocusable(false);
         p.setMinimumHeight(Look.px(a, 58));
-        p.setPadding(Look.px(a, 10), Look.px(a, 9), Look.px(a, 22), Look.px(a, 9));
-        p.setBackground(Look.round(a, Look.RAISED, 29));
-        p.setElevation(Look.px(a, 10));
-        View disc;
+        p.setPadding(Look.px(a, two ? 14 : 10), Look.px(a, two ? 12 : 9), Look.px(a, 24), Look.px(a, two ? 12 : 9));
+        GradientDrawable bg = Look.round(a, Look.RAISED, two ? 22 : 29);
+        bg.setStroke(Math.max(1, Look.px(a, 1)), Look.KEY);
+        p.setBackground(bg);
+        p.setElevation(Look.px(a, 14));
+        TextView disc = new TextView(a);
+        disc.setTextColor(Look.WHITE);
+        disc.setTextSize(TypedValue.COMPLEX_UNIT_PX, Look.px(a, Look.text(a, who != null ? 17 : 22)));
+        disc.setTypeface(Look.font(who != null ? 700 : 800));
+        disc.setGravity(Gravity.CENTER);
+        disc.setIncludeFontPadding(false);
         if (who != null) {
-            TextView initial = new TextView(a);
             String n = who.trim();
-            initial.setText(n.isEmpty() ? "?" : n.substring(0, 1).toUpperCase(java.util.Locale.ROOT));
-            initial.setTextColor(Look.WHITE);
-            initial.setTextSize(TypedValue.COMPLEX_UNIT_PX, Look.px(a, Look.text(a, 17))); // (upright: the text floor)
-            initial.setTypeface(Look.font(700));
-            initial.setGravity(Gravity.CENTER);
-            initial.setIncludeFontPadding(false);
-            initial.setBackground(Look.oval(whoColor));
-            disc = initial;
+            disc.setText(n.isEmpty() ? "?" : n.substring(0, 1).toUpperCase(java.util.Locale.ROOT));
+            disc.setBackground(Look.oval(whoColor));
+        } else if (k == WARN) {
+            disc.setText("!");
+            disc.setTextColor(Look.AMBER);
+            disc.setBackground(Look.oval(Look.AMBER_BG));
         } else {
-            ImageView iv = new ImageView(a);
-            Icons.Icon icon = k == OK ? Icons.I.SAVE : k == WARN ? Icons.I.WIFI : Icons.I.INFO;
-            int color = k == OK ? Look.GREEN : k == WARN ? Look.AMBER : Look.LAVENDER;
-            iv.setImageDrawable(Icons.draw(icon, color));
-            int pad = Look.px(a, 9);
-            iv.setPadding(pad, pad, pad, pad);
-            iv.setBackground(Look.oval(k == OK ? Look.GREEN_BG : k == WARN ? Look.AMBER_BG : Look.KEY));
-            disc = iv;
+            int pad = Look.px(a, 10);
+            Icons.Icon icon = k == OK ? Icons.I.CHECK : Icons.I.INFO;
+            disc.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                    Look.oval(k == OK ? Look.GREEN_BG : Look.KEY), Icons.draw(icon, k == OK ? Look.GREEN : Look.LAVENDER)}));
+            ((android.graphics.drawable.LayerDrawable) disc.getBackground()).setLayerInset(1, pad, pad, pad, pad);
         }
         p.addView(disc, new LinearLayout.LayoutParams(Look.px(a, 40), Look.px(a, 40)));
-        TextView tv = new TextView(a);
-        tv.setText(t);
-        tv.setTextColor(Look.TEXT);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, Look.px(a, Look.text(a, 19)));
-        tv.setTypeface(Look.font(400));
-        tv.setIncludeFontPadding(false);
+        float most = WIDTH - 14 - 40 - 12 - 24;
+        if (Device.touch(a)) most = Math.min(most, Look.designWidth(a) - 2 * Look.edge(a) - (14 + 40 + 12 + 24)); // an upright screen is narrower
+        LinearLayout col = new LinearLayout(a);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView tv = line(a, parts[0], 19, Look.TEXT, two ? 700 : 400, most);
         tv.setMaxLines(2);
-        tv.setEllipsize(TextUtils.TruncateAt.END);
-        float most = 1100 - 10 - 40 - 12 - 22;
-        if (Device.touch(a)) most = Math.min(most, Look.designWidth(a) - 2 * Look.edge(a) - (10 + 40 + 12 + 22)); // an upright screen is narrower
-        tv.setMaxWidth(Look.px(a, most));
+        col.addView(tv);
+        if (two) {
+            TextView more = line(a, parts[1], 17, Look.MUTED, 400, most);
+            more.setMaxLines(3);
+            Look.lineHeight(more, 1.25f);
+            more.setPadding(0, Look.px(a, 3), 0, 0);
+            col.addView(more);
+        }
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tl.leftMargin = Look.px(a, 12);
-        p.addView(tv, tl);
+        p.addView(col, tl);
         return p;
+    }
+
+    /** As wide as a corner card at most (PlayingWatch.CARD_W), design px. */
+    private static final int WIDTH = 600;
+
+    private static TextView line(Activity a, String s, float size, int color, int weight, float most) {
+        TextView tv = new TextView(a);
+        tv.setText(s);
+        tv.setTextColor(color);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, Look.px(a, Look.text(a, size)));
+        tv.setTypeface(Look.font(weight));
+        tv.setIncludeFontPadding(false);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setMaxWidth(Look.px(a, most));
+        return tv;
     }
 }
