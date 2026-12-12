@@ -444,6 +444,10 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             lp.leftMargin = i == 0 ? ui.px(20) - in : ui.px(20) - 2 * in;
             row.addView(cards[i], lp);
         }
+        // Right past the last card stays: Android's own search dropped far down, into a cover of Host a game
+        View last = cards[cards.length - 1];
+        if (last.getId() == View.NO_ID) last.setId(View.generateViewId());
+        last.setNextFocusRightId(last.getId());
         return row;
     }
 

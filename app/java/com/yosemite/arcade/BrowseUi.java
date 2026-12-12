@@ -743,6 +743,10 @@ final class BrowseUi {
             if (hand && MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED) {
                 int room = MeasureSpec.getSize(h) - getPaddingTop() - getPaddingBottom() - px(16) - (cells.length - 1) * px(1);
                 each = Math.max(px(24), Math.min(px(44), room / cells.length));
+            } else if (MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED) {
+                // a TV: all 27 fit the height there is (with "#" the strip was one letter too tall: Z was cut off)
+                int room = MeasureSpec.getSize(h) - getPaddingTop() - getPaddingBottom() - (cells.length - 1) * px(1);
+                each = Math.min(px(24), room / cells.length);
             }
             for (TextView t : cells) t.getLayoutParams().height = each; // (measured right below)
             super.onMeasure(w, h);
