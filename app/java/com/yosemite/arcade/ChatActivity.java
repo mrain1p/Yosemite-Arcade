@@ -70,15 +70,16 @@ public class ChatActivity extends TvActivity {
     }
 
     // sizes in design px
-    private static final int LIST_W = 640, GAP = 48, AVA = 72, BAR = 120, QUICK = 88;
+    private static final int LIST_W = 640, GAP = 48, AVA = 72, BAR = 120, QUICK = 88, CHIP = 72;
 
     private LibraryUi ui;
     private int in;
     private FrameLayout root;
-    private LinearLayout body, listPane, listCol, talkPane, talkCol, talkHead, bar, quickRow;
+    private LinearLayout body, listPane, listHead, listCol, talkPane, talkCol, talkHead, bar, quickRow;
     private ScrollView listScroll, talkScroll;
     private HorizontalScrollView quick;
-    private TextView offLine, webLine, title, sub, endLine, newMsg;
+    private View quickLine;
+    private TextView offLine, webLine, title, sub, endLine, newMsg, invite;
     private FrameLayout backKey;
     private TextView listEyebrow, listName; // the list's own name: upright the Back bar says it
     private FrameLayout face;
@@ -200,9 +201,15 @@ public class ChatActivity extends TvActivity {
         refresh();
     }
 
-    /** Upright, notices keep above the field and the quick lines. */
+    /** Upright, notices keep above the field. */
     @Override
-    int tabsHeight() { return key != null && bar != null && bar.getVisibility() == View.VISIBLE ? BAR + QUICK : 0; }
+    int tabsHeight() { return key != null && bar != null && bar.getVisibility() == View.VISIBLE ? BAR : 0; }
+
+    /** Upright, the list's New message sits at the right end of the Back bar (sideways it is beside the list's name). */
+    @Override
+    View backEnd() {
+        return ui == null ? null : ui.button(LibraryUi.SECONDARY, "New message", Icons.I.PLUS, LibraryUi.S_64, this::pickPerson);
+    }
 
     // ---- the parts (made once) -----------------------------------------------------------------------
 
@@ -213,16 +220,16 @@ public class ChatActivity extends TvActivity {
         listPane.setClipToPadding(false);
         listEyebrow = ui.eyebrow("Play together");
         listPane.addView(listEyebrow);
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setClipChildren(false);
+        listHead = new LinearLayout(this); // sideways: the list's name and New message (upright the Back bar has both)
+        listHead.setGravity(Gravity.CENTER_VERTICAL);
+        listHead.setClipChildren(false);
         listName = ui.text("Messages", 48, Look.TEXT, 700);
-        row.addView(listName, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        listHead.addView(listName, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         newMsg = ui.button(LibraryUi.SECONDARY, "New message", Icons.I.PLUS, LibraryUi.S_64, this::pickPerson);
-        row.addView(newMsg);
+        listHead.addView(newMsg);
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rl.topMargin = ui.px(8) - in;
-        listPane.addView(row, rl);
+        listPane.addView(listHead, rl);
 
         // Android's notifications are off for us: say so once, with the way to turn them on
         offLine = note("Notifications are off: new messages don't show while Yosemite Arcade is closed. Tap to turn them on.", this::notificationSettings);
@@ -307,19 +314,7 @@ public class ChatActivity extends TvActivity {
         talkHead.addView(words, wl);
         talkPane.addView(talkHead, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // the lines
-        talkScroll = new ScrollView(this);
-        talkScroll.setVerticalScrollBarEnabled(false);
-        talkScroll.setClipToPadding(false);
-        talkCol = new LinearLayout(this);
-        talkCol.setOrientation(LinearLayout.VERTICAL);
-        talkCol.setPadding(0, ui.px(16), 0, ui.px(16));
-        talkScroll.addView(talkCol);
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
-        tl.topMargin = ui.px(16);
-        talkPane.addView(talkScroll, tl);
-
-        // the quick reactions: one tap sends one
+        // under the name: Invite to a party (someone on now) and the quick reactions, one tap sends one
         quick = new HorizontalScrollView(this);
         quick.setHorizontalScrollBarEnabled(false);
         quick.setFadingEdgeLength(0);
@@ -327,6 +322,11 @@ public class ChatActivity extends TvActivity {
         quickRow = new LinearLayout(this);
         quickRow.setGravity(Gravity.CENTER_VERTICAL);
         quickRow.setPadding(in, 0, in, 0);
+        int chipH = ui.px(ui.hand(CHIP)) + 2 * in;
+        invite = ui.button(LibraryUi.SECONDARY, "Invite to a party", Icons.I.PEOPLE, LibraryUi.S_56, this::inviteToParty);
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, chipH);
+        il.rightMargin = ui.px(10) - 2 * in; // (the gap after it goes with it when it is hidden)
+        quickRow.addView(invite, il);
         for (final String r : Messages.REACTIONS) {
             TextView chip = ui.text(r, "GG".equals(r) ? 22 : 30, Look.TEXT, 700);
             chip.setGravity(Gravity.CENTER);
@@ -334,14 +334,32 @@ public class ChatActivity extends TvActivity {
             chip.setContentDescription("Send " + r);
             Look.noShadow(chip);
             ui.clickable(chip, () -> send(r));
-            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ui.px(104) + 2 * in, ui.px(72) + 2 * in);
-            if (quickRow.getChildCount() > 0) cl.leftMargin = ui.px(12) - 2 * in;
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ui.px(88) + 2 * in, chipH);
+            if (quickRow.getChildCount() > 1) cl.leftMargin = ui.px(10) - 2 * in;
             quickRow.addView(chip, cl);
         }
         quick.addView(quickRow);
-        LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(QUICK) + 2 * in);
+        LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(ui.px(QUICK) + 2 * in, chipH));
         ql.leftMargin = ql.rightMargin = -in;
+        ql.topMargin = ui.px(16) - in;
         talkPane.addView(quick, ql);
+        quickLine = new View(this);
+        quickLine.setBackgroundColor(Look.OROW_SEG);
+        LinearLayout.LayoutParams qll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, ui.px(2)));
+        qll.topMargin = ui.px(12) - in;
+        talkPane.addView(quickLine, qll);
+
+        // the lines
+        talkScroll = new ScrollView(this);
+        talkScroll.setVerticalScrollBarEnabled(false);
+        talkScroll.setClipToPadding(false);
+        talkScroll.setFillViewport(true); // (the lines can sit at its foot)
+        talkCol = new LinearLayout(this);
+        talkCol.setOrientation(LinearLayout.VERTICAL);
+        talkCol.setPadding(0, ui.px(16), 0, ui.px(16));
+        talkScroll.addView(talkCol);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+        talkPane.addView(talkScroll, tl);
 
         // the field and Send (the one primary action here)
         bar = new LinearLayout(this);
@@ -386,7 +404,13 @@ public class ChatActivity extends TvActivity {
         body.setOrientation(LinearLayout.HORIZONTAL);
         body.setPadding(e, ui.px(!narrow ? 56 : key == null ? 8 : 40), e, ui.px(narrow ? 12 : Look.safeY(this, 24)) + keyboard);
         listEyebrow.setVisibility(narrow ? View.GONE : View.VISIBLE);
-        listName.setVisibility(narrow ? View.GONE : View.VISIBLE);
+        listHead.setVisibility(narrow ? View.GONE : View.VISIBLE);
+        // the list runs to the page's edges upright (its rows are lines across the page); sideways it keeps its column
+        int bleed = bleed();
+        LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) listScroll.getLayoutParams();
+        sl.leftMargin = sl.rightMargin = -bleed;
+        listScroll.setLayoutParams(sl);
+        listCol.setPadding(bleed, ui.px(8), bleed, ui.px(40));
         backBar();
         if (narrow) {
             listPane.setVisibility(key == null ? View.VISIBLE : View.GONE);
@@ -404,6 +428,9 @@ public class ChatActivity extends TvActivity {
         backKey.setVisibility(narrow ? View.VISIBLE : View.GONE);
         if (!narrow || key == null) hideKeyboardIfNoTalk();
     }
+
+    /** How far the list's scroll reaches past its column on each side, in px: to the page's edge upright, the focus ring's room sideways. */
+    private int bleed() { return Look.narrow(this) ? ui.px(ui.edge()) : in; }
 
     private void setParams(View v, LinearLayout.LayoutParams l) {
         if (v.getParent() == null) body.addView(v, l);
@@ -460,69 +487,191 @@ public class ChatActivity extends TvActivity {
         return fallback;
     }
 
+    /** The other people on Yosemite Arcade now (not the Hidden, not this account on another device). */
+    private static List<String> onNow() {
+        List<String> out = new ArrayList<>();
+        String me = Hangout.me();
+        for (String n : Hangout.names()) if (n != null && !n.isEmpty() && !n.equalsIgnoreCase(me)) out.add(n);
+        return out;
+    }
+
+    /**
+     * The list: who is on Yosemite Arcade now (a circle each; a tap opens their conversation), then the conversations,
+     * the most recent first: face, name, last line, when, and how many are unread. With none yet, a card says who is
+     * on and offers to write to them.
+     */
     private void renderList() {
         briefs = ChatStore.briefs(this);
         listCol.removeAllViews();
+        boolean narrow = Look.narrow(this);
+        List<String> on = onNow();
+        if (!on.isEmpty()) {
+            listCol.addView(sectionName("On Yosemite Arcade now", true));
+            HorizontalScrollView hs = new HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            hs.setFadingEdgeLength(0);
+            hs.setClipToPadding(false);
+            LinearLayout people = new LinearLayout(this);
+            people.setPadding(bleed() - in, 0, bleed() - in, 0);
+            for (final String n : on) {
+                LinearLayout p = new LinearLayout(this);
+                p.setOrientation(LinearLayout.VERTICAL);
+                p.setGravity(Gravity.CENTER_HORIZONTAL);
+                p.setPadding(in, in + ui.px(4), in, in + ui.px(4));
+                p.setBackground(Look.control(this, ui.round(0, 20), 20));
+                Look.noShadow(p);
+                View f = faceFor(false, n, n, 96);
+                LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ui.px(96), ui.px(96));
+                p.addView(f, fl);
+                TextView nm = ui.line(n, 20, Look.SOFT, false);
+                nm.setTypeface(Look.font(500));
+                nm.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ui.px(112), ViewGroup.LayoutParams.WRAP_CONTENT);
+                nl.topMargin = ui.px(10);
+                p.addView(nm, nl);
+                p.setContentDescription("Message " + n + ", on Yosemite Arcade now");
+                ui.clickable(p, () -> open(ChatLog.personKey(n), n));
+                LinearLayout.LayoutParams pl = LibraryUi.wrap();
+                if (people.getChildCount() > 0) pl.leftMargin = ui.px(16) - 2 * in;
+                people.addView(p, pl);
+            }
+            hs.addView(people);
+            LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            hl.leftMargin = hl.rightMargin = -bleed();
+            hl.topMargin = ui.px(12) - in;
+            listCol.addView(hs, hl);
+        }
         if (briefs.isEmpty()) {
-            TextView t = ui.text(Hangout.names().isEmpty() ? "No messages yet. When someone opens Yosemite Arcade, write to them here."
-                    : "No messages yet. Write to anyone on Yosemite Arcade now.", 22, Look.MUTED, 400);
-            Look.lineHeight(t, 1.4f);
-            t.setPadding(0, ui.px(12), 0, 0);
-            listCol.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            listCol.addView(emptyCard(on));
             return;
         }
-        boolean wide = !Look.narrow(this);
+        listCol.addView(sectionName("Conversations", on.isEmpty()));
+        java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        Locale loc = Locale.getDefault();
+        long now = System.currentTimeMillis();
+        int b0 = bleed();
         for (final ChatLog.Brief b : briefs) {
+            if (narrow) listCol.addView(divider(b0));
             LinearLayout r = new LinearLayout(this);
             r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setPadding(ui.px(16) + in, ui.px(14) + in, ui.px(16) + in, ui.px(14) + in);
-            boolean chosen = wide && b.key.equals(key);
-            r.setBackground(Look.control(this, ui.round(chosen ? LibraryUi.onFill() : 0, 22), 22));
+            if (narrow) r.setPadding(b0, ui.px(26), b0, ui.px(26));
+            else r.setPadding(ui.px(16) + in, ui.px(14) + in, ui.px(16) + in, ui.px(14) + in);
+            boolean chosen = !narrow && b.key.equals(key);
+            int radius = narrow ? 0 : 22;
+            r.setBackground(Look.control(this, ui.round(chosen ? LibraryUi.onFill() : 0, radius), radius));
             Look.noShadow(r);
             final String person = b.party ? null : b.title;
-            r.addView(faceFor(b.party, b.title, person, 64));
+            int ava = narrow ? 84 : 64;
+            r.addView(faceFor(b.party, b.title, person, ava));
+            boolean unread = b.unread > 0;
             LinearLayout words = new LinearLayout(this);
             words.setOrientation(LinearLayout.VERTICAL);
-            TextView n = ui.line(b.title, 24, Look.TEXT, false);
+            LinearLayout top = new LinearLayout(this);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            TextView n = ui.line(b.title, narrow ? 30 : 24, Look.TEXT, false);
             n.setTypeface(Look.font(700));
-            words.addView(n, LibraryUi.wrap());
-            TextView l = ui.line(b.last, 20, b.unread > 0 ? Look.SOFT : Look.MUTED, false);
-            LinearLayout.LayoutParams ll = LibraryUi.wrap();
-            ll.topMargin = ui.px(4);
-            words.addView(l, ll);
-            LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-            wl.leftMargin = ui.px(18);
-            wl.rightMargin = ui.px(12);
-            r.addView(words, wl);
-            LinearLayout side = new LinearLayout(this);
-            side.setOrientation(LinearLayout.VERTICAL);
-            side.setGravity(Gravity.END);
-            side.addView(ui.text(TogetherData.ago(b.at, false), 17, Look.DIM, 400));
-            if (b.unread > 0) {
+            top.addView(n, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            TextView when = ui.text(ChatLog.listTime(b.at, now, tz, loc), 17, unread ? Look.LAVENDER : Look.DIM, unread ? 700 : 400);
+            LinearLayout.LayoutParams whl = LibraryUi.wrap();
+            whl.leftMargin = ui.px(12);
+            top.addView(when, whl);
+            words.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout low = new LinearLayout(this);
+            low.setGravity(Gravity.CENTER_VERTICAL);
+            TextView l = ui.line(b.last, narrow ? 24 : 20, unread ? Look.TEXT : Look.MUTED, false);
+            l.setTypeface(Look.font(unread ? 500 : 400));
+            low.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            if (unread) {
                 TextView pill = ui.text(b.unread > 99 ? "99+" : String.valueOf(b.unread), 17, Look.WHITE, 700);
                 pill.setGravity(Gravity.CENTER);
                 pill.setMinWidth(ui.px(34));
                 pill.setPadding(ui.px(10), ui.px(4), ui.px(10), ui.px(4));
                 pill.setBackground(ui.round(Look.ACCENT, LibraryUi.PILL));
                 LinearLayout.LayoutParams pl = LibraryUi.wrap();
-                pl.topMargin = ui.px(8);
-                pl.gravity = Gravity.END;
-                side.addView(pill, pl);
+                pl.leftMargin = ui.px(12);
+                low.addView(pill, pl);
             }
-            r.addView(side, LibraryUi.wrap());
-            ui.clickable(r, () -> {
-                show(b.key, person);
-                arrange();
-                hooks();
-                takeWaiting();
-                refresh();
-            });
-            r.setContentDescription(b.title + (b.unread > 0 ? ", " + b.unread + " new" : ""));
+            LinearLayout.LayoutParams lowl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lowl.topMargin = ui.px(6);
+            words.addView(low, lowl);
+            LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            wl.leftMargin = ui.px(narrow ? 22 : 18);
+            r.addView(words, wl);
+            ui.clickable(r, () -> open(b.key, person));
+            r.setContentDescription(b.title + (unread ? ", " + b.unread + " new" : ""));
             LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rl.leftMargin = rl.rightMargin = -in;
-            if (listCol.getChildCount() > 0) rl.topMargin = ui.px(6) - 2 * in;
+            rl.leftMargin = rl.rightMargin = -b0;
+            if (!narrow && listCol.getChildCount() > 0) rl.topMargin = ui.px(6) - 2 * in;
             listCol.addView(r, rl);
         }
+        if (narrow) listCol.addView(divider(b0));
+    }
+
+    /** A section's name in the list ("On Yosemite Arcade now", "Conversations"). */
+    private TextView sectionName(String words, boolean first) {
+        TextView t = ui.eyebrow(words);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        l.topMargin = ui.px(first ? 8 : 36);
+        l.bottomMargin = ui.px(first ? 0 : 16);
+        t.setLayoutParams(l);
+        return t;
+    }
+
+    /** The thin line between two conversations upright, across the page. */
+    private View divider(int bleed) {
+        View v = new View(this);
+        v.setBackgroundColor(Look.OROW_SEG);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, ui.px(2)));
+        l.leftMargin = l.rightMargin = -bleed;
+        v.setLayoutParams(l);
+        return v;
+    }
+
+    /** No conversations yet: who is on now and a way to write to them, or plainly that nobody is. */
+    private View emptyCard(List<String> on) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setClipChildren(false);
+        c.setClipToPadding(false);
+        c.setPadding(ui.px(40), ui.px(40), ui.px(40), ui.px(40));
+        c.setBackground(ui.round(Look.CARD, 30));
+        ImageView i = new ImageView(this);
+        i.setImageDrawable(Icons.draw(Icons.I.CHAT, Look.LAVENDER, ui.px(60)));
+        c.addView(i, new LinearLayout.LayoutParams(ui.px(60), ui.px(60)));
+        TextView h = ui.text("No messages yet", 34, Look.TEXT, 700);
+        LinearLayout.LayoutParams hl = LibraryUi.wrap();
+        hl.topMargin = ui.px(20);
+        c.addView(h, hl);
+        String say = on.isEmpty() ? "Nobody else is on Yosemite Arcade right now. When someone opens it, they show up here."
+                : PlayedWith.names(on) + (on.size() == 1 ? " is" : " are") + " on Yosemite Arcade now. Say hi, or ask them to play.";
+        TextView s = ui.text(say, 22, Look.MUTED, 400);
+        Look.lineHeight(s, 1.4f);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sl.topMargin = ui.px(10);
+        c.addView(s, sl);
+        if (!on.isEmpty()) {
+            final String first = on.get(0);
+            TextView go = on.size() == 1
+                    ? ui.button(LibraryUi.PRIMARY, "Message " + first, null, LibraryUi.S_76, () -> open(ChatLog.personKey(first), first))
+                    : ui.button(LibraryUi.PRIMARY, "New message", Icons.I.PLUS, LibraryUi.S_76, this::pickPerson);
+            LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, go.getLayoutParams().height);
+            gl.topMargin = ui.px(32) - in;
+            gl.leftMargin = gl.rightMargin = -in;
+            c.addView(go, gl);
+        }
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cl.topMargin = ui.px(on.isEmpty() ? 12 : 36);
+        c.setLayoutParams(cl);
+        return c;
+    }
+
+    /** Opens a conversation from the list (key: ChatLog's; n: the person's name, null for a party). */
+    private void open(String k, String n) {
+        show(k, n);
+        arrange();
+        hooks();
+        takeWaiting();
+        refresh();
     }
 
     /** A person's initial in their colour with a green dot while they are on, or the party's people sign. */
@@ -541,9 +690,10 @@ public class ChatActivity extends TvActivity {
             if (person != null && Hangout.online(person) && !Hangout.hidden(person)) {
                 View dot = new View(this);
                 android.graphics.drawable.GradientDrawable g = Look.oval(Look.GREEN);
-                g.setStroke(ui.px(3), Look.PAGE);
+                g.setStroke(Math.max(ui.px(3), ui.px(size * .05f)), Look.PAGE);
                 dot.setBackground(g);
-                f.addView(dot, new FrameLayout.LayoutParams(ui.px(20), ui.px(20), Gravity.BOTTOM | Gravity.END));
+                int d = ui.px(Math.max(20, size * .26f));
+                f.addView(dot, new FrameLayout.LayoutParams(d, d, Gravity.BOTTOM | Gravity.END));
             }
         }
         f.setLayoutParams(new LinearLayout.LayoutParams(ui.px(size), ui.px(size)));
@@ -554,9 +704,11 @@ public class ChatActivity extends TvActivity {
         if (key == null) {
             talkHead.setVisibility(View.INVISIBLE);
             quick.setVisibility(View.GONE);
+            quickLine.setVisibility(View.GONE);
             bar.setVisibility(View.GONE);
             endLine.setVisibility(View.GONE);
             talkCol.removeAllViews();
+            talkCol.setGravity(Gravity.TOP);
             TextView t = ui.text(briefs.isEmpty() ? "Pick New message to write to someone." : "Pick a conversation, or write a new message.", 22, Look.MUTED, 400);
             t.setGravity(Gravity.CENTER);
             talkCol.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -573,6 +725,11 @@ public class ChatActivity extends TvActivity {
         headLine();
         boolean canWrite = !party || livePartyOpen();
         quick.setVisibility(canWrite ? View.VISIBLE : View.GONE);
+        quickLine.setVisibility(canWrite ? View.VISIBLE : View.GONE);
+        // Invite to a party: someone on now (an invite goes through the hangout, so never to someone away or Hidden)
+        boolean canInvite = !party && Hangout.on() && Hangout.online(name) && !Hangout.hidden(name) && !Hangout.tooOld(name);
+        invite.setVisibility(canInvite ? View.VISIBLE : View.GONE);
+        invite.setText(Party.in() ? "Invite to the party" : "Invite to a party");
         bar.setVisibility(canWrite ? View.VISIBLE : View.GONE);
         endLine.setVisibility(canWrite ? View.GONE : View.VISIBLE);
         endLine.setText("The party is over");
@@ -588,17 +745,24 @@ public class ChatActivity extends TvActivity {
             t.setPadding(0, ui.px(24), 0, 0);
             talkCol.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
+        talkCol.setGravity(ls.isEmpty() ? Gravity.TOP : Gravity.BOTTOM); // (a short conversation sits over the field, as it grows)
         int maxW = Math.round(talkWidth() * .78f);
+        java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        Locale loc = Locale.getDefault();
+        boolean h24 = android.text.format.DateFormat.is24HourFormat(this);
+        long now = System.currentTimeMillis();
         long lastAt = 0;
         String lastFrom = null;
         for (ChatLog.Line l : ls) {
-            if (l.at - lastAt > 30 * 60_000L) { // a while since the last line: when this one was
-                TextView when = ui.text(TogetherData.ago(l.at, true), 17, Look.DIM, 500);
-                when.setGravity(Gravity.CENTER);
-                LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                wl.topMargin = ui.px(talkCol.getChildCount() == 0 ? 0 : 24);
-                wl.bottomMargin = ui.px(4);
-                talkCol.addView(when, wl);
+            if (ChatLog.newDay(lastAt, l.at, tz)) { // the first line of a day: which day ("Yesterday", "Today", a date)
+                TextView day = ui.text(ChatLog.dayLabel(l.at, now, tz, loc), 17, Look.MUTED, 500);
+                day.setPadding(ui.px(20), ui.px(6), ui.px(20), ui.px(6));
+                day.setBackground(ui.round(Look.CARD, LibraryUi.PILL));
+                LinearLayout.LayoutParams dl = LibraryUi.wrap();
+                dl.gravity = Gravity.CENTER_HORIZONTAL;
+                dl.topMargin = ui.px(talkCol.getChildCount() == 0 ? 0 : 24);
+                dl.bottomMargin = ui.px(4);
+                talkCol.addView(day, dl);
                 lastFrom = null;
             }
             lastAt = l.at;
@@ -620,25 +784,35 @@ public class ChatActivity extends TvActivity {
                 wl.leftMargin = ui.px(6);
                 talkCol.addView(who, wl);
             }
+            // a bubble: yours purple on the right, theirs the card's colour on the left, its corner by the side it is on
             TextView bubble = ui.text(l.text, 24, l.mine ? Look.WHITE : Look.TEXT, 400);
             Look.lineHeight(bubble, 1.3f);
             bubble.setMaxWidth(maxW);
-            bubble.setPadding(ui.px(22), ui.px(14), ui.px(22), ui.px(14));
-            bubble.setBackground(ui.round(l.mine ? Look.ACCENT : Look.RAISED, 26));
+            bubble.setPadding(ui.px(24), ui.px(16), ui.px(24), ui.px(16));
+            float r = ui.px(28), tail = ui.px(8);
+            android.graphics.drawable.GradientDrawable g = l.mine
+                    ? new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[]{Look.PRIMARY_A, Look.PRIMARY_B})
+                    : new android.graphics.drawable.GradientDrawable();
+            if (!l.mine) {
+                g.setColor(Look.CARD);
+                g.setStroke(Math.max(1, ui.px(2)), Look.HBAR_LINE);
+            }
+            g.setCornerRadii(l.mine ? new float[]{r, r, r, r, tail, tail, r, r} : new float[]{r, r, r, r, r, r, tail, tail});
+            bubble.setBackground(g);
             bubble.setTextIsSelectable(true);
             LinearLayout.LayoutParams bl = LibraryUi.wrap();
             bl.gravity = l.mine ? Gravity.END : Gravity.START;
-            bl.topMargin = ui.px(same ? 6 : party && !l.mine ? 6 : 16);
+            bl.topMargin = ui.px(same ? 8 : party && !l.mine ? 6 : 16);
             talkCol.addView(bubble, bl);
-            String state = l.mine && !party ? ChatLog.stateWord(l.state, name, Hangout.hidden(name)) : ""; // (Hidden: says nothing about being on)
-            if (!state.isEmpty()) {
-                TextView s = ui.text(state, 17, "failed".equals(l.state) ? Look.AMBER : Look.DIM, 500);
-                LinearLayout.LayoutParams sl = LibraryUi.wrap();
-                sl.gravity = Gravity.END;
-                sl.topMargin = ui.px(4);
-                sl.rightMargin = ui.px(6);
-                talkCol.addView(s, sl);
-            }
+            // under it: its time, and for one of yours to a person, whether it went ("Waiting for Sam"; Hidden: nothing about being on)
+            String state = l.mine && !party ? ChatLog.stateWord(l.state, name, Hangout.hidden(name)) : "";
+            String time = ChatLog.clock(l.at, h24, tz, loc);
+            TextView s = ui.text(state.isEmpty() ? time : time + "  ·  " + state, 17, "failed".equals(l.state) && l.mine ? Look.AMBER : Look.DIM, 400);
+            LinearLayout.LayoutParams sl = LibraryUi.wrap();
+            sl.gravity = l.mine ? Gravity.END : Gravity.START;
+            sl.topMargin = ui.px(4);
+            sl.leftMargin = sl.rightMargin = ui.px(6);
+            talkCol.addView(s, sl);
             lastFrom = from;
         }
         if (atEnd) toEnd();
@@ -716,6 +890,21 @@ public class ChatActivity extends TvActivity {
         toEnd();
     }
 
+    /**
+     * Invite to a party: the person this conversation is with, into the party this phone is in, or a new one it starts
+     * (as Play together's On Yosemite Arcade now does); then the party's screen.
+     */
+    private void inviteToParty() {
+        if (key == null || party() || name == null) return;
+        final String who = name;
+        if (!Party.in()) {
+            if (!Hangout.on()) { Toasts.show(this, "Not sent  ·  still reconnecting to the others, try again in a moment", Toasts.WARN, 3000); return; }
+            Party.create(this);
+        }
+        if (Party.invite(java.util.Collections.singletonList(who))) Toasts.person(this, "Invited " + who + " to the party", who, Look.face(who));
+        startActivity(Party.screen(this));
+    }
+
     /** New message: someone on Yosemite Arcade now, someone written with before, or (an administrator) anyone on RomM. */
     private void pickPerson() {
         Store.Server s = new Store(this).active();
@@ -733,13 +922,7 @@ public class ChatActivity extends TvActivity {
                     return;
                 }
                 Ui.dialog(this, "Message who?")
-                        .setItems(labels.toArray(new String[0]), (d, w) -> {
-                            show(ChatLog.personKey(names.get(w)), names.get(w));
-                            arrange();
-                            hooks();
-                            takeWaiting();
-                            refresh();
-                        })
+                        .setItems(labels.toArray(new String[0]), (d, w) -> open(ChatLog.personKey(names.get(w)), names.get(w)))
                         .setNegativeButton("Cancel", null)
                         .show();
             });

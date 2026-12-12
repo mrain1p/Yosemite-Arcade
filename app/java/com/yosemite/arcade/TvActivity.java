@@ -91,6 +91,12 @@ public class TvActivity extends Activity implements Device.Turning {
     /** True: the Back arrow alone, floating over the top of the page, which keeps the whole height (a game's page, a manual). */
     boolean backFloats() { return false; }
 
+    /**
+     * Upright on a phone: a control at the right end of the Back bar (Messages' New message), or null. Asked once, when
+     * the bar is made; it shows and goes with the bar.
+     */
+    View backEnd() { return null; }
+
     private android.widget.FrameLayout backBar;
     private android.widget.TextView backName;
     private int backCut;
@@ -222,6 +228,15 @@ public class TvActivity extends Activity implements Device.Turning {
             nl.leftMargin = left + tap + Look.px(this, 20);
             nl.rightMargin = Look.px(this, Look.edge(this));
             backBar.addView(backName, nl);
+            View end = floats ? null : backEnd();
+            if (end != null) {
+                int eh = end.getLayoutParams() != null && end.getLayoutParams().height > 0 ? end.getLayoutParams().height : tap;
+                android.widget.FrameLayout.LayoutParams el = new android.widget.FrameLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, eh, android.view.Gravity.BOTTOM | android.view.Gravity.RIGHT);
+                el.rightMargin = Look.px(this, Look.edge(this)) - Look.inset(this); // (its focus ring's room lies outside the edge)
+                el.bottomMargin = (h - eh) / 2;
+                backBar.addView(end, el);
+            }
             content.setClipToPadding(false);
             android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
                     floats ? left + tap : android.view.ViewGroup.LayoutParams.MATCH_PARENT, h + backCut, android.view.Gravity.TOP | android.view.Gravity.LEFT);
