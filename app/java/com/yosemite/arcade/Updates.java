@@ -71,7 +71,7 @@ final class Updates {
             if (r.newer && !r.latest.equals(was)) a.runOnUiThread(() -> {
                 if (!Ui.alive(a)) return;
                 // once per new version: the chip alone was easy to miss
-                Toasts.show(a, "Yosemite Arcade " + r.latest + " is out. Get it in Settings, Updates & about.", Toasts.INFO, 6000);
+                PlayingWatch.update(a, r.latest);
                 if (found != null) found.run();
             });
         });

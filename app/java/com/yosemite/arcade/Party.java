@@ -679,7 +679,11 @@ final class Party {
         if ("party-open".equals(type) || "party-closed".equals(type)) { // open parties, listed for everyone
             String k = from.toLowerCase(java.util.Locale.ROOT);
             if ("party-open".equals(type)) {
-                try { openParties.put(k, new JSONObject(m.toString()).put("host", from).put("at", System.currentTimeMillis())); } catch (Exception ignored) { }
+                try {
+                    JSONObject p = new JSONObject(m.toString()).put("host", from).put("at", System.currentTimeMillis());
+                    openParties.put(k, p);
+                    if (!pid.equals(id)) PlayingWatch.partyOpened(p); // (a card the first time this party is heard of)
+                } catch (Exception ignored) { }
             } else {
                 JSONObject was = openParties.get(k);
                 if (was != null && was.optString("pid").equals(pid)) openParties.remove(k);

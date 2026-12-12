@@ -22,6 +22,9 @@ final class PlayersKit {
         void backToGame();
         /** A short note over the game. */
         void notice(String text);
+
+        /** A note about a controller (it dropped out, its battery): with the controller's mark where the screen has one. */
+        default void padNotice(String text) { notice(text); }
         /** Leaving this screen ends the game: a stream saves and quits as it goes; an in-browser game stays. */
         boolean leavingEndsGame();
     }
@@ -119,6 +122,6 @@ final class PlayersKit {
 
     /** The controller on seat `seat` (1-based) went: says so over the game; the seat stays its own. */
     void left(int seat) {
-        h.notice("Player " + seat + " disconnected  ·  their seat is kept for them");
+        h.padNotice("Player " + seat + "\u2019s controller disconnected  \u00b7  press a button on it to come back");
     }
 }

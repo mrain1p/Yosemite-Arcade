@@ -510,6 +510,7 @@ final class Hangout {
         if (s != null) s.close();
         if (room != null) log("Hangout: left");
         room = null;
+        PlayingWatch.room(false);
         base = null;
         unlisted = false;
         acks.clear();
@@ -698,6 +699,7 @@ final class Hangout {
                 }
                 boolean was = room != null;
                 room = id;
+                if (!was) PlayingWatch.room(true);
                 refused = false;
                 if (unlisted) log("Hangout: joined again (RomM's list had lost this TV)");
                 unlisted = false;
@@ -726,6 +728,7 @@ final class Hangout {
                     work.postDelayed(recheck, 20_000);
                     return;
                 }
+                if (room == null) PlayingWatch.room(true);
                 room = id;
                 refused = false;
                 inRoom.clear();
@@ -883,7 +886,7 @@ final class Hangout {
     private static void setPeople(List<String> now) {
         if (now.equals(people)) return;
         people = now;
-        MAIN.post(() -> { for (Runnable r : watchers) r.run(); });
+        MAIN.post(() -> { PlayingWatch.people(now); for (Runnable r : watchers) r.run(); });
     }
 
     /**

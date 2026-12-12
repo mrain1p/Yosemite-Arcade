@@ -254,6 +254,8 @@ Phones.url | kept: the phones that are this device's controllers and their page 
 PlayMenu.bigQrOpen | kept: a dialog up now
 PlayingWatch.ACTION_OF | kept: the screen in front and the cards on it
 PlayingWatch.GAME_OF | kept: the screen in front and the cards on it
+PlayingWatch.arrivals | forgotten: PlayingWatch.forget
+PlayingWatch.cameOn | forgotten: PlayingWatch.forget
 PlayingWatch.cardAction | kept: the screen in front and the cards on it
 PlayingWatch.cardView | kept: the screen in front and the cards on it
 PlayingWatch.front | kept: the screen in front and the cards on it
@@ -263,6 +265,7 @@ PlayingWatch.listener | kept: the screen in front and the cards on it
 PlayingWatch.newsWaited | kept: the screen in front and the cards on it
 PlayingWatch.older | kept: the screen in front and the cards on it
 PlayingWatch.partyCardUp | kept: the screen in front and the cards on it
+PlayingWatch.toldParties | forgotten: PlayingWatch.forget
 PlayingWatch.waiting | kept: cards waiting behind a dialog, each for its own screen; shown when the dialog closes, gone with the screen
 Presence.feed | kept: RomM's live feed, opened per address; Presence.quiet closes it on a person change (Who.person)
 Presence.feedBase | kept: RomM's live feed, opened per address; Presence.quiet closes it on a person change (Who.person)

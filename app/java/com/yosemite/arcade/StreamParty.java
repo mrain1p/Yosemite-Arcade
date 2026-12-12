@@ -623,6 +623,7 @@ final class StreamParty {
             @Override public PlayMenu menu() { return a.panel; }
             @Override public void backToGame() { a.closeMenu(); }
             @Override public void notice(String text) { Overlays.notice(a, a.root, text); }
+            @Override public void padNotice(String text) { Toasts.show(a, a.root, text, 4000, Toasts.PAD); }
             @Override public boolean leavingEndsGame() { return true; }
         });
         return kit;

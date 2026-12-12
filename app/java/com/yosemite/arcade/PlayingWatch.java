@@ -60,7 +60,7 @@ final class PlayingWatch {
     private static volatile Kept kept = new Kept();
 
     /** Another server or another person (Who): what was told and asked was theirs. On the main thread. */
-    static void forget() { kept = new Kept(); }
+    static void forget() { kept = new Kept(); arrivals.forget(); cameOn.clear(); toldParties.clear(); }
     private static Activity front;
     private static Listener listener; // the front screen's: one owner by design, set and cleared with front
 
@@ -571,6 +571,82 @@ final class PlayingWatch {
     static void gameCard(Activity a, String eyebrow, String who, String title, String sub, String hint, long ms) {
         if (!Ui.alive(a)) return;
         card(a, eyebrow, who, title, sub, hint, null, ms, null);
+    }
+
+    /** A newer version is out (Updates.autoCheck, once per version): a card that opens Updates & about, where it installs. */
+    static void update(final Activity a, String version) {
+        if (!Ui.alive(a)) return;
+        card(a, "UPDATE", null, "Version " + version + " is ready", "About a minute, then the app starts again",
+                "Hold OK to get it", null, 20_000, () -> a.startActivity(
+                        new android.content.Intent(a, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about")));
+    }
+
+    /** No card about other people on this screen now: a game is running here (its own notes only), or nothing is in front. */
+    private static boolean busy(Activity a) {
+        return a == null || !Ui.alive(a) || a instanceof StreamActivity || a instanceof MainActivity;
+    }
+
+    private static final java.util.Set<String> toldParties = new java.util.HashSet<>(); // party ids a card was shown for
+
+    /**
+     * Someone on the server opened a party (Party, the first time it is heard of): a card with Join. Not over a
+     * game, not for a hidden person, not when in a party already (the invite card and Play together cover those).
+     */
+    static void partyOpened(final org.json.JSONObject p) {
+        final Activity a = front;
+        final String pid = p.optString("pid"), host = p.optString("host");
+        if (pid.isEmpty() || host.isEmpty() || host.equalsIgnoreCase(Hangout.me()) || Hangout.hidden(host)) return;
+        if (Party.in() || busy(a) || !toldParties.add(pid)) return;
+        int n = p.optInt("count", 1);
+        String sub = !p.optString("playing").isEmpty() ? "Playing " + p.optString("playing")
+                : n > 1 ? (n - 1) + (n == 2 ? " other is in it" : " others are in it") : "Talk, pick a game, play together";
+        card(a, "PARTY", host, host + " opened a party", sub, "Hold OK to join the party", null, 20_000, () -> {
+            Party.joinOpen(a, p);
+            a.startActivity(Party.screen(a));
+        });
+    }
+
+    private static final Arrivals arrivals = new Arrivals();
+    private static final List<String> cameOn = new ArrayList<>(); // waiting a moment, so several are told as one
+    private static final Runnable tellCameOn = PlayingWatch::tellCameOn;
+
+    /** This device entered the hangout's room (true) or left it (false). Any thread. */
+    static void room(final boolean entered) {
+        MAIN.post(() -> {
+            if (entered) arrivals.entered(System.currentTimeMillis()); else { arrivals.forget(); cameOn.clear(); }
+        });
+    }
+
+    /** The hangout's list of people changed (Hangout.setPeople, main thread): who came online is told, quietly (Arrivals). */
+    static void people(List<String> now) {
+        List<String> in = arrivals.arrived(now, System.currentTimeMillis());
+        if (in.isEmpty()) return;
+        cameOn.addAll(in);
+        MAIN.removeCallbacks(tellCameOn);
+        MAIN.postDelayed(tellCameOn, 3000);
+    }
+
+    private static void tellCameOn() {
+        final Activity a = front;
+        List<String> who = new ArrayList<>();
+        for (String n : cameOn) if (Hangout.online(n) && !Hangout.hidden(n) && !n.equalsIgnoreCase(Hangout.me()) && !who.contains(n)) who.add(n);
+        cameOn.clear();
+        // quiet: not over a game, not while a card with an offer is up (someone playing, an invite: that is the bigger news)
+        if (who.isEmpty() || busy(a) || (cardUp() && cardAction != null)) return;
+        final String first = who.get(0);
+        if (who.size() == 1) {
+            card(a, "ONLINE", first, first + " is online", null, Party.in() ? "Hold OK to invite to the party" : "Hold OK to invite to a party", null, 12_000, () -> {
+                if (!Party.in()) {
+                    if (!Hangout.on()) { Toasts.show(a, "Not sent  \u00b7  still reconnecting to the others, try again in a moment", Toasts.WARN, 3000); return; }
+                    Party.create(a);
+                }
+                if (Party.invite(java.util.Collections.singletonList(first))) Toasts.person(a, "Invited " + first + " to the party", first, Look.face(first));
+                a.startActivity(Party.screen(a));
+            });
+        } else {
+            card(a, "ONLINE", first, first + " and " + (who.size() - 1) + (who.size() == 2 ? " other are online" : " others are online"), null,
+                    "Hold OK to see who", null, 12_000, () -> a.startActivity(new android.content.Intent(a, TogetherActivity.class)));
+        }
     }
 
     /** One card with made-up words, for the "Every pop-up" screen (Popups): the same card, nothing behind it. */
