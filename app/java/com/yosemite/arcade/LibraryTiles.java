@@ -253,24 +253,22 @@ final class LibraryTiles {
     }
 
     TextView tag(String s, int color) {
-        TextView t = ui.text(s, 14, color, 700);
+        TextView t = ui.text(s, ui.badgeText(14), color, 700);
         t.setSingleLine(true);
         t.setGravity(Gravity.CENTER);
         t.setLetterSpacing(.06f);
-        t.setPadding(px(9), 0, px(9), 0);
+        t.setPadding(px(ui.badgePad(9)), 0, px(ui.badgePad(9)), 0);
         t.setBackground(ui.round(Look.CONSOLE_TAG, 8));
         return t;
     }
 
-    /** A cover's console tag: the stand-in under it leaves its own console line out. */
-    TextView consoleTag(Library.Game g) {
-        TextView t = tag(BrowseUi.shortName(g.platform, g.platformName), Look.TEXT);
-        t.setTag(CoverStandIn.CONSOLE_TAG);
-        return t;
+    /** A cover's console badge (LibraryUi.consoleBadge): the stand-in under it leaves its own console line out. */
+    View consoleTag(Library.Game g) {
+        return ui.consoleBadge(g);
     }
 
     FrameLayout.LayoutParams at(int gravity, float m) {
-        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(WRAP, px(28), gravity);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(WRAP, px(ui.badgeH()), gravity);
         l.setMargins(px(m), px(m), px(m), px(m));
         return l;
     }
@@ -325,13 +323,14 @@ final class LibraryTiles {
         }
         int pct = x == null ? -1 : x.completion;
         if (unplayable) {
-            TextView label = ui.text("Can't play here yet", 13, Look.AMBER, 700);
+            TextView label = ui.text("Can't play here yet", ui.badgeText(13), Look.AMBER, 700);
             label.setSingleLine(true);
+            label.setEllipsize(TextUtils.TruncateAt.END);
             label.setGravity(Gravity.CENTER);
-            label.setCompoundDrawables(Icons.draw(Icons.I.LOCK, Look.AMBER, px(14)), null, null, null);
+            label.setCompoundDrawables(Icons.draw(Icons.I.LOCK, Look.AMBER, px(ui.badgeH() > 28 ? 16 : 14)), null, null, null);
             label.setCompoundDrawablePadding(px(5));
             label.setBackground(ui.round(Look.VEIL_LABEL, 8));
-            FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(MATCH, px(28), Gravity.BOTTOM);
+            FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(MATCH, px(ui.badgeH()), Gravity.BOTTOM);
             ll.setMargins(px(10), px(10), px(10), px(10));
             box.addView(label, ll);
         } else if (pct > 0 && UiPrefs.completionBars(a)) {
@@ -457,6 +456,7 @@ final class LibraryTiles {
             name.setMaxLines(2);
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setLineSpacing(0, 0.95f);
+            fitName(name, c, CONSOLE_N[0] - 16 - 72 - 16 - 16, 2);
             lines.addView(name, lp(MATCH, WRAP));
             LinearLayout.LayoutParams cl = lp(MATCH, WRAP);
             cl.topMargin = px(2);
@@ -464,7 +464,9 @@ final class LibraryTiles {
             String how = how(c.slug);
             if (!how.isEmpty()) lines.addView(line(how, 17, Look.MUTED, 400), lp(MATCH, WRAP));
         } else {
-            lines.addView(line(c.name, 20, Look.TEXT, 700), lp(MATCH, WRAP));
+            TextView name = line(c.name, 20, Look.TEXT, 700);
+            fitName(name, c, 230 - 16 - 72 - 16 - 16, 1);
+            lines.addView(name, lp(MATCH, WRAP));
             // wraps onto a second line as on the board ("2,266 games ·" / "Streamed") instead of being cut
             TextView n = ui.text(join(" · ", LibraryUi.games(c.count), how(c.slug)), 17, Look.MUTED, 400);
             n.setMaxLines(2);
@@ -481,6 +483,23 @@ final class LibraryTiles {
         tile(t, 18, open, null, null);
         t.setLayoutParams(narrow ? lpPx(CONSOLE_N[0], CONSOLE_N[1]) : lpPx(230, 104));
         return t;
+    }
+
+    /**
+     * Home's console card names its console in full when that fits its lines (room: design px across), else by its short
+     * name ("NES", "Switch", "Amstrad": BrowseUi.tileName); the console's own page keeps the full name. Tiles keep their size.
+     */
+    private void fitName(TextView v, LibraryActivity.Console c, float room, int lines) {
+        String full = c.name == null ? "" : c.name;
+        int w = px(room);
+        android.text.TextPaint p = v.getPaint();
+        boolean fits = true;
+        for (String word : full.split("\\s+")) if (p.measureText(word) > w) fits = false; // a word cut in two doesn't fit
+        if (fits) {
+            fits = lines <= 1 ? p.measureText(full) <= w
+                    : android.text.StaticLayout.Builder.obtain(full, 0, full.length(), p, w).build().getLineCount() <= lines;
+        }
+        v.setText(BrowseUi.tileName(c.slug, full, fits));
     }
 
     /**
@@ -726,8 +745,12 @@ final class LibraryTiles {
         LinearLayout.LayoutParams sl = lp(MATCH, WRAP);
         sl.topMargin = px(6);
         right.addView(s, sl);
-        if (hand) { // by finger there is no Y: a chip to tap rolls another one
-            TextView again = ui.chipI(Icons.I.DICE, "Another one", LibraryUi.C_46, another);
+        if (hand) { // by finger there is no Y: a chip to tap rolls another one; upright, where its words don't fit, a round dice
+            boolean round = Look.narrow(a);
+            View again = round ? ui.iconButton(Icons.I.DICE, "", "Another one", another)
+                    : ui.chipI(Icons.I.DICE, "Another one", LibraryUi.C_46, another);
+            // the round one 64 across, as drawn: a fingertip's 80 would run past the card's foot, which keeps its size
+            if (round) again.setLayoutParams(new LinearLayout.LayoutParams(px(64) + 2 * ui.inset(), px(64) + 2 * ui.inset()));
             LinearLayout.LayoutParams al = (LinearLayout.LayoutParams) again.getLayoutParams();
             al.topMargin = px(8) - ui.inset();
             al.leftMargin = -ui.inset();

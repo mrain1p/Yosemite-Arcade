@@ -140,7 +140,10 @@ final class CoverStandIn extends Drawable {
         for (int i = 0; i < box.getChildCount(); i++) {
             View v = box.getChildAt(i);
             if (v == art || v.getVisibility() != View.VISIBLE) continue;
-            if (v instanceof ViewGroup) {
+            if (v.getTag() == CONSOLE_TAG) { // the console's badge (a plate with its picture): one mark, not a layer
+                tagNow = true;
+                reach = Math.max(reach, reach(v, 0, 0, left, right, mid, bottom));
+            } else if (v instanceof ViewGroup) {
                 ViewGroup layer = (ViewGroup) v;
                 for (int j = 0; j < layer.getChildCount(); j++) {
                     View m = layer.getChildAt(j);
@@ -148,7 +151,6 @@ final class CoverStandIn extends Drawable {
                     reach = Math.max(reach, reach(m, v.getLeft(), v.getTop(), left, right, mid, bottom));
                 }
             } else {
-                if (v.getTag() == CONSOLE_TAG) tagNow = true;
                 reach = Math.max(reach, reach(v, 0, 0, left, right, mid, bottom));
             }
         }
