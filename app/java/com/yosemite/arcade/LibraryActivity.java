@@ -211,6 +211,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     String backTitle() { return null; }
 
     @Override
+    String placeName() { return tab >= 0 && tab < TABS.length ? TABS[tab] : TABS[lastTab()]; } // the tab a game was opened from
+
+    @Override
     int tabsHeight() { return bar != null && bar.bottomH() > 0 ? LibraryUi.TABS_N : 0; }
 
     /**

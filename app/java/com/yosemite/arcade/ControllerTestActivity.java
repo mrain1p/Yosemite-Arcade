@@ -629,8 +629,8 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
             y = ny;
             knob.setTranslationX(nx * t.px(30));
             knob.setTranslationY(ny * t.px(30));
-            // a stick at rest reads "centred": tiny drift would only make the numbers flicker
-            label.setText(Math.hypot(nx, ny) <= 0.05 ? name + " · centred" : name + " · " + xy(nx, ny));
+            // a stick at rest reads "centered": tiny drift would only make the numbers flicker
+            label.setText(Math.hypot(nx, ny) <= 0.05 ? name + " · centered" : name + " · " + xy(nx, ny));
         }
     }
 
