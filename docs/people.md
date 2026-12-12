@@ -10,7 +10,10 @@ How to test with two devices is the `arcade-two-device` skill's. Tests named her
 **One HTTP client for signed-in calls.** Every RomM call that carries a sign-in goes through `RommApi`;
 `Auth.apply` adds the sign-in (cookies, CSRF header, bearer token) and only to that server's own origins: home,
 away, and the one `Library` reached after one of them redirected (same host, http -> https), compared in one
-spelling (`Romm.origin`, also for "already saved", `Store.byAddress`). The few plain calls to RomM outside it
+spelling (`Romm.origin`, also for "already saved", `Store.byAddress`). An address saved without having answered
+as that server (typed, "Save anyway": `Store.Server.unsure`) is not one of them: no token, no web sign-in carried or
+shared there, and `Library.choose` uses it only once RomM answers there with the server's own mark, which makes it
+one (`Auth.answeredAt`). The few plain calls to RomM outside it
 carry no sign-in: the heartbeat probes (`Romm.probe`, `ServerForm`, `HomeActivity`'s console count,
 `ConnectionTestActivity`'s timing and speed test), the phone page's check (`StreamParty.phonePageAt`),
 `CoreCache`'s emulator cores, and `PasswordSignIn`'s login exchange, which is what makes a sign-in.

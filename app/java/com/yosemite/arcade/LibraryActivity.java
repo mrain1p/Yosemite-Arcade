@@ -905,8 +905,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         // (not by itself over a party: the page's own Sign in button asks about the party first)
         if (!askedSignIn && !Party.in()) {
             askedSignIn = true;
-            // someone is saved on this TV for this server (the person in use signed out): who's playing, not a bare sign-in
-            if (!Profiles.list(this).isEmpty()) startActivity(new Intent(this, ProfilesActivity.class));
+            // someone else is saved on this TV for this server: who's playing, not a bare sign-in (the person in use whose
+            // sign-in ran out is not "someone else": the sign-in screen, as after a sign-out with nobody else here)
+            if (!Profiles.othersHere(this).isEmpty()) startActivity(new Intent(this, ProfilesActivity.class));
             else startActivity(FirstRun.tag(this, new Intent(this, SignInActivity.class)));
         }
     }

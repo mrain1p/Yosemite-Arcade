@@ -74,6 +74,9 @@ final class Library {
     /**
      * The one place that decides "home or away": the home address first (asked twice: a TV that just woke
      * up may not have its Wi-Fi back), then the away address. Blocking; used by the library and the website view.
+     * An address saved without having answered (Store.Server.unsure) counts only when RomM answers there with
+     * this server's own mark; then its sign-in goes there from now on (Auth.answeredAt). Any other RomM there is
+     * not this server's: never used, so never sent its sign-in (rule 2).
      */
     static Pick choose(Store.Server s) {
         Pick k = new Pick();
@@ -81,12 +84,12 @@ final class Library {
             Romm.Probe p = Romm.probe(s.local, 1500);
             if (!p.isRomm) p = Romm.probe(s.local, 3000);
             k.probe = p;
-            if (p.isRomm) { k.address = s.local; k.home = true; return k; }
+            if (s.answersAs(s.local, p)) { Auth.answeredAt(s, s.local); k.address = s.local; k.home = true; return k; }
         }
         if (s.remote != null) {
             Romm.Probe p = Romm.probe(s.remote, 6000);
             k.probe = p;
-            if (p.isRomm) k.address = s.remote;
+            if (s.answersAs(s.remote, p)) { Auth.answeredAt(s, s.remote); k.address = s.remote; }
         }
         return k;
     }
@@ -427,7 +430,7 @@ final class Library {
      * ("home route", directHost). The one place this is worked out.
      */
     static Intent streamIntent(Context c, Store.Server s, int romId, String apiOrigin) {
-        String away = s.remote == null ? null : Romm.origin(s.remote);
+        String away = s.sure(s.remote) ? Romm.origin(s.remote) : null; // (not one saved unchecked: Store.Server.unsure)
         String home = s.local == null ? null : Romm.origin(s.local);
         String streamOrigin = away != null && away.startsWith("https://") ? away : apiOrigin;
         String direct = null;
@@ -461,7 +464,7 @@ final class Library {
             MAIN.post(() -> {
                 Store st = new Store(app);
                 for (Store.Server s : st.servers()) {
-                    if (s.id.equals(sv.id) && s.remote == null) { s.remote = o; st.save(s); }
+                    if (s.id.equals(sv.id) && s.remote == null) { s.readdress(s.local, o, false, s.sure(s.local)); st.save(s); } // (as sure as the home address it matched)
                 }
             });
         });

@@ -18,10 +18,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
    through RomM's own API and behaviour.
 2. **One HTTP client for signed-in calls.** Every RomM call that carries a sign-in goes through `RommApi`;
    `Auth.apply` adds the sign-in, and only to that server's own origins (`Auth.origins`, one spelling:
-   `Romm.origin`). Who is signed in on the device for a server is one value, `Auth.SignIn`, with one writer,
+   `Romm.origin`; never an address saved without having answered as it, `Store.Server.unsure`, until it does).
+   Who is signed in on the device for a server is one value, `Auth.SignIn`, with one writer,
    `Auth.replace`. A refusal is told apart by `RommApi.Reply`. Never build any of this a second time. Which calls
    go plain, the token, CSRF and lean lists: `docs/people.md`. Checks: `ASignInIsOneServersOwnAndChangesWhole`,
-   `TheSignInTokenGoesToEveryAddressOfItsServer`, `ARefusalSaysWhyItWasRefused`,
+   `TheSignInTokenGoesToEveryAddressOfItsServer`, `AnAddressThatDidntAnswerGetsNoSignInUntilItAnswersAsThatServer`,
+   `ARefusalSaysWhyItWasRefused`,
    `AGameListAsksOnlyForWhatItsScreenReads`.
 3. **One address decision.** `Library.choose(server)` is the home-or-away ladder; `Library.streamIntent` is the
    one place a stream route is worked out, and `WsRoute` the one place a websocket's. Don't work either out a

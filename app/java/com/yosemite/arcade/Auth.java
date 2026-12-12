@@ -16,7 +16,8 @@ import java.util.TreeSet;
  *   - this device's own token (RomM's device pairing: "sign in with a code", or approved by the device itself with
  *     its web sign-in), as a Bearer header. RomM skips its CSRF check for a request that carries one.
  * The token belongs to one server and is sent only to that server's addresses: home, away, and the one RomM was
- * really reached on when one of them sent the app on (http -> https of the same name).
+ * really reached on when one of them sent the app on (http -> https of the same name). An address saved without
+ * having answered as that server (Store.Server.unsure) is not one of them until it does (answeredAt).
  *
  * Who is signed in on this device for a server is one value (SignIn: the token and the web sign-in's cookies per
  * origin) with one writer (replace), and one guard for an answer about it (Stamp), under one lock (WHO).
@@ -64,8 +65,8 @@ final class Auth {
         synchronized (ACTIVE) {
             Store.Server s = store.active();
             active = s == null ? new Active(null, null, null, null, null)
-                    : new Active(store.token(s.id), s.id, Romm.origin(s.local), Romm.origin(s.remote),
-                            s.id.equals(reachedServer) ? redirected(reachedAt, s.local, s.remote) : null); // (still its host after an edit, or nothing)
+                    : new Active(store.token(s.id), s.id, own(s, s.local), own(s, s.remote),
+                            s.id.equals(reachedServer) ? redirected(reachedAt, own(s, s.local), own(s, s.remote)) : null); // (still its host after an edit, or nothing)
         }
     }
 
@@ -75,13 +76,32 @@ final class Auth {
      */
     static void reached(Store.Server s, String origin) {
         if (s == null) return;
-        String k = redirected(origin, s.local, s.remote);
+        String k = redirected(origin, own(s, s.local), own(s, s.remote));
         synchronized (ACTIVE) {
             reachedServer = s.id;
             reachedAt = k;
             Active w = active;
             if (s.id.equals(w.serverId)) active = new Active(w.token, w.serverId, w.local, w.remote, k);
         }
+    }
+
+    /** address as one of s's own origins, or null (none, or unsure: not this server's until it answers as it). */
+    private static String own(Store.Server s, String address) { return s.sure(address) ? Romm.origin(address) : null; }
+
+    /**
+     * Library.choose found s answering at address, an unsure one, with s's own mark: it is one of s's own now. Kept
+     * so, its token goes there (load), and the web sign-in follows: from its other address (shareBoth), else the one
+     * kept with the person in use (both addresses were edited while neither answered). Any thread.
+     */
+    static void answeredAt(Store.Server s, String address) {
+        Context c = app;
+        String o = Romm.origin(address);
+        if (c == null || s == null || o == null || !s.unsure.remove(o)) return;
+        if (!new Store(c).nowSure(s.id, o)) return; // (edited meanwhile: that edit decided)
+        note(DebugLog.EVENT, "Servers: " + Romm.shortForm(o) + " answered as the same RomM; its sign-in goes there now");
+        load(c);
+        shareBoth(s);
+        if (!webSignedIn(s)) carryWeb(s, Profiles.keptWeb(c, s.id));
     }
 
     /** The origin reached, when it is the same host as one of the server's addresses but not that address itself; else null. */
@@ -115,8 +135,8 @@ final class Auth {
     static List<String> origins(Store.Server s) {
         List<String> out = new ArrayList<>();
         if (s == null) return out;
-        for (String a : new String[]{s.local, s.remote, s.id.equals(reachedServer) ? redirected(reachedAt, s.local, s.remote) : null}) {
-            String o = Romm.origin(a);
+        String l = own(s, s.local), r = own(s, s.remote);
+        for (String o : new String[]{l, r, s.id.equals(reachedServer) ? redirected(reachedAt, l, r) : null}) {
             if (o != null && !out.contains(o)) out.add(o);
         }
         return out;
@@ -129,11 +149,14 @@ final class Auth {
      * RomM keeps its sign-in in cookies, and cookies belong to one address: signed in at home (192.168...)
      * the away address (https://...) looked signed out, and the other way round. Copies RomM's sign-in from
      * one of the server's addresses to the other, so either opens signed in (the session lives on the server,
-     * not in the address): the same person's sign-in, so not a change of who. Returns true when something was copied.
+     * not in the address): the same person's sign-in, so not a change of who. Only between s's own origins (origins:
+     * never one saved unchecked). Returns true when something was copied.
      */
-    static boolean share(String from, String to) {
+    static boolean share(Store.Server s, String from, String to) {
         String fo = Romm.origin(from), too = Romm.origin(to);
         if (fo == null || too == null || fo.equals(too)) return false;
+        List<String> mine = origins(s);
+        if (!mine.contains(fo) || !mine.contains(too)) return false;
         android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
         String have = cm.getCookie(fo);
         if (have == null || RommApi.cookie(have, "romm_session") == null) return false; // not signed in there
@@ -169,7 +192,7 @@ final class Auth {
         boolean away = Romm.sameOrigin(first, s.remote)
                 || !Romm.sameOrigin(first, s.local) && !host(Romm.origin(first)).isEmpty() && host(Romm.origin(first)).equals(host(Romm.origin(s.remote)));
         String a = away ? s.remote : s.local, b = away ? s.local : s.remote;
-        if (!share(a, b)) share(b, a);
+        if (!share(s, a, b)) share(s, b, a);
     }
 
     /** True when RomM's web sign-in (the cookie its live updates, messages and parties need) is on this TV for s. */
@@ -223,8 +246,9 @@ final class Auth {
     }
 
     /**
-     * A server's address was edited (the same RomM): the web sign-in on the device follows to the new address. was:
-     * web(s) read before the edit was saved. Nothing when the new addresses are signed in already.
+     * A server's address was edited (the same RomM): the web sign-in on the device follows to the new address, when it
+     * is one of s's own (origins: not one saved unchecked, until it answers as s). was: web(s) read before the edit
+     * was saved. Nothing when the new addresses are signed in already.
      */
     static void carryWeb(Store.Server s, Map<String, Map<String, String>> was) {
         if (s == null || was == null || was.isEmpty()) return;

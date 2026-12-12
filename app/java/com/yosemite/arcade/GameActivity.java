@@ -209,8 +209,10 @@ public class GameActivity extends TvActivity {
                 favorite = d.favorite;
                 myCollections.clear();
                 myCollections.addAll(d.mine);
-                pickableStates.clear();
-                pickableStates.addAll(d.states);
+                if (d.statesRead || first) { // (a refresh that couldn't read them keeps the ones shown)
+                    pickableStates.clear();
+                    pickableStates.addAll(d.states);
+                }
                 refreshing = false;
                 if (first) { similar.clear(); similar.addAll(d.similar); }
                 loadedOnce = true;

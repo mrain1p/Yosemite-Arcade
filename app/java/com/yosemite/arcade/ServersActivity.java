@@ -635,12 +635,12 @@ public class ServersActivity extends TvActivity {
             return;
         }
         Store.Server s = target != null ? target : store.newServer(n);
-        // (an edit of the same RomM: the web sign-in on the old address follows to the new one; with "Save and sign
-        //  out" above it was dropped already, so there is nothing to carry)
+        // (an edit of the same RomM: the web sign-in on the old address follows to a new one that answered as it, and to
+        //  one that didn't once it does; with "Save and sign out" above it was dropped already, so there is nothing to carry)
         final java.util.Map<String, java.util.Map<String, String>> webWas = target != null ? Auth.web(target) : null;
         s.name = n;
-        s.local = local;
-        s.remote = remote;
+        // an address that didn't answer as this RomM now gets no sign-in until it does (Store.Server.unsure, rule 2)
+        s.readdress(local, remote, ServerForm.answered(h), ServerForm.answered(a));
         if (any != null) s.fingerprint = any.fingerprint;
         store.save(s);
         ServerCheck.forget();

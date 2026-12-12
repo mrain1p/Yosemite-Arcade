@@ -117,6 +117,9 @@ final class ServerForm {
                 && !away.fingerprint.isEmpty() && !home.fingerprint.equals(away.fingerprint);
     }
 
+    /** RomM answered at this address (not one saved as typed: Store.Server.unsure). */
+    static boolean answered(Result r) { return r != null && r.ok(); }
+
     /** What an address is saved as: where RomM answered, else as typed; null for none. */
     static String saved(Result r) { return r == null ? null : r.ok() ? r.base : r.typed; }
 
@@ -157,8 +160,8 @@ final class ServerForm {
 
     /** KNOWN and SAME linked: into gets the addresses it hasn't got yet, and the name when one was typed. Saved. */
     static Store.Server merge(Store store, Store.Server into, Decision d, String typedName) {
-        if (d.local != null && into.local == null) into.local = d.local;
-        if (d.remote != null && into.remote == null) into.remote = d.remote;
+        into.readdress(into.local != null ? into.local : d.local, into.remote != null ? into.remote : d.remote,
+                into.local == null && answered(d.home), into.remote == null && answered(d.away));
         if (typedName != null && !typedName.trim().isEmpty()) into.name = typedName.trim();
         store.save(into);
         return into;
@@ -167,8 +170,7 @@ final class ServerForm {
     /** SAVE (or SAME, "a different server"): a new server with the decided addresses. Saved. */
     static Store.Server create(Store store, Decision d, String name) {
         Store.Server s = store.newServer(name == null || name.trim().isEmpty() ? "RomM" : name.trim());
-        s.local = d.local;
-        s.remote = d.remote;
+        s.readdress(d.local, d.remote, answered(d.home), answered(d.away));
         s.fingerprint = d.fingerprint;
         store.save(s);
         return s;

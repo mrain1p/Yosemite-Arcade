@@ -93,8 +93,8 @@ final class StreamSession {
     /** States RomM offers to resume a stream from (ids), newest first by id. Null: RomM didn't answer, so not known (never "none"). */
     int[] resumableStates() {
         RommApi.Reply r = call("GET", "/api/streaming/states/" + romId, null);
-        if (!r.ok()) return null;
-        JSONObject o = r.json();
+        JSONObject o = r.ok() ? r.json() : null;
+        if (o == null) return null;
         JSONArray a = o.optJSONArray("pickable");
         if (a == null || a.length() == 0) return new int[0];
         int[] ids = new int[a.length()];

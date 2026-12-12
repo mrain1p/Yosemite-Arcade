@@ -9,6 +9,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 
 /**
@@ -40,8 +41,47 @@ final class Store {
         String remote;      // internet address, used away from home
         String fingerprint; // recognises this server at a newly found address
         long lastUsed;
+        /**
+         * Its addresses saved without having answered as this RomM (typed, "Save anyway"), in one spelling
+         * (Romm.origin). Rule 2: its sign-in goes to none of them (Auth.origins), and Library.choose uses one only
+         * once it answers with this server's own mark, which takes it off this list (Auth.answeredAt).
+         */
+        final Set<String> unsure = new TreeSet<>();
 
         String anyAddress() { return local != null ? local : remote; }
+
+        /** address is one of this server's own: saved, and not unsure. */
+        boolean sure(String address) {
+            String o = Romm.origin(address);
+            return o != null && !unsure.contains(o) && (o.equals(Romm.origin(local)) || o.equals(Romm.origin(remote)));
+        }
+
+        /**
+         * RomM answered at address (p) as this server: any RomM at an address it is sure of, and at one saved
+         * unchecked only with this server's own mark (none kept: it can't tell, so no).
+         */
+        boolean answersAs(String address, Romm.Probe p) {
+            if (p == null || !p.isRomm) return false;
+            String o = Romm.origin(address);
+            if (o == null || !unsure.contains(o)) return true;
+            return fingerprint != null && !fingerprint.isEmpty() && fingerprint.equals(p.fingerprint);
+        }
+
+        /**
+         * Puts in new home and away addresses (null: none). One that RomM did not answer at as this server now
+         * (localAnswered, remoteAnswered: the form's check, its mark already compared), and that this server did
+         * not already have as a sure one, is unsure.
+         */
+        void readdress(String local, String remote, boolean localAnswered, boolean remoteAnswered) {
+            List<String> had = new ArrayList<>();
+            for (String a : new String[]{this.local, this.remote}) if (sure(a)) had.add(Romm.origin(a));
+            this.local = local;
+            this.remote = remote;
+            unsure.clear();
+            String l = Romm.origin(local), r = Romm.origin(remote);
+            if (l != null && !localAnswered && !had.contains(l)) unsure.add(l);
+            if (r != null && !remoteAnswered && !had.contains(r)) unsure.add(r);
+        }
 
         String summary() {
             if (local != null && remote != null) return "Home + away";
@@ -80,6 +120,8 @@ final class Store {
                 s.remote = o.isNull("remote") ? null : o.optString("remote", null);
                 s.fingerprint = o.optString("fp", "");
                 s.lastUsed = o.optLong("used", 0);
+                JSONArray u = o.optJSONArray("unsure");
+                for (int j = 0; u != null && j < u.length(); j++) s.unsure.add(u.optString(j));
                 if (s.anyAddress() != null) out.add(s);
             }
         } catch (Exception e) {
@@ -112,24 +154,45 @@ final class Store {
         return s;
     }
 
+    /** One read-change-write of the saved servers at a time: a worker (nowSure) and a screen may write at once. */
+    private static final Object SERVERS = new Object();
+
     void save(Server s) {
-        List<Server> all = servers();
-        boolean found = false;
-        for (int i = 0; i < all.size(); i++) {
-            if (all.get(i).id.equals(s.id)) { all.set(i, s); found = true; }
+        synchronized (SERVERS) {
+            List<Server> all = servers();
+            boolean found = false;
+            for (int i = 0; i < all.size(); i++) {
+                if (all.get(i).id.equals(s.id)) { all.set(i, s); found = true; }
+            }
+            if (!found) all.add(s);
+            write(all);
         }
-        if (!found) all.add(s);
-        write(all);
         bump();
     }
 
     void remove(String id) {
-        List<Server> all = servers();
-        List<Server> keep = new ArrayList<>();
-        for (Server s : all) if (!s.id.equals(id)) keep.add(s);
-        write(keep);
+        synchronized (SERVERS) {
+            List<Server> all = servers();
+            List<Server> keep = new ArrayList<>();
+            for (Server s : all) if (!s.id.equals(id)) keep.add(s);
+            write(keep);
+        }
         if (id.equals(p.getString("active", null))) p.edit().remove("active").apply();
         bump();
+    }
+
+    /**
+     * RomM answered at address, an unsure one of server id, as that server (Library.choose): it is sure now. Only
+     * that address changes, as saved now (an edit meanwhile stays). True when it was unsure. Any thread.
+     */
+    boolean nowSure(String id, String address) {
+        String o = Romm.origin(address);
+        synchronized (SERVERS) {
+            Server s = server(id);
+            if (s == null || o == null || !s.unsure.remove(o)) return false;
+            save(s);
+            return true;
+        }
     }
 
     /** The saved server a newly found address belongs to, if any. */
@@ -161,6 +224,9 @@ final class Store {
                         .put("remote", s.remote == null ? JSONObject.NULL : s.remote)
                         .put("fp", s.fingerprint == null ? "" : s.fingerprint)
                         .put("used", s.lastUsed);
+                JSONArray u = new JSONArray();
+                for (String x : s.unsure) if (x.equals(Romm.origin(s.local)) || x.equals(Romm.origin(s.remote))) u.put(x); // (only its addresses now)
+                if (u.length() > 0) o.put("unsure", u);
                 a.put(o);
             }
         } catch (Exception ignored) { }

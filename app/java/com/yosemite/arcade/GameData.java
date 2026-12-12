@@ -18,6 +18,9 @@ final class GameData {
     JSONObject rom;
     boolean streamed;
     final List<JSONObject> states = new ArrayList<>(); // pickable for a stream, newest first
+    /** RomM said which states a stream can start from (or the game has none): states is known. Else it is empty and
+     *  means nothing; a refreshed page keeps the ones it knew (the start asks again, StreamActivity.prepare). */
+    boolean statesRead = true;
     int autosaveSlot = -1;          // the stream emulator's quick-save slot (RomM keeps that one), -1 unknown
     boolean savePicker;             // the stream's start screen can boot from an in-game save (N64 yes, GameCube no)
     boolean configRead;             // the stream config answered for this console (else savePicker is not known)
@@ -65,7 +68,9 @@ final class GameData {
         String slug = r.optString("platform_slug");
         d.streamed = streamedSet.contains(slug);
         if (d.streamed) {
-            d.states.addAll(streamStates(b, romId, r.optJSONArray("user_states")));
+            List<JSONObject> st = streamStates(b, romId, r.optJSONArray("user_states"));
+            if (st != null) d.states.addAll(st);
+            d.statesRead = st != null;
             JSONObject c = container(b, slug);
             if (c != null) {
                 d.configRead = true;
@@ -90,13 +95,14 @@ final class GameData {
     /**
      * Of a streamed game's save states (RomM's user_states), the ones RomM offers a stream to start from, newest
      * first: a state the in-browser player made is not among them. The one fact behind "a save state to continue"
-     * on the game's page and in the lists (LibraryFeed.resumes). Blocking; asks nothing with no state at all.
+     * on the game's page and in the lists (LibraryFeed.resumes). Blocking; asks nothing with no state at all. null
+     * when RomM didn't say (no answer, a refusal): not known, never "none".
      */
     static List<JSONObject> streamStates(String base, int romId, JSONArray all) {
         List<JSONObject> out = new ArrayList<>();
         if (all == null || all.length() == 0) return out;
         int[] ids = new StreamSession(base, romId).resumableStates();
-        if (ids == null) ids = new int[0]; // (what could be read; the start asks again, StreamActivity.prepare)
+        if (ids == null) return null;
         Set<Integer> ok = new HashSet<>();
         for (int id : ids) ok.add(id);
         for (int i = 0; i < all.length(); i++) {

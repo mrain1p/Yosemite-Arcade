@@ -92,6 +92,30 @@ final class Profiles {
         return s == null ? new ArrayList<Profile>() : list(c, s.id);
     }
 
+    /**
+     * The people saved on this device for the server in use other than the person using it now: who a sign-out or a
+     * sign-in that ran out leads to. None: the sign-in screen is next, else Who's playing. The one answer for it.
+     */
+    static List<Profile> othersHere(Context c) {
+        Store.Server s = new Store(c).active();
+        return s == null ? new ArrayList<Profile>() : others(list(c, s.id), activeId(c, s.id));
+    }
+
+    /** Of l, everyone but the person activeId (null: nobody is in use). */
+    static List<Profile> others(List<Profile> l, String activeId) {
+        List<Profile> out = new ArrayList<>();
+        for (Profile f : l) if (!f.id.equals(activeId)) out.add(f);
+        return out;
+    }
+
+    /** The web sign-in kept with the person in use on a server (their profile's copy), or null. */
+    static Map<String, Map<String, String>> keptWeb(Context c, String serverId) {
+        String id = activeId(c, serverId);
+        if (id == null) return null;
+        for (Profile f : list(c, serverId)) if (f.id.equals(id)) return cookies(f.cookies);
+        return null;
+    }
+
     /** The person using the TV now (null before the first sign-in was seen). */
     static Profile active(Context c) {
         Store.Server s = new Store(c).active();

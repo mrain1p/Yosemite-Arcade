@@ -228,7 +228,8 @@ final class LibraryFeed {
     /**
      * Resume only with a save state or an in-game save to continue, never for "played before" (every quit files an
      * archive, often only a save state's copy): the game page's word for it. Blocking (its page, then the tails of
-     * its newest save archives, both cached); null when its page can't be read.
+     * its newest save archives, both cached); null when its page or its save states can't be read (not kept: asked
+     * again).
      */
     static Boolean resumes(String base, int id) {
         final Kept k = kept;
@@ -241,8 +242,11 @@ final class LibraryFeed {
         // a streamed game starts as a stream: only a state RomM offers a stream counts, as on its page (one made in
         // the in-browser player started the stream from the title screen under "Resume"). One more ask, only for a
         // game with states, once (kept in RESUMES)
-        if (state && d.game != null && Library.streamed(base).contains(d.game.platform))
-            state = !GameData.streamStates(base, id, d.states).isEmpty();
+        if (state && d.game != null && Library.streamed(base).contains(d.game.platform)) {
+            List<JSONObject> offered = GameData.streamStates(base, id, d.states);
+            if (offered == null) return null; // (RomM didn't say: not "no state", and not kept as that)
+            state = !offered.isEmpty();
+        }
         // (one bare save alone may be the core's empty one: read like the archives)
         boolean bare = SaveArchives.anyChangedBare(d.saves), archives = SaveArchives.anyArchive(d.saves) || SaveArchives.anyBare(d.saves);
         SaveArchives.Overview read = null;

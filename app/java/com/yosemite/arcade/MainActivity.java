@@ -263,7 +263,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     protected void onPause() {
         CookieManager.getInstance().flush(); // keep the RomM sign-in even if Android closes the app
         PageSite s = site;
-        if (s != null && s.base != null) shareSignIn(s.base, s.other(s.base));
+        if (s != null && s.base != null) shareSignIn(s, s.base, s.other(s.base));
         music.pause();
         pads.releaseAll(); // never leave a button "held" in the game
         inFront = false;
@@ -374,7 +374,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 PageSite now = new PageSite(s, chosen, result);
                 site = now;
                 // signed in only on the other address (say, last time was away): bring that sign-in along
-                shareSignIn(now.other(chosen), chosen);
+                shareSignIn(now, now.other(chosen), chosen);
                 destroyWebView();
                 buildWebView();
                 life.built(store.revision());
@@ -461,8 +461,8 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
      * Copy RomM's sign-in to the server's other address so either one opens signed in
      * (RomM's session is held on the server, not tied to the address).
      */
-    private void shareSignIn(String from, String to) {
-        if (Auth.share(from, to) && store.debug()) DebugLog.add(this, DebugLog.EVENT, "Sign-in shared with " + Romm.shortForm(Romm.origin(to)));
+    private void shareSignIn(PageSite site, String from, String to) {
+        if (site != null && Auth.share(site.server, from, to) && store.debug()) DebugLog.add(this, DebugLog.EVENT, "Sign-in shared with " + Romm.shortForm(Romm.origin(to)));
     }
 
     // ---- WebView ----------------------------------------------------------------
@@ -1348,7 +1348,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             // B, stepped back into it and looked like being signed out)
             main.postDelayed(() -> { if (web != null) web.clearHistory(); }, 800);
         }
-        if (c.shareSignIn) shareSignIn(currentUrl, s.other(currentUrl)); // (also right after a sign-in)
+        if (c.shareSignIn) shareSignIn(s, currentUrl, s.other(currentUrl)); // (also right after a sign-in)
         if (c.gamePage && !webglChecked) checkWebGL();
         signIn.onLoginPage(c.passwordLogin);
     }

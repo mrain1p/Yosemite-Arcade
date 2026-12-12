@@ -31,6 +31,14 @@ final class Favorites {
         volatile HashSet<Integer> ids; // the games in the Favorites collection; null: not read yet
         volatile int collection = -1;
         volatile String forServer;
+        /** Per game, what the player asked for last while its write to RomM is under way: what its heart shows. */
+        final java.util.concurrent.ConcurrentHashMap<Integer, Ask> asked = new java.util.concurrent.ConcurrentHashMap<>();
+    }
+
+    /** One press: in favorites or not. Each its own object, so a write ends only its own (a newer one stays). */
+    private static final class Ask {
+        final boolean want;
+        Ask(boolean want) { this.want = want; }
     }
 
     private static volatile Kept kept = new Kept();
@@ -41,11 +49,22 @@ final class Favorites {
     /** What is kept now, taken just before the collections are asked for and handed back to learn() with the answer. */
     static Object now() { return kept; }
 
-    static boolean is(Library.Game g) { return is(kept, g); }
+    /** Whether the game shows as a favorite: what the player last asked for while it is being saved, else RomM's. */
+    static boolean is(Library.Game g) {
+        final Kept k = kept;
+        Ask a = g == null ? null : k.asked.get(g.id);
+        return a != null ? a.want : holds(k, g);
+    }
 
-    private static boolean is(Kept k, Library.Game g) {
+    /** Whether RomM's Favorites collection holds the game, as last known. */
+    private static boolean holds(Kept k, Library.Game g) {
         HashSet<Integer> have = k.ids;
         return g != null && (have != null ? have.contains(g.id) : g.favorite);
+    }
+
+    /** The request that makes RomM's Favorites hold the game (want) or not, from what it holds: null when it already does. */
+    static String change(boolean holds, boolean want) {
+        return holds == want ? null : want ? "POST" : "DELETE";
     }
 
     /**
@@ -109,9 +128,10 @@ final class Favorites {
     }
 
     /**
-     * Adds the game to the favorites, or takes it out. box: the cover's frame, for the heart (may be null).
-     * The heart changes at once and goes back if RomM does not save it. The first heart of an account makes its
-     * Favorites collection. Presses go to RomM one at a time in order, so two quick ones are add, then remove.
+     * Adds the game to the favorites, or takes it out: the opposite of what its heart shows at the press. box: the
+     * cover's frame, for the heart (may be null). The heart changes at once and goes back if RomM does not save it.
+     * The first heart of an account makes its Favorites collection. Presses go to RomM one at a time in order, so
+     * two quick ones are add, then remove.
      */
     static void toggle(final Activity a, final Store store, final Library.Game g, final View box) {
         toggle(a, store, g, box, null);
@@ -119,34 +139,45 @@ final class Favorites {
 
     /** then (may be null): on the main thread once RomM saved it (the quick menu refreshes a list with it). */
     static void toggle(final Activity a, final Store store, final Library.Game g, final View box, final Runnable then) {
+        if (g != null) set(a, store, g, !is(g), box, then);
+    }
+
+    /**
+     * Puts the game in the favorites (want) or takes it out, decided now: what is sent is worked out from what RomM
+     * holds when its turn comes, and nothing is sent when it holds that already. Never a flip, so an undo puts back
+     * what it offered even after a newer press.
+     */
+    private static void set(final Activity a, final Store store, final Library.Game g, final boolean want, final View box, final Runnable then) {
         if (g == null || !Ui.alive(a)) return;
         final Store.Server s = store.active();
-        final boolean was = is(g);
-        mark(box, !was);
+        final Kept k = kept; // (what RomM answers goes here: after a switch, into the last one's)
+        final Ask ask = new Ask(want);
+        k.asked.put(g.id, ask);
+        mark(box, want);
         Library.WRITES.execute(() -> {
-            final Kept k = kept; // (what RomM answers goes here: after a switch, into the last one's)
             final int col = ensure(k, s);
-            final boolean wasNow = col > 0 ? is(k, g) : was; // what RomM really holds
-            final RommApi.Reply r = col <= 0 ? null
-                    : Library.send(s, wasNow ? "DELETE" : "POST", "/api/collections/" + col + "/roms", "{\"rom_ids\":[" + g.id + "]}");
-            final boolean ok = r != null && r.ok();
-            final boolean noServer = col == 0 || (col > 0 && (r == null || r.code == 0));
-            if (ok) {
+            final String how = col > 0 ? change(holds(k, g), want) : null; // (from what RomM really holds)
+            final RommApi.Reply r = how == null ? null
+                    : Library.send(s, how, "/api/collections/" + col + "/roms", "{\"rom_ids\":[" + g.id + "]}");
+            final boolean ok = col > 0 && (how == null || r != null && r.ok());
+            final boolean noServer = col == 0 || (how != null && (r == null || r.code == 0));
+            if (ok && how != null) {
                 HashSet<Integer> have = k.ids; // null: not read yet, read next time
                 if (have != null) {
                     HashSet<Integer> next = new HashSet<>(have);
-                    if (wasNow) next.remove(g.id); else next.add(g.id);
+                    if (want) next.add(g.id); else next.remove(g.id);
                     k.ids = next;
                 }
-                g.favorite = !wasNow;
                 QuickActions.stale(); // its copy of the collections is old now
             }
+            if (ok) g.favorite = want;
+            k.asked.remove(g.id, ask); // (a newer press keeps its own)
             a.runOnUiThread(() -> {
                 if (!Ui.alive(a)) return;
                 mark(box, is(g));
                 if (ok) {
-                    if (g.favorite) Toasts.show(a, "Added to favorites", Toasts.OK);
-                    else Toasts.undoable(a, "Removed from favorites", () -> toggle(a, store, g, box, then)); // a slip of the thumb: back in with one hold
+                    if (want) Toasts.show(a, "Added to favorites", Toasts.OK);
+                    else Toasts.undoable(a, "Removed from favorites", () -> set(a, store, g, true, box, then)); // a slip of the thumb: back in with one hold
                     if (then != null) then.run();
                 } else Toasts.show(a, noServer ? "Can't reach your server" : "RomM didn't save that. Try again.", Toasts.WARN);
             });
