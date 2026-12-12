@@ -25,6 +25,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
     private TextView updStatusView, cacheSub;
     private View cacheBar;
     private TextView installButton;
+    private boolean notesOpen; // the update's notes in full (else one line per change)
 
     SettingsAbout(SettingsActivity a) { super(a); }
 
@@ -97,32 +98,44 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
             l2.topMargin = px(6);
             left.addView(updStatusView, l2);
             if (!notes[1].isEmpty()) {
-                // every item in full, one bullet each (it was one block cut after eight lines)
+                // short at first: one line per change (its bold heading); "Read the full notes" opens every item in full
                 LinearLayout list = kit.vcol();
+                int items = 0;
                 for (String item : noteItems(notes[1])) {
                     if (item.startsWith("Version ")) { // a skipped version's own notes follow
                         TextView v = ui.text(item, 17, Look.TEXT, 700);
                         LinearLayout.LayoutParams vl = LibraryUi.wrap();
-                        vl.topMargin = px(list.getChildCount() == 0 ? 0 : 18);
+                        vl.topMargin = px(list.getChildCount() == 0 ? 0 : 14);
                         list.addView(v, vl);
                         continue;
                     }
+                    items++;
                     LinearLayout row = kit.hrow();
                     row.setGravity(Gravity.TOP);
                     TextView dot = ui.text("•", 17, Look.GREEN, 700);
-                    Look.lineHeight(dot, 1.45f);
-                    row.addView(dot, new LinearLayout.LayoutParams(px(22), ViewGroup.LayoutParams.WRAP_CONTENT));
-                    TextView it = ui.text("", 17, Look.MUTED, 400);
-                    it.setText(boldLead(item));
-                    Look.lineHeight(it, 1.45f);
+                    Look.lineHeight(dot, 1.4f);
+                    row.addView(dot, new LinearLayout.LayoutParams(px(20), ViewGroup.LayoutParams.WRAP_CONTENT));
+                    TextView it = ui.text("", 17, notesOpen ? Look.MUTED : Look.TEXT, notesOpen ? 400 : 500);
+                    if (notesOpen) it.setText(boldLead(item));
+                    else { it.setText(heading(item)); it.setSingleLine(true); it.setEllipsize(TextUtils.TruncateAt.END); }
+                    Look.lineHeight(it, 1.4f);
                     row.addView(it, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
                     LinearLayout.LayoutParams rl = LibraryUi.wrap();
-                    rl.topMargin = px(list.getChildCount() == 0 ? 0 : 10);
+                    rl.topMargin = px(list.getChildCount() == 0 ? 0 : notesOpen ? 10 : 4);
                     list.addView(row, rl);
                 }
                 LinearLayout.LayoutParams l3 = LibraryUi.wrap();
-                l3.topMargin = px(16);
+                l3.topMargin = px(14);
                 left.addView(list, l3);
+                if (items > 0) {
+                    TextView more = key("notes", ui.button(LibraryUi.SECONDARY, notesOpen ? "Show less" : "Read the full notes", null, LibraryUi.S_56, () -> {
+                        notesOpen = !notesOpen;
+                        a.renderBody("notes", false);
+                    }));
+                    LinearLayout.LayoutParams ml = LibraryUi.wrap();
+                    ml.topMargin = px(14);
+                    left.addView(more, ml);
+                }
             }
             if (upd == null) {
                 // known from the daily check: this screen asks GitHub for the notes and the download by itself
@@ -367,6 +380,12 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
         if (rest == null) return out;
         for (String l : rest.split("\n")) if (!l.trim().isEmpty()) out.add(l.trim());
         return out;
+    }
+
+    /** One line for a change: its bold heading, or (none) the item itself (cut to the line). */
+    static String heading(String item) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\*\\*(.+?)\\*\\*").matcher(item);
+        return m.find() ? m.group(1) : item.replace("**", "");
     }
 
     /** "**Lead.** the rest" as the lead in bold white, the rest as it is. */

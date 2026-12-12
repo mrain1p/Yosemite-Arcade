@@ -15,7 +15,7 @@ import java.util.Map;
 
 /**
  * Search's Filters (board "Search", dialog "Filters"): Playable here (on by default), Players, Your games, Genre,
- * Region, Clear all. Every one is a RomM filter on /api/roms. OK on a line changes it in place (the dialog stays
+ * Region, and a Clear all button. Every one is a RomM filter on /api/roms. OK on a line changes it in place (the dialog stays
  * up); Genre and Region open a list of the values RomM knows. Also the console list RomM's ids come from.
  */
 final class SearchFilters {
@@ -242,34 +242,39 @@ final class SearchFilters {
 
     // ---- the dialog -------------------------------------------------------------------------------------------
 
-    /** Each line as "Name: value": a value you set stands out (bold lavender), one left as it is stays quiet. */
-    private CharSequence[] rows(Activity a) {
+    private static final String[] NAMES = {"Playable here", "Players", "Your games", "Genre", "Region"};
+    private static final Icons.Icon[] ICONS = {Icons.I.PLAYCIRCLE, Icons.I.PEOPLE, Icons.I.HEART, Icons.I.BOOK, Icons.I.WEB};
+
+    /** Each filter's value, at its row's right end: one you set in bold lavender, one left as Search starts quiet. */
+    private CharSequence[] values() {
         return new CharSequence[]{
-                row("Playable here", playable ? "On (streamed or on " + Device.here(a) + ")" : "Off (show every match)", !playable),
-                row("Players", PLAYERS[players], players > 0),
-                row("Your games", YOURS[yours], yours > 0),
-                row("Genre", genre == null ? "Any" : genre, genre != null),
-                row("Region", region == null ? "Any" : region, region != null),
-                count() > 0 ? "Clear all (" + count() + ")" : "Clear all"};
+                value(playable ? "On" : "Off", !playable),
+                value(PLAYERS[players], players > 0),
+                value(YOURS[yours], yours > 0),
+                value(genre == null ? "Any" : genre, genre != null),
+                value(region == null ? "Any" : region, region != null)};
     }
 
-    private static CharSequence row(String name, String value, boolean set) {
-        android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder(name + ": ");
-        int at = b.length();
-        b.append(value);
-        b.setSpan(new android.text.style.ForegroundColorSpan(set ? Look.LAVENDER : Look.MUTED), at, b.length(), 0);
-        if (set) b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), at, b.length(), 0);
+    private static CharSequence value(String v, boolean set) {
+        android.text.SpannableString b = new android.text.SpannableString(v);
+        if (set) {
+            b.setSpan(new android.text.style.ForegroundColorSpan(Look.LAVENDER), 0, v.length(), 0);
+            b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, v.length(), 0);
+        }
         return b;
     }
 
     /** The Filters dialog, with focus on row `focus`. */
     void show(final Activity a, final int focus, final boolean animate, final Changed changed) {
+        // three parts: what this is (title, one line), the filters (icon, name, value at the right), and the buttons:
+        // Clear all (red, only once something is set) apart from the rows it clears, and Done
+        final int n = count();
         Dlg.Builder b = new Dlg.Builder(a, "Filters")
-                .setMessage(Device.say(a, "OK changes a line. Everything here comes from RomM.",
-                        "Tap a line to change it. Everything here comes from RomM."))
-                .setFooter("Change", "Done")
-                .setDangerItem(5) // Clear all: red, apart from the lines it clears
-                .setItems(rows(a), (d, i) -> {
+                .setMessage(Device.say(a, "OK changes a line. Playable here: it streams or runs on " + Device.here(a) + ".",
+                        "Tap a line to change it. Playable here: it streams or runs on " + Device.here(a) + "."))
+                .setPositiveButton("Done", null)
+                .setItemNotes(values())
+                .setItems(NAMES, ICONS, (d, i) -> {
                     switch (i) {
                         case 0: playable = !playable; break;
                         case 1: players = (players + 1) % PLAYERS.length; break;
@@ -277,13 +282,18 @@ final class SearchFilters {
                         case 3: case 4:
                             pick(a, i, changed);
                             return;
-                        default: clear(); break;
                     }
                     changed.changed();
                     // the dialog stays: the new one is up before this one closes (no animation, no blink)
                     if (d instanceof Dlg && ((Dlg) d).getWindow() != null) ((Dlg) d).getWindow().setWindowAnimations(0);
                     show(a, i, false, changed);
                 });
+        if (n > 0) b.setNeutralButton("Clear all (" + n + ")", (d, w) -> {
+            clear();
+            changed.changed();
+            if (d instanceof Dlg && ((Dlg) d).getWindow() != null) ((Dlg) d).getWindow().setWindowAnimations(0);
+            show(a, 0, false, changed);
+        }).setDanger(DialogInterface.BUTTON_NEUTRAL);
         Dlg d = b.create();
         if (!animate && d.getWindow() != null) d.getWindow().setWindowAnimations(0);
         d.show();

@@ -480,16 +480,20 @@
   window.PadTouch.SIZE = [0.88, 1, 1.12];
   window.PadTouch.SIZE_NAMES = ['Smaller', 'Normal', 'Bigger'];
 
+  // ---- Brightness: how bright the controller is drawn, every page (Michael, 2026-12-12: "sometimes they are too
+  // bright relative to your game"). Bright as drawn; Dim and Dimmer darken the drawing only, never what a touch does.
+  window.PadTouch.DIM = [1, 0.7, 0.5];
+
   // ---- the controller's settings, the same words and the same strip on every page (Michael, 2026-12-09: the phone
   // page and the app showed different menus with different words, and the menu hid the controller it changed). A
   // strip under the bar: each setting a pill with its name and value, a tap goes to the next value and the page lays
   // the face out again at once, so the change shows on the controller under it. Each page lists what applies there.
   window.PadTouch.WORDS = {
-    look: 'Controller', size: 'Size', spread: 'Spread', lift: 'Height', see: 'Over the game', buzz: 'Vibration'
+    look: 'Controller', size: 'Size', spread: 'Spread', lift: 'Height', see: 'Over the game', dim: 'Brightness', buzz: 'Vibration'
   };
   window.PadTouch.VALUES = {
     size: ['Smaller', 'Normal', 'Bigger'], spread: ['Wide', 'Auto', 'Close', 'Medium'], lift: ['Low', 'Middle', 'High'],
-    see: ['Faint', 'Normal', 'Solid'], buzz: ['Off', 'Light', 'Strong']
+    see: ['Faint', 'Normal', 'Solid'], dim: ['Bright', 'Dim', 'Dimmer'], buzz: ['Off', 'Light', 'Strong']
   };
   /** The order a tap goes through a setting's values (by number); one not listed goes 0, 1, 2. Spread: Auto, then
    *  Wide, Medium, Close, outward to inward (Medium is number 3: the numbers kept before keep their meaning). */

@@ -525,6 +525,9 @@ final class Store {
     void setPadBuzz(int i) { p.edit().putInt("padBuzz", i).apply(); }
     int padSee() { return Math.max(0, Math.min(2, p.getInt("padSee", 1))); }
     void setPadSee(int i) { p.edit().putInt("padSee", i).apply(); }
+    /** How bright the on-screen controller is drawn on this device (TouchFace.DIM_NAMES: 0 bright, 1 dim, 2 dimmer). */
+    int padDim() { return Math.max(0, Math.min(2, p.getInt("padDim", 0))); }
+    void setPadDim(int i) { p.edit().putInt("padDim", i).apply(); }
     /** How far in from the edges a touch controller's buttons sit (TouchFace.SPREAD_NAMES; pad_touch.js PadTouch.place). */
     int padSpread() { return Math.max(0, Math.min(TouchFace.SPREAD_NAMES.length - 1, p.getInt("padSpread", 1))); }
     void setPadSpread(int i) { p.edit().putInt("padSpread", i).apply(); }

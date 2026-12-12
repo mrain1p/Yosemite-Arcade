@@ -35,6 +35,8 @@ final class TouchFace {
     static final int[] LIFT_DP = {0, 24, 48};
     static final String[] LIFT_NAMES = {"Low", "Middle", "High"}, BUZZ_NAMES = {"Off", "Light", "Strong"}, SEE_NAMES = {"Faint", "Normal", "Solid"};
     static final float[] SEE = {.3f, .5f, .8f};
+    /** Brightness (Store.padDim): how bright the face is drawn, both ways up (pad_touch.js PadTouch.DIM, VALUES.dim). */
+    static final String[] DIM_NAMES = {"Bright", "Dim", "Dimmer"};
     /**
      * Spread (Store.padSpread): each hand's buttons as drawn, a thumb's reach in from the edge, closer, or halfway
      * between as drawn and closer (pad_touch.js; Medium is number 3, so a choice kept before means what it meant).
@@ -61,7 +63,7 @@ final class TouchFace {
 
     /**
      * A setting changed in the controller's settings strip (pad_touch.js PadTouch.band, the same words as the phone
-     * page's): kept on this device. key: size, lift, see, buzz (0..2), spread (0..3), look (1: the default pad). False
+     * page's): kept on this device. key: size, lift, see, dim, buzz (0..2), spread (0..3), look (1: the default pad). False
      * for a key this app doesn't know.
      */
     static boolean setPref(Store s, String key, int v) {
@@ -71,6 +73,7 @@ final class TouchFace {
             case "spread": s.setPadSpread(Math.max(0, Math.min(SPREAD_NAMES.length - 1, v))); return true;
             case "lift": s.setPadLift(i); return true;
             case "see": s.setPadSee(i); return true;
+            case "dim": s.setPadDim(i); return true;
             case "buzz": s.setPadBuzz(i); return true;
             case "look": s.setPadPlain(v == 1); return true;
             default: return false;
@@ -86,7 +89,7 @@ final class TouchFace {
         if (!"Default".equals(consoleFam)) {
             try { name = new JSONObject(asset(c, "pad_" + consoleFam + ".json")).optString("name", consoleFam); } catch (Exception e) { name = consoleFam; }
         }
-        return o.put("size", s.padSize()).put("spread", s.padSpread()).put("pLift", s.padLift()).put("pSee", s.padSee())
+        return o.put("size", s.padSize()).put("spread", s.padSpread()).put("pLift", s.padLift()).put("pSee", s.padSee()).put("pDim", s.padDim())
                 .put("buzz", s.padBuzz()).put("look", s.padPlain() ? 1 : 0).put("console", name);
     }
 
