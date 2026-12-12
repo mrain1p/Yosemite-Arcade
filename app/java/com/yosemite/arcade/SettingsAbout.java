@@ -97,13 +97,32 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
             l2.topMargin = px(6);
             left.addView(updStatusView, l2);
             if (!notes[1].isEmpty()) {
-                TextView more = ui.text(notes[1], 17, Look.MUTED, 400);
-                Look.lineHeight(more, 1.45f);
-                more.setMaxLines(8);
-                more.setEllipsize(TextUtils.TruncateAt.END);
+                // every item in full, one bullet each (it was one block cut after eight lines)
+                LinearLayout list = kit.vcol();
+                for (String item : noteItems(notes[1])) {
+                    if (item.startsWith("Version ")) { // a skipped version's own notes follow
+                        TextView v = ui.text(item, 17, Look.TEXT, 700);
+                        LinearLayout.LayoutParams vl = LibraryUi.wrap();
+                        vl.topMargin = px(list.getChildCount() == 0 ? 0 : 18);
+                        list.addView(v, vl);
+                        continue;
+                    }
+                    LinearLayout row = kit.hrow();
+                    row.setGravity(Gravity.TOP);
+                    TextView dot = ui.text("•", 17, Look.GREEN, 700);
+                    Look.lineHeight(dot, 1.45f);
+                    row.addView(dot, new LinearLayout.LayoutParams(px(22), ViewGroup.LayoutParams.WRAP_CONTENT));
+                    TextView it = ui.text("", 17, Look.MUTED, 400);
+                    it.setText(boldLead(item));
+                    Look.lineHeight(it, 1.45f);
+                    row.addView(it, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                    LinearLayout.LayoutParams rl = LibraryUi.wrap();
+                    rl.topMargin = px(list.getChildCount() == 0 ? 0 : 10);
+                    list.addView(row, rl);
+                }
                 LinearLayout.LayoutParams l3 = LibraryUi.wrap();
-                l3.topMargin = px(12);
-                left.addView(more, l3);
+                l3.topMargin = px(16);
+                left.addView(list, l3);
             }
             if (upd == null) {
                 // known from the daily check: this screen asks GitHub for the notes and the download by itself
@@ -332,13 +351,34 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
         String first = "";
         StringBuilder rest = new StringBuilder();
         for (String l : lines) {
-            String t = l.trim().replaceFirst("^[#*\\-•\\s]+", "");
+            String t = l.trim().replaceFirst("^#+\\s*", "").replaceFirst("^[-•]\\s*", "").replaceFirst("^\\*\\s+", "");
+            if (first.isEmpty()) t = t.replace("**", ""); // the title has no bold mark of its own
             if (t.isEmpty()) continue;
             if (first.isEmpty()) { first = t; continue; }
             if (rest.length() > 0) rest.append('\n');
             rest.append(t);
         }
         return new String[]{first, rest.toString()};
+    }
+
+    /** The notes under the title as items: one per line ("Version …" lines head a skipped version's own). */
+    static java.util.List<String> noteItems(String rest) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (rest == null) return out;
+        for (String l : rest.split("\n")) if (!l.trim().isEmpty()) out.add(l.trim());
+        return out;
+    }
+
+    /** "**Lead.** the rest" as the lead in bold white, the rest as it is. */
+    static CharSequence boldLead(String item) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\*\\*(.+?)\\*\\*\\s*(.*)$").matcher(item);
+        if (!m.matches()) return item.replace("**", "");
+        String lead = m.group(1), rest = m.group(2);
+        android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder(lead);
+        b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, lead.length(), 0);
+        b.setSpan(new android.text.style.ForegroundColorSpan(Look.TEXT), 0, lead.length(), 0);
+        if (!rest.isEmpty()) b.append(' ').append(rest);
+        return b;
     }
 
     private static String webViewVersion() {

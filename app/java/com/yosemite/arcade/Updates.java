@@ -126,7 +126,12 @@ final class Updates {
         for (String line : body.replace("\r", "").split("\n")) {
             String t = line.trim();
             if (t.toLowerCase().contains("sha-256")) continue;
-            t = t.replaceFirst("^#+\\s*", "").replaceFirst("^[-*]\\s+", "• ").replace("**", "").replace("`", "");
+            t = t.replaceFirst("^#+\\s*", "").replaceFirst("^[-*]\\s+", "• ").replace("`", "");
+            // a bold lead-in at the start stays marked (the card shows it in bold); every other ** goes
+            java.util.regex.Matcher lead = java.util.regex.Pattern.compile("^(• )?\\*\\*(.+?)\\*\\*\\s*(.*)$").matcher(t);
+            t = lead.matches() ? (lead.group(1) == null ? "" : lead.group(1)) + "**" + lead.group(2) + "** " + lead.group(3).replace("**", "")
+                    : t.replace("**", "");
+            t = t.trim();
             if (t.isEmpty() && blank) continue;
             blank = t.isEmpty();
             sb.append(t).append('\n');
