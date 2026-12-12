@@ -3,7 +3,6 @@ package com.yosemite.arcade;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -241,13 +240,12 @@ public class SettingsActivity extends TvActivity {
             tl.leftMargin = kit.px(18);
             item.addView(words, tl);
             if (i == ABOUT && Updates.own(this) && Updates.newer(store.updateFound())) {
-                // a newer version waits: a green dot on the section's icon, as on the top bar's Settings button
-                int d = kit.px(10), ring = kit.px(2), box = kit.px(26), at = box - d - 2 * ring; // (inside the icon: nothing draws past it)
-                LayerDrawable dot = new LayerDrawable(new Drawable[]{Look.oval(Look.narrow(this) ? Look.CARD : Look.PAGE), Look.oval(Look.GREEN)});
-                dot.setLayerInset(1, ring, ring, ring, ring);
-                LayerDrawable fg = new LayerDrawable(new Drawable[]{dot});
-                fg.setLayerInset(0, at, 0, 0, at);
-                ic.setForeground(fg);
+                // a newer version waits: a green dot before the chevron, as on the top bar's Settings button
+                View dot = new View(this);
+                dot.setBackground(Look.oval(Look.GREEN));
+                LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(kit.px(14), kit.px(14));
+                dl.leftMargin = kit.px(12);
+                item.addView(dot, dl);
             }
             ImageView chev = ui.iconView(Icons.I.CHEV, Look.MUTED, 24);
             LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(kit.px(24), kit.px(24));

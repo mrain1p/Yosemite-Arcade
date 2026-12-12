@@ -132,8 +132,10 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
                         notesOpen = !notesOpen;
                         a.renderBody("notes", false);
                     }));
-                    LinearLayout.LayoutParams ml = LibraryUi.wrap();
-                    ml.topMargin = px(14);
+                    // (its own height, set by ui.button; the pill's ring inset kept in line with the words above)
+                    LinearLayout.LayoutParams ml = (LinearLayout.LayoutParams) more.getLayoutParams();
+                    ml.leftMargin = -kit.in;
+                    ml.topMargin = px(14) - kit.in;
                     left.addView(more, ml);
                 }
             }
