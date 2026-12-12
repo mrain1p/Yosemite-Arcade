@@ -106,8 +106,8 @@ party and in-game pictures are drawn from the app's own screens and controllers.
 - **Notifications on a phone.** Messages, invites and "Can I join?" arrive as notifications with Reply,
   Join and Allow right on them.
 - **An on-screen controller that fits your hands.** One settings strip, the same in the app and on the phone
-  page: the console's own look or a plain pad, size, spread, height, how see-through it is over the game, and
-  how strong the vibration is.
+  page: the console's own look or a plain pad, size, spread, height, how see-through it is over the game, how bright,
+  and how strong the vibration is.
 - **Phones count as players.** A phone takes a real seat (P1 to P4), and everyone in the party sees it.
 
 ### Parties and playing together

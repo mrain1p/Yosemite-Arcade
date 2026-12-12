@@ -3,9 +3,25 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
-## Next
+## 0.27.85 (2026-12-12)
 
-**Small tidy-ups.** The code for using a phone as a controller in Settings › Players & controllers is now the same card as everywhere else, with the two steps beside the code. On Play together, the Visibility text no longer gets cut off, and your letter circle has your own colour, as on the top bar. In a party with no game picked yet, the host's how-to under Up next is shown in full instead of stopping mid-word. Editing a server no longer gives a different number of consoles from Server & sign-in.
+**Updates are easier to spot and to read.** When a new version is ready, Settings shows a green dot on Updates & about, and the line under it says which version is waiting. The notes there are short to start with, one line per change, with Read the full notes to open them all.
+
+**Search filters, laid out clearly.** Each filter has its own icon and its setting at the right, what you changed stands out, and Clear all sits apart at the bottom with Done. A new search starts with no filters left over from the last one.
+
+**Read about the game while it loads.** The loading screen shows the game's description under its title while it starts.
+
+**Dim the controller.** On a phone, the on-screen controller has a Brightness setting (Bright, Dim, Dimmer), for when it is brighter than your game. It is in the controller's settings strip and in the game menu's Controller tab.
+
+**Messages on a phone, redone.** The inbox shows who is on now and your conversations with their last line, time and unread count. A conversation shows bubbles with times, a mark for each new day, and Invite to a party at the top.
+
+**Mic and Camera in a party, easy to find.** Upright on a phone, a party has round Mic and Camera buttons in the bottom bar, green when on.
+
+**Console pictures on covers.** The console mark on a cover is RomM's own picture of the console instead of letters. Home's console cards use the short name (NES, Switch) where the full one would be cut, and Random pick's Another one is a round dice button on a phone.
+
+**Others can join, right at the top.** In the game menu's Party tab, the switch that lets others join sits right under the line that says your game is closed.
+
+**Smaller things.** A ticked box shows a dark check on green. A party that only invited people may join is called "invite only" everywhere. A game's page says where Back goes ("Back · Search"). On Play together your name and status are no longer cut at the bottom. The code for using a phone as a controller in Settings › Players & controllers is now the same card as everywhere else. On Play together the Visibility text no longer gets cut off, and your letter circle has your own colour. In a party with no game picked yet, the host's how-to under Up next is shown in full. Editing a server no longer gives a different number of consoles from Server & sign-in.
 
 ## 0.27.84 (2026-12-12)
 
