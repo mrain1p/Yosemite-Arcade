@@ -760,7 +760,7 @@ final class StreamScreens {
             LinearLayout.LayoutParams al = (LinearLayout.LayoutParams) about.getLayoutParams();
             al.width = up ? LayoutParams.MATCH_PARENT : px(820);
             about.setLayoutParams(al);
-            about.setMaxLines(up ? 6 : 4);
+            about.setMaxLines(up ? 10 : 4);
             LinearLayout.LayoutParams pl = (LinearLayout.LayoutParams) problemCard.getLayoutParams();
             pl.width = up ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT;
             problemCard.setLayoutParams(pl);
