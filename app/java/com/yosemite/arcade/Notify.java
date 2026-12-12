@@ -376,11 +376,15 @@ final class Notify {
         cancel(c, "pgame:" + pid, ID_PGAME);
     }
 
-    /** An invite to a party that ended before we came in (a phone: its notification goes). */
-    static void inviteOver(Context c, String pid) {
-        if (c == null || Device.tv(c) || pid == null) return;
-        cancel(c, "pinv:" + pid, ID_INVITE);
+    /** An invite to a party that ended before we came in, on by's word (a phone: its notification goes). Its tag
+     *  names the party's host, so only the host's word ends it (rule 11), as for the inbox (TogetherData.endsWith). */
+    static void inviteOver(Context c, String pid, String by) {
+        if (c == null || Device.tv(c) || pid == null || by == null || by.isEmpty()) return;
+        cancel(c, partyTag(by, pid), ID_INVITE);
     }
+
+    /** A party invite's notification: one per party, under its host's name ("pinv:sam:<pid>"). */
+    static String partyTag(String host, String pid) { return "pinv:" + low(host) + ":" + pid; }
 
     /** The party ended by itself (the host ended it, its connection was lost, or it took us out) while no screen of ours
      *  is up: one quiet line says so. False: not posted (a TV, or a screen is up), the caller's toast says it. */
@@ -448,13 +452,16 @@ final class Notify {
 
     // ---- building ------------------------------------------------------------------------------------------
 
-    /** "msg:sam", "inv:sam:123", "pinv:<pid>", "ans:sam"; null for kinds that never make a notification. */
+    /** "msg:sam", "inv:sam:123", "pinv:sam:<pid>", "ans:sam"; null for kinds that never make a notification. */
     static String tag(String type, String from, JSONObject m) {
         if (type == null) return null;
         switch (type) {
             case "msg": return "msg:" + low(from);
             case "invite": return "inv:" + low(from) + ":" + (m == null ? 0 : m.optInt("rom_id")); // (its host is its sender)
-            case "party-invite": return "pinv:" + (m == null ? "" : m.optString("pid"));
+            case "party-invite": { // (its host: the one the invite names, else its sender, as the inbox reads it)
+                String host = m == null ? "" : m.optString("host");
+                return partyTag(host.isEmpty() ? from : host, m == null ? "" : m.optString("pid"));
+            }
             case "answer": return "ans:" + low(from);
             default: return null;
         }

@@ -75,8 +75,12 @@ final class PlayingWatch {
 
     private static volatile Kept kept = new Kept();
 
-    /** Another server or another person (Who): what was told and asked was theirs. On the main thread. */
-    static void forget() { kept = new Kept(); arrivals.forget(); cameOn.clear(); toldParties.clear(); }
+    /**
+     * Another server or another person (Who): what was told and asked was theirs. On the main thread. Who came online
+     * is the room's: it goes when the room is left (room(false)), which a real switch does, and stays when the same
+     * person signs in again and the room is never left. The parties told are kept by person (firstTold).
+     */
+    static void forget() { kept = new Kept(); }
     private static Activity front;
     private static Listener listener; // the front screen's: one owner by design, set and cleared with front
 
@@ -607,7 +611,18 @@ final class PlayingWatch {
         return a == null || !Ui.alive(a) || a instanceof StreamActivity || a instanceof MainActivity;
     }
 
-    private static final java.util.Set<String> toldParties = new java.util.HashSet<>(); // party ids a card was shown for
+    private static final java.util.Set<String> toldParties = new java.util.LinkedHashSet<>(); // "me|pid" a card was shown for
+
+    /**
+     * Plain logic: the first time this party is told to me (main thread). Kept by person, never forgotten with the rest
+     * (a party's id is its own, from any server): signing in again as the same person, or leaving the hangout and
+     * coming back, never tells it twice; another person here is told it once too.
+     */
+    static boolean firstTold(String me, String pid) {
+        boolean fresh = toldParties.add(me.toLowerCase(java.util.Locale.ROOT) + "|" + pid);
+        while (toldParties.size() > 200) { java.util.Iterator<String> it = toldParties.iterator(); it.next(); it.remove(); }
+        return fresh;
+    }
 
     /**
      * Someone on the server opened a party (Party, the first time it is heard of): a card with Join. Not over a
@@ -617,7 +632,7 @@ final class PlayingWatch {
         final Activity a = front;
         final String pid = p.optString("pid"), host = p.optString("host");
         if (pid.isEmpty() || host.isEmpty() || host.equalsIgnoreCase(Hangout.me()) || Hangout.hidden(host)) return;
-        if (Party.in() || busy(a) || !toldParties.add(pid)) return;
+        if (Party.in() || busy(a) || !firstTold(Hangout.me(), pid)) return;
         int n = p.optInt("count", 1);
         String sub = !p.optString("playing").isEmpty() ? "Playing " + p.optString("playing")
                 : n > 1 ? (n - 1) + (n == 2 ? " other is in it" : " others are in it") : "Talk, pick a game, play together";

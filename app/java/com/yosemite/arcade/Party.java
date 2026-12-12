@@ -697,7 +697,7 @@ final class Party {
             }
             if ("party-end".equals(type) && app != null) { // invited, not in it: that invite has nothing to join any more
                 TogetherData.partyOver(app, pid, from);
-                Notify.inviteOver(app, pid);
+                Notify.inviteOver(app, pid, from);
             }
             if ("party-state".equals(type) && listsMe(m)) { // a party we aren't in (any more: Yosemite Arcade restarted) still lists us
                 // ("stray": not a goodbye. Another device signed in as the same person may be the one in the party.)

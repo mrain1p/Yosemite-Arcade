@@ -451,6 +451,28 @@ final class Hangout {
         }
     }
 
+    /** A game or a party ended (game-over, party-end): an invite to it that waits for a screen goes, or it would come
+     *  back as a card to join something over (main thread). */
+    private static void dropEnded(String type, String by, JSONObject end) {
+        for (Iterator<Object[]> it = waiting.iterator(); it.hasNext(); ) {
+            Object[] w = it.next();
+            if (ends(type, by, end, (String) w[0], (String) w[1], (JSONObject) w[2])) it.remove();
+        }
+    }
+
+    /**
+     * Plain logic: does that end (its kind, who said it, its message) end this waiting message? Only on its host's
+     * word (rule 11): a game invite's host is its sender (Kinds), a party invite's the party's host (TogetherData.endsWith).
+     */
+    static boolean ends(String endType, String by, JSONObject end, String type, String from, JSONObject m) {
+        if (by == null || by.isEmpty()) return false;
+        if ("game-over".equals(endType))
+            return "invite".equals(type) && by.equalsIgnoreCase(from) && end.optInt("rom_id") == m.optInt("rom_id");
+        String pid = end.optString("pid");
+        return "party-end".equals(endType) && "party-invite".equals(type) && !pid.isEmpty()
+                && TogetherData.endsWith(Notify.entry(type, from, m), pid, by);
+    }
+
     /** What waits now, oldest first: {type, from, message, at} (main thread; a copy). */
     static List<Object[]> waitingNow() { return new ArrayList<>(waiting); }
 
@@ -1024,6 +1046,7 @@ final class Hangout {
             ChatStore.heard(app, from, m.optString("text"), wid.isEmpty() ? "h:" + m.optString("id") : wid, m.optLong("wrote", System.currentTimeMillis()));
         }
         if ("game-over".equals(type)) Notify.gameOver(app, from, m.optInt("rom_id")); // (a phone: the invite to it goes)
+        if ("game-over".equals(type) || "party-end".equals(type)) dropEnded(type, from, m);
         for (Listener l : listeners) if (l.message(type, from, m)) return;
         if ("ask".equals(type)) { // nobody here is hosting a game they could open: say so at once
             // ...unless another of my devices in the hangout runs that game, or may (it never said which): only it
