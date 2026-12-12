@@ -639,14 +639,23 @@ final class Dlg extends Dialog {
             track.setLayoutParams(tl);
             track.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
                 if (r - l == or - ol && piece.getTag() != null) return;
+                if (piece.getTag() instanceof android.animation.Animator) ((android.animation.Animator) piece.getTag()).cancel(); // (a new width: one slide, not two)
                 piece.setTag(Boolean.TRUE);
-                piece.animate().cancel();
                 if (!Motion.on(c)) { piece.setTranslationX((r - l - px(140)) / 2f); return; } // (no animations: it rests in the middle)
                 android.animation.ObjectAnimator slide = android.animation.ObjectAnimator.ofFloat(piece, "translationX", -px(140), r - l);
                 slide.setDuration(1200);
                 slide.setRepeatCount(android.animation.ValueAnimator.INFINITE);
                 slide.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
                 slide.start();
+                piece.setTag(slide);
+            });
+            // the slide repeats for ever: it stops when the dialog goes, else it ran on, unseen, a frame at a time
+            track.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View v) { }
+                @Override public void onViewDetachedFromWindow(View v) {
+                    if (piece.getTag() instanceof android.animation.Animator) ((android.animation.Animator) piece.getTag()).cancel();
+                    piece.setTag(null);
+                }
             });
             return track;
         }

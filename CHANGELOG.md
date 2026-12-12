@@ -3,6 +3,10 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
+## Next
+
+**Fixes.** On a game's page, a More from row that your server didn't answer now loads when you pick it again, as its note says. On Play together, the minutes beside each game keep counting while you watch. On the phone page in a browser, the grey hints and labels keep their colour once you set the controller's Brightness. A note in the corner of a screen you left no longer answers a long OK on the next screen. Using Touch on a phone controller, turning Touch off (or the TV's menu opening) no longer leaves the touch held in the game.
+
 ## 0.27.85 (2026-12-12)
 
 **Updates are easier to spot and to read.** When a new version is ready, Settings shows a green dot on Updates & about, and the line under it says which version is waiting. The notes there are short to start with, one line per change, with Read the full notes to open them all.

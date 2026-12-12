@@ -16,6 +16,8 @@
 //   stall          hold everything; connections stay open and nothing arrives until `ok`
 //   cut            drop every open connection once (a stream dies mid-game); new ones work
 //   down           refuse everything, like a server that is off, until `ok`
+//   fail           drop each request whose path matches `only` the moment it is sent (a quick failure of
+//                  some calls while the rest answer: with `only /api/roms` the game rows fail, the consoles load)
 //   only <text>    apply slow / stall only to requests whose path contains <text> (e.g. only /api/roms);
 //                  `only` alone clears it. A stream's socket keeps the path it was opened with.
 //   status         what is set, and how many connections are open
@@ -54,6 +56,7 @@ function pipe(c, from, to, isClient) {
     if (isClient) {
       const m = /^([A-Z]{3,7}) (\S+) HTTP\/1\.[01]\r\n/.exec(chunk.subarray(0, 2048).toString('latin1'));
       if (m) { c.path = m[2].split('?')[0]; console.log(`  ${m[1]} ${c.path}${applies(c) && mode !== 'ok' ? '   [' + mode + ']' : ''}`); }
+      if (mode === 'fail' && applies(c)) { c.close(); return; }
     }
     chain = chain.then(() => gate(c)).then(() => { if (!c.dead && !to.destroyed) to.write(chunk); });
   });
@@ -84,6 +87,7 @@ function command(line) {
     case 'stall': mode = 'stall'; break;
     case 'cut': [...conns].forEach(c => c.close()); console.log('proxy: cut every open connection'); return;
     case 'down': mode = 'down'; [...conns].forEach(c => c.close()); break;
+    case 'fail': mode = 'fail'; break;
     case 'only': only = arg; break;
     case 'status': break;
     case 'quit': process.exit(0);

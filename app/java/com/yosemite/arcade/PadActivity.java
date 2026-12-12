@@ -587,7 +587,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     @Override public void game(String slug, String name, String con) {
         if (slug != null && !slug.isEmpty() && !slug.equals(this.slug)) { // another console: Touch is off again
             this.slug = slug;
-            if (touchOn) { touchOn = false; face.releaseAll(); face.reload(); }
+            if (touchOn) { face.releaseAll(); letGoOfTouch(); touchOn = false; face.reload(); }
         }
         consoleFam = TouchFace.family(this, slug);
         String f = TouchFace.shown(store, consoleFam);
@@ -720,6 +720,17 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     private volatile int touchMask;
 
     /**
+     * A touch held on the TV is let go of before Touch turns off (the TV's menu, the bar's Touch, another console).
+     * The page's own release comes later and, with Touch off by then, went the mouse's way: until 0.27.86 the TV's
+     * touch stayed pressed in the game.
+     */
+    private void letGoOfTouch() {
+        PadConn s = seat;
+        if (s != null && touchOn && touchMask != 0) s.touch(0, 0, 0);
+        touchMask = 0;
+    }
+
+    /**
      * The bar's Touch: for a console with a touch screen (TouchFace.touchKind). The DS anywhere (its own pointer, by the
      * pad); the others only where the TV can be told (its Wi-Fi page, or its own code: PadConn.touch).
      */
@@ -736,8 +747,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
      */
     @Override public void touch() {
         face.releaseAll();
+        letGoOfTouch();
         touchOn = !touchOn && touchShown();
-        touchMask = 0;
         if (canScreen()) {
             store.setGameTouch(consoleFam, touchOn);
             screenSaid(touchOn);

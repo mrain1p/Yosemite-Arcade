@@ -260,6 +260,15 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         an.start();
     }
 
+    /** PlayingWatch: the same games as before. Each card says its time again, from this answer's starts. */
+    @Override
+    public void same(List<LibraryActivity.Playing> now) {
+        if (!asked) { playing(now); return; }
+        playing.clear();
+        playing.addAll(now);
+        for (Runnable r : timeLines) r.run();
+    }
+
     /** PlayingWatch: someone started, stopped, or opened their game. */
     @Override
     public void playing(List<LibraryActivity.Playing> now) {
