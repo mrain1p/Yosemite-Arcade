@@ -88,9 +88,9 @@ final class SettingsHome extends SettingsPage {
             // built again so the rail, eyebrow and buttons show the new colour at once
             Ui.applyDisplayMode(a);
             a.rebuild("acc_" + idx);
-            Toasts.show(a, "Accent colour: " + UiPrefs.ACCENT_NAMES[idx].toLowerCase(java.util.Locale.ROOT) + " (buttons, selected tabs)");
+            Toasts.show(a, "Accent color: " + UiPrefs.ACCENT_NAMES[idx].toLowerCase(java.util.Locale.ROOT) + " (buttons, selected tabs)");
         });
-        LinearLayout accCard = kit.stackCard("Accent colour", "Buttons and highlights everywhere · " + UiPrefs.ACCENT_NAMES[UiPrefs.accent(a)], acc);
+        LinearLayout accCard = kit.stackCard("Accent color", "Buttons and highlights everywhere · " + UiPrefs.ACCENT_NAMES[UiPrefs.accent(a)], acc);
         ((LinearLayout.LayoutParams) acc.getLayoutParams()).leftMargin = -kit.in - px(6); // the 56 px circles line up with the text
         kit.add(right, accCard, false);
         LinearLayout.LayoutParams rl = n ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)

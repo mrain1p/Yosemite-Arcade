@@ -2460,8 +2460,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (states || disc || emu) m.head("Game");
         if (states) {
             m.row(Icons.I.SAVE, "Save state", "RomM keeps it", session.maxSlots > 0, LibraryUi.ROW_PLAIN, () -> stateAction(true));
-            m.row(Icons.I.LOAD, "Load state", lastSavedAt > 0 ? StreamScreens.clock(lastSavedAt)
-                            : startStateAt > 0 ? lower(StreamScreens.when(startStateAt)) : "your quick save",
+            m.row(Icons.I.LOAD, "Load save state", lastSavedAt > 0 ? StreamScreens.clock(lastSavedAt)
+                            : startStateAt > 0 ? lower(StreamScreens.when(startStateAt)) : null,
                     session.maxSlots > 0, LibraryUi.ROW_PLAIN, () -> stateAction(false));
         }
         if (disc) {
@@ -2496,9 +2496,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         } else {
             // in a party the host's quit takes everyone back to the party room: the button says so
             boolean room = partyGame && Party.in() && Party.hosting;
-            if (room) m.bottomNote("Party room: saves, and everyone comes back with you");
+            if (room) m.bottomNote("Back to the party: saves, and everyone comes with you");
             else if (roomTalk()) m.bottomNote("Quitting ends the game for everyone in it");
-            m.whiteButton(room ? "Party room" : "Save and quit", this::saveAndQuit);
+            m.whiteButton(room ? "Back to the party" : "Save and quit", this::saveAndQuit);
             m.quietDanger(room ? "Quit" : "Quit without saving", this::askQuit);
             m.hints("OK", "Choose", "LB RB", "Game / Party", "Back", "Resume");
         }
@@ -2506,7 +2506,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     /**
      * The Party tab: the people side of a game in one place. Who holds which seat (the seats the stream really
-     * gave), the last thing said with its answer, the party's next game, your microphone, and who may join.
+     * gave), the last thing said with its answer, the party's next game, your mic, and who may join.
      */
     private void partyTab(final PlayMenu m, final boolean host, String owner) {
         java.util.List<StreamParty.Person> here = party.whoIsHere();
@@ -2514,10 +2514,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         partyShown = StreamParty.shownAs(here, others);
         if (Party.in()) {
             int n = Party.members.size();
-            m.header("", n <= 1 ? "Your party" : "Party of " + n, (Party.hosting ? "You host" : Party.host + " hosts") + " · " + (Party.open ? "open" : "invited people only"), null);
+            m.header("", n <= 1 ? "Your party" : "Party of " + n, (Party.hosting ? "You host" : Party.host + " hosts") + " · " + (Party.open ? "open" : "invite only"), null);
         } else {
             m.header("", others.isEmpty() ? "Just you" : others.size() == 1 ? "You and " + others.get(0) : "You and " + others.size() + " others",
                     !host ? "In " + owner + " game" : openToOthers ? "Others can join your game" : "Your game is closed to others", null);
+        }
+
+        if (host) { // who may join: right under the line that says it (the list below scrolls)
+            final PlayMenu.Row open = m.switchRow(Icons.I.PEOPLE, "Others can join", "Open", "Closed", openToOthers, null);
+            open.view.setOnClickListener(v -> othersCanJoin());
         }
 
         PlayMenu.Row start = null;
@@ -2591,7 +2596,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         final boolean mic = LocalMedia.hasMic(this), cam = LocalMedia.hasCamera(this);
         if (mic) {
             final PlayMenu.Row[] r = new PlayMenu.Row[1];
-            r[0] = m.switchRow(Icons.I.MIC, "Your microphone", "On", "Off", mineOn(false), () -> toggleMine(false));
+            r[0] = m.switchRow(Icons.I.MIC, "Your mic", "On", "Off", mineOn(false), () -> toggleMine(false));
             micRow = r[0];
         }
         if (cam) {
@@ -2624,10 +2629,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
         m.head("More");
         m.row(Icons.I.PEOPLE, "Players & invites", null, true, LibraryUi.ROW_PLAIN, party::showInvites);
-        if (host) { // who may take a seat: with the seats
-            final PlayMenu.Row open = m.switchRow(Icons.I.LOCK, "Others can join", "Open", "Closed", openToOthers, null);
-            open.view.setOnClickListener(v -> othersCanJoin());
-        }
         if (Party.in()) {
             m.row(Icons.I.PLAY, Party.hosting ? "Pick the next game" : "Suggest the next game",
                     Party.hosting ? "up next once this one ends" : "the host picks", false, LibraryUi.ROW_PLAIN,
@@ -2639,7 +2640,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
         if (!host) m.whiteButton(Party.in() ? "Leave…" : "Leave " + owner + " game", this::leaveAsk);
         else if (Party.in()) m.quietDanger(Party.hosting ? "End the party" : "Leave the party", () -> leaveParty(host));
-        if (mic) m.hints("OK", "Choose", "Y", "Microphone", "LB RB", "Game / Party", "Back", "Resume");
+        if (mic) m.hints("OK", "Choose", "Y", "Mic", "LB RB", "Game / Party", "Back", "Resume");
         else m.hints("OK", "Choose", "LB RB", "Game / Party", "Back", "Resume");
     }
 
@@ -2994,7 +2995,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private void stateAction(boolean save) {
         final PlayMenu m = panel;
         if (m != null && session.maxSlots > 0) {
-            PlayMenu.Panel p = m.panel(save ? "Save state" : "Load state", "The game keeps running.");
+            PlayMenu.Panel p = m.panel(save ? "Save state" : "Load save state", "The game keeps running.");
             p.hints("OK", save ? "Save" : "Load", "Back", "Game menu");
             p.row(save ? Icons.I.SAVE : Icons.I.LOAD, "Quick save", "RomM keeps it", false, LibraryUi.ROW_PLAIN,
                     () -> stateSlot(save, session.autosaveSlot));

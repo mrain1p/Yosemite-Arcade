@@ -175,7 +175,7 @@ final class PageGameMenu {
         if (hasGame) m.head("Game");
         if (c.optBoolean("save")) m.row(Icons.I.SAVE, "Save state", "RomM keeps it", false, LibraryUi.ROW_PLAIN,
                 () -> { savedAt = System.currentTimeMillis(); press("save", "Saving…"); });
-        if (c.optBoolean("load")) m.row(Icons.I.LOAD, "Load state", savedAt > 0 ? StreamScreens.clock(savedAt) : "your latest",
+        if (c.optBoolean("load")) m.row(Icons.I.LOAD, "Load save state", savedAt > 0 ? StreamScreens.clock(savedAt) : "your latest",
                 false, LibraryUi.ROW_PLAIN, () -> press("load", "Loading your save state…"));
         if (c.optBoolean("disc")) m.row(Icons.I.DISC, "Swap disc", null, false, LibraryUi.ROW_PLAIN, () -> press("disc", null));
         if (emu) m.row(Icons.I.MENU, "Emulator menu", "RomM's own", false, LibraryUi.ROW_PLAIN, this::emulatorMenu);

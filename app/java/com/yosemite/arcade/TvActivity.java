@@ -88,6 +88,15 @@ public class TvActivity extends Activity implements Device.Turning {
      */
     String backTitle() { return ""; }
 
+    /**
+     * This screen's name in the hint of a screen opened from it, where Back comes back here ("Back · GameCube",
+     * "Back · Search", "Back · Home"): its Back bar's name by default. null: none to give.
+     */
+    String placeName() { String t = backTitle(); return t == null || t.isEmpty() ? null : t; }
+
+    /** The place name of the screen a game's page is opened from (Library.openPage), or null. */
+    static String placeOf(android.app.Activity a) { return a instanceof TvActivity ? ((TvActivity) a).placeName() : null; }
+
     /** True: the Back arrow alone, floating over the top of the page, which keeps the whole height (a game's page, a manual). */
     boolean backFloats() { return false; }
 

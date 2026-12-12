@@ -54,8 +54,8 @@ public class LicencesActivity extends TvActivity {
         LinearLayout col = t.column(80);
         col.setPadding(col.getPaddingLeft(), col.getPaddingTop(), col.getPaddingRight(), t.px(40));
         sv.addView(col, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        col.addView(t.header("Updates & about", "Third-party licences",
-                "The libraries inside Yosemite Arcade, and the licence each comes under.", 10));
+        col.addView(t.header("Updates & about", "Third-party licenses",
+                "The libraries inside Yosemite Arcade, and the license each comes under.", 10));
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -64,7 +64,7 @@ public class LicencesActivity extends TvActivity {
         col.addView(card, ToolsUi.top(t.px(32)));
         String text = read();
         if (text == null) {
-            card.addView(t.body("The licence text is missing from this copy of the app. It is in the THIRD-PARTY-NOTICES "
+            card.addView(t.body("The license text is missing from this copy of the app. It is in the THIRD-PARTY-NOTICES "
                     + "file of the app's source."));
         } else {
             boolean first = true;

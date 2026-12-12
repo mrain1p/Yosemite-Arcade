@@ -100,6 +100,9 @@ final class Icons {
         static final Icon USER = ic(Icons.USER, null, 2);
         static final Icon CHAT = ic("M4 5h16v11H10l-5 4v-4H4z", null, 2);
         static final Icon CAMERA = ic("M3 7h4l2-3h6l2 3h4v12H3zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", null, 2);
+        // your mic and camera off (the party's bar): the same with a line through
+        static final Icon MIC_OFF = ic("M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1 -6 0v-5a3 3 0 0 1 3 -3zM5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18", null, 2, false, true);
+        static final Icon CAMERA_OFF = ic("M3 7h4l2-3h6l2 3h4v12H3zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM3 3l18 18", null, 2);
         static final Icon LEAVE = ic("M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11", null, 2);
         static final Icon LINK = ic("M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1", null, 2);
         static final Icon ARROW = ic("M5 12h14M13 6l6 6-6 6", null, 2);
@@ -118,7 +121,7 @@ final class Icons {
 
         static final Icon[] ALL = {PLAY, HEART, GEAR, PEOPLE, SEARCH, PAD, SERVER, STREAM, LOCK, SLIDERS, GAUGE, PICTURE, WEB, INFO,
                 SAVE, LOAD, MENU, DISC, MUTE, PHONE, PLUS, CHEV, MIC, HOME, BOOKMARKS, SPARKLE, STAR, PLAYCIRCLE, BOOK, DICE, CAKE,
-                CLOCK, SORT, FILTER, TV, GRID, HISTORY, WIFI, UPDATE, SHUFFLE, USER, CHAT, CAMERA, LEAVE, LINK, ARROW,
+                CLOCK, SORT, FILTER, TV, GRID, HISTORY, WIFI, UPDATE, SHUFFLE, USER, CHAT, CAMERA, MIC_OFF, CAMERA_OFF, LEAVE, LINK, ARROW,
                 PAUSE, BACK, AHEAD, FULL, UNFULL, CLOSE, CHECK, KEYBOARD, PALETTE};
     }
 

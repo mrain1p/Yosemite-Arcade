@@ -333,7 +333,7 @@ public class SettingsActivity extends TvActivity {
     private String whatIsSet(int s) {
         switch (s) {
             case SERVER: { Store.Server act = store.active(); return act == null ? "No server yet" : act.inSentence().equals("your server") ? "Your server and sign-in" : act.name.trim(); }
-            case HOME: return "Rows, covers and colours";
+            case HOME: return "Rows, covers and colors";
             case PLAYERS: return "Seats, controllers and phones";
             case STREAMING: return store.playWithOthers() ? "Others can join your games" : "Closed: nobody can join your games";
             case WEB: return "How the website view looks";

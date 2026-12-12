@@ -308,7 +308,7 @@ final class PlayMenu extends FrameLayout {
         peopleRow.setVisibility(GONE);
     }
 
-    /** A line over the bottom buttons that says what the first one does ("Party room: saves, and everyone comes back with you"). */
+    /** A line over the bottom buttons that says what the first one does ("Back to the party: saves, and everyone comes with you"). */
     void bottomNote(String s) {
         bottomNote.setText(s == null ? "" : s);
         bottomNote.setVisibility(s == null ? GONE : VISIBLE);
