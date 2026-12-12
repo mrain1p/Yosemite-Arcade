@@ -174,6 +174,8 @@ public class GameActivity extends TvActivity {
     /** A refresh's drawing, waiting for the in-game saves read with it (load). */
     private Runnable refreshDraw;
     private boolean refilling;
+    /** Where the focus goes at the next redraw when what had it is gone from the page (a key, see name); used once. */
+    String focusElse;
 
     void load(final boolean first) {
         final Store.Server s = store.active();
@@ -409,8 +411,11 @@ public class GameActivity extends TvActivity {
             if (firstFocus != null) firstFocus.requestFocus();
         } else {
             View again = byKey.get(hadKey);
+            // what had the focus is gone from the page (a save state just deleted): its neighbour, not Play / Resume
+            if ((again == null || !again.isShown()) && focusElse != null) again = byKey.get(focusElse);
             if (again != null && again.isShown()) again.requestFocus(); else if (firstFocus != null) firstFocus.requestFocus();
         }
+        focusElse = null;
         if (first) return;
         if (at != null) Look.restore(scroll, at);
         else scroll.post(() -> scroll.scrollTo(0, scrollY));

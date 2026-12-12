@@ -61,7 +61,15 @@ final class GameSaves {
                         if (done == SaveStates.GONE) LibraryFeed.changed(rom); // (a list's Resume may be Play now)
                         a.runOnUiThread(() -> {
                             if (!Ui.alive(a)) return;
-                            if (done == SaveStates.GONE) Toasts.show(a, "Save state deleted", Toasts.OK);
+                            if (done == SaveStates.GONE) {
+                                Toasts.show(a, "Save state deleted", Toasts.OK);
+                                // the focus stays among the save states: on Resume the next OK, meant for the next
+                                // one to delete, started the game (TV emulator sitting 2026-12-11, twice)
+                                java.util.List<Integer> ids = new java.util.ArrayList<>();
+                                for (JSONObject s : a.pickableStates) ids.add(s.optInt("id"));
+                                int next = SaveStates.neighbour(ids, id);
+                                a.focusElse = next == 0 ? null : "state" + next;
+                            }
                             else if (done == SaveStates.SIGN_IN) Dlg.confirm(a, "Sign in again to delete it", "RomM didn't let your sign-in here "
                                     + "delete a save state. Sign in again, then try again.", "Not now", "Sign in again", false,
                                     () -> Party.askFirst(a, "Signing in again", "sign in", () -> a.startActivity(

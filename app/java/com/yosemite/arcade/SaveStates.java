@@ -24,4 +24,14 @@ final class SaveStates {
     static String word(int done) {
         return done == GONE ? "gone" : done == SIGN_IN ? "sign-in refused" : done == HELD ? "kept by a save line" : "failed";
     }
+
+    /**
+     * The save state that takes the focus when one is deleted from a row of them: the one after it (it moves into the
+     * gap), else the one before; 0 when it was the only one (or isn't in the row).
+     */
+    static int neighbour(java.util.List<Integer> ids, int gone) {
+        int i = ids.indexOf(gone);
+        if (i < 0) return 0;
+        return i + 1 < ids.size() ? ids.get(i + 1) : i > 0 ? ids.get(i - 1) : 0;
+    }
 }
