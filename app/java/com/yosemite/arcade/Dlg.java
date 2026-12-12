@@ -531,7 +531,7 @@ final class Dlg extends Dialog {
                 LinearLayout bar = new LinearLayout(c);
                 bar.setClipChildren(false);
                 bar.setClipToPadding(false);
-                bar.setPadding(0, px(20) - in, 0, 0);
+                bar.setPadding(0, px(28) - in, 0, 0); // (the answers stand clear of the words above them)
                 int[] order = primaryFirst ? new int[]{0, 2, 1} : new int[]{1, 2, 0};
                 // side by side when every label fits its share of the width, else one under the other
                 int n = 0;
@@ -549,12 +549,12 @@ final class Dlg extends Dialog {
                 for (int i : order) {
                     if (labels[i] == null) continue;
                     TextView b = button(d, i);
-                    boolean alone = n == 1 && !Look.narrow(c); // one answer: a button at the card's end, not a bar across it
+                    boolean alone = n == 1 && !Look.narrow(c); // one answer: a button in the middle, not a bar across the card
                     LinearLayout.LayoutParams bl = stack
                             ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(bh) + 2 * in)
                             : alone ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(bh) + 2 * in)
                             : new LinearLayout.LayoutParams(0, px(bh) + 2 * in, 1);
-                    if (alone && !stack) { b.setMinimumWidth(px(200) + 2 * in); bar.setGravity(Gravity.END); }
+                    if (alone && !stack) { b.setMinimumWidth(px(200) + 2 * in); bar.setGravity(Gravity.CENTER_HORIZONTAL); }
                     if (bar.getChildCount() > 0) { if (stack) bl.topMargin = px(14) - 2 * in; else bl.leftMargin = px(14) - 2 * in; }
                     bar.addView(b, bl);
                     d.buttons[i] = b;
@@ -654,7 +654,7 @@ final class Dlg extends Dialog {
         private View retryLine() {
             LinearLayout r = new LinearLayout(c);
             r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setPadding(0, px(14), 0, 0);
+            r.setPadding(0, px(20), 0, 0);
             r.addView(text(retryText, 17, Look.AMBER, 400));
             View track = new View(c);
             GradientDrawable t = round(Look.RAISED, 3);
