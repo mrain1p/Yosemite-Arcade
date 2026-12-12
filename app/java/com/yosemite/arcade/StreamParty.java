@@ -126,7 +126,7 @@ final class StreamParty {
     //     that TV moves its ring and touches with its own mouse (StreamInput.mouse / mouseButtons), as for a phone on its
     //     Wi-Fi page: only the host's mouse reaches the seat, so a phone by a guest TV has no touch
     static final int FRAME_MENU = 0x50, FRAME_PAD = 0x51, FRAME_HOME = 0x52, FRAME_KEY = 0x53, FRAME_END = 0x54, FRAME_SEAT = 0x55,
-            FRAME_TOUCH = 0x56;
+            FRAME_TOUCH = 0x56, FRAME_SCREEN = 0x57, FRAME_TOUCH_AT = 0x58;
     private boolean menuSaid;
     private long menuSaidAt;
 
@@ -191,6 +191,110 @@ final class StreamParty {
         if (dx != 0 || dy != 0) in.mouse(Math.max(-200, Math.min(200, dx)), Math.max(-200, Math.min(200, dy)));
         int mask = d[9] & 1;
         if (mask != roomTouchMask) { roomTouchMask = mask; in.mouseButtons(mask); }
+    }
+
+    // ---- a phone by this TV shows the console's touch screen (PadScreen: a DS or 3DS's lower screen) -----------
+
+    /** A phone that stops saying it shows the touch screen (PadSeat.SCREEN_MS) no longer does after this long. */
+    static final long SCREEN_GONE_MS = 3 * PadSeat.SCREEN_MS + 500;
+    /** Main thread: the phones by this TV that show it (by media id), and until when each counts (uptime ms). */
+    private final java.util.Map<String, Long> screens = new java.util.HashMap<>();
+    /** The phone whose finger is on the touch screen now, and where the mouse is held for it (seat px); null: none. */
+    private volatile String atBy;
+    private volatile int atX, atY;
+    private String atSaid; // the phone whose first touch was logged (the room's thread)
+
+    /**
+     * A phone that scanned this TV's code asks (op 0) or says it shows the console's touch screen (op 1), every
+     * PadSeat.SCREEN_MS while it does. The TV that started the game, on a console whose touch screen is a part of its
+     * picture, answers each (op 2: "I touch for you") and shows the upper screen alone while a phone has the lower one
+     * (StreamActivity.placeTv). A guest's TV says nothing: its mouse reaches nothing, and the phone's Touch stays as it was.
+     */
+    private void roomScreen(RoomMedia rm, byte[] d) {
+        int n = ((d[10] & 0xFF) << 8) | (d[11] & 0xFF), op = d[9] & 0xFF;
+        if (op > 1 || !RoomLink.isLocal(n)) return;
+        final String id = new String(d, 0, 8, java.nio.charset.StandardCharsets.US_ASCII);
+        if (!rm.scannedHere(id) || a.guest() || !PadScreen.has(a.consoleSlug())) return;
+        RoomLink r = room;
+        if (r != null) r.sendMedia(PadSeat.screenBytes(n, 2));
+        final boolean on = op == 1;
+        a.main.post(() -> screenSaid(id, on));
+    }
+
+    /** Main thread: phone id shows the touch screen (again), or no longer. */
+    private void screenSaid(String id, boolean on) {
+        if (!Ui.alive(a)) return;
+        boolean was = !screens.isEmpty();
+        if (on) screens.put(id, android.os.SystemClock.uptimeMillis() + SCREEN_GONE_MS);
+        else if (screens.remove(id) != null) letGoAt(id);
+        a.main.removeCallbacks(screensGone);
+        if (!screens.isEmpty()) a.main.postDelayed(screensGone, SCREEN_GONE_MS);
+        screensChanged(was);
+    }
+
+    /** A phone that showed the touch screen went without a word (its app closed, its Wi-Fi dropped). */
+    private final Runnable screensGone = new Runnable() {
+        @Override public void run() {
+            if (!Ui.alive(a)) return;
+            boolean was = !screens.isEmpty();
+            long now = android.os.SystemClock.uptimeMillis(), next = Long.MAX_VALUE;
+            for (java.util.Iterator<java.util.Map.Entry<String, Long>> it = screens.entrySet().iterator(); it.hasNext(); ) {
+                java.util.Map.Entry<String, Long> e = it.next();
+                if (e.getValue() <= now) { it.remove(); letGoAt(e.getKey()); }
+                else next = Math.min(next, e.getValue());
+            }
+            if (next != Long.MAX_VALUE) a.main.postDelayed(this, next - now + 50);
+            screensChanged(was);
+        }
+    };
+
+    private void screensChanged(boolean was) {
+        if (was == !screens.isEmpty()) return;
+        DebugLog.add(a, DebugLog.EVENT, was ? "Room: no phone shows the touch screen any more: both screens here again"
+                : "Room: a phone shows the touch screen: the upper screen alone here");
+        a.cameras(); // (a TV: the picture placed again, StreamActivity.placeTv)
+    }
+
+    /** A phone by this TV shows the console's touch screen now: this TV shows the upper screen alone. Main thread. */
+    boolean touchScreenElsewhere() { return !screens.isEmpty(); }
+
+    /** The phone that went still held the touch screen: let go where it was. */
+    private void letGoAt(String id) {
+        if (!id.equals(atBy)) return;
+        atBy = null;
+        StreamInput in = a.input;
+        if (in != null) in.pointerAt(atX, atY, false);
+    }
+
+    /**
+     * A finger on the touch screen a phone by this TV shows (FRAME_TOUCH_AT): u, v across that screen (0..65535), held or
+     * let go. This TV touches there with its own mouse (the seat hears no other: only the TV that started the game).
+     */
+    private void roomTouchAt(RoomMedia rm, byte[] d) {
+        if (!RoomLink.isLocal(((d[10] & 0xFF) << 8) | (d[11] & 0xFF))) return;
+        String id = new String(d, 0, 8, java.nio.charset.StandardCharsets.US_ASCII);
+        StreamInput in = a.input;
+        String slug = a.consoleSlug();
+        float[] scr = StreamTouchPad.touchScreen(slug);
+        if (!rm.scannedHere(id) || a.guest() || in == null || scr == null) return;
+        int[] p = touchAt(d, slug, scr, a.deskSize());
+        boolean held = (d[9] & 1) != 0;
+        if (!id.equals(atSaid)) { // once per phone
+            atSaid = id;
+            DebugLog.add(a, DebugLog.EVENT, "Room: a phone's finger on the touch screen it shows is this TV's mouse (first at " + p[0] + "," + p[1]
+                    + " of " + a.deskSize()[0] + "x" + a.deskSize()[1] + ")");
+        }
+        atX = p[0];
+        atY = p[1];
+        atBy = held ? id : null;
+        in.pointerAt(p[0], p[1], held);
+    }
+
+    /** Where a FRAME_TOUCH_AT points in the seat's display of desk {width, height} px: {x, y} (StreamTouchPad.desk). */
+    static int[] touchAt(byte[] d, String slug, float[] scr, int[] desk) {
+        float u = ((((d[12] & 0xFF) << 8) | (d[13] & 0xFF))) / 65535f, v = ((((d[14] & 0xFF) << 8) | (d[15] & 0xFF))) / 65535f;
+        float[] g = GameLayout.gameIn(StreamTouchPad.shape(slug, false)[0], desk[0] / (float) desk[1]);
+        return StreamTouchPad.desk(u, v, g, scr, desk[0], desk[1]);
     }
 
     /** True for a console with a touch screen (StreamTouchPad.touchScreen): a phone's Touch moves the ring and touches. */
@@ -809,6 +913,8 @@ final class StreamParty {
                         if (len >= 12 && (data[8] & 0xFF) == FRAME_PAD) { roomPad(rm, data); return; }
                         if (len >= 12 && (data[8] & 0xFF) == FRAME_HOME) { roomHome(rm, data); return; }
                         if (len >= 16 && (data[8] & 0xFF) == FRAME_TOUCH) { roomTouch(rm, data); return; }
+                        if (len >= 12 && (data[8] & 0xFF) == FRAME_SCREEN) { roomScreen(rm, data); return; }
+                        if (len >= 16 && (data[8] & 0xFF) == FRAME_TOUCH_AT) { roomTouchAt(rm, data); return; }
                         rm.onFrame(data, len);
                     }
                     @Override public void keyframeWanted() { MineControl m = mine; if (m != null) m.keyframe(); }

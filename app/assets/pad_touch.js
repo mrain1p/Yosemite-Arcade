@@ -314,7 +314,7 @@
   window.PadTouch.SIDE_MAX = 1.15;
   window.PadTouch.place = function (map, W, o) {
     var spread = o.spread == null ? 1 : o.spread, s = o.scale, k = 0, r, pic = !o.tall && o.pic > 0 && o.H > 0;
-    var mains = map.controls.filter(main), fill = !o.tall && (!pic || spread === 2); // (Close over the game: as if none)
+    var mains = map.controls.filter(main), fill = !o.tall && (!pic || (spread === 2 && !o.shell)); // (Close over the game: as if none)
     if (pic && !fill) s = Math.min(s, W / o.w); // over the game: the face as drawn, no wider than the screen (offPicture)
     if (fill || o.tall) for (var j = 0; j < 40 && W / s - o.w < 0 && room(map, W / s - o.w, true) < 0; j++) s *= 0.98;
     function at(s1) {
@@ -338,7 +338,7 @@
       for (var i = 0; i < 8 && f > lo; i++) { f = Math.max(lo, f - 0.025); r = at(s * f); if (r.need <= r.free + 1) break; }
     }
     k = spread ? r.k : 0;
-    if (pic && spread !== 2) return offPicture(map, W, o, s, spread, at);
+    if (pic && (spread !== 2 || o.shell)) return offPicture(map, W, o, s, spread, at);
     var sh = r.extra || o.tall ? { l: k, c: r.extra / 2, r: r.extra - k } : { l: k, c: 0, r: -k };
     return { s: r.s, ox: r.ox, sh: sh, k: k, nearMm: r.near / MM, extra: r.extra };
   };
@@ -355,6 +355,12 @@
   // (as on any other screen).
   // A wide game (16:9, no bars) gets the hands as far out as their Spread lets them, and the face as small: less over it.
   var OFF_EDGE_MM = [15, 20, Infinity, 17.5], OFF_SHRINK = [0.85, 0.9, 1, 0.875], MARGIN = 4, MIN_MM = 7.5; // MARGIN: a piece from the edge, css px
+  // o.shell (the app's controller screen showing a DS's lower screen: the console's body all over the screen, its touch
+  // screen in the middle): the hands go out to the screen's edges, as on the console itself, and the screen between
+  // them is as large as it can be (Michael, 2026-12-11: "bring the buttons closer to the outside to have a larger
+  // display"). SHELL_EDGE: css px from a hand's outermost control to the edge, by Spread (Wide, Auto, Close, Medium):
+  // further in, the screen between them is smaller (PadScreen.between), never under a button.
+  var SHELL_EDGE = [20, 24, 60, 40];
   function offPicture(map, W, o, s0, spread, at) {
     var edge = OFF_EDGE_MM[spread] * MM + 0.5, shrink = OFF_SHRINK[spread];
     var pw = Math.min(W, o.H * o.pic), px = (W - pw) / 2, hand = { l: null, r: null }, least = Infinity;
@@ -377,8 +383,9 @@
               centre = h === 'l' ? (e.ml < Infinity ? ox + e.ml * s1 : Infinity) : (e.mr > -Infinity ? W - ox - e.mr * s1 : Infinity);
           var most = (px - inner) / s1;                                       // the furthest in that is still clear
           // (a hand drawn closer to the edge than that comes in to it, over the picture or not)
-          var least = Math.max((MARGIN - outer) / s1, centre < Infinity ? (edge - centre) / s1 : -Infinity);
-          k = Math.max(least, Math.min(want, most));
+          var least = o.shell ? (SHELL_EDGE[spread] - outer) / s1
+            : Math.max((MARGIN - outer) / s1, centre < Infinity ? (edge - centre) / s1 : -Infinity);
+          k = o.shell ? least : Math.max(least, Math.min(want, most));
           if (k > most + 0.5) out.clear = false;
         }
         out[h] = k;
@@ -444,16 +451,19 @@
         others.push([r.ox + (b.l + d + q[0]) * s, oy + (b.t + q[1]) * s, r.ox + (b.r + d + q[0] + q[2]) * s, oy + (b.b + q[1]) * s]); });
     });
     // Select (left) and Start (right): down into a bar's bottom corner,
-    // only where the bar has room for them clear of every other piece (else as drawn)
+    // only where the bar has room for them clear of every other piece (else as drawn).
+    // o.shell (a DS's lower screen in the middle: a pill left as drawn would lie on it): Select with no room on the
+    // left (a 3DS: its D-pad is there) goes beside Start on the right, as on the later 3DS's own body.
     var bottom = o.H - TUCK_FOOT;
-    [[8, ['l']], [9, ['r']]].forEach(function (job) {
+    (o.shell ? [[9, ['r']], [8, ['l', 'r']]] : [[8, ['l']], [9, ['r']]]).forEach(function (job) {
       var c = map.controls.filter(function (x) { return x.idx === job[0] && x.side === 'c' && (x.t === 'pill' || x.t === 'btn'); })[0];
       if (!c) return;
       var b = box(c), w = (b.r - b.l) * s, ht = (b.b - b.t) * s, done = false;
       job[1].forEach(function (h) {
-        for (var k = 0; k < 4 && !done; k++) {
-          var x = h === 'l' ? TUCK_FOOT_SIDE : W - TUCK_FOOT_SIDE - w, y = bottom - ht - k * (ht + TUCK_GAP);
-          if (w > px - TUCK_FOOT_SIDE - TUCK_GAP) return; // no bar for it
+        for (var k = 0; k < 4 && !done; k++) for (var j = 0; j < (o.shell ? 2 : 1) && !done; j++) {
+          var side = TUCK_FOOT_SIDE + j * (w + TUCK_GAP * 2);                   // (j: one pill's width further in)
+          var x = h === 'l' ? side : W - side - w, y = bottom - ht - k * (ht + TUCK_GAP);
+          if (side + w > px - TUCK_GAP) { if (!j) return; continue; }           // no bar for it
           var q = [x, y, x + w, y + ht];
           if (others.some(function (p) { return q[0] < p[2] + 4 && p[0] < q[2] + 4 && q[1] < p[3] + 4 && p[1] < q[3] + 4; })) continue;
           m[c.n] = [(x - r.ox) / s - b.l, (y - oy) / s - b.t, 0]; others.push(q); done = true;

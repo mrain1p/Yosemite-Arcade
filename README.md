@@ -92,6 +92,17 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   game waits five minutes for you before it saves and quits.
 - **The app is a controller too.** A phone with the app can scan a TV's code from Play together and be
   that game's controller, with no picture.
+- **A DS or 3DS in two pieces: the top screen on the TV, the lower screen in your hand.** With the app as
+  the controller of a DS or 3DS game, turn on **Touch** and your phone shows the console's lower screen.
+  Your finger is the stylus, right where you touch, and the TV shows the top screen alone, as large as
+  it fits. Hold the phone sideways and it looks like the console's lower half: the screen in the middle,
+  the buttons at the edges, and **Spread** moves them out for a bigger screen. Touch off puts both
+  screens back on the TV.
+
+<p>
+  <img src="docs/img/second-screen.png" alt="A DS game in two pieces: the TV shows the top screen alone; under it a phone held sideways looks like the console's lower half, the touch screen in the middle with a finger on its map, the D-pad and buttons at the edges" width="62%">
+</p>
+
 - **Notifications on a phone.** Messages, invites and "Can I join?" arrive as notifications with Reply,
   Join and Allow right on them.
 - **An on-screen controller that fits your hands.** One settings strip, the same in the app and on the phone

@@ -76,7 +76,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     /** Phone or tablet: the controller on the screen, once the game runs (null on a TV, and before). */
     StreamTouchPad touchPad;
     int videoW = 16, videoH = 9; // the stream's picture size (its shape is what counts)
-    private int fixedW, fixedH;          // the picture buffer's size, once set (phone or tablet)
+    private View lowerCover;             // a TV showing a DS's upper screen alone, smaller than its height: black over what hangs under it
+    private int fixedW, fixedH;          // the picture buffer's size, once set (phone or tablet; a TV once it showed a DS's upper screen alone)
     StreamScreens.Launch launch;
     private StreamScreens.ResumePicker picker;
     StreamScreens.StatsOverlay statsView;
@@ -1955,7 +1956,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         // A device that keeps falling behind (a software decoder) asks again and again, and each keyframe costs everyone
         // some picture: those asks wait twice as long each time (to 8 s), back to the base after 30 s without one.
         long base = guest() ? 1500 : 500;
-        boolean behind = "decoder behind".equals(why) || "frames lost for 1 s".equals(why);
+        boolean behind = "decoder behind".equals(why) || "frames lost for 1 s".equals(why) || VideoPipe.OLDER_ASK.equals(why);
         if (behindGap < base || now - lastBehindAsk > 30_000) behindGap = base; // (other asks between leave it as it is)
         SelkiesSocket s = link.socket();
         if (now - lastKeyRequest < (behind ? behindGap : base) || s == null) return;
@@ -1998,7 +1999,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             if (w <= 0 || h <= 0 || (w == videoW && h == videoH)) return;
             DebugLog.add(this, DebugLog.EVENT, "Native stream: the picture is " + w + "x" + h + " now (was " + videoW + "x" + videoH + ")");
             videoW = w; videoH = h;
-            placePicture();
+            cameras(); // (a phone: placePicture; a TV: placeTv)
             if (input != null) input.setTouchZone(touchZone());
         });
     }
@@ -2009,7 +2010,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             gotPicture = true;
             reconnects = 0;
             dropLogged = false;
-            if (w > 0 && h > 0) { videoW = w; videoH = h; placePicture(); }
+            if (w > 0 && h > 0) { videoW = w; videoH = h; cameras(); } // (a phone: placePicture; a TV: placeTv)
             if (input != null) input.setTouchZone(touchZone());
             firstFrameAt = System.currentTimeMillis();
             stats.firstPicture(firstFrameAt); // (the first picture of this screen only, not a reconnect's)
@@ -3310,27 +3311,66 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     /**
      * A TV: the picture fills the screen, as it always has, and the cameras go where CameraPlace says: the bar beside
      * a 4:3 game, else over the top-right corner, else (In a strip; Auto with two or more players here) a column at
-     * the right, the picture shrunk and moved left just enough. Main thread.
+     * the right, the picture shrunk and moved left just enough. While a phone by this TV shows a DS or 3DS's lower
+     * screen (StreamParty.touchScreenElsewhere) the upper screen alone shows here, as large as it fits: the stream's
+     * whole picture is drawn larger than the screen, which cuts off the rest (tvSurface). Main thread.
      */
     private void placeTv() {
         if (Device.touch(this) || root == null || surfaceView == null) return;
         RoomMedia rm = party.roomMedia;
         int w = root.getWidth(), h = root.getHeight();
         if (rm == null || w <= 0 || h <= 0) return;
+        boolean upper = gotPicture && party.touchScreenElsewhere() && PadScreen.has(consoleSlug());
         float[] g = GameLayout.gameIn(StreamTouchPad.shape(consoleSlug(), false)[0], w / (float) h);
-        float[] game = {g[0] * w, g[1] * h, (g[2] - g[0]) * w, (g[3] - g[1]) * h};
+        // the game's part of the stream's picture, and where it shows before the cameras move it
+        float[] part = upper ? gamePart(true) : g;
+        float[] game = upper ? GameLayout.middle(w, h, part[4]) : new float[]{g[0] * w, g[1] * h, (g[2] - g[0]) * w, (g[3] - g[1]) * h};
         float[] p = rm.onTv(w, h, game, playersHere()).picture; // (no controller on a TV's screen; the tiles inside its safe area)
-        // the stream's whole picture that puts the game where the plan says: scaled with it, the game's offset kept
-        float q = p[2] / game[2];
-        int lw = Math.round(w * q), lh = Math.round(h * q), ll = Math.round(p[0] - game[0] * q), lt = Math.round(p[1] - game[1] * q);
+        int[] at = tvSurface(part, game, p);
+        int lw = at[2], lh = at[3], ll = at[0], lt = at[1];
+        // the lower screen hangs under the upper one in the stream's picture: off the screen's bottom when the upper
+        // screen fills its height, covered when a strip of cameras made it smaller
+        int under = upper ? Math.round(p[1] + p[3]) : h;
+        if (under < h && lowerCover == null) {
+            lowerCover = new View(this);
+            lowerCover.setBackgroundColor(android.graphics.Color.BLACK);
+            root.addView(lowerCover, root.indexOfChild(surfaceView) + 1); // over the picture, under everything else
+        }
+        if (lowerCover != null) {
+            lowerCover.setVisibility(under < h ? View.VISIBLE : View.GONE);
+            if (under < h) {
+                FrameLayout.LayoutParams c = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h - under, Gravity.TOP | Gravity.START);
+                c.topMargin = under;
+                lowerCover.setLayoutParams(c);
+            }
+        }
         boolean whole = lw == w && lh == h && ll == 0 && lt == 0;
+        // larger than the screen: the decoder keeps drawing at the stream's own size and the display scales that (as on
+        // a phone), rather than a picture buffer twice the screen's size. Kept from then on: the screen's size is the
+        // stream's on a TV, so nothing changes when the picture fills the screen again
+        if (upper && (fixedW != videoW || fixedH != videoH)) {
+            fixedW = videoW;
+            fixedH = videoH;
+            surfaceView.getHolder().setFixedSize(videoW, videoH);
+        }
         FrameLayout.LayoutParams o = (FrameLayout.LayoutParams) surfaceView.getLayoutParams();
         if (whole ? o.width == ViewGroup.LayoutParams.MATCH_PARENT : o.width == lw && o.height == lh && o.leftMargin == ll && o.topMargin == lt) return;
         FrameLayout.LayoutParams lp = whole ? new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 : new FrameLayout.LayoutParams(lw, lh, Gravity.TOP | Gravity.START);
         if (!whole) { lp.leftMargin = ll; lp.topMargin = lt; }
         surfaceView.setLayoutParams(lp);
-        DebugLog.add(this, DebugLog.EVENT, "Cameras: " + (whole ? "the picture fills the screen again" : "the picture makes room for a strip of cameras"));
+        DebugLog.add(this, DebugLog.EVENT, upper ? "Picture: the upper screen alone, " + lw + "x" + lh + " at " + ll + "," + lt
+                : "Cameras: " + (whole ? "the picture fills the screen again" : "the picture makes room for a strip of cameras"));
+    }
+
+    /**
+     * A TV: the stream's whole picture {left, top, width, height} px that puts the game's part of it (part: {left, top,
+     * right, bottom}, 0..1) where the cameras' plan says (to: {left, top, width, height}; game: the same before the
+     * cameras moved it): scaled with the plan, the part's offset kept.
+     */
+    static int[] tvSurface(float[] part, float[] game, float[] to) {
+        float fw = game[2] / (part[2] - part[0]), fh = game[3] / (part[3] - part[1]), q = to[2] / game[2];
+        return new int[]{Math.round(to[0] - part[0] * fw * q), Math.round(to[1] - part[1] * fh * q), Math.round(fw * q), Math.round(fh * q)};
     }
 
     /**

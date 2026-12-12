@@ -23,8 +23,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * This phone as a controller in a game on a TV: no picture, only the console's face (TouchFace) and a player seat
- * (PadConn): one of its own on the stream server with the room's chat, voices and cameras (PadSeat: the TV's https
+ * This phone as a controller in a game on a TV: the console's face (TouchFace) and a player seat, and no picture but
+ * a DS or 3DS's lower screen while the bar's Touch is on (PadScreen: "The touch screen on this phone", below). The seat
+ * is a PadConn: one of its own on the stream server with the room's chat, voices and cameras (PadSeat: the TV's https
  * code or a player link), or one of the TV's own phones on its Wi-Fi (PadLan: the TV's local code, between games
  * too; chat, no mic or camera). A phone or tablet only: on a TV it closes
  * at once. Opened with a code or link (EXTRA_LINK, read by PadLink); without one, or for "Scan again", it shows the
@@ -63,6 +64,10 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     /** Messages and notices: the one strip, never over the controller or its bar (PhoneNotes). */
     private PhoneNotes notes;
     private TouchFace face;
+    /** A DS or 3DS's lower screen, shown here while Touch is on and the TV touches for this phone (canScreen). */
+    private PadScreen screen;
+    /** Where it shows now {left, top, width, height} px, or null (arrange). */
+    private int[] picAt;
     private QrScanner scanner;
     // (read on the room's and the face page's threads too)
     private volatile RoomMedia roomMedia;
@@ -156,14 +161,21 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         head.addView(buttons, below(36));
         root.addView(head, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
+        // the console's touch screen (Touch on): its picture under the face, what takes the finger over it (sideways
+        // the face lies over the whole screen)
+        screen = new PadScreen(this, store, screenOwner);
+        root.addView(screen.view(), new FrameLayout.LayoutParams(0, 0));
         face = new TouchFace(this, store.debug(), this);
         root.addView(face.view(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(screen.zone(), new FrameLayout.LayoutParams(0, 0));
 
         // friends' cameras: over the face (sideways it is drawn whole over the screen, and hid them), never over its
         // controls (TouchFace.keep, CameraPlace.clearOf); the tiles take no touch, so a finger beside them reaches the face
         mediaLayer = new FrameLayout(this);
         root.addView(mediaLayer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addOnLayoutChangeListener((v, l, t, r, bo, ol, ot, or, ob) -> main.post(this::arrange));
+        // (the header came back or its words wrapped: what stands under it, the touch screen's picture, is placed again)
+        head.addOnLayoutChangeListener((v, l, t, r, bo, ol, ot, or, ob) -> { if (bo != ob && screen != null && screen.on()) main.post(this::arrange); });
         root.getViewTreeObserver().addOnGlobalLayoutListener(this::keyboard);
         setContentView(root);
         Device.edges(getWindow());
@@ -271,16 +283,28 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         if (w == 0 || h == 0) return;
         boolean tall = h > w;
         boolean live = seat != null && !ended && scanner == null;
-        int hv = scanner != null || !(tall || ended) ? View.GONE : View.VISIBLE;
+        syncScreen();
+        boolean pic = live && screen.on();
+        float shape = pic ? PadScreen.shape(slug) : 0;
+        // upright: what the bar and the face take at the bottom (a face the player wants higher: that much stays empty
+        // under it; never taller than a short window)
+        int pad = live && tall ? Math.min(h, TouchFace.uprightHeight(this, w, faceH, store.padSize()) + TouchFace.liftPx(this, store.padLift())) : 0;
+        // the touch screen shows here: the header stays only where the picture is still PIC_LEAST of the screen wide
+        // under it (the bar has the player and the time)
+        boolean headFits = !pic || !tall || GameLayout.place(w, h, head.getHeight(), pad, shape)[2] >= PIC_LEAST * w;
+        int hv = scanner != null || !(tall || ended) || !headFits ? View.GONE : View.VISIBLE;
         barTop = -1;
-        if (head.getVisibility() != hv) head.setVisibility(hv);
+        if (head.getVisibility() != hv) {
+            head.setVisibility(hv);
+            main.post(this::arrange); // (once it is laid out: what counts from its foot)
+        }
         View web = face.view();
         int faceTop = h;
+        picAt = null;
         if (live) {
             int ph = ViewGroup.LayoutParams.MATCH_PARENT;
             if (tall) {
-                // (a face the player wants higher: that much stays empty under it)
-                ph = Math.min(h, TouchFace.uprightHeight(this, w, faceH, store.padSize()) + TouchFace.liftPx(this, store.padLift())); // (never taller than a short window)
+                ph = pad;
                 // the chat is open: its sheet in the face's place and the room above it, up to the header, as tall
                 // as the keyboard needs (nothing moves for the keyboard)
                 if (face.chatOpen()) {
@@ -293,7 +317,18 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                 web.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ph, Gravity.BOTTOM));
             if (tall) faceTop = h - ph;
             barTop = tall ? faceTop : -1;
+            if (pic) {
+                // upright: standing on the controller as it is without the chat (it never moves for the chat), under
+                // the header or the camera cut-out; sideways: in the middle, between the face's hands (load: pic;
+                // the face says where its controls are once it is laid out: keepMoved)
+                float[] at = tall ? GameLayout.place(w, h, hv == View.VISIBLE ? head.getBottom() : topInset(), pad, shape)
+                        : PadScreen.between(w, h, shape, face.drawnFace(0, 0), px(TOP_BAND_DP), px(SIDE_MARGIN_DP), px(SIDE_GAP_DP));
+                if (tall) at[1] = h - pad - at[3];
+                picAt = new int[]{Math.round(at[0]), Math.round(at[1]), Math.round(at[2]), Math.round(at[3])};
+                screen.place(picAt[0], picAt[1], picAt[2], picAt[3], !face.chatOpen());
+            }
             load(tall);
+            face.hole(pic && !tall ? picAt : null);
             bar();
         } else face.releaseAll();
         int fv = live ? View.VISIBLE : View.GONE;
@@ -301,10 +336,16 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         RoomMedia rm = roomMedia;
         if (rm != null) {
             int top = head.getVisibility() == View.VISIBLE ? head.getBottom() : 0;
-            // the room between the header and the controller; else (sideways, too thin) the top-right corner; never
-            // over the face's controls or its bar (CameraPlace.clearOf)
-            rm.box(w, h, live && tall && faceTop - top > px(120) ? new float[]{0, top, w, faceTop - top} : null,
-                    live ? face.keep(0, tall ? faceTop : 0) : null);
+            // the room between the header and the controller (or the touch screen standing on it); else (sideways, too
+            // thin) the top-right corner; never over the face's controls or its bar (CameraPlace.clearOf), nor over a
+            // touch screen worked by finger
+            int foot = picAt != null && tall ? picAt[1] : faceTop;
+            float[][] keep = live ? face.keep(0, tall ? faceTop : 0) : null;
+            if (keep != null && picAt != null) {
+                keep = java.util.Arrays.copyOf(keep, keep.length + 1);
+                keep[keep.length - 1] = new float[]{picAt[0], picAt[1], picAt[0] + picAt[2], picAt[1] + picAt[3]};
+            }
+            rm.box(w, h, live && tall && foot - top > px(120) ? new float[]{0, top, w, foot - top} : null, keep);
             mediaLayer.setVisibility(live ? View.VISIBLE : View.GONE);
         }
         if (notes != null) notes.place();
@@ -312,6 +353,25 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
 
     /** Upright with the face shown: its top (the bar's), px from the screen's top; -1 otherwise (arrange). */
     private int barTop = -1;
+
+    /** Upright, the touch screen's picture is at least this much of the screen's width, or the header gives way to it. */
+    static final float PIC_LEAST = 0.75f;
+    /** Sideways: the shoulder buttons, tucked into the top corners, lie within this of the top. */
+    static final int TOP_BAND_DP = 60;
+    /** Sideways: this much of the console's body stays above and below the touch screen (its frame is 6 dp of it). */
+    static final int SIDE_MARGIN_DP = 16;
+    /** Sideways: the touch screen stays this far from the nearer hand's buttons (its frame is 6 dp of it). */
+    static final int SIDE_GAP_DP = 6;
+
+    /** How far the camera cut-out reaches down at the top, px (0 without one, or before Android 9): a picture with no header over it starts below. */
+    private int topInset() {
+        if (android.os.Build.VERSION.SDK_INT >= 28 && root != null) {
+            android.view.WindowInsets in = root.getRootWindowInsets();
+            android.view.DisplayCutout cut = in == null ? null : in.getDisplayCutout();
+            if (cut != null) return Math.max(0, cut.getSafeInsetTop());
+        }
+        return 0;
+    }
 
     /**
      * The keyboard came or went. Upright it slides over the chat's quick pad and nothing moves; only when it is not as
@@ -344,10 +404,18 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         if (!face.ready()) return;
         try {
             face.buzz = store.padBuzz();
-            face.load(fam, tall, TouchFace.prefs(this, store, consoleFam, new JSONObject()).put("tall", tall)
-                    .put("surface", touchOn ? slug : "").put("dev", dev())
-                    .put("max", TouchFace.MAX * TouchFace.size(store.padSize())).put("solid", true).put("hide", false)
-                    .put("lift", tall ? TouchFace.LIFT_DP[store.padLift()] : 0).put("spread", store.padSpread()));
+            // Touch on: the touch screen shows here and is touched on its picture (pic), the face stays as it is;
+            // sideways it is see-through over the picture, its hands beside it (as on a phone's own game screen).
+            // Where it can't show, the controller area is one touch surface instead (the TV's ring, a DS's pointer)
+            boolean pic = screen.on();
+            JSONObject o = TouchFace.prefs(this, store, consoleFam, new JSONObject()).put("tall", tall)
+                    .put("surface", touchOn && !pic ? slug : "").put("dev", dev())
+                    .put("max", TouchFace.MAX * TouchFace.size(store.padSize())).put("solid", tall || !pic).put("hide", false)
+                    .put("lift", tall ? TouchFace.LIFT_DP[store.padLift()] : 0).put("spread", store.padSpread());
+            // (sideways: the console's own body around the touch screen, as a real one's lower half)
+            if (pic && !tall) o.put("shell", true).put("pic", StreamTouchPad.picShape(PadScreen.shape(slug)));
+            o.put("noScreens", pic); // (a DS's Screens swaps the emulator's two screens: here each device shows its own)
+            face.load(fam, tall, o);
         } catch (Exception e) {
             DebugLog.add(this, DebugLog.ERROR, "Touch controller: couldn't load " + fam + " (" + e + ")");
         }
@@ -434,6 +502,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         int gap = Look.dp(this, 8);
         int[] x = NoteQueue.across(w, Look.dp(this, 16), w - Look.dp(this, 16), Look.dp(this, 560));
         boolean live = seat != null && !ended && scanner == null;
+        // (never on the touch screen worked by finger: above it upright, or none; the bar counts what isn't read)
+        if (live && barTop >= 0 && picAt != null) return picAt[1] - gap - Look.dp(this, GameLayout.NOTE_DP) < topInset() ? null : new int[]{x[0], x[1], picAt[1] - gap, PhoneNotes.BOTTOM};
         if (live && barTop >= 0) return new int[]{x[0], x[1], barTop - gap, PhoneNotes.BOTTOM};
         if (live) return new int[]{x[0], x[1], Look.dp(this, TouchFace.BAR_DP) + Look.dp(this, 4), PhoneNotes.TOP};
         return new int[]{x[0], x[1], h - Look.dp(this, 48), PhoneNotes.BOTTOM};
@@ -484,7 +554,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         // only a phone by the TV works its menu (the TV takes our presses only then): else the word changes nothing
         if (link == null || !link.byTheTv()) return;
         if (route.menu(open, SystemClock.uptimeMillis())) face.releaseAll(); // nothing stays held in the game under it
-        if (open && touchOn) touch(); // the buttons back: they work the menu
+        if (open && touchOn && !screen.on()) touch(); // the buttons back: they work the menu (with the touch screen shown they never left)
         header();
     }
 
@@ -581,6 +651,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         releaseAwayLock();
         awayAt = 0;
         face.releaseAll();
+        screen.stop(); // (while there is still a seat to tell)
+        picAt = null;
         MineControl m = mine;
         mine = null;
         if (m != null) m.stop();
@@ -657,15 +729,71 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         return "mouse".equals(k) && link != null && (link.kind == PadLink.LAN || link.byTheTv());
     }
 
-    /** The bar's Touch tapped: the controller area becomes one touch surface (touchpad.html, PadTouch.touchSurface) or the face again. */
+    /**
+     * The bar's Touch tapped. Where the touch screen can show here (canScreen) it shows, touched on its picture, the
+     * face as it is; the choice is kept for the console, as the game screen's is (Store.gameTouch). Elsewhere the
+     * controller area becomes one touch surface (touchpad.html, PadTouch.touchSurface), or the face again.
+     */
     @Override public void touch() {
         face.releaseAll();
         touchOn = !touchOn && touchShown();
         touchMask = 0;
+        if (canScreen()) {
+            store.setGameTouch(consoleFam, touchOn);
+            screenSaid(touchOn);
+        }
         face.reload();
         arrange();
         bar();
     }
+
+    /** Says where the console's two screens are now, and what changes it: the bar's Touch is the one switch. */
+    private void screenSaid(boolean here) {
+        notice(here ? "The lower screen is on your phone, the top one on the " + dev() + ". Touch puts both back on the " + dev() + "."
+                : "Both screens are on the " + dev() + ". Touch brings the lower one to your phone.");
+    }
+
+    // ---- The touch screen on this phone (PadScreen) --------------------------------------------------------------
+    // A DS or 3DS's lower screen, with Touch on, where this phone has a stream connection of its own (PadSeat: never
+    // the TV's Wi-Fi page) and the TV whose code it scanned said it touches for it (PadConn.tvTouches: the TV that
+    // started the game; a guest's TV never says so, and Touch stays the touch surface there). That TV shows the upper
+    // screen alone meanwhile (StreamParty). Away from the app the picture stops coming.
+
+    private boolean canScreen() {
+        PadConn s = seat;
+        PadLink l = link;
+        return s != null && !ended && l != null && l.byTheTv() && s.canShow() && s.tvTouches() && PadScreen.has(slug);
+    }
+
+    /** The picture comes while Touch is on, it can show and the player is here; else it stops. Main thread. */
+    private void syncScreen() {
+        PadConn s = seat;
+        boolean want = touchOn && scanner == null && awayAt == 0 && canScreen();
+        if (want == screen.on()) return;
+        if (want) screen.start(s, slug); else screen.stop();
+        face.reload(); // (the face for it: see-through beside the picture sideways, or the touch surface again)
+    }
+
+    /** The TV touches for this phone: the touch screen can show here, and does when it did the last time (Store.gameTouch). */
+    @Override public void tvTouches() {
+        if (seat == null || ended) return;
+        DebugLog.add(this, DebugLog.EVENT, "Controller only: the " + dev() + " touches for this phone: its touch screen can show here");
+        if (!touchOn && canScreen() && store.gameTouch(consoleFam)) { face.releaseAll(); touchOn = true; screenSaid(true); }
+        else if (!touchOn && canScreen()) screenSaid(false); // (a first time: that it can, and how)
+        face.reload();
+        arrange();
+        bar();
+    }
+
+    private final PadScreen.Owner screenOwner = new PadScreen.Owner() {
+        @Override public void pictureChanged() { arrange(); }
+        @Override public boolean onFace(float x, float y) {
+            View web = face.view();
+            // (what is drawn of it, not its wider touch areas: the touch screen comes up to the drawings)
+            return web.getVisibility() == View.VISIBLE && StreamTouchPad.inAny(face.drawn(0, web.getTop()), x, y);
+        }
+        @Override public void buzz(int ms) { face.buzz(ms); }
+    };
 
     /** A key or the mouse touched while they aren't this phone's: said once what happens. */
     private void noKeys() {
@@ -895,6 +1023,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     /** The player left the app: mic and camera off for now, friends' voices quiet; the seat waits awayMs. */
     private void goAway() {
         awayAt = SystemClock.elapsedRealtime();
+        syncScreen(); // (the touch screen's picture stops coming: nobody looks, and the TV shows both screens again)
         MineControl m = mine;
         if (m != null) m.away();
         RoomMedia rm = roomMedia;
@@ -920,6 +1049,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         if (rm != null) rm.pause(false);
         MineControl m = mine;
         if (m != null) m.back(); // (the room came in while away: they start now)
+        arrange(); // (the touch screen's picture again, where it showed)
         DebugLog.add(this, DebugLog.EVENT, "Controller only: back after " + away / 1000 + " s");
     }
 

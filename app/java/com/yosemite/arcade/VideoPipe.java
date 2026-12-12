@@ -47,6 +47,9 @@ final class VideoPipe extends VideoStats {
         void decodePace(int fps, String why);
     }
 
+    /** Why a keyframe is asked for after {@link DecodeGate#OLDER}: one of the asks that wait longer each time (the listeners). */
+    static final String OLDER_ASK = "built on an older frame (software decoder)";
+
     /** The frame rate the stream is asked for (StreamActivity's SETTINGS): a pace that rises to it asks for nothing. */
     static final int STREAM_FPS = 60;
 
@@ -211,6 +214,7 @@ final class VideoPipe extends VideoStats {
         String ask = null;
         synchronized (frames) {
             int waiting = backlog();
+            gate.chainOnly = decoder.software();
             int decision = gate.decide(key, id, ref, waiting, now);
             if (decision != DecodeGate.NO_KEY) pace.decided(waiting, decision != DecodeGate.DECODE);
             if (decision == DecodeGate.FLUSH) {
@@ -244,6 +248,10 @@ final class VideoPipe extends VideoStats {
                 case DecodeGate.STALE:
                     framesLost++;
                     ask = "frames lost for 1 s";
+                    break;
+                case DecodeGate.OLDER:
+                    framesLost++;
+                    ask = OLDER_ASK;
                     break;
                 default: // NO_KEY: asked already; again once a second, in case that keyframe never came
                     if (now - lastAskMs >= 1000) ask = "no keyframe yet";

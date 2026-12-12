@@ -65,6 +65,8 @@ Notify.java | cannot find symbol | variable FLAG_MUTABLE | class PendingIntent
 Notify.java | cannot find symbol | variable GROUP_ALERT_SUMMARY | class Notification
 Notify.java | constructor Builder in class Builder cannot be applied to given types; |  | 
 Notify.java | constructor Builder in class Builder cannot be applied to given types; |  | 
+PadActivity.java | cannot find symbol | class DisplayCutout | package android.view
+PadActivity.java | cannot find symbol | method getDisplayCutout() | variable in of type WindowInsets
 PadBridge.java | cannot find symbol | class BatteryState | package android.hardware
 PadBridge.java | cannot find symbol | class VibrationEffect | package android.os
 PadBridge.java | cannot find symbol | method getBatteryState() | variable dev of type InputDevice
@@ -72,6 +74,7 @@ PadBridge.java | cannot find symbol | method hasAmplitudeControl() | variable v 
 PadBridge.java | cannot find symbol | method isExternal() | variable dev of type InputDevice
 PadBridge.java | cannot find symbol | variable VibrationEffect | class PadBridge
 PadBridge.java | cannot find symbol | variable VibrationEffect | class PadBridge
+PadScreen.java | cannot find symbol | variable FRAME_RATE_COMPATIBILITY_FIXED_SOURCE | class Surface
 PartyCall.java | incompatible types: View cannot be converted to FrameLayout |  | 
 PartyService.java | cannot find symbol | class NotificationChannel | class PartyService
 PartyService.java | cannot find symbol | class NotificationChannel | package android.app

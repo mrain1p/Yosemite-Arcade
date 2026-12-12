@@ -34,6 +34,30 @@ interface PadConn {
      */
     boolean touch(int dx, int dy, int mask);
 
+    /**
+     * This seat can show the game's picture on this phone (a stream connection of its own: PadSeat; never the TV's
+     * Wi-Fi page, which has none).
+     */
+    default boolean canShow() { return false; }
+
+    /**
+     * The TV whose code this was said it touches for this phone (FRAME_SCREEN): it started the game, on a console
+     * with a touch screen. Only then is touchAt heard.
+     */
+    default boolean tvTouches() { return false; }
+
+    /** The game's picture comes to this phone (its frames to `to`) or stops (null). Main thread. */
+    default void picture(PadSeat.Picture to) { }
+
+    /** The picture can't go on without a full frame (PadScreen's decoder). Any thread. */
+    default void wantKeyframe() { }
+
+    /**
+     * A finger on the console's touch screen as this phone shows it (PadScreen): at u, v across that screen (0..1),
+     * held or let go. The TV touches there with its own mouse (StreamParty). False when there is no way to send it.
+     */
+    default boolean touchAt(float u, float v, boolean held) { return false; }
+
     /** A press for the TV's open menu instead of the game (PadRoute); false when there is no way to send it. */
     boolean padFrame(int kind, int i, float v);
 

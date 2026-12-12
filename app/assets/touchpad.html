@@ -22,10 +22,18 @@ body.tall #pad, body.solid #pad { background: #0C0A10; }
 #stage button { pointer-events: none; transition: transform .05s, filter .05s; }
 #stage [data-c].on { transform: translateY(3px) !important; filter: brightness(.82); }
 #stage svg[data-kid].on { filter: brightness(.82) drop-shadow(0 2px 3px rgba(0,0,0,.35)) !important; }
-body.wide:not(.solid) #stage { opacity: var(--see, .5); overflow: visible; } /* (how see-through: the player's choice, opts.see) */
+body.wide:not(.solid) #stage { overflow: visible; }
+body.wide:not(.solid):not(.shell) #stage { opacity: var(--see, .5); } /* (how see-through: the player's choice, opts.see) */
+/* The app's controller screen showing a DS's lower screen, held sideways (opts.shell; Michael, 2026-12-11: "like a real
+   DS"): the console's own body all over the screen, as a real one's lower half, the touch screen (the app's picture,
+   behind this page) seen through a cut in it (TP.hole) with a dark frame around it, and the controls solid, as on the
+   body they were drawn for. The face's own backdrop is one stage wide: its colours are drawn screen-wide here. */
+#shell, #frame { display: none; position: fixed; pointer-events: none; }
+body.shell #shell { display: block; inset: 0; }
+body.shell #frame { display: block; visibility: hidden; border: 6px solid #0A0A0D; border-radius: 7px; box-shadow: 0 1px 0 rgba(255,255,255,.10), 0 0 0 1px rgba(0,0,0,.35); }
 body.wide:not(.solid) #stage .stagebg, body.wide:not(.solid) #stage .deco { display: none; } /* over the game: the buttons only, not the pad's body */
 /* printed labels (N64 Start, pill captions) were inked for the shell, which is hidden over the game: light, shadowed */
-body.wide:not(.solid) #stage span[aria-hidden="true"] { color: #F5F3F8 !important; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 4px rgba(0,0,0,.6); }
+body.wide:not(.solid):not(.shell) #stage span[aria-hidden="true"] { color: #F5F3F8 !important; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 4px rgba(0,0,0,.6); }
 body.menu #stage { display: none; } /* the game menu is open: only the bar is left */
 
 /* ---- the bar ---- */
@@ -121,7 +129,7 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9.500l6 6 6-6"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5.500M6 11l6-6 6 6"/></symbol>
 </svg>
-<div id="pad"><div id="stage"></div>
+<div id="pad"><div id="shell"></div><div id="frame"></div><div id="stage"></div>
   <button id="grip" aria-label="Show the bar"></button>
   <div id="bar"><button id="menu" aria-label="Menu"></button><span id="talk" hidden><button id="chatBtn" aria-label="Chat" hidden></button><button id="mic" aria-label="Microphone" hidden></button><button id="cam" aria-label="Camera" hidden></button><button id="touch" aria-label="Touch" hidden></button></span><span class="grow"></span><span id="stat" hidden><span id="name"></span><span id="clk"></span></span><button id="setsBtn" aria-label="Controller settings"><svg><use href="#i-pad"/></svg></button><button id="hide" aria-label="Hide controller" hidden><svg><use href="#i-down"/></svg></button></div>
   <div id="sets"></div>
@@ -185,7 +193,7 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
       // the face at a phone's size at most (PadTouch.SIDE_MAX: thumb-sized on a tablet too), at the bottom, its spare
       // width between the hands (place); never drawn smaller just because the screen is narrower than it
       var top = opts.solid ? BAR : 0, s0 = PadTouch.sideScale(H - top, 390, opts.size);
-      var q = PadTouch.place(face, W, { w: 844, h: 390, scale: s0, spread: opts.spread, pic: opts.solid ? 0 : opts.pic, H: H }), s2 = q.s;
+      var q = PadTouch.place(face, W, { w: 844, h: 390, scale: s0, spread: opts.spread, pic: opts.solid ? 0 : opts.pic, H: H, shell: !!opts.shell }), s2 = q.s;
       var ox2 = q.ox, oy2 = top + (H - top - 390 * s2);
       st.style.width = (844 + (q.extra || 0)) + 'px'; st.style.height = '390px';
       sides(st, q.sh);
@@ -236,21 +244,31 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
       var b = boxes[n];
       out.push([F.ox + (b[0] - G) * F.s, F.oy + (b[1] - G) * F.s, F.ox + (b[2] + G) * F.s, F.oy + (b[3] + G) * F.s]);
     });
-    var st = $('stage'), sr = st.getBoundingClientRect();
+    // drawn: the same without the touch areas, which reach well past a control (a D-pad's some 70 px toward the
+    // middle): what is drawn of the face, and the bar. A touch screen shown beside the controls (the app's controller
+    // screen, PadScreen) comes up to these, a little off (DRAWN_OFF), and a finger on it is the screen's
+    var st = $('stage'), sr = st.getBoundingClientRect(), drawn = [], DRAWN_OFF = 8;
+    function inside(list, d) { return list.some(function (o) { return d[0] >= o[0] && d[1] >= o[1] && d[2] <= o[2] && d[3] <= o[3]; }); }
     Array.prototype.forEach.call(st.querySelectorAll('*'), function (e) {
       if (e.closest('.stagebg,.deco')) return;
       var r = e.getBoundingClientRect();
       if (!r.width || !r.height || r.width * r.height > sr.width * sr.height / 4) return;
-      var d = [r.left - 2, r.top - 2, r.right + 2, r.bottom + 2];
-      if (!out.some(function (o) { return d[0] >= o[0] && d[1] >= o[1] && d[2] <= o[2] && d[3] <= o[3]; })) out.push(d);
+      var d = [r.left - 2, r.top - 2, r.right + 2, r.bottom + 2], w = [r.left - DRAWN_OFF, r.top - DRAWN_OFF, r.right + DRAWN_OFF, r.bottom + DRAWN_OFF];
+      if (!inside(out, d)) out.push(d);
+      if (!e.ownerSVGElement && !inside(drawn, w)) drawn.push(w); // (a drawing's own box, not the parts inside it: a D-pad's reach well past it)
     });
     // the bar where it sits unfolded (folded, it is measured pushed off the top), the purple line that brings it back,
     // and the settings strip while it is open: a finger on any of them is the page's, never the game's
     var bar = $('bar').getBoundingClientRect();
-    if (bar.width && bar.height) out.push(folded() ? [bar.left, 0, bar.right, bar.height] : [bar.left, bar.top, bar.right, bar.bottom]);
-    if (foldable()) out.push([window.innerWidth / 2 - 36, 0, window.innerWidth / 2 + 36, 30]);
+    var own = [];
+    if (bar.width && bar.height) own.push(folded() ? [bar.left, 0, bar.right, bar.height] : [bar.left, bar.top, bar.right, bar.bottom]);
+    if (foldable()) own.push([window.innerWidth / 2 - 36, 0, window.innerWidth / 2 + 36, 30]);
     var strip = $('sets');
-    if (strip && strip.classList.contains('on')) { var sb = strip.getBoundingClientRect(); if (sb.width && sb.height) out.push([sb.left, sb.top, sb.right, sb.bottom]); }
+    if (strip && strip.classList.contains('on')) { var sb = strip.getBoundingClientRect(); if (sb.width && sb.height) own.push([sb.left, sb.top, sb.right, sb.bottom]); }
+    out = out.concat(own);
+    drawn = drawn.concat(own);
+    function whole(d) { return [Math.floor(d[0]), Math.floor(d[1]), Math.ceil(d[2]), Math.ceil(d[3])]; }
+    if (A.drawn) A.drawn(JSON.stringify(drawn.map(whole)), own.length); // (first: what A.keep sets off reads it; the last ones are the page's own)
     A.keep(JSON.stringify(out.map(function (d) { return [Math.floor(d[0]), Math.floor(d[1]), Math.ceil(d[2]), Math.ceil(d[3])]; })));
   }
 
@@ -330,6 +348,21 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
   }
 
   /**
+   * The app's controller screen while it shows a DS's lower screen (PadScreen): Screens, which swaps the emulator's
+   * two screens, is left out. The TV shows the upper screen and this phone the lower one; swapped, the finger would
+   * land on the wrong one.
+   */
+  function leaveOutScreens(f) {
+    var gone = f.controls.filter(function (c) { return c.t === 'pill' && /^screens$/i.test(String(c.label || '')); });
+    f.controls = f.controls.filter(function (c) { return gone.indexOf(c) < 0; });
+    gone.forEach(function (c) {
+      Array.prototype.forEach.call(f.el.querySelectorAll('[data-c="' + c.n + '"]'), function (e) {
+        var at = e.parentNode; // (a pill is drawn in a holder of its own, with its well and its word)
+        (at && at !== f.el && at.style.top ? at : e).remove();
+      });
+    });
+  }
+  /**
    * The game's picture is on this phone (opts.noPad, StreamTouchPad): the touch screen is touched on the picture itself
    * (the bar's Touch toggle, off until tapped), so the face's own touch pad and its Touch key, there for a phone beside
    * a TV, are left out (Michael, 2026-12-10). Which ones, and the face's height without them (opts.h), are the app's:
@@ -374,7 +407,7 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
     load: function (html, map, o) {
       opts = o || {};
       if (opts.see > 0) document.documentElement.style.setProperty('--see', opts.see);
-      document.body.classList.remove('tall', 'wide', 'solid');
+      document.body.classList.remove('tall', 'wide', 'solid', 'shell');
       document.body.classList.add(opts.tall ? 'tall' : 'wide');
       if (opts.solid) document.body.classList.add('solid');
       if (opts.surface) { // Touch on (the app's controller screen): one touch surface the size of the console's face
@@ -384,6 +417,12 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
       face = touch.load(html.replace(/Space Grotesk, Inter, /g, 'Roboto, '), map);
       face.w = face.w || 844; face.h = face.h || 390;
       if (opts.noPad) leaveOutScreenPad(face);
+      if (opts.noScreens) leaveOutScreens(face);
+      if (opts.shell && !opts.tall && !opts.solid) { // the console's body, screen-wide, in its own backdrop's colours
+        var bg = face.el.querySelector('.stagebg');
+        $('shell').style.background = bg && bg.style.background ? bg.style.background : (face.shell || '#18151d');
+        document.body.classList.add('shell');
+      }
       drawBar();
       layout();
       if ($('sets').classList.contains('on')) { setsDraw(); setsPlace(); } // (a change put the face in again)
@@ -404,6 +443,15 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
       if (was && !state.menu) layout(); // (the face again; a resize to come lays it out once more)
       else placed();
       if (!state.menu && wantChat) { wantChat = false; chatOpen(true); }
+    },
+    /** opts.shell: where the app's picture shows through the console's body (css px); no width: nowhere yet. */
+    hole: function (l, t, w, h) {
+      var s = $('shell'), f = $('frame'), on = w > 0 && h > 0, r = l + w, b = t + h;
+      var cut = on ? 'polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ' + l + 'px ' + t + 'px, ' + l + 'px ' + b + 'px, ' + r + 'px ' + b + 'px, '
+        + r + 'px ' + t + 'px, ' + l + 'px ' + t + 'px)' : '';
+      s.style.webkitClipPath = cut; s.style.clipPath = cut;
+      f.style.left = (l - 6) + 'px'; f.style.top = (t - 6) + 'px'; f.style.width = w + 'px'; f.style.height = h + 'px';
+      f.style.visibility = on ? 'visible' : 'hidden';
     },
     /** The keyboard's height in css px: the quick pad is as tall, so the keyboard covers it and nothing else. */
     keyboard: function (px) { if (px > 0) document.documentElement.style.setProperty('--kb', px + 'px'); },
@@ -432,7 +480,7 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
     it.push(row('size'));
     it.push(row('spread'));
     if (o.tall) it.push(row('lift', 'pLift'));
-    if (!o.tall && !o.solid) it.push(row('see', 'pSee'));
+    if (!o.tall && !o.solid && !o.shell) it.push(row('see', 'pSee')); // (the console's body is solid: nothing to see through)
     it.push(row('buzz'));
     return it;
   }
