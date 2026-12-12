@@ -892,7 +892,22 @@ public class GameActivity extends TvActivity {
         View back = sec == null ? null : rowMemory.get(sec);
         if (back != null && back != to && back.isShown() && sectionOf(from) != sec && isInside(back, sec)
                 && !isInsideTag(to, "tabs") && !isInsideTag(back, "tabs")) to = back;
+        else if (back == null && sectionOf(from) != sec) to = firstInRow(to);
         to.requestFocus();
+    }
+
+    /**
+     * A sideways row entered for the first time starts on its first item, not on the one that happens to lie under
+     * where you came from: under the Others can join switch that was the second save state, the older one, and OK
+     * starts the game from it.
+     */
+    private static View firstInRow(View to) {
+        for (android.view.ViewParent p = to.getParent(); p instanceof View; p = p.getParent()) {
+            if (!(p instanceof HorizontalScrollView)) continue;
+            for (View v : ((View) p).getFocusables(View.FOCUS_RIGHT)) if (v != p && v.isShown()) return v;
+            break;
+        }
+        return to;
     }
 
     private static boolean isInsideTag(View v, String tag) {

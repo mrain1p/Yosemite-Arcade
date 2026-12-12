@@ -5,6 +5,10 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+**The highlight goes where you expect.** On Home, Left on Play and Right on ··· no longer jump down into a cover. On Play together, Right on the Messages card no longer drops to the bottom of the page. On a game's page, Down into your save states lands on the newest one, not on the older one under the button you came from. The letter slider beside a list of games shows every letter again: Z was cut off.
+
+**One word for one thing.** About thirty labels now use the same words as the rest of the app: "save state", "seat", "controller", "console", "Save and quit", "favorite". "Session ended" now says "Your game ended", and settings are always written as Settings › Section. On the phone page, the count of unread chat is purple like the app's (it was red, the colour for losing something).
+
 **Pop-ups, tidied up.** Short notes ("Added to favorites", "Sam joined") now appear in the bottom right corner, where invites and messages already were, instead of the bottom left where they could cover the game menu. Everything that pops up fades in and out instead of appearing at once. A note now says what happened in bold and what to do about it underneath, stays long enough to read, and shows a tick, a "!" or the person it is about. The code to scan with a phone has its own card that says what it is for and what to do. Pop-ups that are waiting for something show that they are working.
 **New corner cards.** When someone on your server opens a party you get a card with Join. When someone comes online you get "Sam is online" with an invite to a party: never over a game, never for the people already there when you start, and not for someone who was gone only a few minutes. A new version shows as a card too, and holding OK takes you to Updates & about.
 
