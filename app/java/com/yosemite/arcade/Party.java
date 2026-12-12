@@ -264,7 +264,7 @@ final class Party {
         if (pid != null && pid.equals(id)) { a.startActivity(screen(a)); return; }
         if (!in()) { join.run(); return; }
         Dlg.confirm(a, hosting ? "End your party and join " + partyHost + "’s?" : "Leave your party and join " + partyHost + "’s?",
-                null, "Stay", "Join", false, () -> { leave(); join.run(); });
+                hosting ? "Your party ends for everyone in it." : "Your party goes on without you.", "Stay", "Join", false, () -> { leave(); join.run(); });
     }
 
     /** Join an open party (no invite needed). */
@@ -277,7 +277,7 @@ final class Party {
      * Before something that changes who this TV is (profile switch, sign out, another server, reset): a party can't
      * come along. The host is told it ends the party for everyone, a member that they leave it; then runs only when
      * they say so (leaving is the caller's job, or happens by itself: see Profiles.sync). Not in a party: runs now.
-     * doing: "Switching to Sam" (the sentence's subject), verb: "switch" (the button: "End the party and switch").
+     * doing: "Switching to Sam" (the sentence's subject), verb: "switch" (the button: "End party · switch").
      * Returns the question when one was shown (null: it ran at once).
      */
     static Dlg askFirst(Activity a, String doing, String verb, final Runnable then) {
@@ -286,11 +286,11 @@ final class Party {
             return Dlg.confirm(a, "End the party for everyone?",
                     "You're hosting a party. " + doing + " ends it for everyone in it: they go back to their own "
                             + "screens and the party is gone.",
-                    "Stay in the party", "End the party and " + verb, true, then);
+                    "Stay", "End party  ·  " + verb, true, then);
         } else {
             return Dlg.confirm(a, "Leave the party?",
                     "You're in a party. " + doing + " takes you out of it; it goes on without you.",
-                    "Stay in the party", "Leave and " + verb, true, then);
+                    "Stay", "Leave  ·  " + verb, true, then);
         }
     }
 

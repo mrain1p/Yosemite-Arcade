@@ -148,8 +148,8 @@ final class StreamEndCard {
                     return;
                 }
                 if (!Hangout.on()) { // nobody to have a party with until this device is in the hangout (the card is gone)
-                    Toasts.show(a.getApplicationContext(), "Still connecting to the other Yosemite Arcade devices on your server. "
-                            + "Start a party from Play together in a moment.", Toasts.WARN, 4000);
+                    Toasts.show(a.getApplicationContext(), "Still connecting to the others on your server  ·  "
+                            + "start a party from Play together in a moment", Toasts.WARN, 4000);
                     a.finish();
                     return;
                 }

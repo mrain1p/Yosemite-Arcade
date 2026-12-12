@@ -927,7 +927,7 @@ public class SearchActivity extends TvActivity {
                     opened = true;
                 } catch (Exception ignored) { }
             }
-            if (!opened) Toasts.show(this, "Voice search isn't available on " + Device.here(this));
+            if (!opened) Toasts.show(this, "Voice search isn't available on " + Device.here(this), Toasts.WARN);
         }
     }
 

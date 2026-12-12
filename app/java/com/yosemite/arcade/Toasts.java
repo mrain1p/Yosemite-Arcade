@@ -191,9 +191,7 @@ final class Toasts {
         int from = lp.bottomMargin;
         lp.bottomMargin = y;
         v.setLayoutParams(lp);
-        if (!Motion.on(a)) return;
-        v.setTranslationY(v.getTranslationY() + (y - from)); // it glides from where it was
-        v.animate().translationY(0f).setDuration(Motion.IN_MS).setInterpolator(Look.EASE).start();
+        Motion.moved(v, y - from); // it glides from where it was
     }
 
     private static void place(Activity a, FrameLayout layer, CharSequence t, int k, String who, int whoColor, long asked) {

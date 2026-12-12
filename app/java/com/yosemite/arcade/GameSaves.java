@@ -127,7 +127,7 @@ final class GameSaves {
             // a bare save starts only where RomM takes a picked save (it imports it: resolve_save_archive); a console
             // the stream config says always boots its newest archive has nothing to make one of these. Not known (the
             // config wasn't read): the stream asks it itself, as for an archive (StreamActivity.startWithSave)
-            if (v.bare && a.data != null && a.data.configRead && !a.data.savePicker) a.ui.clickable(box, () -> Toasts.show(a, "This save can't be picked to start the game here", Toasts.INFO, 3500));
+            if (v.bare && a.data != null && a.data.configRead && !a.data.savePicker) a.ui.clickable(box, () -> Toasts.show(a, "This save can't be picked to start the game here", Toasts.WARN, 3500));
             else a.ui.clickable(box, () -> Library.playStreamSave(a, a.store, a.romId, id));
             Hands.guard(box, "an in-game save", () -> id); // (these arrive late, above Screenshots and More like this)
             a.holdForMore(box);
