@@ -467,7 +467,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         String myName = TogetherData.myName(), me = !myName.isEmpty() ? myName : !Hangout.me().isEmpty() ? Hangout.me() : "You";
-        head.addView(ui.avatar(me, Look.ACCENT, 64, 28, 3, store.hidden() ? Look.FAINT : Look.LAVENDER));
+        Profiles.Profile who = Profiles.active(this); // the person's own colour, as on the top bar and Who's playing (it was always purple here)
+        head.addView(ui.avatar(me, who != null ? Profiles.colour(this, who) : Look.ACCENT, 64, 28, 3, store.hidden() ? Look.FAINT : Look.LAVENDER));
         LinearLayout names = new LinearLayout(this);
         names.setOrientation(LinearLayout.VERTICAL);
         names.addView(TogetherUi.one(ui, me, 30, Look.TEXT, 700));
@@ -497,7 +498,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
 
         final boolean visible = !store.hidden();
         p.addView(toggle("show", Icons.I.WEB, "Visibility",
-                "People on your server see what you play, when you’re online, and can message you. Hidden keeps all of it from other Yosemite Arcade apps; RomM’s own website still shows your streamed games.",
+                "People on your server see what you play and when you’re online, and can message you. Hidden keeps that from them; RomM’s own website still shows your streamed games.",
                 "Visible", "Hidden", visible, on -> {
                     store.setHidden(!on);
                     Hangout.visibilityChanged();

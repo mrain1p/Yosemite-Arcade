@@ -3,6 +3,10 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
+## Next
+
+**Small tidy-ups.** The code for using a phone as a controller in Settings › Players & controllers is now the same card as everywhere else, with the two steps beside the code. On Play together, the Visibility text no longer gets cut off, and your letter circle has your own colour, as on the top bar.
+
 ## 0.27.84 (2026-12-12)
 
 **Pop-ups, tidied up.** Short notes ("Added to favorites", "Sam joined") now appear in the bottom right corner, where invites and messages already were, instead of the bottom left where they could cover the game menu. Everything that pops up fades in and out instead of appearing at once. A note now says what happened in bold and what to do about it underneath, stays long enough to read, and shows a tick, a "!" or the person it is about. The code to scan with a phone has its own card that says what it is for and what to do. Pop-ups that are waiting for something show that they are working.
