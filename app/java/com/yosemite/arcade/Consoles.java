@@ -135,8 +135,9 @@ final class Consoles {
         c("fds", "FDS", null, -1, -1, WEB);
         c("vic-20", "VIC", null, -1, -1, WEB);
         c("c-plus-4", "+4", null, -1, -1, WEB);
-        c("cpc", "CPC", null, -1, -1, NO);
-        c("amstrad-cpc", "CPC", null, -1, -1, NO);
+        c("cpc", "CPC", "Amstrad", -1, -1, NO);
+        c("amstrad-cpc", "CPC", "Amstrad", -1, -1, NO);
+        c("acpc", null, "Amstrad", -1, -1, WEB);
         c("philips-cd-i", "CD-i", null, -1, -1, WEB);
         c("x68000", "X68K", null, -1, -1, NO);
         c("atari8bit", "A8", null, -1, -1, NO);
@@ -160,7 +161,7 @@ final class Consoles {
         c("scummvm", "ScummVM", null, -1, -1, NO);
         c("genesis-slash-megadrive", null, "Genesis", -1, -1, NO);
         c("megadrive", null, "Mega Drive", -1, -1, NO);
-        web("acpc", "neogeomvs", "atari-2600-plus", "cpet", "commodore-64c", "c128", "commmodore-128", "doom",
+        web("neogeomvs", "atari-2600-plus", "cpet", "commodore-64c", "c128", "commmodore-128", "doom",
                 "atari-lynx-mkii", "game-televisison", "new-style-nes", "ique-player", "nintendo-ds-lite",
                 "nintendo-dsi-xl", "game-boy-pocket", "game-boy-light", "game-boy-adavance-sp", "game-boy-micro",
                 "sega-mark-iii", "sega-game-box-9", "sega-master-system-ii", "master-system-super-compact",
