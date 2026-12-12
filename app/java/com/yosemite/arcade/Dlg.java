@@ -549,9 +549,12 @@ final class Dlg extends Dialog {
                 for (int i : order) {
                     if (labels[i] == null) continue;
                     TextView b = button(d, i);
+                    boolean alone = n == 1 && !Look.narrow(c); // one answer: a button at the card's end, not a bar across it
                     LinearLayout.LayoutParams bl = stack
                             ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(bh) + 2 * in)
+                            : alone ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(bh) + 2 * in)
                             : new LinearLayout.LayoutParams(0, px(bh) + 2 * in, 1);
+                    if (alone && !stack) { b.setMinimumWidth(px(200) + 2 * in); bar.setGravity(Gravity.END); }
                     if (bar.getChildCount() > 0) { if (stack) bl.topMargin = px(14) - 2 * in; else bl.leftMargin = px(14) - 2 * in; }
                     bar.addView(b, bl);
                     d.buttons[i] = b;
