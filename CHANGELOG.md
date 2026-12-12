@@ -6,6 +6,7 @@ A section called "Next", when there is one, is what the coming release will brin
 ## Next
 
 **Pop-ups, tidied up.** Short notes ("Added to favorites", "Sam joined") now appear in the bottom right corner, where invites and messages already were, instead of the bottom left where they could cover the game menu. Everything that pops up fades in and out instead of appearing at once. A note now says what happened in bold and what to do about it underneath, stays long enough to read, and shows a tick, a "!" or the person it is about. The code to scan with a phone has its own card that says what it is for and what to do. Pop-ups that are waiting for something show that they are working.
+**Undo a removed favorite.** Took a game out of your favorites by mistake? While the note is up, hold OK (on a phone, tap the note) and it is back.
 
 **A friend joins and you only have the remote.** The friend is now player 1, so a one-player game is theirs to play while you watch. Pick up a controller and you get the next seat; when the friend leaves, player 1 is your TV's again. Before, the friend was player 2 and nobody was player 1.
 
