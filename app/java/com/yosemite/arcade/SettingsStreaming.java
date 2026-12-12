@@ -88,7 +88,7 @@ final class SettingsStreaming extends SettingsPage {
         int at = Store.indexOf(minutes, store.stillPlayingMinutes(), debug ? 1 : 0);
         final int[] was = {at};
         kit.add(col, kit.choice("stillplaying", "Are you still playing?", "A game nobody has touched for this long asks, then saves and "
-                + "closes two minutes later. Not asked while someone else is in your game.", names, at, i -> {
+                + "quits two minutes later. Not asked while someone else is in your game.", names, at, i -> {
             if (i == was[0]) return;
             if (minutes[i] != 0) { was[0] = i; store.setStillPlayingMinutes(minutes[i]); return; }
             final int back = was[0];
