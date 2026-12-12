@@ -252,6 +252,7 @@ Phones.roomPads | kept: the phones that are this device's controllers and their 
 Phones.stick | kept: the phones that are this device's controllers and their page (the device's, from the first scan until the app closes)
 Phones.url | kept: the phones that are this device's controllers and their page (the device's, from the first scan until the app closes)
 PlayMenu.bigQrOpen | kept: a dialog up now
+PlayingWatch.ACTION_OF | kept: the screen in front and the cards on it
 PlayingWatch.GAME_OF | kept: the screen in front and the cards on it
 PlayingWatch.cardAction | kept: the screen in front and the cards on it
 PlayingWatch.cardView | kept: the screen in front and the cards on it

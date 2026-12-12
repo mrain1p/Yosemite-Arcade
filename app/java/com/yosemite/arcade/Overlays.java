@@ -81,12 +81,19 @@ final class Overlays {
         }
         LinearLayout words = new LinearLayout(a);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.addView(ui.text(code != null ? "Scan to play" : "To play, connect a controller", code != null ? 26 : 19, Look.TEXT, 700));
+        // the same parts as the big code card (PlayMenu.bigQr), small: what this is, what the code does, the other way in
+        words.addView(ui.eyebrow("Nobody is playing yet"));
+        TextView head = ui.text(code != null ? "Scan for a phone controller" : "Switch on a controller", 26, Look.TEXT, 700);
+        head.setPadding(0, Look.px(a, 6), 0, 0);
+        words.addView(head);
         if (code != null) {
-            TextView s = ui.text("with a phone, or connect\na controller", 20, Look.MUTED, 400);
-            s.setPadding(0, Look.px(a, 8), 0, 0);
+            TextView s = ui.text("or switch on a Bluetooth controller", 20, Look.TEXT, 400);
+            s.setPadding(0, Look.px(a, 10), 0, 0);
             words.addView(s);
         }
+        TextView o = ui.text("Back opens the menu to pair a new one", 18, Look.MUTED, 400);
+        o.setPadding(0, Look.px(a, code != null ? 14 : 8), 0, 0);
+        words.addView(o);
         LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         if (code != null) wl.leftMargin = Look.px(a, 24);
         c.addView(words, wl);

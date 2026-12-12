@@ -109,7 +109,7 @@ final class Popups {
         l.add(new Sample("card-message", CARDS, "A message", a -> PlayingWatch.sample(a, "MESSAGE", "Sam", null,
                 "Sam", "Want to play? One more round?", "Hold OK to reply", null)));
         l.add(new Sample("card-answer", CARDS, "An answer to your ask", a -> PlayingWatch.sample(a, "ASK TO JOIN", "Sam", null,
-                "Sam said yes", "Nothing to press", "You join by yourself when their game opens", null)));
+                "Sam said yes", "You join by yourself when their game opens", null, null)));
         l.add(new Sample("card-two", CARDS, "Two at once", a -> {
             PlayingWatch.sample(a, "MESSAGE", "Alex", null, "Alex", "gg", "Hold OK to reply", null);
             a.getWindow().getDecorView().postDelayed(() -> { // a moment later, as it happens: the first one is pushed up

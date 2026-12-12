@@ -177,7 +177,7 @@ final class PlayingWatch {
                 return true;
             }
             case "answer":
-                if (m.optBoolean("ok")) card(a, "ASK TO JOIN", who, who + " said yes", "Nothing to press", "You join by yourself when their game opens", null, 12_000, null);
+                if (m.optBoolean("ok")) card(a, "ASK TO JOIN", who, who + " said yes", "You join by yourself when their game opens", null, null, 12_000, null);
                 else {
                     // (a "no" about another game doesn't cancel the ask, nor a "not now, later": they're away from their
                     // game and see the ask when back, and a yes then still lets us in by ourselves)
@@ -485,6 +485,9 @@ final class PlayingWatch {
         View v = cardView;
         cardView = null;
         cardAction = null;
+        partyCardUp = false;
+        // the one above is the lowest now: OK is its again (one key, one card: always the lowest)
+        if (!older.isEmpty()) { cardView = older.remove(0); cardAction = ACTION_OF.get(cardView); offer(cardView, true); }
         if (v != null) leave(v); else restack();
         if (front != null) { MAIN.postDelayed(next, 700); MAIN.postDelayed(again, 800); MAIN.postDelayed(drain, 900); } // what waited behind this card
     }
@@ -573,7 +576,8 @@ final class PlayingWatch {
     /** One card with made-up words, for the "Every pop-up" screen (Popups): the same card, nothing behind it. */
     static void sample(Activity a, String eyebrow, String who, android.graphics.drawable.Drawable art, String title, String sub, String hint, String more) {
         if (!Ui.alive(a)) return;
-        show(a, eyebrow, who, art, 0, null, title, sub, hint, more, 12_000, null, false);
+        final Runnable held = hint != null && hint.startsWith("Hold OK") ? () -> Toasts.show(a, "Held OK on: " + title, Toasts.OK, 2500) : null; // (a sample: shows which card had the key)
+        show(a, eyebrow, who, art, 0, null, title, sub, hint, more, 12_000, held, false);
     }
 
     /**
@@ -627,7 +631,7 @@ final class PlayingWatch {
         if (cardView != null) {
             View old = cardView;
             cardView = null;
-            if (old.getParent() == a.getWindow().getDecorView() && !(line && partyCardUp)) older.add(0, old);
+            if (old.getParent() == a.getWindow().getDecorView() && !(line && partyCardUp)) { older.add(0, old); offer(old, false); }
             else drop(old);
         }
         for (int i = older.size() - 1; i >= 0; i--) if (older.get(i).getParent() != a.getWindow().getDecorView()) drop(older.remove(i));
@@ -735,6 +739,7 @@ final class PlayingWatch {
                 final boolean finger = Device.touch(a); // a phone or tablet: the card is tapped
                 if (finger && or != null && or.startsWith("or hold Select")) or = null;
                 LinearLayout act = new LinearLayout(a);
+                act.setTag(OFFER);
                 act.setGravity(Gravity.CENTER_VERTICAL);
                 act.setPadding(0, Math.round(10 * k), 0, 0);
                 TextView key = line(a, finger ? "Tap" : "Hold OK", 17 * k, actColor, true);
@@ -809,6 +814,7 @@ final class PlayingWatch {
         fill.animate().scaleX(0f).setDuration(ms).setInterpolator(new android.view.animation.LinearInterpolator()).start();
         cardView = c;
         cardAction = action;
+        if (action != null) ACTION_OF.put(c, action);
         partyCardUp = line;
         if (game != null) GAME_OF.put(c, game);
         final Runnable gone = () -> { if (c == cardView) hideCard(); else if (older.remove(c)) leave(c); };
@@ -832,6 +838,7 @@ final class PlayingWatch {
     /** A card whose time is up, or that was answered: it fades out (Motion), then is gone as with drop. */
     private static void leave(final View v) {
         GAME_OF.remove(v);
+        ACTION_OF.remove(v);
         if (v.getTag() instanceof Runnable) MAIN.removeCallbacks((Runnable) v.getTag());
         if (!(v.getParent() instanceof ViewGroup)) return;
         v.setOnClickListener(null);
@@ -840,16 +847,30 @@ final class PlayingWatch {
 
     /** Puts the older cards above the newest one (or in its place when it has gone), right edges in line; each glides to its new place. */
     private static void restack() {
-        if (older.isEmpty()) return;
-        android.content.Context c = older.get(0).getContext();
+        if (older.isEmpty() && !cardUp()) return;
+        android.content.Context c = (cardUp() ? cardView : older.get(0)).getContext();
         float k = Look.k(c);
         int y = Math.round(Look.noticeBottom(c) * k), gap = Math.round(12 * k);
-        if (cardUp()) y += cardView.getHeight() + gap;
+        if (cardUp()) { // (one that was above and is the lowest now comes down to the line)
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) cardView.getLayoutParams();
+            if (lp.bottomMargin != y) { int by = y - lp.bottomMargin; lp.bottomMargin = y; cardView.setLayoutParams(lp); Motion.moved(cardView, by); }
+            y += cardView.getHeight() + gap;
+        }
         for (View v : older) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) v.getLayoutParams();
             if (lp.bottomMargin != y) { int by = y - lp.bottomMargin; lp.bottomMargin = y; v.setLayoutParams(lp); Motion.moved(v, by); }
             y += v.getHeight() + gap;
         }
+    }
+
+    /** What holding OK does on each card that is up, kept so a card that was pushed up has it again once it is the lowest. */
+    private static final java.util.Map<View, Runnable> ACTION_OF = new java.util.WeakHashMap<>();
+    private static final String OFFER = "offer";
+
+    /** A card's "Hold OK ..." line: clear on the lowest card (the key is its), faded on one above it. */
+    private static void offer(View card, boolean on) {
+        View o = card.findViewWithTag(OFFER);
+        if (o != null) o.animate().alpha(on ? 1f : .3f).setDuration(Motion.OUT_MS).start();
     }
 
     private static final int CARD_W = 600, POSTER_W = 112, POSTER_H = 152; // the box art on a card, in design px
