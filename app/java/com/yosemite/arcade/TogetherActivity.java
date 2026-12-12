@@ -488,7 +488,10 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             head.addView(statusPill, spl);
         }
         showStatus();
-        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(64));
+        // at least the circle's height, taller when the name and the profile line need it (a phone's larger text: it
+        // clipped the line's g and y)
+        head.setMinimumHeight(ui.px(64));
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hl.setMargins(in, in, in, 0);
         p.addView(head, hl);
         if (narrow) {

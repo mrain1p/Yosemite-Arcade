@@ -44,4 +44,9 @@ public final class ReleaseNotesReadAsPlainLines {
         T.eq(java.util.Arrays.asList("**One.** a", "**Two.** b", "Version 0.27.83", "**Three.** c"), SettingsAbout.noteItems(s[1]),
                 "one item per line, a skipped version heads its own, nothing cut");
     }
+
+    public static void testShortNotesShowEachChangesHeading() {
+        T.eq("Pop-ups, tidied up.", SettingsAbout.heading("**Pop-ups, tidied up.** Short notes now"), "the bold heading");
+        T.eq("Fixes for Fire TV", SettingsAbout.heading("Fixes for **Fire** TV"), "no heading: the line without marks");
+    }
 }
