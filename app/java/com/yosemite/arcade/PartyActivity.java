@@ -642,7 +642,7 @@ public class PartyActivity extends TvActivity {
     /** The header's eyebrow, wide and upright: how many are here, and who may come in. */
     private static String eyebrowLine() {
         int n = Party.members.size();
-        return "Party  ·  " + (n <= 4 ? n + " of 4 here" : n + " here") + (Party.open ? "  ·  open" : "  ·  invited people only");
+        return "Party  ·  " + (n <= 4 ? n + " of 4 here" : n + " here") + (Party.open ? "  ·  open" : "  ·  invite only");
     }
 
     /** Who may do what, wide and upright: the host picks the game, starts it for everyone and can end the party; everyone suggests. */

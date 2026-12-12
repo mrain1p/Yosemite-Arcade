@@ -149,6 +149,9 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     String backTitle() { return null; }
 
     @Override
+    String placeName() { return "Play together"; }
+
+    @Override
     int tabsHeight() { return topBar != null && topBar.bottomH() > 0 ? LibraryUi.TABS_N : 0; }
 
     /**
