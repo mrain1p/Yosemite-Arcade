@@ -293,7 +293,8 @@ final class SearchFilters {
             changed.changed();
             if (d instanceof Dlg && ((Dlg) d).getWindow() != null) ((Dlg) d).getWindow().setWindowAnimations(0);
             show(a, 0, false, changed);
-        }).setDanger(DialogInterface.BUTTON_NEUTRAL);
+        }).setDanger(DialogInterface.BUTTON_NEUTRAL)
+                .setDisc(Dlg.DISC_NONE); // (a red button here clears filters: no warning "!" by the title)
         Dlg d = b.create();
         if (!animate && d.getWindow() != null) d.getWindow().setWindowAnimations(0);
         d.show();
