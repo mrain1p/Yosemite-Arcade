@@ -131,7 +131,7 @@
   #bar.narrow #micBtn .lbl, #bar.narrow #chatBtn .lbl, #bar.narrow #tvMenuBtn .lbl, #bar.narrow #touchBtn .lbl { display: none; }
   #bar.narrow #micBtn, #bar.narrow #chatBtn, #bar.narrow #tvMenuBtn, #bar.narrow #touchBtn { padding: 0 8px; min-width: 30px; justify-content: center; }
   #bar.narrow #chatBtn .ci, #bar.narrow #tvMenuBtn .ci, #bar.narrow #touchBtn .ci { display: inline-flex; }
-  #bar .badge { min-width: 18px; height: 18px; border-radius: 9px; background: var(--live); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
+  #bar .badge { min-width: 18px; height: 18px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
   .panel { position: absolute; right: 10px; top: 52px; background: rgba(24,21,29,.97); box-shadow: inset 0 0 0 1px var(--key), 0 14px 36px rgba(0,0,0,.55); border-radius: 18px; padding: 10px; display: none; flex-direction: column; gap: 6px; }
   .panel.on { display: flex; }
   .mrow { min-height: 50px; border-radius: 14px; background: transparent; display: flex; align-items: center; gap: 12px; padding: 6px 12px; text-align: left; font-size: 15px; font-weight: 500; }
@@ -150,7 +150,7 @@
   #chatbox .head { display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 15px; padding: 0 2px 4px; }
   #chatbox .head button { height: 28px; padding: 0 10px; border-radius: 14px; color: var(--muted); font-size: 13px; font-weight: 700; }
   #msgs { max-height: 40vh; font-size: 14px; }
-  #msgs:empty::before { content: 'No messages yet. Say hi to the room.'; color: var(--dim); }
+  #msgs:empty::before { content: 'No messages yet. Say hi to everyone.'; color: var(--dim); }
   #portrait { display: none; position: absolute; inset: 44px 0 0 0; flex-direction: column; gap: 14px; align-items: center; justify-content: center; text-align: center; padding: 30px; color: var(--muted); font-size: 16px; background: var(--page); z-index: 4; }
   #portrait svg { color: var(--lav); animation: turn 2.4s ease-in-out infinite; }
   @keyframes turn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
@@ -517,7 +517,7 @@
         // a game started on the TV: its pad (console) and its name
         lanParked = false;
         refreshInfo().then(function () { if ($('pad').classList.contains('on')) { build(info.slug || ''); setSlot(slot); } toast(info.game ? 'Now playing ' + info.game : 'A game started'); });
-      } else if (m === 'full') { toast('All player slots are taken'); ws.close(); }
+      } else if (m === 'full') { toast('All players are taken'); ws.close(); }
       else if (m.indexOf('chat,') === 0) {
         var r = m.slice(5), i = r.indexOf(','); addMsg(r.slice(0, i), r.slice(i + 1));
       } else if (m.indexOf('rumble,') === 0) { rumble(parseInt(m.slice(7), 10) || 60); }

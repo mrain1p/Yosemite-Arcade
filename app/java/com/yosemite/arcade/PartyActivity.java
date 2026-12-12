@@ -1557,7 +1557,7 @@ public class PartyActivity extends TvActivity {
                 if (!dup) games.add(g);
                 if (games.size() >= 25) break;
             }
-            empty = "Play a streamed game once (or mark one as a favourite) and it shows up here.";
+            empty = "Play a streamed game once (or mark one as a favorite) and it shows up here.";
         } else {
             if (found != null) games.addAll(found);
             empty = found == null ? Device.say(this, "OK on Search to look for a game by name.", "Tap Search to look for a game by name.") : "Nothing streamed matches “" + query + "”.";

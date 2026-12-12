@@ -151,7 +151,7 @@ public class PartyService extends Service {
      */
     static void gameClosedIdle(Context c, String game, String waited) {
         endedStays = true;
-        gameEnded(c, game + " was saved and closed: nobody pressed anything for " + waited);
+        gameEnded(c, game + " was saved and quit: nobody pressed anything for " + waited);
     }
 
     /** The next screen of ours: says once how a held game ended while the player was away. Main thread. */

@@ -1003,7 +1003,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         int open = 0;
         for (LibraryActivity.Playing p : playing) if (p.joinable) open++;
         int n = playing.size();
-        String hint = !asked ? "looking who’s on…" : n == 0 ? null
+        String hint = !asked ? "checking who’s on…" : n == 0 ? null
                 : (n == 1 ? "1 person" : n + " people") + (open > 0 ? "  ·  " + open + " open to join" : "");
         title(Icons.I.PLAYCIRCLE, Look.GREEN, "Playing now", hint, 28);
         if (playing.isEmpty()) {
@@ -1142,7 +1142,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         card.addView(pad, new LinearLayout.LayoutParams(ui.px(90), ui.px(90)));
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
-        t.addView(ui.text(asked ? "It’s quiet on your server" : "Looking who’s on…", 30, Look.TEXT, 700));
+        t.addView(ui.text(asked ? "It’s quiet on your server" : "Checking who’s on…", 30, Look.TEXT, 700));
         TextView s = ui.text("When someone starts a game, it shows up here and a card slides in wherever you are. "
                 + "Invite others or host a game to get things going.", 22, Look.MUTED, 400);
         Look.lineHeight(s, 1.45f);

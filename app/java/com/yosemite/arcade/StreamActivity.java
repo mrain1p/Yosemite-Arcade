@@ -1090,11 +1090,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     private final Runnable seatFallback = () -> unrestricted("named no seat 3 s after connecting");
 
-    /** "An administrator (admin) ended your streaming session. Reason: …" from RomM's termination. */
+    /** "An administrator (admin) ended your game. Reason: …" from RomM's termination. */
     static String endedText(JSONObject t, String fallback) {
         if (t == null) return fallback;
         String by = str(t, "ended_by"), why = str(t, "reason");
-        String m = by.isEmpty() ? fallback : "An administrator (" + by + ") ended your streaming session.";
+        String m = by.isEmpty() ? fallback : "An administrator (" + by + ") ended your game.";
         return why.isEmpty() ? m : m + " Reason: " + why;
     }
 
@@ -1361,7 +1361,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 main.post(() -> {
                     if (gameOver.over()) return; // (found over another way meanwhile, e.g. asked after a drop: its page is up or on its way)
                     if (away()) PartyService.gameEnded(StreamActivity.this, "Your game ended on the server"); // away: the notification says why it is gone
-                    fail("Session ended", endedText(s.optJSONObject("termination"), "Your streaming session ended on the server."));
+                    fail("Your game ended", endedText(s.optJSONObject("termination"), "Your game ended on the server."));
                 });
                 return;
             }
@@ -1429,7 +1429,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 else if (got == 0) {
                     DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: no free player seat for " + forWhom + " (all four are held)");
                     // said once while the game stays full (the ask repeats every minute by itself)
-                    if (!fullSaid) Overlays.notice(StreamActivity.this, root, "No free player spot for " + forWhom + " (the game is full)");
+                    if (!fullSaid) Overlays.notice(StreamActivity.this, root, "No free player seat for " + forWhom + " (the game is full)");
                     fullSaid = true;
                 }
             });
@@ -1483,7 +1483,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (in == null || game.ending()) return;
         in.claimAnswer(0);
         DebugLog.add(this, DebugLog.EVENT, "Native stream: the host has no free player seat for one more player here");
-        Overlays.notice(this, root, "No free player spot for one more player (the game is full)");
+        Overlays.notice(this, root, "No free player seat for one more player (the game is full)");
     }
 
     void connect() {
@@ -1798,7 +1798,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 Store.Server sv = store.active();
                 giveUp("Streaming needs the away address", "Games stream from " + Store.Server.inSentence(sv)
                         + "'s https address, and " + Device.here(this) + " knows only its home address. Add the away address "
-                        + "under Settings, Server and sign-in. Or open Yosemite Arcade on a device that has it: this one then learns it by itself.");
+                        + "in Settings › Server & sign-in. Or open Yosemite Arcade on a device that has it: this one then learns it by itself.");
                 return;
             }
             // one line per outage (ConnectionTestActivity counts it); each failed retry of the same outage only under debug
@@ -2082,7 +2082,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 else if (!guest() && !openToOthers && !partyGame && !Hangout.names().isEmpty()
                         && UiPrefs.once(StreamActivity.this, "closedGame"))
                     onceCard("OTHERS CAN JOIN: CLOSED", "Others can only ask to join",
-                            "Closed is how every game starts", "To open it: game menu, Others can join",
+                            "Closed is how every game starts", "To open it: game menu › Others can join",
                             "Others can only ask to join. To open your game: game menu › Others can join");
                 DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: game running after "
                         + (System.currentTimeMillis() - startedAt) / 1000 + " s" + (audio.packetsIn > 0 ? "" : moving ? " (picture moving, no sound yet)" : " (no sound yet)"));
@@ -2176,7 +2176,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private void askQuit() {
         boolean room = partyGame && Party.in() && Party.hosting;
         Dlg.confirm(this, "Quit without saving?", (session.liveStates ? "The save state is skipped. What you saved inside the game is kept."
-                        : "Your in-game saves are kept.") + (room ? " Everyone goes back to the party room."
+                        : "Your in-game saves are kept.") + (room ? " Everyone goes back to the party."
                         : roomTalk() ? " The game ends for everyone in it." : ""),
                 "Keep playing", "Quit without saving", true, this::quitWithoutSaving);
     }
@@ -2485,8 +2485,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             int seat = 0;
             for (int s : seats) if (seat == 0 || s < seat) seat = s;
             m.note("Saving, discs and opening to others are " + owner + ". "
-                    + (seats.size() > 1 ? "Your pads are " + RoomLink.playerWords(new java.util.ArrayList<>(new java.util.TreeSet<>(seats))) + "."
-                    : seat > 0 ? "Your pad is player " + seat + "." : input != null && input.seats() == 0
+                    + (seats.size() > 1 ? "Your controllers are " + RoomLink.playerWords(new java.util.ArrayList<>(new java.util.TreeSet<>(seats))) + "."
+                    : seat > 0 ? "Your controller is player " + seat + "." : input != null && input.seats() == 0
                     ? "You're watching until " + whose + " gives you a seat."
                     : "You have a player seat." + (Device.tv(this) ? " " + nobodyWords() + "." : "")));
             m.whiteButton(Party.in() ? "Leave…" : "Leave " + owner + " game", this::leaveAsk);

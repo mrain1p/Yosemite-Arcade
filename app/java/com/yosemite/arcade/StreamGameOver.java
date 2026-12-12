@@ -187,7 +187,7 @@ final class StreamGameOver {
             end.waited();
             if (!Ui.alive(a) || a.game.ending()) return;
             if (a.away()) PartyService.gameEnded(a, "Your game ended on the server");
-            a.fail("Session ended", "Your streaming session ended on the server.");
+            a.fail("Your game ended", "Your game ended on the server.");
         };
         end.waitWith(r);
         a.main.postDelayed(r, GameEnd.OWN_WORD_MS);
