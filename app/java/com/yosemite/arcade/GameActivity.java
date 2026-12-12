@@ -726,7 +726,7 @@ public class GameActivity extends TvActivity {
     /** "Newest" / "Now": an info tag in a tile's top left corner, neutral (green is for things you act on). */
     void tag(FrameLayout box, String s) {
         TextView t = ui.infoTag(s);
-        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(28), Gravity.TOP | Gravity.START);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(ui.badgeH()), Gravity.TOP | Gravity.START);
         l.setMargins(in + ui.px(10), in + ui.px(10), 0, 0);
         box.addView(t, l);
     }

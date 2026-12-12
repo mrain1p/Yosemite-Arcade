@@ -785,11 +785,19 @@ final class Dlg extends Dialog {
             return l;
         }
 
-        /** 26 px tick box: 3 px DIM border; ticked: filled green (no check mark, as on the board). */
+        /**
+         * 26 px tick box: not ticked, an outline (2 px DIM); ticked, a green square with a dark check, the colour of the
+         * dark words on the green Join button.
+         */
         private Drawable tick(boolean on) {
             GradientDrawable g = round(on ? Look.GREEN : 0, 7);
-            g.setStroke(px(3), on ? Look.GREEN : Look.DIM);
-            return g;
+            if (!on) {
+                g.setStroke(px(2), Look.DIM);
+                return g;
+            }
+            LayerDrawable l = new LayerDrawable(new Drawable[]{g, Icons.draw(Icons.I.CHECK, Look.GREEN_TEXT)});
+            l.setLayerInset(1, px(4), px(4), px(4), px(4));
+            return l;
         }
     }
 }

@@ -179,6 +179,15 @@ final class BrowseUi {
         return name;
     }
 
+    /**
+     * A console's name on Home's console card: in full when it fits the card (fits), else its short name, Search's chip
+     * ("Nintendo Entertainment System" -> "NES", "Nintendo Switch" -> "Switch", "Amstrad CPC" -> "Amstrad").
+     */
+    static String tileName(String slug, String name, boolean fits) {
+        if (fits || name == null || name.isEmpty()) return name == null ? "" : name;
+        return chipName(slug, name);
+    }
+
     // ---- the line under a cover ---------------------------------------------------------------------
 
     /** "🇺🇸 EN · Streamed": first region flag, first language (+ how many more), how it plays. Settings decide the first part. */
@@ -335,20 +344,13 @@ final class BrowseUi {
                 // how many versions this tile stands for: top left, or above the bottom edge when a tag is there
                 TextView v = infoTag(g.versions + (g.disks ? " disks" : " versions"));
                 FrameLayout.LayoutParams vl = at(tag != null ? Gravity.BOTTOM | Gravity.START : Gravity.TOP | Gravity.START);
-                if (tag != null && veil) vl.bottomMargin = px(LibraryUi.VEIL_ROOM);
+                if (tag != null && veil) vl.bottomMargin = px(ui.veilRoom());
                 marks.addView(v, vl);
             }
             if (showConsole && UiPrefs.coverConsole(a) && !g.platform.isEmpty()) {
-                TextView c = ui.text(shortName(g.platform, g.platformName), 14, LibraryUi.TEXT, 700);
-                c.setLetterSpacing(.06f);
-                c.setSingleLine(true);
-                c.setGravity(Gravity.CENTER);
-                c.setPadding(px(9), 0, px(9), 0);
-                c.setBackground(ui.round(Look.CONSOLE_TAG, 8));
-                c.setTag(CoverStandIn.CONSOLE_TAG); // the stand-in under it leaves its own console line out
-                FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(28), Gravity.TOP | Gravity.END);
+                FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(ui.badgeH()), Gravity.TOP | Gravity.END);
                 cl.setMargins(px(10), px(10), px(10), px(10));
-                marks.addView(c, cl);
+                marks.addView(ui.consoleBadge(g), cl);
             }
         }
 
@@ -369,7 +371,7 @@ final class BrowseUi {
     }
 
     private FrameLayout.LayoutParams at(int gravity) {
-        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(28), gravity);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(ui.badgeH()), gravity);
         l.setMargins(px(10), px(10), px(10), px(10));
         return l;
     }
