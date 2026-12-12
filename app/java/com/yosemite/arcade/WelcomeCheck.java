@@ -426,7 +426,7 @@ final class WelcomeCheck implements WelcomePage {
     private void fillDevice() {
         boolean nothing = Library.streamsNothing();
         String line = !Library.worksOnThisTv("n64") ? DeviceCheckActivity.only32Bit(a)
-                : nothing ? "Plays smaller systems here" : "Plays smaller systems here · streams the rest";
+                : nothing ? "Plays smaller consoles here" : "Plays smaller consoles here · streams the rest";
         device.set(OK, tv ? "Ready to play" : Device.hereCap(a), line);
     }
 
@@ -577,7 +577,7 @@ final class WelcomeCheck implements WelcomePage {
     public String[] hints() { return new String[]{"OK", "Continue", "Back", "Leave"}; }
 
     @Override
-    public String hintsNote() { return tv ? "All of this is in Settings › Connection test later" : null; }
+    public String hintsNote() { return tv ? "All of this is in Settings › Streaming & picture › Connection later" : null; }
 
     /** The server's check answered, or the person's name came. */
     @Override

@@ -235,7 +235,7 @@ final class PhoneLogin {
                 handler.onSignedIn();
             }
         } else if (tooMany) {
-            respond(out, 200, page("Too many attempts", "<p>Too many attempts. Use the code on the " + kind() + " to start again.</p>"));
+            respond(out, 200, page("Too many tries", "<p>Too many tries. Use the code on the " + kind() + " to start again.</p>"));
             expire(false);
         } else if ("denied".equals(result)) {
             respond(out, 200, form("Wrong username or password."));
@@ -286,7 +286,7 @@ final class PhoneLogin {
                 handler.onSignedIn();
             }
         } else if (tooMany) {
-            respond(out, 200, page("Too many attempts", "<p>Too many attempts. Use the code on the " + kind() + " to start again.</p>"));
+            respond(out, 200, page("Too many tries", "<p>Too many tries. Use the code on the " + kind() + " to start again.</p>"));
             expire(false);
         } else if (stage == SIGNIN) {
             respond(out, 200, current(false));

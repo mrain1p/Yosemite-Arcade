@@ -204,7 +204,7 @@ final class QuickActions {
         Ui.showForm(Ui.dialog(a, "New collection").setView(box)
                 .setPositiveButton("Make it", (d, w) -> {
                     final String name = in.getText().toString().trim();
-                    if (name.isEmpty()) { Toasts.show(a, "Give it a name first.", Toasts.WARN); return; }
+                    if (name.isEmpty()) { Toasts.show(a, "Give it a name first", Toasts.WARN); return; }
                     Work.NET.execute(() -> {
                         String b = Library.base(s);
                         RommApi.Reply r = b == null ? null : LibraryFeed.makeCollection(b, name);

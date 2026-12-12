@@ -198,7 +198,7 @@ final class ServerInvite {
      *  words; null when RomM should take them. The email may be empty. */
     static String accountProblem(String user, String pass, String email) {
         if (user == null || user.trim().isEmpty()) return "Pick a username.";
-        if (!ascii(user)) return "Use only English letters and numbers in the username.";
+        if (!ascii(user)) return "Use only English letters, numbers, _ and - in the username.";
         if (user.length() < 3) return "The username needs at least 3 characters.";
         if (user.length() > 255) return "That username is too long.";
         if (!user.matches("[A-Za-z0-9_-]+")) return "The username can have letters, numbers, _ and - only (no spaces).";

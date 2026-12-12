@@ -96,6 +96,11 @@ final class HomePage {
         TextView more = a.ui.moreButton("···", () -> { Library.Game g = heroGame(); if (g != null) QuickActions.show(a, a.store, g, a::refreshSoon); });
         ((LinearLayout.LayoutParams) more.getLayoutParams()).leftMargin = a.ui.px(narrow ? 12 : 16) - 2 * a.ui.inset();
         buttons.addView(more);
+        // Left on the first button and Right on the last stay: Android's own search dropped into a cover of the row below
+        heroPlay.setId(View.generateViewId());
+        heroPlay.setNextFocusLeftId(heroPlay.getId());
+        more.setId(View.generateViewId());
+        more.setNextFocusRightId(more.getId());
         LinearLayout.LayoutParams bl = LibraryUi.wrap();
         bl.topMargin = a.ui.px(17) - a.ui.inset();
         bl.leftMargin = -a.ui.inset();

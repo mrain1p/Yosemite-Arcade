@@ -533,7 +533,7 @@ public class GameActivity extends TvActivity {
             labels.add("Other versions"); icons.add(Icons.I.DISC); notes.add((sib.length() + 1) + " of this game");
             runs.add(more::pickVersion);
         }
-        labels.add("Add to a collection"); icons.add(Icons.I.BOOKMARKS);
+        labels.add("Add to a collection…"); icons.add(Icons.I.BOOKMARKS);
         int n = about.inCollections();
         notes.add(n == 0 ? null : "in " + n + " of yours");
         runs.add(about::pickCollections);

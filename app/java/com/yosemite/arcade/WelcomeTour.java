@@ -180,10 +180,10 @@ final class WelcomeTour implements WelcomePage {
         l.add(new Slide(glowOf(Look.P2, .16f), "Phones as controllers", false, "Any phone is a controller",
                 "Anyone on the couch scans the code on this TV and plays. Nothing to install.")
                 .point(Icons.I.PEOPLE, "Up to four players, controllers and phones mixed")
-                .point(Icons.I.PAD, "Buttons laid out like each console's own pad")
+                .point(Icons.I.PAD, "Buttons laid out like each console's own controller")
                 .point(Icons.I.MIC, "Mic and camera on the phone, so they're in the party too")
                 .pic(R.drawable.tour_phone_controller, PAD));
-        l.add(new Slide(glowOf(Look.AMBER, .12f), "Big systems, streamed", false, "The big consoles, on this TV", null)
+        l.add(new Slide(glowOf(Look.AMBER, .12f), "Big consoles, streamed", false, "The big consoles, on this TV", null)
                 .point(Icons.I.CHECK, "Nothing is downloaded to this TV")
                 .point(Icons.I.CAMERA, "Your party's cameras and messages sit beside the game")
                 .point(Icons.I.PLAY, "Resume takes you straight back in")
@@ -207,7 +207,7 @@ final class WelcomeTour implements WelcomePage {
                 .point(Icons.I.CHAT, "Chat and invites, wherever you are")
                 .pic(R.drawable.tour_party, FRAMED));
         l.add(new Slide(glowOf(Look.P2, .22f), "Controller for a TV", false, "Be the controller",
-                "Scan the code on a TV and " + here + " is a pad for its game.")
+                "Scan the code on a TV and " + here + " is a controller for its game.")
                 .point(Icons.I.PEOPLE, "Up to four players on one TV")
                 .point(Icons.I.PAD, "Buttons laid out like each console")
                 .point(Icons.I.MIC, "Mic and camera, so you're in the party")
@@ -225,7 +225,7 @@ final class WelcomeTour implements WelcomePage {
         if (!s.consoles) return s.lead;
         String server = Store.Server.inSentence(a.server);
         if (tv) return (consoles != null ? consoles + " games run on " : "Games for the big consoles run on ") + server
-                + " and stream here. Smaller systems play right on this TV.";
+                + " and stream here. Smaller consoles play right on this TV.";
         return (consoles != null ? consoles : "Games for the big consoles") + " run on " + server + " and stream to "
                 + Device.here(a) + ", at home or far away.";
     }

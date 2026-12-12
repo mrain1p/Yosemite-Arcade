@@ -133,8 +133,8 @@ final class PagePhoneSignIn {
         qrLp.topMargin = Look.dp(a, 12);
         qrLp.bottomMargin = Look.dp(a, 10);
         c.addView(qr, qrLp);
-        TextView hint = Ui.text(a, Device.tv(a) ? "Scan with your phone's camera and enter your RomM login there.\n"
-                + "Or sign in on screen with the remote. Back hides this." : "Scan with another phone's camera and enter your RomM login there.\n"
+        TextView hint = Ui.text(a, Device.tv(a) ? "Scan with your phone's camera and sign in to RomM there.\n"
+                + "Or sign in on screen with the remote. Back hides this." : "Scan with another phone's camera and sign in to RomM there.\n"
                 + "Or sign in right here on the page. Back hides this.", 13, Look.MUTED);
         hint.setGravity(Gravity.CENTER);
         c.addView(hint);

@@ -55,7 +55,7 @@ final class StreamIdle {
             default: break;
         }
         TextView l = line;
-        if (l != null && idle.asking()) l.setText("Saves and closes in " + IdleWatch.clock(idle.left(now)));
+        if (l != null && idle.asking()) l.setText("Saves and quits in " + IdleWatch.clock(idle.left(now)));
     }
 
     /** The question over the game: Keep playing first and focused (OK, A, Back and a tap beside it all keep playing). */
@@ -73,11 +73,11 @@ final class StreamIdle {
         l.setTypeface(Look.font(400));
         l.setIncludeFontPadding(false);
         l.setPadding(0, Look.px(a, 14), 0, 0);
-        l.setText("Saves and closes in " + IdleWatch.clock(IdleWatch.ANSWER_MS));
+        l.setText("Saves and quits in " + IdleWatch.clock(IdleWatch.ANSWER_MS));
         line = l;
         dlg = Ui.dialog(a, "Are you still playing?")
                 .setMessage("Nobody has pressed anything for " + IdleWatch.words(a.store.stillPlayingMinutes())
-                        + ". With no answer the game is saved and closed, so the console is free for others.")
+                        + ". With no answer the game saves and quits, so the console is free for others.")
                 .setView(l)
                 .setPositiveButton("Keep playing", (d, w) -> keepPlaying())
                 .setNegativeButton("Save and quit", (d, w) -> { gone(); a.saveAndQuit(); })

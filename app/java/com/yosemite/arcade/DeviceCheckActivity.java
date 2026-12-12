@@ -148,7 +148,7 @@ public class DeviceCheckActivity extends TvActivity {
     /** A device that runs 32-bit apps only, in the player's words (the advice here, first run's Check). */
     static String only32Bit(Context c) {
         return Device.hereCap(c) + " runs 32-bit apps only: in-browser games have less memory to work with, and the bigger "
-                + "systems can't run in its browser. Yosemite Arcade streams those from your server instead.";
+                + "consoles can't run in its browser. Yosemite Arcade streams those from your server instead.";
     }
 
     /**
