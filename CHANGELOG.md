@@ -3,7 +3,7 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
-## Next
+## 0.27.83 (2026-12-11)
 
 **The DS and 3DS lower screen on your phone.** Playing a DS or 3DS game on the TV with the app as your controller (scan the TV's code), turn on Touch in the bar: your phone shows the console's lower screen and your finger on it is the stylus, right where you touch. The TV shows the top screen alone, as large as it fits. Upright the screen sits above the buttons; sideways your phone looks like the console's lower half, the screen in the middle and the buttons at the edges. Spread in the controller's settings moves the buttons out or in, and the screen grows or shrinks with them. Turn Touch off and both screens are back on the TV; the phone says each time where the two screens are now. The choice is kept for each console. On the phone page in a browser, Touch stays the trackpad it was.
 
