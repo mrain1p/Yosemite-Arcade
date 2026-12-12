@@ -123,17 +123,17 @@ final class Popups {
         }));
 
         l.add(new Sample("card-online", CARDS, "Someone came online (proposed, not in the app yet)", a -> PlayingWatch.sample(a, "ONLINE", "Sam", null,
-                "Sam is online", "Not in a game yet", "Hold OK to invite to a party", null)));
+                "Sam is online", null, "Hold OK to invite to a party", null)));
 
         // ---- proposed: designs only, nothing in the app shows these yet
         l.add(new Sample("new-party", CARDS, "A friend opened a party (proposed)", a -> PlayingWatch.sample(a, "PARTY", "Sam", null,
                 "Sam opened a party", "Alex is in it", "Hold OK to join the party  ·  or hold Select", null)));
         l.add(new Sample("new-update", CARDS, "An update is ready (proposed)", a -> PlayingWatch.sample(a, "UPDATE", null, null,
-                "Version 0.27.84 is ready", "Takes about a minute", "Hold OK to install", null)));
+                "Version 0.27.84 is ready", "About a minute, then the app starts again", "Hold OK to install", null)));
         l.add(new Sample("new-battery", NOTES, "Controller battery low (proposed)", a -> Toasts.show(a,
-                "8BitDo Lite 2 is at 10%  ·  charge it soon", Toasts.WARN, HOLD)));
+                "Player 2’s controller is at 10%  ·  8BitDo Lite 2, charge it soon", Toasts.PAD, HOLD)));
         l.add(new Sample("new-pad-lost", NOTES, "A controller dropped out in a game (proposed)", a -> Toasts.show(a,
-                "Player 2’s controller disconnected  ·  press a button on it to come back", Toasts.WARN, HOLD)));
+                "Player 2’s controller disconnected  ·  press a button on it to come back", Toasts.PAD, HOLD)));
         l.add(new Sample("new-undo", NOTES, "Undo on a note that removes (proposed)", a -> Toasts.show(a,
                 "Removed from favorites  ·  hold OK to undo", Toasts.OK, HOLD)));
 

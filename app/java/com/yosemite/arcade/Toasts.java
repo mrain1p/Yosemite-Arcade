@@ -25,7 +25,7 @@ import android.widget.TextView;
  * message strip instead (PhoneNotes), never over the controller.
  */
 final class Toasts {
-    static final int INFO = 0, OK = 1, WARN = 2;
+    static final int INFO = 0, OK = 1, WARN = 2, PAD = 3; // PAD: about a controller (its battery, it dropped out)
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static View view;
@@ -263,6 +263,11 @@ final class Toasts {
             String n = who.trim();
             disc.setText(n.isEmpty() ? "?" : n.substring(0, 1).toUpperCase(java.util.Locale.ROOT));
             disc.setBackground(Look.oval(whoColor));
+        } else if (k == PAD) { // a controller's own mark, in the warning's colour
+            int pad = Look.px(a, 9);
+            disc.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                    Look.oval(Look.AMBER_BG), Icons.draw(Icons.I.PAD, Look.AMBER)}));
+            ((android.graphics.drawable.LayerDrawable) disc.getBackground()).setLayerInset(1, pad, pad, pad, pad);
         } else if (k == WARN) {
             disc.setText("!");
             disc.setTextColor(Look.AMBER);

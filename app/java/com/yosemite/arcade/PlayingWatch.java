@@ -691,7 +691,8 @@ final class PlayingWatch {
             left = av;
         } else {
             android.widget.ImageView iv = new android.widget.ImageView(a);
-            iv.setImageDrawable(Icons.draw(Icons.I.INFO, Look.LAVENDER));
+            boolean update = "UPDATE".equals(eyebrow); // a new version: the arrow, in the card's colour
+            iv.setImageDrawable(Icons.draw(update ? Icons.I.SPARKLE : Icons.I.INFO, update ? ac : Look.LAVENDER));
             int p = Math.round(19 * k);
             iv.setPadding(p, p, p, p);
             iv.setBackground(Look.oval(Look.KEY));
@@ -737,6 +738,7 @@ final class PlayingWatch {
                 if (dotAt >= 0) { or = rest.substring(dotAt + 5).trim(); rest = rest.substring(0, dotAt); }
                 if (!rest.isEmpty()) rest = Character.toUpperCase(rest.charAt(0)) + rest.substring(1);
                 final boolean finger = Device.touch(a); // a phone or tablet: the card is tapped
+                if (or == null && !finger) or = "or hold Select"; // both keys take every offer (key()): every card says so
                 if (finger && or != null && or.startsWith("or hold Select")) or = null;
                 LinearLayout act = new LinearLayout(a);
                 act.setTag(OFFER);
