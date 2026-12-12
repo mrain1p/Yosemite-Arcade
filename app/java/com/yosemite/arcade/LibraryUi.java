@@ -190,22 +190,78 @@ final class LibraryUi {
     }
 
     /**
-     * A neutral info tag over a tile's corner ("97", "4P", "Today", "Newest", "3 versions"): 14/700 on the dark
-     * badge with a hairline; green is for things you act on. The caller places it (28 high).
+     * A cover's badges ("8P", the console, region and languages, "2 versions", "Newest", "Can't play here yet") on a
+     * TV and a wide page: 17 px (nothing under 17), 32 high, 11 at the sides. Upright on a phone each keeps the size it
+     * has there (the upright text rules, Look.text) and 28 high.
+     */
+    static final float BADGE_TEXT = 17, BADGE_H = 32, BADGE_PAD = 11;
+
+    /** Upright on a phone: the badges keep their own sizes there. */
+    private boolean handBadges() { return floors && Look.narrow(a); }
+
+    /** A badge's text size: 17, or upright on a phone the size given (what it had there). */
+    float badgeText(float upright) { return handBadges() ? upright : BADGE_TEXT; }
+
+    /** A badge's height in design px. */
+    float badgeH() { return handBadges() ? 28 : BADGE_H; }
+
+    /** A badge's room at its sides, or upright on a phone the room given. */
+    float badgePad(float upright) { return handBadges() ? upright : BADGE_PAD; }
+
+    /**
+     * A neutral info tag over a tile's corner ("97", "4P", "Today", "Newest", "3 versions"): 17/700 on the dark
+     * badge with a hairline; green is for things you act on. The caller places it (badgeH high).
      */
     TextView infoTag(String s) {
-        TextView t = text(s, 14, TEXT, 700);
+        TextView t = text(s, badgeText(14), TEXT, 700);
         t.setSingleLine(true);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(px(9), 0, px(9), 0);
+        t.setPadding(px(badgePad(9)), 0, px(badgePad(9)), 0);
         GradientDrawable g = round(Look.BADGE_BG, 8);
         g.setStroke(Math.max(1, px(1)), Look.WHITE_14);
         t.setBackground(g);
         return t;
     }
 
+    /**
+     * A cover's console badge, top right: RomM's own picture of the console (its platform icon) small on a dark plate,
+     * as RomM shows it; its short name ("NES", "G.COM") in words until the picture is there, and when there is none.
+     * A screen reader says the console's name. Marked CoverStandIn.CONSOLE_TAG. The caller places it (badgeH high).
+     */
+    FrameLayout consoleBadge(Library.Game g) {
+        final FrameLayout plate = new FrameLayout(a);
+        plate.setBackground(round(Look.CONSOLE_TAG, 8));
+        plate.setTag(CoverStandIn.CONSOLE_TAG); // the stand-in under it leaves its own console line out
+        plate.setContentDescription(TextUtils.isEmpty(g.platformName) ? g.platform : g.platformName);
+        plate.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        final TextView words = text(BrowseUi.shortName(g.platform, g.platformName), badgeText(14), TEXT, 700);
+        words.setLetterSpacing(.06f);
+        words.setSingleLine(true);
+        words.setGravity(Gravity.CENTER);
+        words.setPadding(px(badgePad(9)), 0, px(badgePad(9)), 0);
+        words.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        plate.addView(words, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        final int side = px(badgeH()), icon = side - 2 * px(3);
+        ImageView pic = new ImageView(a) {
+            @Override public void setImageDrawable(Drawable d) {
+                super.setImageDrawable(d);
+                boolean shown = d != null; // the picture came: it stands for the words
+                setVisibility(shown ? View.VISIBLE : View.GONE);
+                words.setVisibility(shown ? View.GONE : View.VISIBLE);
+            }
+        };
+        pic.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        pic.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        pic.setVisibility(View.GONE);
+        FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(icon, icon, Gravity.CENTER);
+        pl.setMargins(px(3), 0, px(3), 0); // a square plate round it
+        plate.addView(pic, pl);
+        Library.picture(a, pic, Library.consoleArt(g.platform), icon, icon);
+        return plate;
+    }
+
     /** The room "Can't play here yet" takes at a cover's bottom (a mark above it starts this high). */
-    static final float VEIL_ROOM = 8 + 28 + 6;
+    float veilRoom() { return 8 + badgeH() + 6; }
 
     /**
      * Over an unplayable game's cover (the grids', the rows', the game page's): a thin edge round it and
@@ -217,15 +273,16 @@ final class LibraryUi {
         edge.setCornerRadius(px(14));
         edge.setStroke(Math.max(1, px(1)), KEY);
         over.setBackground(edge);
-        TextView label = text("Can't play here yet", 12.5f, Look.AMBER, true);
+        TextView label = text("Can't play here yet", badgeText(12.5f), Look.AMBER, true);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setGravity(Gravity.CENTER);
-        label.setCompoundDrawables(Icons.draw(Icons.I.LOCK, Look.AMBER, px(14)), null, null, null);
+        boolean hand = handBadges();
+        label.setCompoundDrawables(Icons.draw(Icons.I.LOCK, Look.AMBER, px(hand ? 14 : 16)), null, null, null);
         label.setCompoundDrawablePadding(px(5));
-        label.setPadding(px(6), 0, px(6), 0);
+        label.setPadding(px(hand ? 6 : 2), 0, px(hand ? 6 : 2), 0); // at 17 the words need the whole width of a cover
         label.setBackground(round(Look.VEIL_LABEL, 8));
-        FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(28), Gravity.BOTTOM);
+        FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(badgeH()), Gravity.BOTTOM);
         ll.setMargins(px(8), px(8), px(8), px(8));
         over.addView(label, ll);
     }
@@ -245,25 +302,18 @@ final class LibraryUi {
         if (art != null) veil(art, veil);
         over.setBackground(null);
         if (g == null) return;
-        if (g.versions > 1) over.addView(badge(g.versions + (g.disks ? " disks" : " versions")), badgeAt(Gravity.TOP | Gravity.START));
+        if (g.versions > 1) over.addView(badge(g.versions + (g.disks ? " disks" : " versions"), true), badgeAt(Gravity.TOP | Gravity.START));
         if (veil) veilMarks(over);
         if (!g.marks.isEmpty()) {
             FrameLayout.LayoutParams ml = badgeAt(Gravity.BOTTOM | Gravity.START);
-            if (veil) ml.bottomMargin = px(VEIL_ROOM);
-            over.addView(badge(g.marks), ml);
+            if (veil) ml.bottomMargin = px(veilRoom());
+            over.addView(badge(g.marks, false), ml);
         }
         if (showConsole && !g.platform.isEmpty()) {
-            // the boards' console tag ("GC", "N64"), the same as the library rows and grids (BrowseUi.Cover)
-            TextView c = text(BrowseUi.shortName(g.platform, g.platformName), 14, TEXT, 700);
-            c.setLetterSpacing(.06f);
-            c.setSingleLine(true);
-            c.setGravity(Gravity.CENTER);
-            c.setPadding(px(9), 0, px(9), 0);
-            c.setBackground(round(Look.CONSOLE_TAG, 8));
-            c.setTag(CoverStandIn.CONSOLE_TAG); // the stand-in under it leaves its own console line out
-            FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(28), Gravity.TOP | Gravity.END);
+            // the console's badge, the same as the library rows and grids (BrowseUi.Cover)
+            FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(badgeH()), Gravity.TOP | Gravity.END);
             cl.setMargins(px(10), px(10), px(10), px(10));
-            over.addView(c, cl);
+            over.addView(consoleBadge(g), cl);
         }
     }
 
@@ -275,17 +325,25 @@ final class LibraryUi {
         return null;
     }
 
-    private TextView badge(String s) {
-        TextView t = text(s, 15, TEXT, true);
+    /** top: beside the console's badge (the versions); else along the bottom (region and languages). */
+    private TextView badge(String s, boolean top) {
+        TextView t = text(s, badgeText(15), TEXT, true);
         t.setSingleLine(true);
-        t.setMaxWidth(px(COVER_W - 70)); // never across the console icon or off the cover
+        if (!handBadges()) t.setEllipsize(TextUtils.TruncateAt.END);
+        // never across the console's badge or off the cover; along the bottom on a TV the cover's own width is the limit
+        if (top || handBadges()) t.setMaxWidth(px(COVER_W - 70));
         t.setBackground(round(Look.BADGE_BG, 8));
-        t.setPadding(px(8), px(3), px(8), px(4));
+        if (handBadges()) t.setPadding(px(8), px(3), px(8), px(4));
+        else {
+            t.setGravity(Gravity.CENTER_VERTICAL);
+            t.setPadding(px(BADGE_PAD), 0, px(BADGE_PAD), 0);
+        }
         return t;
     }
 
     private FrameLayout.LayoutParams badgeAt(int gravity) {
-        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, gravity);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                handBadges() ? ViewGroup.LayoutParams.WRAP_CONTENT : px(BADGE_H), gravity);
         l.setMargins(px(8), px(8), px(8), px(8));
         return l;
     }

@@ -85,18 +85,18 @@ final class TogetherUi {
         box.addView(marks, new FrameLayout.LayoutParams(ui.px(w), ui.px(h)));
         ui.badges(marks, g);
         if (tag != null) {
-            TextView t = ui.text(tag, 14, Look.GREEN_TEXT, 700);
+            TextView t = ui.text(tag, ui.badgeText(14), Look.GREEN_TEXT, 700);
             t.setGravity(Gravity.CENTER);
-            t.setPadding(ui.px(10), 0, ui.px(10), 0);
+            t.setPadding(ui.px(ui.badgePad(10)), 0, ui.px(ui.badgePad(10)), 0);
             t.setBackground(ui.round(Look.GREEN, 8));
-            FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(28), Gravity.TOP | Gravity.START);
+            FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(ui.badgeH()), Gravity.TOP | Gravity.START);
             tl.leftMargin = ui.px(10);
             tl.topMargin = ui.px(10);
             box.addView(t, tl);
             for (int i = 0; i < marks.getChildCount(); i++) { // "3 versions" (top left too) moves under the tag
                 ViewGroup.LayoutParams p = marks.getChildAt(i).getLayoutParams();
                 if (p instanceof FrameLayout.LayoutParams && ((FrameLayout.LayoutParams) p).gravity == (Gravity.TOP | Gravity.START))
-                    ((FrameLayout.LayoutParams) p).topMargin += ui.px(28 + 6);
+                    ((FrameLayout.LayoutParams) p).topMargin += ui.px(ui.badgeH() + 6);
             }
         }
         ui.clickable(box, open);
