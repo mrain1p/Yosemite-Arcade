@@ -25,6 +25,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **A phone stuck on "Waiting".** A phone that joined from a game's code could be given two or three player seats at once, and its page then waited for a seat although the TV said it had joined. The TV now gives a phone one seat, and the page copes if it is ever given more.
 
+**How long a friend has been playing.** Play together showed the time since a friend first started a game, even after they quit and started it again. It now shows how long the current run has gone.
+
 **Delete a save state.** On a game's page, hold OK on a save state (or press and hold it on a phone) and pick Delete this save state. It asks first, then removes that one from RomM for good.
 
 ## 0.27.82 (2026-12-11)
