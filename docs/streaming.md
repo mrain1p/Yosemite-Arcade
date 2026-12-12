@@ -113,12 +113,13 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   TV's own stream connection: the host's room gives that connection one more gamepad slot (`assign_slot` with our own
   publicId, `RoomLink.claimOwn`; the lowest slot nobody in the room holds, one ask at a time) and the stream socket's
   `ROLE_UPDATE` names the new list; a slot no player here has used for 30 s goes back (`release_slot`,
-  `RoomLink.releaseOwn`), one kept while nobody plays here (the TV's own seat). **The TV's own seat is never a guest's
-  elsewhere** (`RoomLink.guestSlot`: a guest gets the next free slot besides the controller line's, even while
-  nobody plays at the TV); only a phone by this TV (it scanned this TV's code, `scannedHere`: it plays on this screen)
-  may take it. A host left with no seat and nobody here (that phone left) asks for its own again as soon as nobody in
-  the room holds player 1 (`StreamInput.OWN_SEAT`). Until 2026-12-10 a guest elsewhere was given the TV's player 1 and
-  the TV never got a seat back. The books are `OwnSlots`' (plain Java);
+  `RoomLink.releaseOwn`), one kept while nobody plays here (the TV's own seat). **A TV with only its remote plays on
+  no seat, so a guest takes its player 1** (`RoomLink.guestSlot`: the lowest slot nobody plays on; this TV's slots
+  count only while a controller or phone plays here, `StreamInput.heldSlots`), by this TV or elsewhere: the host
+  watches and the friend plays, as a party's seats say. Someone picking up a controller at the TV then gets the next
+  free seat, and a host left with no seat and nobody here (the guest left) asks for its own again as soon as nobody in
+  the room holds player 1 (`StreamInput.OWN_SEAT`). From 2026-12-10 to 12-11 a guest elsewhere was kept off the TV's
+  seat: with a remote-only host nobody was player 1. The books are `OwnSlots`' (plain Java);
   `StreamInput.OwnRoom` is the hook, the host's only (a guest's slots are the host's to give). The slots belong to the
   host's token, so they outlive a reconnect and the app (the next `AUTH_SUCCESS` names them; unused ones go back 30 s
   later). `assign_slot` adds on this server, so it is only ever sent for a free slot; nothing moves a player by it.

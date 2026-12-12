@@ -5,6 +5,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+**A friend joins and you only have the remote.** The friend is now player 1, so a one-player game is theirs to play while you watch. Pick up a controller and you get the next seat; when the friend leaves, player 1 is your TV's again. Before, the friend was player 2 and nobody was player 1.
+
 **An invite to a party that is over.** If a party ended before you came in, its invite stayed in your inbox with a Join button for hours. The invite now goes when the host ends the party.
 
 **A party message while the game menu is open.** Its card said "Open the game menu to answer" even with the menu already open. It now points you to the Party tab, or says nothing when you are already there.

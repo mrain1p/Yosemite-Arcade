@@ -11,8 +11,8 @@ package com.yosemite.arcade;
  *   NONE_WAIT_MS, or until a slot comes free (freed); so does the ask after TRIES in a row that brought no answer at
  *   all (a host whose app doesn't give guests more seats: an older one, or RomM's web player).
  * - **Give back**: a slot of ours no player here has used for LET_GO_MS (a phone's Wi-Fi blink keeps its place). When
- *   nobody plays here one slot stays, the lowest: it is this TV's own seat, which the remote's fallback pad moves and
- *   only a phone by this TV may be given (RoomLink.guestSlot); a guest's, the seat the host gave it.
+ *   nobody plays here one slot stays, the lowest: it is this TV's own seat, which the remote's fallback pad moves
+ *   until a guest is given it (RoomLink.guestSlot); a guest's, the seat the host gave it.
  * - **Which slot**: the lowest that nobody in the room holds or is being given (next; the host picks a guest's).
  *
  * Slots are 1-based here (the room's numbers); the stream's gamepad index is slot - 1. Not thread-safe: StreamInput
