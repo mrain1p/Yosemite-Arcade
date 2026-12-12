@@ -130,7 +130,7 @@ public class PartyActivity extends TvActivity {
         String[] ask = LocalMedia.startAsk(this, false);
         if (ask.length > 0) { askingMedia = true; requestPermissions(ask, LocalMedia.START_ASK); return; }
         boolean cam = new Store(this).sendCam() && LocalMedia.allowed(this, android.Manifest.permission.CAMERA);
-        String t = MediaStart.notice(LocalMedia.micOn(this), cam, MediaStart.TILE);
+        String t = MediaStart.notice(LocalMedia.micOn(this), cam, micButton != null || camButton != null ? MediaStart.BAR : MediaStart.TILE); // (upright the bar has Mic and Camera)
         if (t != null && MediaStart.first("party:" + Party.id)) Toasts.show(this, t, Toasts.INFO, 3500);
     }
 
@@ -625,6 +625,8 @@ public class PartyActivity extends TvActivity {
         GradientDrawable face = ui.round(on ? Look.GREEN : Look.CARD, LibraryUi.PILL);
         if (!on) face.setStroke(Math.max(1, ui.px(2)), Look.KEY);
         b.setBackground(Look.control(this, face, LibraryUi.PILL));
+        // (a background swapped on a shown view fades in from nothing and that fade never runs: show it at once)
+        b.getBackground().jumpToCurrentState();
         String s = what + (on ? " on" : " off");
         b.setContentDescription(s);
         word.setText(s);
