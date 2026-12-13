@@ -8,7 +8,7 @@ package com.yosemite.arcade;
  */
 public final class ThirtyFpsGamesAreToldFromSixty {
 
-    /** A paced player (the default "smooth" setting) with no screen behind it. */
+    /** A paced player (Smooth, the player's choice) with no screen behind it. */
     private static VideoPipe pipe() {
         VideoPipe p = new VideoPipe(new VideoPipe.Listener() {
             @Override public void needKeyframe(String why) { }

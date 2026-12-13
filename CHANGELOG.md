@@ -3,6 +3,10 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
+## Next
+
+**Lowest delay is now the picture's default.** Each frame goes to the screen the moment it arrives, so the picture follows your presses a little sooner (on mobile data about 30 ms sooner than Smooth, with fewer frames lost). If you never changed the Picture setting, your next game uses it. If motion looks uneven, Smooth is still in the game menu under Picture & sound.
+
 ## 0.27.88 (2026-12-13)
 
 **Connection trouble in a game.** When the connection to your server drops, the event log now says "connection lost" once for the whole outage, and the app tries again three times before it asks you, as it says. It sometimes counted the drop as over at once, logged it twice and tried a fourth time. After you pick Reconnect yourself, its tries are numbered from 1 again.

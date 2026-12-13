@@ -87,7 +87,11 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   they are kept for real losses. A new picture size tells the screen (`Listener.onSize`).
   **How a decoded frame reaches the screen** (`FrameShow`): the screen takes a frame at a cut-off once per refresh, and
   of two handed over before the same cut-off it shows only the newer (Android reports the other neither shown nor
-  dropped). Smooth hands over one frame per refresh from a line of at most two (about 20 ms). Lowest delay hands each
+  dropped). Lowest delay is the default; Smooth is the player's choice (game menu, Picture & sound; it applies from the
+  next game, `StreamActivity.pacedNow`). Measured on a Fold on mobile data (2026-12-13): Lowest delay 50 ms median
+  press-to-picture and 1.5% dropped, Smooth 79 ms and 4.4%; on a Wi-Fi TV Lowest delay is about 10 ms sooner. Frame rate
+  Auto's leaving out tiny copies of a 30 fps game (`FrameShow.skips`, `VideoPipe.evenCadence`) happens only under Smooth.
+  Smooth hands over one frame per refresh from a line of at most two (about 20 ms). Lowest delay hands each
   over the moment it is decoded, with one exception (`FrameHold`, plain Java): the second of two that came for the same
   refresh waits until just after the first one's cut-off and is shown one refresh later instead of being lost. Never
   more than one waits, never longer than that refresh (a newer frame takes its place; the waiting one counts as

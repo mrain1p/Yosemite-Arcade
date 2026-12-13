@@ -15,7 +15,9 @@ description: Work out why something went wrong in Yosemite Arcade — a game won
    delay, dropouts, gaps, keyframe reasons, the sound output's name (`AAudio shared` on a Google TV Streamer means
    its fast output was taken: about 190 ms instead of 12, until the TV restarts; `adb shell dumpsys media.aaudio`
    shows an exclusive endpoint nobody holds), the sound queue while sound played, the picture's average kbps, and
-   smooth pacing's cost (`frames waited N ms for their refresh, two waiting N%, N refreshes found none`). A game
+   the picture pacing: Lowest delay, the default (`lowest delay: N frames held a refresh (two came for one), N let go
+   ..., N of the held reported shown` or `lowest delay: no frames held ...`), or Smooth's cost when picked (`frames
+   waited N ms for their refresh, two waiting N%, N refreshes found none`). A game
    that sits silent (a demo, a title screen) has no sound packets: its sound figures are the output alone.
    Party, phone, library and sign-in events are there too.
 2. **The stream seat's log** on the server (`arcade-server`): launches, the emulator's exit code, refused input.

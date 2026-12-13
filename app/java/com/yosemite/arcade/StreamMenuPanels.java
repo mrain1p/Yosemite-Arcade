@@ -64,7 +64,8 @@ final class StreamMenuPanels {
             summary();
         });
         // measured (QueueWait, a Wi-Fi TV): Smooth's frames wait about 20 ms, one or two in line; Lowest delay hands each
-        // to the screen at once, which shows it at the next refresh: about 10 ms sooner on average
+        // to the screen at once, which shows it at the next refresh: about 10 ms sooner on average. Lowest delay is the
+        // default (a Fold on mobile data, 2026-12-13: 50 ms median press-to-picture and 1.5% dropped, Smooth 79 ms and 4.4%)
         p.note("Smooth holds one or two frames (about 20 ms) and shows one per screen refresh, so motion stays even when "
                 + "Wi-Fi delivers frames in bunches.");
         p.note("Lowest delay shows each frame the moment it is ready, about 10 ms sooner. When two come for the same "

@@ -171,7 +171,7 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   a low-latency player built for TV boxes. 1080p, or 720p for weak Wi-Fi; a connection test tells you
   which. In-browser games open in RomM's own web player, full screen on the TV. The app picks whichever
   way your server offers for each console.
-- **The picture your way.** Smooth or Lowest delay, three steps of picture quality (Lighter, Standard,
+- **The picture your way.** Lowest delay (the default) or Smooth, three steps of picture quality (Lighter, Standard,
   Sharper), its own choice for mobile data, and stats on screen if you want the numbers. Frame rate and
   volume are in the game menu. On a 4K TV you choose between quicker menus and the TV's own 4K.
 - **The emulator's own menu.** For the settings only the emulator has, the game menu opens it, and the
