@@ -35,6 +35,24 @@ public final class AWebsocketAddressIsWorkedOutOnce {
         T.eq("romm.example.com", r.hostHeader(), "TLS and Host always name the real server");
     }
 
+    /**
+     * Only a connect that went to the direct route is "the direct route refused" when it fails. A Reconnect picked after
+     * the app gave up was taken for one (2026-12-12, through the fault proxy): an uncounted extra try, wrongly named.
+     */
+    public static void testOnlyAConnectThatWentDirectIsTheDirectRoutesFailure() {
+        WsRoute r = WsRoute.of("https://romm.example.com", "192.168.0.10");
+        T.no(r.lastWasDirect(), "nothing yet");
+        r.next();
+        T.yes(r.lastWasDirect(), "the first connect went straight to the NAS");
+        r.next();
+        T.no(r.lastWasDirect(), "the next by name");
+        r.next();
+        T.no(r.lastWasDirect(), "and every later one, a reconnect picked by the player too");
+        WsRoute away = WsRoute.of("https://romm.example.com", null);
+        away.next();
+        T.no(away.lastWasDirect(), "away from home there is no direct route");
+    }
+
     public static void testPlainHttpNeverTakesTheDirectRoute() {
         WsRoute r = WsRoute.of("http://romm.example.com", "192.168.0.10");
         T.eq("romm.example.com", r.next(), "http goes where its address says");

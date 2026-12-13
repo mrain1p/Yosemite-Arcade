@@ -134,7 +134,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     /** Where the stream socket goes (its direct route at home, tried once); made again when the address changes. */
     private WsRoute route;
     private int reconnects;
-    private boolean dropLogged; // this outage's "connection lost" line is written
+    private final StreamOutage outage = new StreamOutage(); // one "connection lost" line per outage; when it began
     /** When this device lost its network during an outage (uptime ms), 0 while it has one. */
     private long offlineSince;
     /** How long the tries wait for a network that went away (a Wi-Fi dropout) before counting again. */
@@ -1796,10 +1796,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         main.post(() -> {
             if (link.current(from)) linkUp = false;
             if (game.ending() || game.endedByRomm() || gameOver.over() || !link.current(from)) return; // (replaced meanwhile: the new one is under way; ended by RomM: its page stays, nothing reconnects)
+            outage.mark(System.nanoTime()); // (frames shown in this second are from before the drop: not "playing again")
             pads.setDirect(null);
             emulatorStop.dropped();
             newAudio();
-            if (openedAt == 0 && triedDirect() && reconnects == 0) { // direct route refused: normal route (not a drop)
+            WsRoute r = route;
+            if (openedAt == 0 && r != null && r.lastWasDirect()) { // direct route refused: normal route (not a drop)
                 if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: direct route refused (" + why + "), using the normal route");
                 reconnects++;
                 connect();
@@ -1814,7 +1816,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 return;
             }
             // one line per outage (ConnectionTestActivity counts it); each failed retry of the same outage only under debug
-            if (!dropLogged) { dropLogged = true; DebugLog.add(this, DebugLog.NETWORK, "Native stream: connection lost (" + why + ")"); }
+            if (outage.dropped(System.nanoTime())) DebugLog.add(this, DebugLog.NETWORK, "Native stream: connection lost (" + why + ")");
             else if (store.debug() && offlineSince == 0) DebugLog.add(this, DebugLog.EVENT, "Native stream: reconnect " + reconnects + " of 3 failed (" + why + ")");
             // the drop may be the game ending: a guest's host ended it, or your own game was saved and quit on another
             // device. RomM (and a guest's seat) are asked meanwhile (StreamGameOver.ask): over, and it leaves with no retries;
@@ -1884,7 +1886,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (!Ui.alive(this) || game.ending()) return;
         dismissLost();
         closeMenu();
-        lostAt = System.nanoTime();
+        long lostAt = System.nanoTime();
+        outage.mark(lostAt);
         // the dialog takes the keys from here: nothing may stay held in the game (its key-ups go to the dialog)
         if (input != null) input.releaseRemote();
         pads.setSuspended(true);
@@ -1925,8 +1928,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (d != null) pads.setSuspended(false);
         if (d != null && d.isShowing()) { try { d.dismiss(); } catch (Exception ignored) { } }
     }
-
-    private volatile long lostAt; // when the connection-lost dialog (or a reconnect) began: frames after it are new ones
 
     /**
      * The stream server lists its settings on connect. When that list changes (a container update), say so
@@ -2029,7 +2030,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         main.post(() -> {
             gotPicture = true;
             reconnects = 0;
-            dropLogged = false;
+            outage.fresh();
             if (w > 0 && h > 0) { videoW = w; videoH = h; cameras(); } // (a phone: placePicture; a TV: placeTv)
             if (input != null) input.setTouchZone(touchZone());
             firstFrameAt = System.currentTimeMillis();
@@ -3149,12 +3150,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (s == null || game.ending()) return;
         DebugLog.add(this, DebugLog.EVENT, why);
         pads.setDirect(null);
-        lostAt = System.nanoTime();
+        outage.mark(System.nanoTime());
         s.close(); // (it stays in the slot, closed, until connect replaces it)
         newAudio();
         reconnects = 0;
         offlineSince = 0; // (still no network: it says so again)
-        dropLogged = false; // a manual reconnect that fails is logged again
+        outage.fresh(); // a manual reconnect that fails is logged again
         launch.setVisibility(View.VISIBLE);
         launch.step(2, "Reconnecting…");
         main.removeCallbacks(connectTask);
@@ -3701,7 +3702,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             String note = audio.targetNote;
             if (note != null) { audio.targetNote = null; if (store.debug()) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Stream sound: " + note); }
             // frames shown this second may still be ones from before a drop: only frames that arrived after it count
-            boolean flowing = fpsShown > 0 && lastVideoAt > lostAt;
+            boolean flowing = outage.playsAgain(fpsShown, lastVideoAt);
             // back after a reconnect: frames flow again, so the loading screen goes
             if (game.ran() && launch.getVisibility() == View.VISIBLE && !launch.showingProblem() && flowing) {
                 launch.setVisibility(View.GONE);
@@ -3709,7 +3710,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             // a connection that plays again is a good one: only drops in a row count toward giving up
             if (game.ran() && flowing) {
                 reconnects = 0;
-                dropLogged = false;
+                outage.fresh();
                 if (offlineSince != 0) { // (back without another drop in between: the next cut waits again)
                     DebugLog.add(StreamActivity.this, DebugLog.NETWORK, "Native stream: back after "
                             + (android.os.SystemClock.uptimeMillis() - offlineSince) / 1000 + " s without a network");

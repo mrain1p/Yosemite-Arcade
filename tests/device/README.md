@@ -273,6 +273,21 @@ only /api/roms
 cut
 ```
 
+**The game's stream through it** (the emulator only): the stream goes to the server's https address, so the proxy also
+listens on 443 and passes those bytes on untouched (`--also 443=<server>:443`), and **[`fakedns.mjs`](fakedns.mjs)**
+answers the https name with this PC (`10.0.2.2`) for an emulator cold-started with `-dns-server 127.0.0.1`. Then edit the
+emulator's server: home address `10.0.2.2:8899`, away address the https one ("A different RomM?" may come up: Save and
+sign out, then sign the test account in again with the `--es token` start hook). Every route, the stream's home route
+and its reconnects by name, then passes the proxy. `only raw` picks the https side alone, so `mute 12000` there gives a
+stream that connects but never shows a picture ("No picture" at 10 s) while RomM's calls still answer; `cut` with
+`only raw` drops the stream and rooms only. Put the home address back after (and sign in again if asked).
+
+```
+node tests/device/fakedns.mjs romm.example.com 10.0.2.2
+node tests/device/faultproxy.mjs <server address> 80 8899 --also 443=<server address>:443
+emulator -avd <tv avd> -dns-server 127.0.0.1 -no-snapshot-load
+```
+
 ## How do I take pictures that show nobody's real games?
 
 **[`demolib.py`](demolib.py)** is a stand-in RomM server with a made-up library, for screenshots that go on GitHub or a store page. It sits in front of a real RomM server, only reads from it, and rewrites the answers: invented game names, descriptions and studios, drawn covers and screenshots, neutral console names ("16-Bit", "Pocket"), a user called "sam", a library a sixtieth the size, nobody playing, no messages. Anything the app tries to change is answered by the stand-in and never reaches the real server. The app signs in with "Approve with a code", which is accepted at once.

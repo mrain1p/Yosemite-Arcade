@@ -14,7 +14,7 @@ final class WsRoute {
     final int port;
     final boolean tls;
     private final String direct;
-    private volatile boolean triedDirect;
+    private volatile boolean triedDirect, lastDirect;
 
     private WsRoute(String origin, String host, int port, boolean tls, String direct) {
         this.origin = origin;
@@ -45,7 +45,8 @@ final class WsRoute {
 
     /** Where TCP goes for the next connect: the direct route the first time (https at home only), then the name. */
     synchronized String next() {
-        if (direct != null && !triedDirect) {
+        lastDirect = direct != null && !triedDirect;
+        if (lastDirect) {
             triedDirect = true;
             return direct;
         }
@@ -54,4 +55,7 @@ final class WsRoute {
 
     /** The direct route was taken (a connect went to it). */
     boolean triedDirect() { return triedDirect; }
+
+    /** The latest connect went to the direct route (its failure is that route refused, not a drop). */
+    boolean lastWasDirect() { return lastDirect; }
 }

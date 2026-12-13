@@ -101,8 +101,9 @@ Pick the rows the change could reach.
   someone, Approve with a code), and remove it after.
 - The fault proxy (`tests/device/faultproxy.mjs`) works in front of a real Fire TV too: Add a server with this PC's
   address and the proxy's port, sign the test account in with a code, remove the server after. It holds RomM's
-  calls only: the picture's socket goes to the seat, so "no picture" can't be forced with it. When it goes down the
-  app moves to the away address it learned, and the game goes on.
+  calls only there: the picture's socket goes to the seat, so "no picture" can't be forced on a Fire TV (on the
+  emulator it can: `tests/device/README.md`, "The game's stream through it"). When it goes down the app moves to the
+  away address it learned, and the game goes on.
 - The test token can't remove a device sign-in (403), so "sign-in expired" can't be forced with it. A device signed
   in with a code has no web sign-in: RomM's own player asks it to sign in, so in-browser games need a real one.
 

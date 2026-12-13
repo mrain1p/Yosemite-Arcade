@@ -100,9 +100,10 @@ What the proxy cannot do, each found the slow way:
 - It is a new server to the app, and the app soon learns that server's away address from another person's app in
   the hangout. `down` then shows nothing: the app uses the away address. Run `down` and `stall` right after adding
   it, or read the log for "names this server's away address".
-- The stream itself does not pass through it (the direct route goes silent, the app falls back to the web address
-  after 5 s). `cut` only cuts RomM's API calls. To end a game from outside, delete the test account's own session
-  from the PC (`DELETE /api/streaming/sessions/<slug>?claimed_at=...&save=false` with its token).
+- The stream passes through it only with its https side set up (`--also 443=...`, `fakedns.mjs`, the emulator
+  started with `-dns-server 127.0.0.1`: `tests/device/README.md`, "The game's stream through it"). Without that, `cut`
+  only cuts RomM's API calls. To end a game from outside, delete the test account's own session from the PC
+  (`DELETE /api/streaming/sessions/<slug>?claimed_at=...&save=false` with its token).
 - A game claimed through it cannot hand its save to RomM at the end (the seat uploads to the address the claim came
   in on). Use the test account and a game whose save does not matter.
 - Airplane mode on an emulator does not cut a running stream.
