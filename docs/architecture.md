@@ -190,10 +190,10 @@ How these work together, with the measurements behind them: `docs/streaming.md`.
 - `SelkiesSocket`: the websocket client; where each connection goes is `WsRoute`'s (plain Java). **One connection
   at a time:** a connection is closed when it is replaced, and its owner hears only the current one
   (`StreamActivity.current`, `SeatLink`).
-- Video: `FrameAck`, `VideoPipe`, `FrameFeed`, `VideoDecoder`, `FrameShow` and `FrameHold` (how a decoded frame
-  reaches the screen), `VideoStats`, `Decoders`, `FrameRate`, `QueueWait`, `StartRate`, `DecodeGate`
-  (`DecoderHold`), `DecodePace`. A `LOST_FRAME` or a keyframe acts on the encoder every viewer shares, so they are
-  kept for real losses.
+- Video: `FrameAck`, `NetDelay` (the stream path's round trip), `VideoPipe`, `FrameFeed`, `VideoDecoder`,
+  `FrameShow` and `FrameHold` (how a decoded frame reaches the screen), `VideoStats`, `Decoders`, `FrameRate`,
+  `QueueWait`, `StartRate`, `DecodeGate` (`DecoderHold`), `DecodePace`. A `LOST_FRAME` or a keyframe acts on the
+  encoder every viewer shares, so they are kept for real losses.
 - `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue; asks
   again for the fast output when it got the shared one (`tryFast`, `Store.fastSoundSeen`); an engine that stops by
   itself says so (`died`) and is replaced.

@@ -18,6 +18,8 @@ final class WsSlot {
         default void onBinary(SelkiesSocket from, byte[] data, int len) { }
         /** The connection ended by itself (never after the slot closed or replaced it). */
         void onClosed(SelkiesSocket from, String why);
+        /** A pong to pingTimed: the round trip, ns (reading thread). */
+        default void onPong(SelkiesSocket from, long roundTripNs) { }
     }
 
     private volatile SelkiesSocket socket;
@@ -75,5 +77,6 @@ final class WsSlot {
         @Override public void onText(String text) { if (current(mine)) to.onText(mine, unwrap(text)); }
         @Override public void onBinary(byte[] data, int len) { if (current(mine)) to.onBinary(mine, data, len); }
         @Override public void onClosed(String why) { if (current(mine)) to.onClosed(mine, why); }
+        @Override public void onPong(long ns) { if (current(mine)) to.onPong(mine, ns); }
     }
 }

@@ -1505,6 +1505,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         video.host = !guest(); // a guest's LOST_FRAME and DECODE_PACE never go out (rule 10)
         linkUp = false;
         SelkiesSocket socket = link.open(this); // (the older connection closed first: it must not keep feeding the decoder)
+        stats.netDelay.newConnection(); // (the overlay's delay starts again, and this connection's own count towards giving up)
         socket.silenceTimeoutMs = 15_000; // a stream sends picture or sound all the time: 15 s of nothing = reconnect
         StreamInput before = input;
         if (before != null) before.close(); // its check for unused slots would give back ones the new input uses
@@ -1639,6 +1640,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 String ack = frameAck.next(System.nanoTime(), s.binaryIn);
                 if (ack != null) s.sendText(ack);
             }
+            // the network delay (NetDelay), host and guest alike: a ping only on an open connection (between two, the
+            // new one's handshake must not count as pings unanswered)
+            if (s.isOpen() && stats.netDelay.due(System.nanoTime())) s.pingTimed();
+            else if (stats.netDelay.gaveUpNow()) DebugLog.add(StreamActivity.this, DebugLog.NETWORK,
+                    "Native stream: the stream server answers no pings, network delay not measured");
             acks.postDelayed(this, 50);
         }
     };
@@ -1792,6 +1798,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         } else if (type == 0x01) {
             audio.offer(d, len);
         }
+    }
+
+    /** A pong to the delay's ping (reading thread): Debug mode logs each connection's delay once, at its 5th answer. */
+    @Override
+    public void onPong(SelkiesSocket from, long ns) {
+        if (stats.netDelay.answered(ns) && store.debug()) DebugLog.add(this, DebugLog.NETWORK, "Native stream: network delay "
+                + stats.netDelay.recentMedian() + " ms on this connection (" + (wentDirect() ? "home route" : "web address") + ")");
     }
 
     @Override

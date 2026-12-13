@@ -36,6 +36,8 @@ final class SelkiesSocket {
         /** Binary message; data is reused for the next message: copy what you keep. */
         void onBinary(byte[] data, int len);
         void onClosed(String why);
+        /** A pong to pingTimed (reading thread): the round trip, ns. */
+        default void onPong(long roundTripNs) { }
     }
 
     private final Listener listener;
@@ -150,6 +152,19 @@ final class SelkiesSocket {
     /** A websocket ping (the server answers with a pong), first in line: with aliveMs, a dead connection shows. */
     void ping() {
         if (open && !closed) outbox.offerFirst(new byte[] { (byte) 0x89, 0 });
+    }
+
+    /**
+     * A ping carrying the time it was queued (first in line), for NetDelay: its pong echoes it and reaches onPong. It
+     * goes out as ping() does, a prepared control frame: the writer takes no other kind of message for it.
+     */
+    void pingTimed() {
+        if (!open || closed) return;
+        long t = System.nanoTime();
+        byte[] f = new byte[10];
+        f[0] = (byte) 0x89; f[1] = 8;
+        for (int i = 0; i < 8; i++) f[2 + i] = (byte) (t >>> (56 - 8 * i));
+        outbox.offerFirst(f);
     }
 
     /** A new silence limit, also on a connection already open (silenceTimeoutMs alone is read at the handshake). */
@@ -292,6 +307,11 @@ final class SelkiesSocket {
                     // first in line: behind a slow upload of cameras the server's ping went unanswered long enough
                     // for it to close the room (a guest's room dropped and came back about every 38 s)
                     outbox.offerFirst(f);
+                }
+                if (op == 10 && p.length == 8) { // our pingTimed's echo (RoomLink's pings are empty)
+                    long t = 0;
+                    for (int i = 0; i < 8; i++) t = (t << 8) | (p[i] & 0xFF);
+                    listener.onPong(System.nanoTime() - t);
                 }
                 continue;
             }

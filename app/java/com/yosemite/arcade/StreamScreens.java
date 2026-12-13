@@ -1173,8 +1173,9 @@ final class StreamScreens {
     }
 
     /**
-     * Stream stats over the game (board Playing): simple = one pill (quality dot, fps, sound delay, Mbps, the
-     * connection in a word); detailed = a card with Picture / Game / Sound / Network rows.
+     * Stream stats over the game (board Playing): simple = one pill (quality dot, fps, sound delay, Mbps, the network
+     * delay (upright on a phone in the Mbps' place), the connection in a word); detailed = a card with Picture / Game /
+     * Sound / Network rows. StreamStats.show words them.
      */
     static final class StatsOverlay extends LinearLayout {
         private final float k;

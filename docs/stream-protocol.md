@@ -113,6 +113,11 @@ RomM never lets an account join its own session. Testing a join needs a second a
   shows in the seat log as `Ack of frame N held X ms, past the Y ms since its send: an earlier frame's, no round trip`
   and is thrown away. With the same id and its frame over 1 s old (a still picture), once a second. A malformed ack is
   logged `Malformed CLIENT_FRAME_ACK from ...`.
+- Network delay: the app pings its stream socket every 2 s with 8 bytes (its own clock, `SelkiesSocket.pingTimed`) and
+  times the echo, which comes behind the picture already on its way (`NetDelay`; host and guest alike: a control frame
+  is none of rule 10's host-only messages). The seat measures its own round trip from the acks but never sends it. A
+  connection whose first 3 pings get no answer pings no more, and the event log says once a game `Native stream: the
+  stream server answers no pings, network delay not measured`.
 - The bitrate belongs to the game's display, not to a client: one encoder per display, and every player in a
   game watches the same one. The seat takes `video_bitrate` from the controller's (the host's) SETTINGS and
   ignores a viewer's whole SETTINGS ("Ignoring SETTINGS payload from viewer" at debug level; stream server

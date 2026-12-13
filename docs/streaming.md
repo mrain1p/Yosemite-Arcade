@@ -106,6 +106,11 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   that says neither holds nothing. The Detailed stats say `lowest delay, N held`; the end line says what was held and
   let go. Measured on the Streamer (2026-12-10, Wi-Fi): frames came in pairs 28 ms then 5 ms apart for seconds at a
   time and Lowest delay showed 30 of 60.
+- Network delay: `NetDelay` (plain Java) times a ping on the game's stream socket every 2 s (from the ack thread,
+  `StreamActivity.ackTick`; the pong through `WsSlot`, so only the current connection's counts). The overlay's `delay N
+  ms` is the median of the last 15 (upright on a phone the pill shows it in place of Mbps); the end line says `network
+  delay over N pings: M ms median / P ms for the slowest tenth, worst W ms`. A late pong counts with its real time. It
+  is not judged: the verdict (`StatsVerdict`) stays the picture's and the sound's evenness.
 
 ## Seats and input
 

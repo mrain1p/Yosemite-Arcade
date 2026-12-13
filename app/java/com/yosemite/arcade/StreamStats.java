@@ -28,6 +28,8 @@ final class StreamStats {
     /** wired/cellular were read at least once; how often they changed during this game. */
     private volatile boolean netKnown;
     private volatile int netChanges;
+    /** The stream path's round trip (a websocket ping on the game's socket): the overlay and the end line. */
+    final NetDelay netDelay = new NetDelay();
 
     // ---- the server's side (network thread): the bitrate it steers to, the start rate, a poor connection ----
     /** The video bitrate the server steers this display to ("CC_RATE <kbps>"), for the end line: the last and the lowest. */
@@ -226,6 +228,7 @@ final class StreamStats {
         }
         String shown = evenCadence ? fpsShown + " game frames/s, each shown twice" : fpsShown + " of " + fpsIn + " fps on screen";
         if (!netKnown) readNetwork(); // (each connect reads it again)
+        int d = netDelay.recentMedian(), lo = netDelay.recentLow(), hi = netDelay.recentHigh(); // (-1: not measured yet)
         String[][] rows = {
                 { shown, String.format(java.util.Locale.ROOT, "Decode %.1f ms · %s · %d dropped · %d keyframes",
                         dec, a.pacedNow ? "smooth pacing" : "lowest delay, " + video.framesHeld + " held", video.framesDropped,
@@ -234,12 +237,17 @@ final class StreamStats {
                         "Frame rate " + (video.autoRate ? "Auto" : "60") + (evenCadence ? ": each frame shown twice, evenly"
                                 : thirty ? ": stream at 60, each game frame sent twice" : ": stream at 60") },
                 { sd + " behind the picture", soundSub },
-                { String.format(java.util.Locale.ROOT, "%.1f Mbps · %s", mbps, wired ? "Ethernet" : cellular ? "Mobile data" : "Wi-Fi"),
-                        (a.wentDirect() ? "Straight to your server (home route)" : "Through your server's web address")
-                                + (wired || cellular ? "" : " · Ethernet is steadier") },
+                { String.format(java.util.Locale.ROOT, "%.1f Mbps · %s", mbps, wired ? "Ethernet" : cellular ? "Mobile data" : "Wi-Fi")
+                        + (d >= 0 ? " · delay " + d + " ms" : ""),
+                        (d < 0 ? "" : hi > lo ? "To your server and back, lately " + lo + " to " + hi + " ms · " : "To your server and back · ")
+                                + (a.wentDirect() ? "Straight to your server (home route)" : "Through your server's web address")
+                                + (wired || cellular || !Device.tv(a) ? "" : " · Ethernet is steadier") }, // (Ethernet: a TV's word)
         };
+        // held upright on a phone the one-line pill has no room for both: the delay takes the Mbps' place
+        boolean upright = Device.touch(a) && Device.formFor(Look.designWidth(a)) == Device.NARROW;
         String simple = (evenCadence ? "30 fps" : fpsShown + " fps") + "  ·  sound " + sd
-                + String.format(java.util.Locale.ROOT, "  ·  %.1f Mbps", mbps);
+                + (d >= 0 && upright ? "" : String.format(java.util.Locale.ROOT, "  ·  %.1f Mbps", mbps))
+                + (d >= 0 ? "  ·  delay " + d + " ms" : "");
         a.statsView.show(netQ, soundQ, simple, rows);
     }
 
@@ -268,7 +276,7 @@ final class StreamStats {
                 .append(rateLast == 0 ? ", no bitrate from the server" : ", server bitrate last " + rateLast + " kbps (lowest " + rateLowest
                         + (rateOpened > 0 ? ", opened at " + rateOpened : "") + ")")
                 .append(", picture ").append(secs > 0 ? video.bytesIn * 8 / 1000 / secs : 0).append(" kbps avg")
-                .append(poorTurns == 0 ? "" : ", connection poor " + poorTurns + "x").append(", decode avg ")
+                .append(poorTurns == 0 ? "" : ", connection poor " + poorTurns + "x").append(netDelay.summary()).append(", decode avg ")
                 .append(video.decodeCount == 0 ? 0 : video.decodeUsSum / video.decodeCount / 1000).append(" ms; sound ")
                 .append(soundCount == 0 ? "?" : (soundSum / soundCount) + " ms avg, " + worstSoundMs + " ms worst")
                 .append(", ").append(audio.underruns()).append(" underruns")
