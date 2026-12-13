@@ -160,7 +160,9 @@ on the keyboard (`Device.keyboardHeight`). Words that say how to do something co
   (`TouchFace.chatSheet`, `Store.padKeyboard`), so nothing moves when typing starts; sideways it ends above the
   keyboard (`TouchFace.keyboardOver`). Where that whole sheet doesn't fit under the game's picture (an open Fold) it is
   brief instead (`TouchFace.chatBrief`, `briefSheet`: the reactions in one line, in the room under the picture) and,
-  like the sideways panel, ends above the keyboard while typing. Comfort per device: `Store.padLift`, `padBuzz`, `padSee`.
+  like the sideways panel, ends above the keyboard while typing. While the chat is open the stats overlay is hidden,
+  as behind the game menu (`StreamActivity.statsShown`: sideways the panel lies in its corner). Comfort per device:
+  `Store.padLift`, `padBuzz`, `padSee`.
 
 ### Notes on the game and controller screens
 

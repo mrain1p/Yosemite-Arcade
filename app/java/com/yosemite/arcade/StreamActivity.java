@@ -2942,9 +2942,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (notes != null) notes.place();
     }
 
-    /** The bar's chat opened or closed (TouchFace): open, its lines are read and the strip steps aside. Main thread. */
+    /** The bar's chat opened or closed (TouchFace): open, its lines are read and the strip and the stats step aside. Main thread. */
     void chatShown(boolean on) {
         if (notes != null) notes.chat(on);
+        statsShown();
     }
 
     private final PhoneNotes.Host noteHost = new PhoneNotes.Host() {
@@ -3930,10 +3931,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     };
 
     /** The stats pill only sits over the game itself (as drawn): not over the loading screen, which has its own
-     *  status pill, and not behind the game menu, where it showed through faintly next to the game's header. */
+     *  status pill, not behind the game menu, where it showed through faintly next to the game's header, nor over a
+     *  phone's open chat (sideways its panel lies in the stats' corner), and not once the game ends. */
     void statsShown() {
-        statsView.setAlpha(launch.getVisibility() == View.VISIBLE || panel != null ? 0f : 1f);
-        nobodyNote(); // (every second with the stats tick, and when the menu opens or closes)
+        boolean covered = launch.getVisibility() == View.VISIBLE || panel != null || game.ending()
+                || touchPad != null && touchPad.chatOpen();
+        statsView.setAlpha(covered ? 0f : 1f);
+        nobodyNote(); // (every second with the stats tick, and when the menu or a phone's chat opens or closes)
     }
 
     /**
