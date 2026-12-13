@@ -217,6 +217,9 @@ and AppRun edit are not needed and not redone.
   `\default=false`. Online, a game that signs in to its publisher hangs on a black screen (GTA Vice City at
   Rockstar's sign-in); with GPU decoding (`nvdec_emulation=2`) Eden died once with exit -11 when a game started a
   video (later trials with CUDA decoding on the same seat ran through without a crash; still black). A "Userspace PANIC" as the last lines of Eden's log is the game being shut down, not a crash.
+- Eden's Switch clock is US Eastern on **every** seat (same `qt-config.ini`, backup `qt-config.ini.bak-20261213-tz`):
+  `time_zone_index=9` (`Est5Edt`, follows daylight saving) with its `\default=false`. The default, 0 "Auto", does not
+  read the container's `TZ` and gives games UTC (Tomodachi Life showed 3:51 a.m. at 10:51 p.m.).
 - To try an Eden setting without touching a seat's file: `design/library/eden_hand_try.py` (temporary copy of
   the settings). It does not reserve the seat; a RomM launch by someone else lands on top of it. From Git Bash run
   it with `MSYS_NO_PATHCONV=1`, or the `/romm/...` path is rewritten to `C:/Program Files/Git/romm/...` and the
