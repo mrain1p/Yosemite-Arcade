@@ -542,6 +542,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         });
 
         if (Device.touch(this)) {
+            setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC); // the volume keys turn the game up, even before it makes a sound (Android 7/8 would pick the ringer)
             notes = new PhoneNotes(this, root, noteHost); // messages and notices: never over the controller (a TV: corner cards)
             // a phone or tablet: the picture goes where the controller leaves room, in the game's shape
             root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> main.post(this::placePicture));
@@ -2087,6 +2088,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                     placePicture();
                     stepAway.keepGame();
                 }
+                soundOffNote(); // first in the strip: a phone or tablet whose sound is off hears nothing of the game
                 // a phone's first game of its own on mobile data: say once what it streams at (never blocks the game)
                 if (metered && !guest() && UiPrefs.once(StreamActivity.this, "mobileData"))
                     onceCard("MOBILE DATA",
@@ -2823,6 +2825,20 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (t == null || !MediaStart.first(Party.in() ? "party:" + Party.id : "game:" + startedAt)) return;
         if (notes != null) notes.notice(t, 5000, false, null, true); // (once: kept until seen)
         else Overlays.notice(this, root, t);
+    }
+
+    /** A phone or tablet whose media volume is 0 or muted as the game runs: game sound and voices play to nobody. Said once a game. */
+    private void soundOffNote() {
+        if (notes == null) return; // (a TV: its own volume; notes is touch only)
+        android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am == null || am.isVolumeFixed()) return;
+        int s = android.media.AudioManager.STREAM_MUSIC, v = am.getStreamVolume(s);
+        boolean muted = am.isStreamMute(s); // (API 23)
+        if ((v > 0 && !muted) || !MediaStart.first("sound:game:" + startedAt)) return;
+        notes.notice(Device.hereCap(this) + "'s sound is off  ·  turn up the volume to hear the game"
+                + (Party.in() ? " and the party" : ""), 5000, false, null, true); // (once: kept until seen)
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: media volume " + v + "/" + am.getStreamMaxVolume(s)
+                + (muted ? " (muted)" : "") + " · sound-off note shown");
     }
 
     /** What runs changed (a switch, one that went off by itself, back from away): the menu's switches and the controller's bar. */
