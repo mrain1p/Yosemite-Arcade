@@ -318,6 +318,7 @@ the server, with RomM's documentation.
 ### Consoles with an on-screen controller
 
 The phone controller has a layout for each of these, upright and sideways. Any other console gets a plain pad.
+**[See every controller](https://mrain1p.github.io/Yosemite-Arcade/controllers/)**, held either way, and tap a button to see what it sends.
 Which of them you can **play** depends on your server: what its stream seats are set up for, and what RomM's
 browser player covers.
 

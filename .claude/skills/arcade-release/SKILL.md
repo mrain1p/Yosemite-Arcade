@@ -67,6 +67,8 @@ within hours of each other share one story: the newer entry absorbs the earlier 
   `docs/index.html` (the GitHub Pages site) describe what a release ships. A feature added, renamed or
   dropped gets its line there in the same release. When a pictured screen or controller changes, make the
   pictures again with `python design/landing/build.py` (needs Chrome; people and games in them are made up).
+  When a controller face changed, `python tests/pads/make_gallery.py` rebuilds the public controller gallery
+  (`docs/controllers/`); `git status docs/controllers` after it shows whether it was behind.
 - **Other work in this folder.** If the checkout holds someone's unfinished changes, build the release from
   a clean worktree on a branch cut from the last tag plus your commits, then merge to `main`. Stage files by
   name, never `git add -A`, when other work is present.

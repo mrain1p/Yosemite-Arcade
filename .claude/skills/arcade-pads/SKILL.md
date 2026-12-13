@@ -265,6 +265,10 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    (line endings differ).
    Any sideways change means uploading again: a server change, so it needs the owner's yes. `?v=` only stops a phone
    using its cached copy; it uploads nothing.
+   **The public gallery** (`docs/controllers/`, live at the project's GitHub Pages site under `controllers/`,
+   linked from the README and the landing page) is a copy too: after any face change run
+   `python tests/pads/make_gallery.py` from the project root and commit `docs/controllers/` with the change. It was
+   left behind for the DS, 3DS and Game.com faces from 2026-12-11 to 2026-12-13.
 8. **Write it down.** Findings fixed: `design/history.md`. Findings left: `design/backlog.md`. What only a person
    can check: `design/untested.md`.
 
