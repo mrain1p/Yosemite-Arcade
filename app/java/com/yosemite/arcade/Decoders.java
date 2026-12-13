@@ -52,7 +52,8 @@ final class Decoders {
 
     /**
      * The format a decoder named `codecName` is configured with on open attempt 0, 1 or 2: the first two ask for low
-     * latency and real-time priority, the first also MediaTek's own key; the third asks nothing (a decoder that refused).
+     * latency and real-time priority, the first also the chip maker's own low-latency keys ({@link #vendorKeys}); the
+     * third asks nothing (a decoder that refused).
      */
     static MediaFormat format(String mime, int w, int h, int attempt, String codecName) {
         MediaFormat f = MediaFormat.createVideoFormat(mime, w, h);
@@ -60,10 +61,38 @@ final class Decoders {
             if (Build.VERSION.SDK_INT >= 30) f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
             f.setInteger(MediaFormat.KEY_PRIORITY, 0); // real time
         }
-        if (attempt == 0 && codecName.toLowerCase(java.util.Locale.ROOT).contains("mtk")) {
-            f.setInteger("vdec-lowlatency", 1); // MediaTek (Moonlight)
+        if (attempt == 0) {
+            for (String[] k : vendorKeys(codecName, Build.VERSION.SDK_INT)) f.setInteger(k[0], Integer.parseInt(k[1]));
         }
         return f;
+    }
+
+    /**
+     * The chip maker's own keys that make its decoder give each frame out as soon as it is decoded, instead of filling
+     * its picture buffer first (Moonlight's list, `MediaCodecHelper`): {name, value} pairs, none for a decoder not on
+     * it. Before Android 8 only MediaTek's (the Fire TV Stick 4K's, Android 7.1), as Moonlight does: the others are
+     * vendor parameters, which older decoders don't take. A decoder that refuses one fails to configure and is opened
+     * again without them (attempt 1).
+     */
+    static String[][] vendorKeys(String codecName, int sdk) {
+        String n = codecName == null ? "" : codecName.toLowerCase(java.util.Locale.ROOT);
+        if (n.contains("mtk")) return new String[][] { { "vdec-lowlatency", "1" } };
+        if (sdk < 26) return new String[0][];
+        if (n.startsWith("omx.qcom.") || n.startsWith("c2.qti.")) { // most phones (Snapdragon)
+            return new String[][] { { "vendor.qti-ext-dec-picture-order.enable", "1" },
+                    { "vendor.qti-ext-dec-low-latency.enable", "1" } };
+        }
+        if (n.startsWith("omx.amlogic.") || n.startsWith("c2.amlogic.")) { // Chromecast with Google TV, onn and many TV boxes
+            return new String[][] { { "vendor.low-latency.enable", "1" } };
+        }
+        if (n.startsWith("omx.exynos.") || n.startsWith("c2.exynos.")) { // Samsung
+            return new String[][] { { "vendor.rtc-ext-dec-low-latency.enable", "1" } };
+        }
+        if (n.startsWith("omx.hisi.") || n.startsWith("c2.hisi.")) { // Huawei
+            return new String[][] { { "vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-req", "1" },
+                    { "vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-rdy", "-1" } };
+        }
+        return new String[0][];
     }
 
     /** Android's own software decoder (it freezes on a gap in the frames rather than take one built past a lost one). */

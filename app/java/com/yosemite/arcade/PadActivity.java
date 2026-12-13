@@ -58,6 +58,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private Store store;
+    /** Wi-Fi low-latency mode while this screen is in front: a press goes out at once, rumble and the room's answers come back at once. */
+    private android.net.wifi.WifiManager.WifiLock wifiLock;
     private FrameLayout root, mediaLayer;
     private LinearLayout head, chipRow, buttons;
     private TextView title, sub, chip, status, message;
@@ -1014,6 +1016,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         resumed = true;
         Hangout.holdWhileUp(this, store); // the controller screen: still on Yosemite Arcade for the others
         Device.edges(getWindow());
+        wifiLock = Ui.wifiLowLatency(this, wifiLock, true);
         QrScanner q = scanner;
         if (q != null) q.resume();
     }
@@ -1023,6 +1026,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         resumed = false;
         Hangout.release(this);
         if (face != null) face.releaseAll(); // nothing stays held while the player isn't here
+        wifiLock = Ui.wifiLowLatency(this, wifiLock, false);
         QrScanner q = scanner;
         if (q != null) q.pause();
         super.onPause();
