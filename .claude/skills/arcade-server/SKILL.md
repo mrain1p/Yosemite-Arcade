@@ -226,7 +226,9 @@ and AppRun edit are not needed and not redone.
   does not exist sends Eden back to the real one (the tool now creates it). A game that reads its RomFS as raw
   storage logs offsets, not file names, under `Service.FS:Trace`. "LayeredFS patches applied" in the log = a mod
   is active. Eden never reads a game's `atmosphere/contents/<tid>/` folder (a real Switch's SD layout); try one
-  with `@tid=<tid> @mod=<that folder>`. The log filter is the `log_filter="*:Info Service.PCTL:Trace ..."` key. A game video that runs its full length but stays black: count `NVDEC Submit` per second against
+  with `@tid=<tid> @mod=<that folder>`. To keep one for normal starts, link it on **every** seat as
+  `/config/.local/share/eden/load/<tid>/<name>` -> the folder under `/romm/library/...` (lives in `/config`, so it
+  survives a re-create; GTA V port, 2026-12-11). The log filter is the `log_filter="*:Info Service.PCTL:Trace ..."` key. A game video that runs its full length but stays black: count `NVDEC Submit` per second against
   `IocCtrlEventWait syncpt_id=1` in a `Service.NVDRV:Debug` log; slow graphics fences point at presentation (vsync).
 - BIOS files go in RetroArch's `system` folder on **every** seat, keeping sub-folders. The list of what is
   missing: `design/bios/BIOS-list.md`.

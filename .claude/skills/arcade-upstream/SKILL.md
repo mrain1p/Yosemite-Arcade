@@ -33,7 +33,15 @@ signed-in page over DevTools (port 9222, debug mode on).
 ## 2. Our requests: has one landed?
 
 `design/upstream/watch.md` lists each request filed with RomM, the workaround the app carries because of it,
-and the code that goes when it lands. Check each number:
+and the code that goes when it lands. First list every ticket Michael filed, so one he filed in another
+session and never added to the table is not missed (add any such ticket to the table):
+
+```bash
+gh search issues --author mrain1p --repo rommapp/romm --repo romm-streaming/romm-webstation --repo zortos293/Lichii --json repository,number,title,state,updatedAt
+```
+
+He has one GitHub account; `gh auth status` shows it under an old saved label ("mrainone7p"), same account.
+Then check each number:
 
 ```bash
 gh issue view <n> -R rommapp/romm --json state,title,closedAt
