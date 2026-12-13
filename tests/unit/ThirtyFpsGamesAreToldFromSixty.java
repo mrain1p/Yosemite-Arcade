@@ -101,6 +101,40 @@ public final class ThirtyFpsGamesAreToldFromSixty {
         T.eq(60L, r.framesNew, "pictures counted");
     }
 
+    /** Streamed at 30 for us (GamePace: FrameRate held), every frame is a new picture: that is not a 60 fps game. */
+    public static void testWhileTheSeatStreams30TheGameStays30() {
+        FrameRate r = new FrameRate();
+        for (int i = 0; i < 180; i++) r.count(i % 2 == 0 ? 30_000 : 18_000);
+        T.yes(r.game30(), "a 30 fps game (the rhythm)");
+        long costly = r.costly30Windows;
+        r.held = true;
+        for (int i = 0; i < 300; i++) r.count(30_000 + (i * 37 % 11) * 75);
+        T.yes(r.game30(), "still one while every frame is new at 30");
+        T.eq(costly, r.costly30Windows, "those windows aren't costly-copy 30");
+        r.held = false;
+        for (int i = 0; i < 180; i++) r.count(30_000 + (i * 37 % 11) * 75);
+        T.no(r.game30(), "the same frames at the stream's 60: a 60 fps game");
+    }
+
+    /** Each window of 60 frames is counted by kind (GamePace reads the counts), held or not. */
+    public static void testEachSecondIsCountedByKind() {
+        FrameRate r = new FrameRate();
+        for (int i = 0; i < 60; i++) r.count(i % 2 == 0 ? 30_000 : 18_000);
+        T.eq(1L, r.costly30Windows, "30 KB / 18 KB in turn, every frame new: a 30 fps game whose copies cost bits");
+        for (int i = 0; i < 60; i++) r.count(30_000 + (i * 37 % 11) * 75);
+        T.eq(1L, r.sixtyWindows, "every frame new, no rhythm: 60");
+        for (int i = 0; i < 60; i++) r.count(i % 2 == 0 ? 30_000 : 400);
+        T.eq(1L, r.tiny30Windows, "big, tiny: 30 with tiny copies");
+        for (int i = 0; i < 60; i++) r.count(480);
+        T.eq(1L, r.stillWindows, "all tiny: a still screen");
+        T.eq(0L, r.twiceAt30, "nothing caught twice while not held");
+        r.held = true;
+        r.count(30_000);
+        r.count(12_000);
+        r.count(30_000);
+        T.eq(1L, r.twiceAt30, "held: a small frame between two big ones is one game frame caught twice");
+    }
+
     /** Sizes that jump around without a steady rhythm (a busy 60 fps game) are not 30. */
     public static void testUnevenSizesWithoutARhythmAreNotThirty() {
         VideoPipe p = pipe();

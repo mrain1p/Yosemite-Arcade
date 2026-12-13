@@ -17,6 +17,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Playing together with a slow device.** When one device in a game can't keep up with the picture (often an older phone or tablet), it no longer makes the picture heavier for everyone else every second or so, which was hard on a player on mobile data. That device's own picture may pause for a few seconds now and then while it catches up. Playing alone, nothing changes.
 
+**Games that run at 30 frames a second.** With Frame rate on Auto (the usual), a game that runs at 30 frames a second (Mario Kart 64, for one) is now streamed at 30 instead of sending each picture twice, so only new pictures cross your connection: half as many frames, which helps most on mobile data. Every so often the app checks whether the game runs at 60 again. Frame rate 60 in the game menu keeps the full rate.
+
 ## 0.27.88 (2026-12-13)
 
 **Connection trouble in a game.** When the connection to your server drops, the event log now says "connection lost" once for the whole outage, and the app tries again three times before it asks you, as it says. It sometimes counted the drop as over at once, logged it twice and tried a fourth time. After you pick Reconnect yourself, its tries are numbered from 1 again.

@@ -15,6 +15,13 @@ class VideoStats {
     /** Seconds the server was asked for fewer frames, and the lowest pace asked (0: never). Picture thread. */
     volatile long pacedSeconds;
     volatile int lowestPace;
+    /**
+     * A 30 fps game streamed at 30 (GamePace): seconds the seat did, checks for 60 made, checks that found it, and
+     * whether the seat kept 60 when asked. Picture thread.
+     */
+    volatile long gamePacedSeconds;
+    volatile int gamePaceChecks, gamePaceBackTo60;
+    volatile boolean gamePaceRefused;
     /** Frames that waited for a decoder input buffer. Feed thread. */
     volatile long inputWaits;
     /** Time from the decoder's input to its output, in microseconds. Output thread. */

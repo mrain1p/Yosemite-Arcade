@@ -74,7 +74,7 @@ final class StreamMenuPanels {
         fr.view.setOnClickListener(v -> {
             boolean auto = !store.frameRateAuto();
             store.setFrameRateAuto(auto);
-            a.video.autoRate = auto;
+            a.video.setAutoRate(auto);
             fr.value.setText(frameLabel());
         });
         final String[] levels = { "Off", "Simple", "Detailed" };

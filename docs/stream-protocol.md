@@ -200,6 +200,16 @@ RomM never lets an account join its own session. Testing a join needs a second a
   2026-12-06, an emulator TV asked 12-20 fps and the seat answered `Display 'primary': its client's decoder keeps up
   with 30 fps; capturing at that.` The app still asks its real rate, at least 10, as the web client does; the decode
   gate lets go what still doesn't fit.
+  A second source of the pace, the app's own (`GamePace`): in Frame rate Auto, a host whose game runs at 30 fps on a
+  constant-bitrate encoder (every copy costs about as many bits as a new picture, so half the stream is copies) asks
+  `DECODE_PACE 30` after 5 windows of 60 frames of that rhythm in a row. It counts the seat as streaming 30 only once
+  2 s of at most 36 frames arrive (only then is each frame held two refreshes); a seat still sending over 45 a second
+  3 s after the ask (another server may allow only 60) is not asked again that game. It takes the pace off to check
+  for 60 at a still screen (at least 40 s after the ask) or by a timer (60 s, doubling to 240): 2 s skipped, then of 3
+  windows in motion, 2 of the 30 rhythm ask again, 2 of tiny copies leave it off (those copies are left out here), and
+  otherwise the game is at 60 again; the third time, it stops asking that game. A tiny-copy game, a game at 60, Frame
+  rate 60 and a guest never ask. The server holds one pace from us, the lower of the decoder's and the game's
+  (`VideoPipe.sayPace`), said again on every new connection (0 too), and taken off at every rest.
 - Audio: Opus, 10 ms packets, with a silence gate marker (`[0x01, 0x80]`).
 - Input: `js,c|b|a|h|d,<index>,...` (connect, button, axis, heartbeat, disconnect). **`js,h` at least every
   2 s per pad or the server releases its held controls**; the app sends every 500 ms. Quick taps are held
@@ -239,6 +249,18 @@ RomM never lets an account join its own session. Testing a join needs a second a
   - `DECODE_PACE <fps>` sets the frame rate the display is captured at ("its client's decoder keeps up with N fps"),
     so it is the host's alone. `0` takes it off ("capturing at the chosen N fps again"). Whether it outlives the
     client that sent it is not known, so the app takes it off itself before it stops decoding.
+    Read again 2026-12-13 (seat 1: the stream server is a compiled program, so its strings and three days of its log;
+    the web client `/usr/share/selkies/web/selkies-core.js`): (a) it is per display (`Display 'primary': ...`), and
+    the value goes through the same 30-60 clamp as SETTINGS' `framerate` (`Client value for 'framerate' (26.0) was
+    clamped to 30 (server range: 30-60)` comes right before the line). (b) A rate change seems to reconfigure the
+    capture in place (strings `[X11] rate reconfigure failed`, `[Wayland] rate reconfigure failed`, `DRI3 capture:
+    rate reconfigure failed`, with a rebuild only after such a failure); no log line says a keyframe follows, so
+    whether every viewer gets one at each change is not known (a device's end line, keyframes against the asks,
+    tells). (c) The web client says its pace again right after every SETTINGS it sends (`Xr!==null&&ei()`), so a
+    SETTINGS may reset it; the app does the same (`restatePace` after SETTINGS). (d) Whether it outlives its client is
+    still not known: the log shows a client leaving (`Deferring display teardown by 3s for a possible reconnect`,
+    then `Last client ... gone; stopping the capture pipelines`) with no "capturing at the chosen" line between. So
+    the host says its pace on every new connection, 0 too, and `GamePace` checks for 60 seldom (60 s at first).
   - A host whose slot goes to someone else ("watching") stays the display's controller: its acks, `LOST_FRAME`s and
     `DECODE_PACE` still act on the shared encoder.
 - A phone or tablet whose player steps away from a game (the 2-minute wait, `StreamActivity.goAway`) keeps its
@@ -304,7 +326,7 @@ go through this table again then.
 | Encoder | the picture's format: H.264, H.265, VP8, VP9, AV1 (NVENC here), JPEG | asks `h264enc`; plays whatever arrives (`VideoPipe`). Measured on the Streamer, same game: H.265 2262 kbps against H.264's 3897 at the same smoothness; AV1 7493 and less even. Not a player's choice |
 | Webcam encoder | how a browser's camera is coded into the seat's virtual webcam | not used: cameras go person to person in the party call, never into the seat |
 | FullColor 4:4:4, 10-bit Color | finer colour; 10-bit H.264 falls to a software encoder | always sent off: TV hardware decoders take 4:2:0 8-bit only |
-| Frames per second | the capture's rate (the seats allow 30-60) | 60; a slow decoder asks for fewer by itself (`DecodePace`). The menu's Frame rate is about showing a 30 fps game evenly, not this |
+| Frames per second | the capture's rate (the seats allow 30-60) | 60; a slow decoder asks for fewer by itself (`DecodePace`). Frame rate Auto (the menu) asks 30 for a 30 fps game whose copies cost bits (`GamePace`); 60 never asks |
 | Encoder Rate Control Mode | `cbr`: held at the bitrate; `crf`: constant quality under a steered peak | `cbr`. `crf` never tried |
 | Video Bitrate | the most the picture gets | Settings' Stream picture (1080p / 720p) and Picture quality (Lighter / Standard / Sharper): `StreamPicture.kbps` |
 | Turbo (`video_streaming_mode`) | code every frame as a video encoder does, also the unchanged ones | not sent: the seat's default |

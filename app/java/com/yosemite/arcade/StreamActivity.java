@@ -233,7 +233,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         pacedNow = store.smoothPacing();
         android.view.Display shown = getWindowManager().getDefaultDisplay();
         video = new VideoPipe(this, pacedNow, shown.getAppVsyncOffsetNanos(), shown.getPresentationDeadlineNanos());
-        video.autoRate = store.frameRateAuto();
+        video.setAutoRate(store.frameRateAuto());
         volumePct = UiPrefs.streamVolume(this); // the menu's volume, remembered across games (never muted at the start)
         if (volumePct <= 0) volumePct = 100;
         audio = new AudioEngine();
@@ -1603,7 +1603,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             socket.sendText("SETTINGS," + s);
         } catch (Exception e) { DebugLog.add(this, DebugLog.ERROR, "Native stream: SETTINGS not sent: " + e); }
         sizeChecked = false;
-        // a decoder that was paced says so again on a new connection; resting (away, picture hidden) it says 0
+        // the pace (the decoder's, a 30 fps game's) is said again on each new connection, 0 too (a pace left from before
+        // goes); resting (away, picture hidden) it says 0. After SETTINGS, as the seat's own web client does it.
         if (!guest()) video.restatePace();
         final boolean away = away(), quiet = away && !stepAway.watching(); // (a phone's player stepped away)
         if (quiet) socket.sendText("STOP_VIDEO");
@@ -2012,11 +2013,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     /**
      * This host stops decoding its picture (stepped away, the picture hidden, the game ending). A pace caps the capture of
      * the whole display, so it comes off for everyone else (host only, rule 10); the learnt one is kept and said again
-     * only once the decoder is back and still behind (DecodePace).
+     * only once the decoder is back and still behind (DecodePace); a game's 30 is asked for again once the picture is
+     * back (GamePace).
      */
     private void restPace(String why) {
-        if (!video.restPace(why) || guest()) return; // (it sends DECODE_PACE 0 itself, in one step with the decision)
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: " + why + "; the decoder's pace is off until it is behind again");
+        int held = video.restPace(why); // (it sends DECODE_PACE 0 itself, in one step with the decision)
+        if (held == 0 || guest()) return;
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: " + why
+                + ((held & VideoPipe.RESTED_DECODER) != 0 ? "; the decoder's pace is off until it is behind again" : "")
+                + ((held & VideoPipe.RESTED_GAME) != 0 ? "; the game's 30 fps is asked for again once the picture is back" : ""));
     }
 
     /** Under VideoPipe's pace lock: only queues the message (SelkiesSocket's outbox keeps the order). */
@@ -2028,6 +2033,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (why == null && store.debug()) DebugLog.add(this, DebugLog.EVENT, fps > 0
                 ? "Native stream: the decoder keeps up with " + fps + " fps; asked the server for that"
                 : "Native stream: the decoder keeps up again; asked the server for the full frame rate");
+    }
+
+    /** The game's pace changed (VideoPipe, the refresh thread or the main thread; outside its lock). Host only. */
+    @Override
+    public void paceNote(String words) {
+        if (!guest() && store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: " + words);
     }
 
     @Override
