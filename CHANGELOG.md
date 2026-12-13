@@ -11,6 +11,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **The end-of-game card waits for you.** On a phone or tablet, the card that shows who you played with now stays until you pick Back or one of its choices (or leave the app, or the screen goes off), instead of closing by itself after 10 seconds, and a tap on the dark around it does nothing. On every device, a tap or button press still meant for the game as it ended can no longer close the card or pick something on it.
 
+**Moving between Wi-Fi and mobile data.** A game that moves between Wi-Fi and mobile data starts each new connection at the rate that network carries, and the stats overlay names the network you are on now.
+
 ## 0.27.88 (2026-12-13)
 
 **Connection trouble in a game.** When the connection to your server drops, the event log now says "connection lost" once for the whole outage, and the app tries again three times before it asks you, as it says. It sometimes counted the drop as over at once, logged it twice and tried a fourth time. After you pick Reconnect yourself, its tries are numbered from 1 again.

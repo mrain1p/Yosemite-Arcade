@@ -105,12 +105,22 @@ final class Library {
             if (base != null && s.id.equals(baseServer)) { baseAt = now - 50_000; return base; }
             return null;
         }
-        baseServer = s.id;
-        baseHome = home;
-        base = Romm.origin(pick);
-        baseAt = now;
-        Auth.reached(s, base); // an address RomM moved on (http -> https): its sign-in token goes there too
+        remember(s, pick, home);
         return base;
+    }
+
+    private static void remember(Store.Server s, String pick, boolean home) {
+        baseServer = s.id; baseHome = home; base = Romm.origin(pick); baseAt = System.currentTimeMillis();
+        Auth.reached(s, base); // an address RomM moved on (http -> https): its sign-in token goes there too
+    }
+
+    /**
+     * A game found its server at its other address (StreamActivity.apiElsewhere, Library.choose's answer): the app's
+     * address and atHome follow, so the hangout's next Library.base doesn't hand back the old one for a minute. Any
+     * thread; takes no PROBING lock (the heartbeat never waits behind a slow probe).
+     */
+    static void answered(Store.Server s, Pick k) {
+        if (s != null && k != null && k.address != null && k.probe != null && k.probe.base != null) remember(s, k.probe.base, k.home);
     }
 
     static boolean atHome() { return baseHome; }

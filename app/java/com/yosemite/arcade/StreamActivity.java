@@ -1398,6 +1398,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (o == null || o.equals(apiOrigin)) return false;
         DebugLog.add(this, DebugLog.NETWORK, "Native stream: RomM answers at the " + (p.home ? "home" : "away") + " address now");
         apiOrigin = o;
+        Library.answered(sv, p); // the app's address and home/away follow (the hangout, covers, the start rate's kind)
         session.api = o;
         main.post(() -> { if (!game.ending() && !isDestroyed()) Hangout.hold(this, this, o); }); // (the hangout moves when the address differs)
         return true;
@@ -1525,8 +1526,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: connecting via " + tcpHost + " " + station);
     }
 
-    /** The stream socket's direct route (home) was taken. */
-    boolean triedDirect() { WsRoute r = route; return r != null && r.triedDirect(); }
+    /** The stream's current connection went straight to the NAS (home route). */
+    boolean wentDirect() { WsRoute r = route; return r != null && r.lastWasDirect(); }
 
     private boolean small; // this game is streamed at 720p
     /** Phone or tablet: this game's picture size, fixed at its first connect (null before it). */
@@ -1571,6 +1572,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     @Override
     public void onOpen(SelkiesSocket socket, String protocol) {
         openedAt = System.currentTimeMillis();
+        stats.readNetwork(); // the network this connection is on (host and guest: the overlay names it)
         try {
             // Settings > Streaming & picture > Stream picture: 720p is half the data, for slow connections
             if (Device.tv(this)) small = store.streamHeight() == 720;

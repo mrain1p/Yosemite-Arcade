@@ -11,7 +11,8 @@ package com.yosemite.arcade;
  *    rate only once the stream held it for 10 s; the last one is often low, because a still screen sends little and
  *    players quit from still screens), per kind of network: a rate found on the home Wi-Fi says nothing about mobile
  *    data, or about the route through the web address;
- *  - a reconnect inside a game opens at that game's own highest rate;
+ *  - a reconnect inside a game opens at that game's own highest rate on the same kind of network; one on another kind
+ *    (Wi-Fi to mobile data) opens at the rate kept for that kind;
  *  - never under the seat's own 4000 (a game that ended in a bad patch must not make the next one start worse than
  *    it does today), never over what is asked now, and not once it is a day old.
  */
@@ -28,7 +29,7 @@ final class StartRate {
     /**
      * What SETTINGS names as ccStartKbps; 0: nothing, the seat opens at its own rate.
      *
-     * @param thisGameHighest the highest CC_RATE of the game being reconnected to, 0 at its first connect
+     * @param thisGameHighest the highest CC_RATE of the game being reconnected to on this kind of network, 0 at its first connect there
      * @param keptKbps     the rate kept for this kind of network, 0 for none
      * @param keptAt       when it was kept (System.currentTimeMillis)
      * @param askedKbps    video_bitrate in this SETTINGS
@@ -44,8 +45,8 @@ final class StartRate {
         return highestKbps > 0 && playedSecs >= SETTLED_SECS ? highestKbps : 0;
     }
 
-    /** One kept rate per kind of network and route. */
+    /** One kept rate per kind of network and route. Mobile data reaches the server through its web address, whatever the last address check said. */
     static String kind(boolean wired, boolean cellular, boolean homeRoute) {
-        return (wired ? "ethernet" : cellular ? "mobile" : "wifi") + (homeRoute ? "-home" : "-away");
+        return (wired ? "ethernet" : cellular ? "mobile" : "wifi") + (homeRoute && !cellular ? "-home" : "-away");
     }
 }

@@ -48,5 +48,6 @@ public final class AGameOpensAtTheRateTheLastOneReached {
         T.eq("wifi-away", StartRate.kind(false, false, false), "Wi-Fi, through the web address");
         T.eq("ethernet-home", StartRate.kind(true, false, true), "cable");
         T.eq("mobile-away", StartRate.kind(false, true, false), "mobile data");
+        T.eq("mobile-away", StartRate.kind(false, true, true), "mobile data is never the home route, whatever the last address check said");
     }
 }

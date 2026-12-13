@@ -125,9 +125,14 @@ RomM never lets an account join its own session. Testing a join needs a second a
   SETTINGS rate) and tells the client `CC_RATE <kbps>`: not every step, only a rate the display has held for 10 s
   (the seat's own help text; on a still screen that can be a few hundred kbps). The web client keeps the last one for
   a day and opens its next stream there (`ccStartKbps` in SETTINGS); the app does the same from the host's
-  connection (`StartRate`: the highest one of the game, kept per kind of network and route, never under the seat's
-  4000, never over what is asked; seen 2026-12-07: the seat log's `starting at` line and the end line's `opened at
-  16000`). The end line says `server bitrate last N kbps (lowest M, opened at K)`, or `no bitrate from the server`.
+  connection (`StartRate`: the highest one reached on the kind of network and route the game is on, kept per kind
+  (mobile data always counts as the web-address route); a game that changes kind keeps each kind's highest under it,
+  and a reconnect on the new kind opens at the rate kept for that kind; never under the seat's 4000, never over what
+  is asked; seen 2026-12-07: the seat log's `starting at` line and the end line's `opened at 16000`). The network is
+  read again at every connect (`StreamStats.readNetwork`); a change is logged as `Native stream: the network is
+  mobile data now (was Wi-Fi)` and, for the host, `Native stream: reconnected on mobile-away (was wifi-home), opens at
+  ...`. The end line says `server bitrate last N kbps (lowest M, opened at K)`, or `no bitrate from the server`, and
+  ends with `; network <Ethernet|Wi-Fi|mobile data>` (`(changed Nx)` after it when the game changed network).
   **What the seat steers by** (its help text, `--congestion-control`): over the websocket, the queue a display's
   frame round trip shows past the path's own and its jitter; a cut sets the rate to about 0.85 of what was
   delivered. On a Wi-Fi TV the seat log shows many cuts a minute while the round trip stands at its floor

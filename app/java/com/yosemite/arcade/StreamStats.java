@@ -21,14 +21,20 @@ final class StreamStats {
     /** This device gave a game its fast sound output before (Store.fastSoundSeen). */
     private boolean fastSoundSeen;
 
-    // ---- the network: cable, Wi-Fi or mobile data, asked once a game (any thread) ----
-    volatile Boolean wired;
+    // ---- the network: cable, Wi-Fi or mobile data, read at each connect (any thread) ----
+    volatile boolean wired;
     /** A phone or tablet on mobile data (the stats say so; a TV never is). */
     volatile boolean cellular;
+    /** wired/cellular were read at least once; how often they changed during this game. */
+    private volatile boolean netKnown;
+    private volatile int netChanges;
 
     // ---- the server's side (network thread): the bitrate it steers to, the start rate, a poor connection ----
     /** The video bitrate the server steers this display to ("CC_RATE <kbps>"), for the end line: the last and the lowest. */
-    private volatile int rateLast, rateLowest, rateHighest;
+    private volatile int rateLast, rateLowest;
+    /** The highest CC_RATE since this game's connection came onto rateKind (0: none yet), and since when (0: never). */
+    private volatile int kindHighest;
+    private volatile long kindSince;
     /**
      * The start rate (StartRate): what this game's first connection named as ccStartKbps (-1: not connected yet,
      * 0: nothing), and the kind of network the rate is kept for (null: a guest keeps none).
@@ -58,15 +64,26 @@ final class StreamStats {
     }
 
     /**
-     * The host's connection opens (each one, any thread): the rate the last game reached on this kind of network (a
-     * reconnect: this game's own), for SETTINGS' ccStartKbps, so the picture is sharp from its first second (StartRate).
+     * The host's connection opens (each one; socket thread): the start rate for SETTINGS' ccStartKbps (StartRate), so
+     * the picture is sharp from its first second: the rate the last game reached on this kind of network (a reconnect:
+     * this game's own on it). A connection on another kind of network than the last keeps what this game reached on the
+     * old kind under that kind, and opens at the rate kept for the new one. The caller has already run readNetwork.
      * kbps: the rate asked for. 0: none to name.
      */
-    int openRate(int kbps) {
-        readNetwork();
-        rateKind = StartRate.kind(wired, cellular, Library.atHome());
-        int open = StartRate.open(rateHighest, a.store.startRateKbps(rateKind), a.store.startRateAt(rateKind),
-                System.currentTimeMillis(), kbps);
+    synchronized int openRate(int kbps) {
+        long now = System.currentTimeMillis();
+        String kind = StartRate.kind(wired, cellular, Library.atHome()), was = rateKind;
+        boolean moved = was != null && !kind.equals(was);
+        if (!kind.equals(was)) {
+            if (moved) {
+                int keep = StartRate.keep(kindHighest, (now - kindSince) / 1000);
+                if (keep > 0) a.store.setStartRate(was, keep, now);
+            }
+            kindHighest = 0; kindSince = now; rateKind = kind;
+        }
+        int open = StartRate.open(kindHighest, a.store.startRateKbps(kind), a.store.startRateAt(kind), now, kbps);
+        if (moved) DebugLog.add(a, DebugLog.EVENT, "Native stream: reconnected on " + kind + " (was " + was + "), opens at "
+                + (open > 0 ? open + " kbps" : "the seat's own rate"));
         if (rateOpened < 0) rateOpened = open;
         return open;
     }
@@ -78,7 +95,7 @@ final class StreamStats {
         if (k <= 0) return;
         rateLast = k;
         if (rateLowest == 0 || k < rateLowest) rateLowest = k;
-        if (k > rateHighest) rateHighest = k;
+        if (k > kindHighest) kindHighest = k;
     }
 
     /** "CONNECTION ok|poor" (network thread): the web client shows it as a mark over the picture; we log it. */
@@ -172,18 +189,20 @@ final class StreamStats {
         slTicks = 0;
     }
 
-    /** Cable, Wi-Fi or mobile data: asked once a game (the stats name it, and the start rate is kept per kind). Any thread. */
-    void readNetwork() {
-        if (wired != null) return;
-        boolean w = false;
-        try {
-            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) a.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
-            android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
-            w = nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET);
-            cellular = Device.touch(a) && nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR);
-        } catch (Exception ignored) { }
-        wired = w;
+    /** Cable, Wi-Fi or mobile data now: each connect (StreamActivity.onOpen). The stats name it; the start rate is kept per kind. Any thread. */
+    synchronized void readNetwork() {
+        NetState n = NetState.now(a);
+        if (n.failed || !n.connected) return; // between two networks: the last reading stands
+        boolean w = n.wired, c = Device.touch(a) && n.cellular;
+        if (netKnown && (w != wired || c != cellular)) {
+            netChanges++;
+            DebugLog.add(a, DebugLog.EVENT, "Native stream: the network is " + netWord(w, c) + " now (was " + netWord(wired, cellular) + ")");
+        }
+        wired = w; cellular = c; netKnown = true;
     }
+
+    /** The network in words, for the event log. */
+    static String netWord(boolean wired, boolean cellular) { return wired ? "Ethernet" : cellular ? "mobile data" : "Wi-Fi"; }
 
     /** The overlay's numbers in words (board "Stream · Stats overlay"). */
     private void show(int fpsShown, int fpsIn, int gameFps, double mbps, double dec, int sound) {
@@ -206,7 +225,7 @@ final class StreamStats {
                     + " · queue " + queue + " ms";
         }
         String shown = evenCadence ? fpsShown + " game frames/s, each shown twice" : fpsShown + " of " + fpsIn + " fps on screen";
-        readNetwork();
+        if (!netKnown) readNetwork(); // (each connect reads it again)
         String[][] rows = {
                 { shown, String.format(java.util.Locale.ROOT, "Decode %.1f ms · %s · %d dropped · %d keyframes",
                         dec, a.pacedNow ? "smooth pacing" : "lowest delay, " + video.framesHeld + " held", video.framesDropped,
@@ -216,7 +235,7 @@ final class StreamStats {
                                 : thirty ? ": stream at 60, each game frame sent twice" : ": stream at 60") },
                 { sd + " behind the picture", soundSub },
                 { String.format(java.util.Locale.ROOT, "%.1f Mbps · %s", mbps, wired ? "Ethernet" : cellular ? "Mobile data" : "Wi-Fi"),
-                        (a.triedDirect() ? "Straight to your server (home route)" : "Through your server's web address")
+                        (a.wentDirect() ? "Straight to your server (home route)" : "Through your server's web address")
                                 + (wired || cellular ? "" : " · Ethernet is steadier") },
         };
         String simple = (evenCadence ? "30 fps" : fpsShown + " fps") + "  ·  sound " + sd
@@ -268,11 +287,15 @@ final class StreamStats {
         }
         long away = a.stepAway.ms();
         if (away > 0) summary.append("; away ").append(away / 1000).append(" s (not in the counts)");
+        summary.append("; network ").append(netWord(wired, cellular)).append(netChanges > 0 ? " (changed " + netChanges + "x)" : "");
         DebugLog.add(a, DebugLog.EVENT, summary.toString());
-        // the next game on this kind of network opens where this one got to
-        int keep = StartRate.keep(rateHighest, secs);
-        String kind = rateKind;
-        if (keep > 0 && kind != null) a.store.setStartRate(kind, keep, System.currentTimeMillis());
+        // the next game on this kind of network opens where this one got to on it (the kind of the last connection:
+        // the network that carried these rates; each earlier kind was kept when the game left it)
+        synchronized (this) {
+            String kind = rateKind;
+            int keep = StartRate.keep(kindHighest, kindSince == 0 ? 0 : (System.currentTimeMillis() - kindSince) / 1000);
+            if (keep > 0 && kind != null) a.store.setStartRate(kind, keep, System.currentTimeMillis());
+        }
         // (time away stops and restarts the sound: its gaps say nothing about the Wi-Fi or the sound settings)
         if (away == 0) SetupTips.afterStream(a, secs, audio.outputMs, audio.underruns(), video.framesIn, video.framesDropped,
                 fastSoundLost(audio.deviceMs()) ? audio.deviceMs() : 0);
