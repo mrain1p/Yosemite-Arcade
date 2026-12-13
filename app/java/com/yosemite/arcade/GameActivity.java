@@ -28,8 +28,8 @@ import java.util.WeakHashMap;
  * Yosemite Arcade's own game page (board "GamePage"): a banner with the box art, the title, facts and scores, Play /
  * Resume (straight in from the newest save state), Trailer, Manual, favorite and a "···" menu; who can join;
  * your save states (start from one), screenshots, "About this game" (description, your own settings saved in
- * RomM, values that open the games sharing them), other versions, and "More from" (similar games, the franchise,
- * the maker, your collection).
+ * RomM, values that open the games sharing them), other versions, and the More rows (Recommended, the franchise,
+ * the series, the maker, your collections, one row under another).
  * This class owns the page's data (load, later: what is read and when), its drawing order (render, lower, below),
  * the ··· menu, the trailer, the shared tile pieces and focus; each section is its own class: GameHero, GameStart,
  * GameSaves, GameShots, GameAbout, GameMore.
@@ -64,8 +64,8 @@ public class GameActivity extends TvActivity {
     List<JSONObject> versionDetails;
     LibraryActivity.Playing playing;
     long playedMs = -1; // total play time from RomM's play sessions, -1 unknown
+    /** The More rows' answers by filter, kept through a redraw (GameMore). */
     final Map<String, GameData.Shelf> shelves = new HashMap<>();
-    int moreTab;
     private boolean pendingRender; // a reload arrived while the trailer was up: drawn when it closes
 
     int in; // the focus ring's room around every control
@@ -76,7 +76,7 @@ public class GameActivity extends TvActivity {
     final GameSaves saveRows = new GameSaves(this); // save states, in-game saves, Tidy up
     final GameShots shots = new GameShots(this);    // Screenshots and the full-screen viewer
     final GameAbout about = new GameAbout(this);    // About this game, your settings, collections, the heart
-    final GameMore more = new GameMore(this);       // other versions, More like this
+    final GameMore more = new GameMore(this);       // other versions, the More rows
 
     @Override
     protected void onCreate(Bundle b) {
@@ -163,7 +163,7 @@ public class GameActivity extends TvActivity {
             myCollections.clear();
             pendingRender = false;
             shelves.clear();
-            moreTab = 0;
+            more.reset();
             loadedOnce = false; // onResume comes next: this first load is the only one
             showWait();
             load(true);
@@ -373,6 +373,8 @@ public class GameActivity extends TvActivity {
     View firstFocus;
     private ScrollView scroll;
     LinearLayout page;
+
+    ScrollView scroll() { return scroll; }
     private final Map<View, String> keyOf = new WeakHashMap<>();
     final Map<String, View> byKey = new HashMap<>();
     private final Map<View, View> rowMemory = new WeakHashMap<>();
@@ -415,6 +417,7 @@ public class GameActivity extends TvActivity {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipChildren(false);
         scroll.setFillViewport(true);
+        scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> more.check()); // a More row coming into view asks for the next
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setClipChildren(false);
@@ -847,6 +850,9 @@ public class GameActivity extends TvActivity {
         if (id == romId && loadedOnce && alive()) load(false);
     });
 
+    /** Scrolls the page to v, as a focus move would (a row that changed shape under the focus: GameMore). */
+    void reveal(View v) { follow(v); }
+
     /** Keeps what has focus in view: the banner scrolls the page to the top, a section shows whole when it fits. */
     private void follow(View n) {
         if (refilling || scroll == null || n == null || !isInside(n, scroll)) return;
@@ -914,8 +920,7 @@ public class GameActivity extends TvActivity {
         if (to == null) return;
         View sec = sectionOf(to);
         View back = sec == null ? null : rowMemory.get(sec);
-        if (back != null && back != to && back.isShown() && sectionOf(from) != sec && isInside(back, sec)
-                && !isInsideTag(to, "tabs") && !isInsideTag(back, "tabs")) to = back;
+        if (back != null && back != to && back.isShown() && sectionOf(from) != sec && isInside(back, sec)) to = back;
         else if (back == null && sectionOf(from) != sec) to = firstInRow(to);
         to.requestFocus();
     }
@@ -932,11 +937,6 @@ public class GameActivity extends TvActivity {
             break;
         }
         return to;
-    }
-
-    private static boolean isInsideTag(View v, String tag) {
-        for (android.view.ViewParent p = v.getParent(); p instanceof View; p = p.getParent()) if (tag.equals(((View) p).getTag())) return true;
-        return false;
     }
 
     private static boolean isInside(View v, View group) {

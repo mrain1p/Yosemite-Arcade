@@ -4,21 +4,24 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Locale;
 
 /**
- * The game page's last sections: its other versions (pick one, open one) and More like this (similar games, the
- * franchise, the maker, your collections, as tabs). Built from what the page read (GameData); a refresh fills them
- * again in place. Main thread.
+ * The game page's last sections: its other versions (pick one, open one) and the More rows under them, one under
+ * another (Recommended, each franchise, the series, Made by, your collections, smart collections: MoreRows), each
+ * asked for when the row above it comes into view. Built from what the page read (GameData) and the rows' answers
+ * (kept in GameActivity.shelves); a refresh draws them again in place. Main thread.
  */
 final class GameMore {
 
@@ -99,172 +102,268 @@ final class GameMore {
 
     // ---- more from --------------------------------------------------------------------------------------
 
-    private LinearLayout moreItems;
-    private TextView moreHint;
-    private final List<String[]> moreTabs = new ArrayList<>(); // {label, filter (null: similar), what}
-    private final List<TextView> tabViews = new ArrayList<>();
+    // The rows one under another (MoreRows.plan), each its own section on the page, hidden until RomM answered it with
+    // games (an empty answer leaves it out). Asked for one row ahead of what has come into view (MoreRows.toAsk).
+    // rows, slots and wasIn go together, by index; they belong to the page drawn last.
+    private final List<MoreRows.Row> rows = new ArrayList<>();
+    private final List<LinearLayout> slots = new ArrayList<>();
+    private final List<Boolean> wasIn = new ArrayList<>();
+    private int seen = -1;              // the lowest row that has come into view, this drawing
+    private LinearLayout drawnOn;       // the page they were drawn on
+    private boolean checkPosted;
+    // kept for this game through a redraw (a refresh, a turn), forgotten for another game (reset)
+    private final Set<String> asking = new HashSet<>(); // filters asked for and not answered yet
+    private List<MoreRows.Row> smartRows; // the smart collections holding the game; null: not read yet
+    private boolean smartAsking;
+
+    /** Another game's page in this one (GameActivity.onNewIntent): nothing of the last game's rows is kept. */
+    void reset() {
+        asking.clear();
+        smartRows = null;
+        smartAsking = false;
+    }
 
     void moreFrom() {
-        moreTabs.clear();
-        tabViews.clear();
-        // {chip, filter (null: similar), hint, what the full grid is called}
-        if (!a.similar.isEmpty()) moreTabs.add(new String[]{"Similar games", null, "RomM's similar games", "Similar games"});
-        List<String> fr = GameFacts.meta(a.rom, "franchises");
-        if (!fr.isEmpty()) moreTabs.add(new String[]{fr.get(0), "franchises=" + Library.enc(fr.get(0)), "the franchise", "Franchise"});
-        List<String> devs = GameFacts.meta(a.rom, "developers");
-        if (!devs.isEmpty()) moreTabs.add(new String[]{devs.get(0), "developers=" + Library.enc(devs.get(0)), "made by", "Made by"});
-        else {
-            List<String> cos = GameFacts.meta(a.rom, "companies");
-            if (!cos.isEmpty()) moreTabs.add(new String[]{cos.get(0), "companies=" + Library.enc(cos.get(0)), "made by", "Made by"});
+        rows.clear();
+        slots.clear();
+        wasIn.clear();
+        seen = -1;
+        drawnOn = a.page;
+        for (MoreRows.Row r : MoreRows.plan(a.rom, a.romId, !a.similar.isEmpty(), a.myCollections)) {
+            if (r.step() && smartRows != null) { for (MoreRows.Row s : smartRows) addRow(s); }
+            else addRow(r);
         }
-        for (JSONObject c : a.myCollections) if (GameData.has(c.optJSONArray("rom_ids"), a.romId)) {
-            moreTabs.add(new String[]{RommApi.str(c, "name"), "collection_id=" + c.optInt("id"), "your collection", "Your collection"});
-            break;
-        }
-        if (moreTabs.isEmpty()) return;
-        if (a.moreTab >= moreTabs.size()) a.moreTab = 0;
-
-        LinearLayout sec = new LinearLayout(a);
-        sec.setOrientation(LinearLayout.VERTICAL);
-        sec.setClipChildren(false);
-        sec.setClipToPadding(false);
-        sec.setTag("row");
-        LinearLayout head = new LinearLayout(a);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setClipChildren(false);
-        head.setClipToPadding(false);
-        head.setPadding(a.ui.px(a.ui.edge()), 0, a.ui.px(a.ui.edge()), 0);
-        head.setMinimumHeight(a.ui.px(56));
-        head.addView(a.iconTile(Icons.I.SPARKLE, Look.LAVENDER));
-        TextView t = a.ui.text("More from", 30, LibraryUi.TEXT, 700);
-        LinearLayout.LayoutParams tl = LibraryUi.wrap();
-        tl.leftMargin = a.ui.px(18);
-        head.addView(t, tl);
-        boolean narrow = Look.narrow(a);
-        if (Device.touch(a)) Look.mark(sec, "More from"); // a place a turn comes back to
-        LinearLayout tabs = new LinearLayout(a);
-        tabs.setClipChildren(false);
-        tabs.setClipToPadding(false);
-        tabs.setTag("tabs");
-        for (int i = 0; i < moreTabs.size(); i++) {
-            final int idx = i;
-            TextView c = a.ui.chipI(null, moreTabs.get(i)[0], LibraryUi.C_46, () -> pickTab(idx));
-            c.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, a.ui.px(19));
-            c.setMaxWidth(a.ui.px(360));
-            a.ui.chipOn(c, i == a.moreTab);
-            a.holdForMore(c);
-            a.name(c, "tab" + i);
-            tabViews.add(c);
-            if (i == 0) tabs.addView(c); else a.about.addChip(tabs, c);
-        }
-        LinearLayout.LayoutParams sl = LibraryUi.wrap();
-        sl.leftMargin = a.ui.px(22) - a.in;
-        if (!narrow) head.addView(tabs, sl);
-        moreHint = a.ui.text("", 20, LibraryUi.DIM, 400);
-        moreHint.setSingleLine(true);
-        moreHint.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        hl.leftMargin = a.ui.px(26) - a.in;
-        head.addView(moreHint, hl);
-        LinearLayout.LayoutParams sec0 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sec0.topMargin = a.sectionGap();
-        sec.addView(head);
-        if (narrow) { // upright: the tabs on their own line under the title, sliding sideways when they don't fit
-            HorizontalScrollView th = new HorizontalScrollView(a);
-            th.setHorizontalScrollBarEnabled(false);
-            th.setClipChildren(false);
-            th.setClipToPadding(false);
-            th.setFadingEdgeLength(0);
-            th.setPadding(a.ui.px(a.ui.edge()) - a.in, 0, a.ui.px(a.ui.edge()) - a.in, 0);
-            th.addView(tabs);
-            LinearLayout.LayoutParams thl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            thl.topMargin = a.ui.px(10) - a.in;
-            sec.addView(th, thl);
-        }
-        moreItems = a.strip(sec);
-        ((LinearLayout.LayoutParams) ((View) moreItems.getParent()).getLayoutParams()).topMargin = a.ui.px(14) - a.in;
-        a.page.addView(sec, sec0);
-        fillMore();
+        for (int i = 0; i < rows.size(); i++) draw(i);
+        final LinearLayout mine = a.page;
+        // a row filled, the saves above it in, the phone turned: what is in view may have changed
+        mine.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (mine == a.page) postCheck(); });
+        postCheck();
     }
 
-    private boolean failedShown; // the row in view says "Your server didn't answer": picking it again asks again
-
-    /**
-     * Plain logic: whether picking row picked, with showing in view, fills the row. Another row always does; the same
-     * row only when its last read failed, as its words promise ("Pick this row again to try once more"). Until 0.27.86
-     * the same row did nothing at all, so the promise was never kept.
-     */
-    static boolean pickFills(int picked, int showing, boolean failedShown) { return picked != showing || failedShown; }
-
-    private void pickTab(int i) {
-        if (!pickFills(i, a.moreTab, failedShown)) return;
-        a.moreTab = i;
-        for (int j = 0; j < tabViews.size(); j++) a.ui.chipOn(tabViews.get(j), j == i);
-        fillMore();
+    private void addRow(MoreRows.Row r) {
+        LinearLayout slot = new LinearLayout(a);
+        slot.setOrientation(LinearLayout.VERTICAL);
+        slot.setClipChildren(false);
+        slot.setClipToPadding(false);
+        slot.setTag("row"); // the page's section: Up and Down step between rows, each remembers its item
+        slot.setVisibility(View.GONE);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        l.topMargin = a.ui.px(30);
+        a.page.addView(slot, l);
+        rows.add(r);
+        slots.add(slot);
+        wasIn.add(false);
     }
 
-    private void fillMore() {
-        if (moreItems == null || a.moreTab >= moreTabs.size()) return;
-        failedShown = false;
-        // the row keeps its height while another tab loads: the page (at its end) would otherwise shrink and jump up,
-        // leaving the new covers under the hints bar
-        moreItems.setMinimumHeight(Math.max(moreItems.getMinimumHeight(), moreItems.getHeight()));
-        moreItems.removeAllViews();
-        final String[] tab = moreTabs.get(a.moreTab);
-        if (tab[1] == null) {
-            moreHint.setText(tab[2] + " · " + LibraryUi.games(a.similar.size()));
-            for (Library.Game g : a.similar) a.add(moreItems, moreCover(g), 24);
-            return;
+    private static String filter(MoreRows.Row r) { return r.param == null ? null : r.param + "=" + Library.enc(r.value); }
+
+    private int state(MoreRows.Row r) {
+        if (MoreRows.RECOMMENDED.equals(r.kind)) return a.similar.isEmpty() ? MoreRows.EMPTY : MoreRows.SHOWN;
+        if (r.step()) return smartRows != null ? MoreRows.EMPTY : smartAsking ? MoreRows.ASKING : MoreRows.WAIT;
+        String f = filter(r);
+        if (asking.contains(f)) return MoreRows.ASKING;
+        GameData.Shelf s = a.shelves.get(f);
+        return s == null ? MoreRows.WAIT : s.failed ? MoreRows.FAILED : s.games.isEmpty() ? MoreRows.EMPTY : MoreRows.SHOWN;
+    }
+
+    /** What is in view now: rows that come into view count as seen, a failed one coming back is asked again, and
+     *  the rows MoreRows.toAsk names are asked for. */
+    private void postCheck() {
+        if (checkPosted || a.page == null) return;
+        checkPosted = true;
+        a.page.post(() -> { checkPosted = false; check(); });
+    }
+
+    void check() {
+        ScrollView sv = a.scroll();
+        if (drawnOn == null || drawnOn != a.page || sv == null || !Ui.alive(a) || a.rom == null) return;
+        int top = sv.getScrollY(), bottom = top + sv.getHeight();
+        int[] st = new int[rows.size()];
+        for (int i = 0; i < rows.size(); i++) {
+            st[i] = state(rows.get(i));
+            LinearLayout slot = slots.get(i);
+            boolean in = slot.getVisibility() == View.VISIBLE && slot.getHeight() > 0
+                    && slot.getTop() < bottom && slot.getBottom() > top;
+            if (MoreRows.askAgain(st[i], wasIn.get(i), in)) { ask(i); st[i] = MoreRows.ASKING; }
+            wasIn.set(i, in);
+            if (in) seen = Math.max(seen, i);
         }
-        GameData.Shelf s = a.shelves.get(tab[1]);
-        if (s == null) {
-            moreHint.setText("Asking your server…");
-            final int want = a.moreTab, rid = a.romId;
-            final String b = a.base;
+        for (int i : MoreRows.toAsk(st, seen)) ask(i);
+    }
+
+    private void ask(final int i) {
+        final MoreRows.Row r = rows.get(i);
+        final int rid = a.romId;
+        final String b = a.base;
+        if (r.step()) {
+            smartAsking = true;
             Work.NET.execute(() -> {
-                final GameData.Shelf got = GameData.shelf(b, tab[1], rid);
+                final JSONArray list = Library.array(b + "/api/collections/smart");
                 a.runOnUiThread(() -> {
                     if (!Ui.alive(a) || rid != a.romId) return; // another game's page by now
-                    a.shelves.put(tab[1], got);
-                    if (a.moreTab == want) a.keepFocus(this::fillMore);
+                    smartAsking = false;
+                    if (list == null) DebugLog.add(a, DebugLog.EVENT, "Game page: smart collections not read: left out");
+                    smartRows = MoreRows.smart(list, rid); // (none on no answer: never asked again in a loop)
+                    int at = indexOfStep();
+                    if (at < 0) return; // drawn again meanwhile: that drawing read them
+                    a.page.removeView(slots.get(at));
+                    rows.remove(at);
+                    slots.remove(at);
+                    wasIn.remove(at);
+                    for (MoreRows.Row s : smartRows) addRow(s); // at the page's end, under everything in view
+                    postCheck();
                 });
             });
             return;
         }
-        if (s.failed) { // not kept: picking the row again asks again, and a failed read is never shown as "none"
-            a.shelves.remove(tab[1]);
-            failedShown = true;
-            moreHint.setText(tab[2]);
-            TextView none = a.ui.text("Your server didn't answer. Pick this row again to try once more.", 19, LibraryUi.MUTED, 400);
-            none.setPadding(a.in, a.ui.px(20), 0, a.ui.px(20));
-            moreItems.addView(none);
+        final String f = filter(r);
+        if (!asking.add(f)) return;
+        if (slots.get(i).getVisibility() == View.VISIBLE) a.keepFocus(() -> draw(i)); // a failed row asked again says so in its place
+        Work.NET.execute(() -> {
+            final GameData.Shelf got = GameData.shelf(b, f, rid);
+            a.runOnUiThread(() -> {
+                if (!Ui.alive(a) || rid != a.romId) return; // another game's page by now
+                asking.remove(f);
+                a.shelves.put(f, got);
+                // (by finger once no hand is on the page; the row comes in under what is in view, so nothing moves)
+                a.afterHandsOff("more:" + f, () -> {
+                    if (!Ui.alive(a) || rid != a.romId) return;
+                    int at = indexOf(f);
+                    if (at >= 0) a.keepFocus(() -> draw(at));
+                    postCheck();
+                });
+            });
+        });
+    }
+
+    private int indexOf(String f) {
+        for (int i = 0; i < rows.size(); i++) if (f.equals(filter(rows.get(i)))) return i;
+        return -1;
+    }
+
+    private int indexOfStep() {
+        for (int i = 0; i < rows.size(); i++) if (rows.get(i).step()) return i;
+        return -1;
+    }
+
+    /** Row i as it stands: its covers, "didn't answer", or nothing (not answered yet, or no other games). */
+    private void draw(int i) {
+        final MoreRows.Row r = rows.get(i);
+        LinearLayout slot = slots.get(i);
+        int st = state(r);
+        String f = filter(r);
+        GameData.Shelf s = f == null ? null : a.shelves.get(f);
+        boolean again = st == MoreRows.ASKING && s != null && s.failed; // asked again: it keeps its place meanwhile
+        boolean had = slot.hasFocus(); // (on Try again: the row's first cover takes it, or the row above when it goes)
+        if (st != MoreRows.SHOWN && st != MoreRows.FAILED && !again) {
+            slot.removeAllViews();
+            slot.setVisibility(View.GONE);
+            if (had) for (int k = i - 1; k >= 0; k--) if (slots.get(k).getVisibility() == View.VISIBLE && first(slots.get(k)) != null) {
+                take(first(slots.get(k)));
+                break;
+            }
             return;
         }
-        int total = s.total > 0 ? Math.max(0, s.total - 1) : s.games.size(); // not counting this game
-        moreHint.setText(tab[2] + " · " + LibraryUi.games(total));
-        if (s.games.isEmpty()) {
-            TextView none = a.ui.text("No other games here on your server.", 19, LibraryUi.MUTED, 400);
-            none.setPadding(a.in, a.ui.px(20), 0, a.ui.px(20));
-            moreItems.addView(none);
+        // the row keeps its height while it is drawn again: the page (at its end) would otherwise shrink and jump up
+        slot.setMinimumHeight(Math.max(slot.getMinimumHeight(), slot.getHeight()));
+        slot.removeAllViews();
+        boolean rec = MoreRows.RECOMMENDED.equals(r.kind);
+        int total = rec ? a.similar.size() : s.total > 0 ? Math.max(0, s.total - 1) : s.games.size(); // not counting this game
+        String hint = rec ? "games like this one on your server" : st == MoreRows.SHOWN ? LibraryUi.games(total) : null;
+        LinearLayout sec = a.section(iconOf(r.kind), colourOf(r.kind), r.title(), hint, true);
+        ((LinearLayout.LayoutParams) sec.getLayoutParams()).topMargin = 0; // (the slot keeps the gap)
+        oneLineTitle(sec);
+        LinearLayout items = a.strip(sec);
+        slot.addView(sec);
+        slot.setVisibility(View.VISIBLE);
+        if (rec) {
+            for (Library.Game g : a.similar) a.add(items, moreCover(g, "rec"), 24);
             return;
         }
-        for (int i = 0; i < Math.min(7, s.games.size()); i++) a.add(moreItems, moreCover(s.games.get(i)), 24);
+        if (st != MoreRows.SHOWN) {
+            // said once: it counts as in view now, so only coming back into view asks again (never at once, in a loop)
+            if (st == MoreRows.FAILED) wasIn.set(i, true);
+            LinearLayout line = new LinearLayout(a);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setClipChildren(false);
+            line.setClipToPadding(false);
+            TextView t = a.ui.text(again ? "Asking your server again…" : "Your server didn't answer.", 19, LibraryUi.MUTED, 400);
+            t.setPadding(a.in, 0, 0, 0);
+            line.addView(t);
+            // something to stand on: with the remote a row of words alone can't be reached, so it would never come into
+            // view, and the rows under it would never be asked for; OK asks again now
+            TextView retry = a.ui.chipI(Icons.I.UPDATE, "Try again", LibraryUi.C_46, () -> { int at = indexOf(f); if (at >= 0) ask(at); });
+            a.name(retry, "more:retry:" + f);
+            LinearLayout.LayoutParams rl = (LinearLayout.LayoutParams) retry.getLayoutParams(); // (its own height)
+            rl.leftMargin = a.ui.px(18) - a.in;
+            line.addView(retry, rl);
+            LinearLayout.LayoutParams ll = LibraryUi.wrap();
+            ll.topMargin = a.ui.px(6);
+            ll.bottomMargin = a.ui.px(6);
+            items.addView(line, ll);
+            return;
+        }
+        String key = "more:" + f; // (the row in the key: the same game can sit in two rows)
+        for (int k = 0; k < Math.min(7, s.games.size()); k++) a.add(items, moreCover(s.games.get(k), key), 24);
         if (s.total < 0 || total > Math.min(7, s.games.size())) {
             View all = a.ui.viewAll("All", s.total > 0 ? String.format(Locale.US, "%,d", total) : null, 202, 272, 14,
-                    () -> a.startActivity(GamesActivity.all(a, tab[0], tab[3], tab[1], "name")));
-            a.name(all, "more:all:" + tab[1]);
+                    () -> a.startActivity(GamesActivity.all(a, r.name, r.kind, f, "name")));
+            a.name(all, "more:all:" + f);
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(a.ui.px(202), a.ui.px(272));
             l.topMargin = a.in;
             l.leftMargin = a.ui.px(24) - a.in;
-            moreItems.addView(all, l);
+            items.addView(all, l);
+        }
+        if (had && !slot.hasFocus() && first(slot) != null) take(first(slot));
+    }
+
+    /** The focus moves to v as a row changed shape under it: the page follows it once laid out (keepFocus doesn't). */
+    private void take(final View v) {
+        v.requestFocus();
+        v.post(() -> { if (v.isFocused()) a.reveal(v); });
+    }
+
+    private static View first(View row) {
+        for (View v : row.getFocusables(View.FOCUS_RIGHT)) if (v != row && v.isFocusable() && !(v instanceof android.widget.HorizontalScrollView)) return v;
+        return null;
+    }
+
+    /** A long name ("Made by · Nintendo Entertainment Analysis & Development") ends in an ellipsis on one line. */
+    private static void oneLineTitle(LinearLayout sec) {
+        View head = sec.getChildAt(0);
+        if (!(head instanceof LinearLayout) || ((LinearLayout) head).getChildCount() < 2) return;
+        View t = ((LinearLayout) head).getChildAt(1);
+        if (!(t instanceof TextView)) return;
+        ((TextView) t).setSingleLine(true);
+        ((TextView) t).setEllipsize(TextUtils.TruncateAt.END);
+    }
+
+    private static Icons.Icon iconOf(String kind) {
+        switch (kind) {
+            case MoreRows.RECOMMENDED: return Icons.I.SPARKLE;
+            case MoreRows.FRANCHISE: return Icons.I.STAR;
+            case MoreRows.SERIES: return Icons.I.BOOK;
+            case MoreRows.MADE_BY: return Icons.I.PAD;
+            case MoreRows.SMART: return Icons.I.FILTER;
+            default: return Icons.I.BOOKMARKS;
         }
     }
 
-    private View moreCover(final Library.Game g) {
+    private static int colourOf(String kind) {
+        switch (kind) {
+            case MoreRows.RECOMMENDED: return Look.LAVENDER;
+            case MoreRows.FRANCHISE: return Look.AMBER;
+            case MoreRows.SERIES: return Look.BLUE;
+            case MoreRows.MADE_BY: return Look.BLUE;
+            default: return Look.PINK;
+        }
+    }
+
+    private View moreCover(final Library.Game g, String row) {
         String how = Library.how(g.platform).cover(Device.here(a));
         String marks = Marks.page(g.marks, UiPrefs.coverLanguage(a));
         String second = marks.isEmpty() ? how : how.isEmpty() ? marks : marks + " · " + how;
         return a.gameCover(g, UiPrefs.coverTitles(a) ? g.name : null, second, null, () -> Library.openPage(a, g.id),
-                true, "more");
+                true, row);
     }
 }
