@@ -61,6 +61,8 @@ final class VideoPipe extends VideoStats {
     volatile boolean host = true;
     /** Auto frame rate: a 30 fps game's tiny copies are left out and each game frame stays on screen 2 refreshes. */
     volatile boolean autoRate = true;
+    /** Others are in this game: a keyframe asked here reaches them too (KeyAsk, DecodeGate.shared). Main thread writes. */
+    volatile boolean shared;
     private volatile boolean running = true;
 
     // ---- the gate: the network thread decides, the feed thread hands over (all under the feed lock, `frames`) ----
@@ -75,6 +77,7 @@ final class VideoPipe extends VideoStats {
     private final Object paceSay = new Object();
     private int lastId = -1;
     private long lastAskMs;
+    private boolean waitIsRepair; // the keyframe waited for was asked to mend a picture (its follow-up waits as it did)
     private volatile boolean everPaced;
     private final FrameRate rate = new FrameRate();
     private final Handler vsync;
@@ -185,6 +188,7 @@ final class VideoPipe extends VideoStats {
                 gate.configured();
                 frames.drop();
                 lastAskMs = SystemClock.uptimeMillis();
+                waitIsRepair = false;
             }
             if (s == null) return;
             decoder.start();
@@ -215,6 +219,8 @@ final class VideoPipe extends VideoStats {
         synchronized (frames) {
             int waiting = backlog();
             gate.chainOnly = decoder.software();
+            gate.host = host;
+            gate.shared = shared;
             int decision = gate.decide(key, id, ref, waiting, now);
             if (decision != DecodeGate.NO_KEY) pace.decided(waiting, decision != DecodeGate.DECODE);
             if (decision == DecodeGate.FLUSH) {
@@ -254,9 +260,12 @@ final class VideoPipe extends VideoStats {
                     ask = OLDER_ASK;
                     break;
                 default: // NO_KEY: asked already; again once a second, in case that keyframe never came
-                    if (now - lastAskMs >= 1000) ask = "no keyframe yet";
+                    if (now - lastAskMs >= 1000) ask = waitIsRepair ? KeyAsk.WAITING : "no keyframe yet";
             }
-            if (ask != null) lastAskMs = now;
+            if (ask != null) {
+                lastAskMs = now;
+                if (!KeyAsk.WAITING.equals(ask)) waitIsRepair = KeyAsk.repair(ask);
+            }
         }
         if (report) listener.lostFrame(id);
         if (ask != null) listener.needKeyframe(ask);
@@ -284,12 +293,12 @@ final class VideoPipe extends VideoStats {
         @Override public void newSize() { VideoPipe.this.newSize(); }
 
         @Override public void restart(String why) {
-            synchronized (frames) { gate.configured(); frames.drop(); lastAskMs = SystemClock.uptimeMillis(); }
+            synchronized (frames) { gate.configured(); frames.drop(); lastAskMs = SystemClock.uptimeMillis(); waitIsRepair = false; }
             listener.needKeyframe(why);
         }
 
         @Override public void outputStopped() {
-            synchronized (frames) { gate.invalidated(); lastAskMs = SystemClock.uptimeMillis(); }
+            synchronized (frames) { gate.invalidated(); lastAskMs = SystemClock.uptimeMillis(); waitIsRepair = false; }
             listener.needKeyframe("decoder output stopped");
         }
 

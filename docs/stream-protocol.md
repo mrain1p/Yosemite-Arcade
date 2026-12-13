@@ -147,16 +147,32 @@ RomM never lets an account join its own session. Testing a join needs a second a
   `crf`: constant quality under a peak the same steering sets); `crf` has never been tried from the app.
   `CONNECTION ok|poor` is the web client's mark over the picture; it is in the server's strings but not yet seen on
   our socket. The app logs each turn ("the server finds the connection poor") and counts them in that line.
-- A slow decoder (`DecodeGate`, `DecodePace`; the seat's own web client does the same, same numbers): a frame is
-  let go only once more than 6 frames have stood waiting for the decoder for 250 ms, never a keyframe (frames a decoder
+- A slow decoder (`DecodeGate`, `DecodePace`; the seat's own web client does the same, same numbers, in the cases
+  it meets): a frame is let go only once more than 6 frames have stood waiting for the decoder for 250 ms, never a keyframe (frames a decoder
   holds even while it keeps up, which some do before giving a frame out, don't count as waiting: `DecoderHold`); a keyframe
   that finds the decoder behind flushes it and is decoded in place of the backlog. The host sends `LOST_FRAME <id>`
   for each frame let go; a guest, and a host on Android's software decoder (`c2.android.*`, `OMX.google.*`, which
   seem to freeze on a gap in the frames; not yet checked on a device), ask for a keyframe instead; so does anyone after 1 s of frames built on lost ones.
-  A keyframe goes to every viewer, so a guest asks at most every 1.5 s (the seat's own web client's limit for a
-  shared viewer), the host every 0.5 s. Asks because the decoder fell behind (`decoder behind`, `frames lost for 1 s`)
-  wait twice as long each time, up to 8 s, back to the base after 30 s without one: one slow device (a software
-  decoder) no longer costs everyone a keyframe every few seconds.
+  With others in the game, where a frame let go costs everyone a keyframe (a guest, Android's software decoder, a
+  frame that doesn't say what it builds on), the backlog may stand 1 s instead (`DecodeGate.SHARED_HOLD_MS`): the web
+  client never meets that case. The late frames still count for `DecodePace`, so a slow host's pace starts in seconds.
+- Keyframe asks (`KeyAsk`): a keyframe comes from the one shared encoder and goes to every viewer. Alone, the host
+  asks at most every 0.5 s, and asks because the decoder fell behind (`decoder behind`, `frames lost for 1 s`,
+  `built on an older frame`) wait 1, 2, 4, then 8 s, back to the base after 30 s without one. A guest asks at most
+  every 1.5 s (the seat's own web client's limit for a shared viewer). With others in the game (a guest always is;
+  the host when its stream room has anyone else; a phone showing a DS lower screen always), every ask that mends a
+  picture (`frame let go ...`, those three, and `still no keyframe`, the follow-up once a second while it waits for
+  the keyframe one of them asked for) waits 3 s, then 6, then 8, back to 3 after 30 s without one. Asks that start a
+  picture stay quick: `surface ready`, a decoder restart, `decoder output stopped`, `no picture yet`, `unknown codec`,
+  and `no keyframe yet`, their follow-up. Before (2026-12-13), a guest of a host on a software decoder got 38
+  keyframes in 186 s, each a burst on its connection. The end line counts them: `N keyframes (S asked here, H held
+  back)`; its keyframe reasons count every ask, held ones too. With others in, a decoder that let a frame go can
+  freeze 3 to 8 s until the spaced keyframe comes.
+  Whether the seat itself drops a `REQUEST_KEYFRAME` (then a repair is tried again only 3 to 8 s later) is not
+  known. Its stream server is a compiled program (`/opt/selkies/bin/selkies`, read 2026-12-13): its strings name a
+  throttle for a viewer's `START_VIDEO` and quick resumes, none for `REQUEST_KEYFRAME`, and it counts "key frame
+  requests that reached the encoder, per display and cause" (`websockets_keyframe_requests`); its log names no
+  keyframe request (three days of games on one seat).
 - A frame built on an older one (`DecodeGate.OLDER`, `chainOnly`): after anyone's `LOST_FRAME` the shared encoder
   builds the next frame on an older frame, often the last keyframe (seen in the frame headers, 2026-12-11: id 41807
   built on keyframe 41746, 41808 on 41807, 41810 on 41746 again). Every viewer gets those frames, also one that let

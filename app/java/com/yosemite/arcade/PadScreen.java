@@ -63,9 +63,9 @@ final class PadScreen implements VideoPipe.Listener, PadSeat.Picture {
     private String slug = "";
     private int videoW = 16, videoH = 9;
     private boolean got;
-    // keyframe asks (any thread): at most one every 1.5 s, as the seat's own page allows a viewer; a decoder that keeps
-    // falling behind waits twice as long each time (to 8 s)
-    private long lastKeyAsk, lastBehindAsk, behindGap = 1500;
+    // keyframe asks (any thread): at most one every 1.5 s, as the seat's own page allows a viewer; a lower screen is always
+    // a viewer beside the TV's game, so its keyframes reach the TV too: an ask to mend a picture waits 3, 6, then 8 s
+    private final KeyAsk keyAsk = new KeyAsk();
     // the finger on the touch screen (main thread)
     private int finger = -1;
     private long fingerAt, saidAt;
@@ -129,6 +129,7 @@ final class PadScreen implements VideoPipe.Listener, PadSeat.Picture {
         android.view.Display shown = a.getWindowManager().getDefaultDisplay();
         VideoPipe v = new VideoPipe(this, store.smoothPacing(), shown.getAppVsyncOffsetNanos(), shown.getPresentationDeadlineNanos());
         v.host = false; // this seat is a guest of the TV's game: no LOST_FRAME, no pace (rule 10)
+        v.shared = true;
         v.autoRate = store.frameRateAuto();
         video = v;
         box.setVisibility(View.VISIBLE); // (its surface comes, if it is not there yet: the listener hands it to the pipe)
@@ -275,15 +276,7 @@ final class PadScreen implements VideoPipe.Listener, PadSeat.Picture {
     @Override public void needKeyframe(String why) {
         PadConn s = seat;
         if (s == null) return;
-        long now = SystemClock.uptimeMillis();
-        boolean behind = "decoder behind".equals(why) || "frames lost for 1 s".equals(why) || VideoPipe.OLDER_ASK.equals(why);
-        synchronized (this) {
-            if (now - lastBehindAsk > 30_000) behindGap = 1500;
-            if (now - lastKeyAsk < (behind ? behindGap : 1500)) return;
-            lastKeyAsk = now;
-            if (behind) { lastBehindAsk = now; behindGap = Math.min(8000, behindGap * 2); }
-        }
-        s.wantKeyframe();
+        if (keyAsk.ask(why, KeyAsk.GUEST_MS, true, SystemClock.uptimeMillis()) >= 0) s.wantKeyframe();
     }
 
     @Override public void lostFrame(int id) { } // (host only)

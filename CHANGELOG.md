@@ -15,6 +15,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Delay in the stats overlay.** The stats overlay now shows your delay to your server and back ("delay 48 ms"), measured on the game's own connection. Detailed stats also show how far it has ranged lately. Held upright on a phone, the short overlay shows the delay where the Mbps was.
 
+**Playing together with a slow device.** When one device in a game can't keep up with the picture (often an older phone or tablet), it no longer makes the picture heavier for everyone else every second or so, which was hard on a player on mobile data. That device's own picture may pause for a few seconds now and then while it catches up. Playing alone, nothing changes.
+
 ## 0.27.88 (2026-12-13)
 
 **Connection trouble in a game.** When the connection to your server drops, the event log now says "connection lost" once for the whole outage, and the app tries again three times before it asks you, as it says. It sometimes counted the drop as over at once, logged it twice and tried a fourth time. After you pick Reconnect yourself, its tries are numbered from 1 again.

@@ -147,7 +147,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     /** Frame acks go from a thread of their own, as the web client's do from its socket worker: a busy screen never holds them. */
     private HandlerThread ackThread;
     private Handler acks;
-    private long lastKeyRequest, lastBehindAsk, behindGap;
+    private final KeyAsk keyAsk = new KeyAsk();
     private android.net.wifi.WifiManager.WifiLock wifiLock;
     String token;
 
@@ -1503,6 +1503,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         // At home: straight to the NAS for the https name (no router detour), once; then the normal way.
         if (route == null || !route.origin.equals(streamOrigin)) route = WsRoute.of(streamOrigin, directHost);
         video.host = !guest(); // a guest's LOST_FRAME and DECODE_PACE never go out (rule 10)
+        video.shared = guest() || party.roomHasOthers(); // (a keyframe asked here reaches them too; statsTick keeps it up)
         linkUp = false;
         SelkiesSocket socket = link.open(this); // (the older connection closed first: it must not keep feeding the decoder)
         stats.netDelay.newConnection(); // (the overlay's delay starts again, and this connection's own count towards giving up)
@@ -1987,20 +1988,19 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     public void needKeyframe(String why) {
         long now = System.currentTimeMillis();
         stats.keyframeAsked(why);
-        // A keyframe goes to everyone at the game (one shared encoder). A guest can't ask for fewer frames, so a slow
-        // guest decoder asks after every frame it lets go: at most every 1.5 s, as the seat's own web client allows a
-        // shared viewer; the host every 0.5 s.
-        // A device that keeps falling behind (a software decoder) asks again and again, and each keyframe costs everyone
-        // some picture: those asks wait twice as long each time (to 8 s), back to the base after 30 s without one.
-        long base = guest() ? 1500 : 500;
-        boolean behind = "decoder behind".equals(why) || "frames lost for 1 s".equals(why) || VideoPipe.OLDER_ASK.equals(why);
-        if (behindGap < base || now - lastBehindAsk > 30_000) behindGap = base; // (other asks between leave it as it is)
+        // A keyframe goes to everyone at the game (one shared encoder): a guest at most every 1.5 s, as the seat's own
+        // web client allows a shared viewer, the host every 0.5 s; asks to mend a picture wait longer each time (KeyAsk),
+        // and with others in, every one of them does.
+        boolean shared = video.shared;
         SelkiesSocket s = link.socket();
-        if (now - lastKeyRequest < (behind ? behindGap : base) || s == null) return;
-        lastKeyRequest = now;
-        if (behind) { lastBehindAsk = now; behindGap = Math.min(8000, behindGap * 2); }
+        if (s == null) return;
+        int heldBefore = keyAsk.ask(why, guest() ? KeyAsk.GUEST_MS : KeyAsk.HOST_MS, shared, now);
+        if (heldBefore < 0) { stats.keyframeHeld(); return; }
+        stats.keyframeSent();
         s.sendText("REQUEST_KEYFRAME");
-        if (store.debug() && game.ran()) DebugLog.add(this, DebugLog.EVENT, "Native stream: asked for a keyframe (" + why + ")");
+        if (store.debug() && game.ran()) DebugLog.add(this, DebugLog.EVENT, "Native stream: asked for a keyframe (" + why + ")"
+                + (heldBefore > 0 ? ", " + heldBefore + " held back before it" : "")
+                + (shared && KeyAsk.repair(why) ? "; others are in the game, so the next waits " + keyAsk.gapMs() / 1000 + " s" : ""));
     }
 
     @Override
@@ -3725,6 +3725,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     final Runnable statsTick = new Runnable() {
         @Override public void run() {
             if (game.ending()) { statsView.setAlpha(0f); return; } // the game is over: no numbers left standing as they last read
+            // others in the game: read here on the main thread (RoomLink's lock), the decoder threads read only the field;
+            // a guest is always with its host, even before its room link is up
+            video.shared = guest() || party.roomHasOthers();
             long now = System.currentTimeMillis();
             int fpsShown = stats.frames(now);
             int sound = audio.tick();

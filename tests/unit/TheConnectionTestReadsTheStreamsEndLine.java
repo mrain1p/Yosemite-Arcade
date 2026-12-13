@@ -25,6 +25,22 @@ public class TheConnectionTestReadsTheStreamsEndLine {
         T.eq("49", m.group(8), "sound gaps");
     }
 
+    /** The keyframes grew a note in brackets: how many were asked from here and how many asks were held back. */
+    public static void testTheKeyframesNote() {
+        Matcher m = read("Native stream ended (Quit without saving, not saved) after 186 s: 10812/11160 frames to the screen "
+                + "(10790 reported shown), 0 dropped, 41 lost (41 let go behind), 0 on older frames, 7 keyframes (2 asked here, "
+                + "5 held back), 1 caught up at a keyframe, 12 waited for the decoder (it holds 2), never paced, decode avg 9 ms; "
+                + "sound 60 ms avg, 140 ms worst, 2 underruns, 3 sound gaps >25 ms (max 70 ms), 0 quiet gates; keyframe reasons "
+                + "{frame let go (guest)=4, still no keyframe=3}");
+        T.eq("186", m.group(2), "seconds");
+        T.eq("10812", m.group(3), "frames to the screen");
+        T.eq("41", m.group(5), "lost frames");
+        T.eq("60", m.group(6), "sound delay");
+        T.eq("2", m.group(7), "underruns");
+        T.eq("3", m.group(8), "sound gaps");
+        T.eq("70", m.group(9), "longest gap");
+    }
+
     public static void testAnUnderrunNoteInBrackets() {
         Matcher m = read("Native stream ended (Quit without saving, not saved) after 141 s: 7381/8375 frames to the screen "
                 + "(7374 reported shown), 805 dropped, 0 lost (0 let go behind), 15 on older frames, 1 keyframes, never paced, "
@@ -59,7 +75,8 @@ public class TheConnectionTestReadsTheStreamsEndLine {
     public static void testTheLongestEndLineIsKeptWhole() {
         String line = "Native stream ended (Quit without saving, not saved) after 12391 s: 723322/723387 frames to the screen "
                 + "(722491 reported shown), 1163 dropped, game 30 fps (361200 copies left out), 120 lost (112 let go behind), "
-                + "1340 on older frames, 21 keyframes, 13 caught up at a keyframe, 2273 waited for the decoder (it holds 4), "
+                + "1340 on older frames, 21 keyframes (19 asked here, 240 held back), 13 caught up at a keyframe, 2273 waited "
+                + "for the decoder (it holds 4), "
                 + "paced 1108 s (lowest 12 fps), server bitrate last 16000 kbps (lowest 5658, opened at 16000), picture 15890 kbps avg, connection poor 12x, "
                 + "network delay over 6195 pings: 48 ms median / 138 ms for the slowest tenth, worst 14000 ms (12 unanswered), decode avg "
                 + "11 ms; sound 192 ms avg, 1202 ms worst, 131 underruns (1586 ms left out to keep the delay), 149 sound gaps "

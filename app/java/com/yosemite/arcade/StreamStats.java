@@ -17,6 +17,7 @@ final class StreamStats {
     // ---- for the summary ----
     private final StringBuilder summary = new StringBuilder();
     private final java.util.TreeMap<String, Integer> keyReasons = new java.util.TreeMap<>();
+    private int keySent, keyHeld; // under keyReasons
     private int worstSoundMs = -1, soundSum, soundCount, queueSum, queueCount;
     /** This device gave a game its fast sound output before (Store.fastSoundSeen). */
     private boolean fastSoundSeen;
@@ -115,9 +116,20 @@ final class StreamStats {
         synchronized (keyReasons) { Integer n = keyReasons.get(reason); keyReasons.put(reason, n == null ? 1 : n + 1); }
     }
 
+    /** That ask went out as REQUEST_KEYFRAME (any thread). */
+    void keyframeSent() { synchronized (keyReasons) { keySent++; } }
+
+    /** That ask was held back: one went out too recently (KeyAsk; any thread). */
+    void keyframeHeld() { synchronized (keyReasons) { keyHeld++; } }
+
     /** The reasons and their counts as text, read under the lock they are written under (the summary: any thread). */
     private String keyReasonsNow() {
         synchronized (keyReasons) { return keyReasons.toString(); }
+    }
+
+    /** "(S asked here, H held back)" for the end line, read under the same lock. */
+    private String keyAsksNow() {
+        synchronized (keyReasons) { return "(" + keySent + " asked here, " + keyHeld + " held back)"; }
     }
 
     /** The picture came (each connection): the start log counts from this screen's first one, not a reconnect's. */
@@ -269,7 +281,7 @@ final class StreamStats {
                 .append(video.framesReleased).append("/").append(video.framesIn).append(" frames to the screen (")
                 .append(video.framesShown).append(" reported shown), ")
                 .append(video.framesDropped).append(" dropped, ")
-                .append(video.game30() ? "game 30 fps (" + video.repeatsSkipped + " copies left out), " : "").append(video.framesLost).append(" lost (").append(video.gateDrops).append(" let go behind), ").append(video.olderRefs).append(" on older frames, ").append(video.keyframes).append(" keyframes, ")
+                .append(video.game30() ? "game 30 fps (" + video.repeatsSkipped + " copies left out), " : "").append(video.framesLost).append(" lost (").append(video.gateDrops).append(" let go behind), ").append(video.olderRefs).append(" on older frames, ").append(video.keyframes).append(" keyframes ").append(keyAsksNow()).append(", ")
                 .append(video.flushes).append(" caught up at a keyframe, ").append(video.inputWaits).append(" waited for the decoder (it holds ")
                 .append(video.decoderHolds()).append("), ")
                 .append(video.pacedSeconds == 0 ? "never paced" : "paced " + video.pacedSeconds + " s (lowest " + video.lowestPace + " fps)")

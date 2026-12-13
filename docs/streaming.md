@@ -87,7 +87,9 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   `DecodePace` (plain Java) has the host ask for fewer frames (`DECODE_PACE`) while it stays behind and takes it
   off while it decodes nothing (`StreamActivity.restPace`), since it caps everyone's picture; a pace is decided and
   sent in one step (`VideoPipe.paceSay`). A `LOST_FRAME` or a keyframe acts on the encoder every viewer shares, so
-  they are kept for real losses. A new picture size tells the screen (`Listener.onSize`).
+  they are kept for real losses: with others in the game, an ask to mend a picture waits 3, 6, then 8 s (`KeyAsk`;
+  alone, the host's asks go as before), and where a frame let go would cost everyone a keyframe the backlog may stand
+  1 s first (`DecodeGate.SHARED_HOLD_MS`): `docs/stream-protocol.md`. A new picture size tells the screen (`Listener.onSize`).
   **How a decoded frame reaches the screen** (`FrameShow`): the screen takes a frame at a cut-off once per refresh, and
   of two handed over before the same cut-off it shows only the newer (Android reports the other neither shown nor
   dropped). Lowest delay is the default; Smooth is the player's choice (game menu, Picture & sound; it applies from the
