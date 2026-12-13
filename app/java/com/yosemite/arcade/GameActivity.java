@@ -306,13 +306,44 @@ public class GameActivity extends TvActivity {
     void keepFocus(Runnable rebuild) {
         View f = getCurrentFocus();
         String key = f == null ? null : keyOf.get(f);
+        int rowX = rowX(f);
         Look.Anchor at = Device.touch(this) && f == null && scroll != null && scroll.getScrollY() > 0 ? Look.anchor(scroll) : null;
         refilling = true;
         try { rebuild.run(); } finally { refilling = false; }
         Look.restore(scroll, at);
         if (f == null || (f.isAttachedToWindow() && f.isShown() && f.isFocused())) return;
         View again = key == null ? null : byKey.get(key);
-        if (again != null && again.isShown()) again.requestFocus();
+        if (again != null && again.isShown()) { again.requestFocus(); keepRowPlace(again, rowX); }
+    }
+
+    /** How far the sideways row v sits in is scrolled; -1: v is in none. */
+    private static int rowX(View v) {
+        HorizontalScrollView hs = rowOf(v);
+        return hs == null ? -1 : hs.getScrollX();
+    }
+
+    private static HorizontalScrollView rowOf(View v) {
+        for (android.view.ViewParent p = v == null ? null : v.getParent(); p instanceof View; p = p.getParent())
+            if (p instanceof HorizontalScrollView) return (HorizontalScrollView) p;
+        return null;
+    }
+
+    /**
+     * v takes the focus of an item in a row that was drawn again (a refresh, back from a grid): once laid out, its row
+     * is scrolled where the old one was, and v kept in view. The focus came before the layout, so follow() couldn't:
+     * until 2026-12-13 the row came back at its start, the focused item (an All tile) off the screen.
+     */
+    private void keepRowPlace(final View v, final int x) {
+        final HorizontalScrollView hs = rowOf(v);
+        if (hs == null || x < 0) return;
+        hs.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                hs.getViewTreeObserver().removeOnPreDrawListener(this);
+                hs.scrollTo(x, 0);
+                if (v.isFocused()) Look.scrollIntoView(hs, v);
+                return true;
+            }
+        });
     }
 
     private void fail() { notice("Couldn't load this game from your server."); }
@@ -405,6 +436,7 @@ public class GameActivity extends TvActivity {
         Look.Anchor at = Device.touch(this) ? Look.anchor(scroll) : null;
         View had = getCurrentFocus();
         String hadKey = had == null ? null : keyOf.get(had);
+        int rowX = rowX(had);
         pendingRender = false;
         dropTrailer();
         root.removeAllViews();
@@ -440,7 +472,8 @@ public class GameActivity extends TvActivity {
             View again = byKey.get(hadKey);
             // what had the focus is gone from the page (a save state just deleted): its neighbour, not Play / Resume
             if ((again == null || !again.isShown()) && focusElse != null) again = byKey.get(focusElse);
-            if (again != null && again.isShown()) again.requestFocus(); else if (firstFocus != null) firstFocus.requestFocus();
+            if (again != null && again.isShown()) { again.requestFocus(); keepRowPlace(again, rowX); }
+            else if (firstFocus != null) firstFocus.requestFocus();
         }
         focusElse = null;
         if (first) return;

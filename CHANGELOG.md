@@ -7,6 +7,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Connection trouble in a game.** When the connection to your server drops, the event log now says "connection lost" once for the whole outage, and the app tries again three times before it asks you, as it says. It sometimes counted the drop as over at once, logged it twice and tried a fourth time. After you pick Reconnect yourself, its tries are numbered from 1 again.
 
+**Back on a game's page.** Coming back to a game's page (from a game you opened from it, or from an All list) now keeps the row you were in scrolled where it was, so the cover or All tile you picked is still on screen with the focus on it. The row used to jump back to its start.
+
 **A server you left unnamed.** Lines like "Streams from ..." and "Games stream from ..." now say "your server" for a server whose name you left empty, instead of "RomM".
 
 ## 0.27.87 (2026-12-12)
