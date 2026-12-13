@@ -2136,9 +2136,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 if (metered && !guest() && UiPrefs.once(StreamActivity.this, "mobileData"))
                     onceCard("MOBILE DATA",
                             small ? "Streaming at 720p on mobile data" : "Streaming at 1080p on mobile data",
-                            small ? "About 3.6 GB an hour (1080p: about 7 GB)" : "About 7 GB an hour (720p: about 3.6 GB)",
+                            small ? "Up to 3.6 GB an hour (1080p: up to 7 GB)" : "Up to 7 GB an hour (720p: up to 3.6 GB)",
                             "Change it in Settings › Streaming & picture",
-                            (small ? "720p on mobile data: about 3.6 GB an hour" : "1080p on mobile data: about 7 GB an hour")
+                            (small ? "720p on mobile data: up to 3.6 GB an hour" : "1080p on mobile data: up to 7 GB an hour")
                                     + ". Change it in Settings › Streaming & picture");
                 // a host's first closed game while someone else is on: say once that others can only ask
                 else if (!guest() && !openToOthers && !partyGame && !Hangout.names().isEmpty()

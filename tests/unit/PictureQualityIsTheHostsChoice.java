@@ -25,8 +25,8 @@ public final class PictureQualityIsTheHostsChoice {
     }
 
     public static void testMobileDataKeepsTheRateItsSettingNames() {
-        T.eq(8000, StreamPicture.kbps(true, StreamPicture.SHARPER, false, true), "about 3.6 GB an hour stays true");
-        T.eq(16000, StreamPicture.kbps(false, StreamPicture.LIGHTER, false, true), "about 7 GB an hour stays true");
+        T.eq(8000, StreamPicture.kbps(true, StreamPicture.SHARPER, false, true), "up to 3.6 GB an hour stays true");
+        T.eq(16000, StreamPicture.kbps(false, StreamPicture.LIGHTER, false, true), "up to 7 GB an hour stays true");
     }
 
     public static void testAnUnknownStepIsStandard() {
