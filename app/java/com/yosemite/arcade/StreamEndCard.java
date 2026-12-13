@@ -5,15 +5,22 @@ import org.json.JSONObject;
 /**
  * The card at the end of a game others were in (PlayedWith.Card), one per StreamActivity: who you played with, "Stay
  * together" or "Join the party", "Message <name>" / "Message the group". A corner card on a TV, a sheet upright on a
- * phone, over the game's art. Back (first and focused), or CARD_MS with no key pressed, goes back to where the game was
- * started. PlayedWith decides the card; this shows it and does what it offers. Main thread.
+ * phone, over the game's art. On a TV, Back (first and focused) or CARD_MS with no key pressed goes back to where the
+ * game was started. On a phone or tablet it stays until Back, a choice, or leaving the app (the screen going off is
+ * leaving: the screen sleeps as usual while it is up), and a tap on the dark around it does nothing. On both, a press
+ * that began before the card had settled (Hands.settled) is let go. PlayedWith decides the card; this shows it and
+ * does what it offers. Main thread.
  */
 final class StreamEndCard {
-    private static final long CARD_MS = 10_000;
+    private static final long CARD_MS = 10_000; // a TV only
 
     private final StreamActivity a;
     private Dlg dlg;
-    private final Runnable idle = () -> { Dlg d = dlg; if (d != null) d.cancel(); };
+    private String closedBy = "Back"; // for the event log; set before the card is closed (its dismiss is posted)
+    private final Runnable idle = () -> {
+        Dlg d = dlg;
+        if (d != null) { closedBy = "by itself after " + CARD_MS / 1000 + " s"; d.cancel(); }
+    };
 
     StreamEndCard(StreamActivity a) { this.a = a; }
 
@@ -67,42 +74,48 @@ final class StreamEndCard {
         if (dlg != null) return true; // (one up already: a Save and quit here as the word came that another device did)
         if (a.launch != null) a.launch.backdrop();
         final boolean[] chose = {false};
-        Dlg.Builder b = Ui.dialog(a, c.title).setSubtitle(c.line).setCorner(true);
+        final boolean touch = Device.touch(a);
+        closedBy = "Back";
+        Dlg.Builder b = Ui.dialog(a, c.title).setSubtitle(c.line).setCorner(true).setSettle(true).setOutsideCloses(!touch);
         final String partyWord = c.partyLabel();
         if (c.backAlone()) b.setPositiveButton("Back", null);
         else {
             b.setNegativeButton("Back", null);
-            android.content.DialogInterface.OnClickListener toParty = (d, w) -> { chose[0] = true; partyAfterGame(c); };
-            android.content.DialogInterface.OnClickListener toMessage = (d, w) -> { chose[0] = true; messageAfterGame(c); };
+            android.content.DialogInterface.OnClickListener toParty = (d, w) -> { chose[0] = true; closedBy = partyWord; partyAfterGame(c); };
+            android.content.DialogInterface.OnClickListener toMessage = (d, w) -> { chose[0] = true; closedBy = c.message; messageAfterGame(c); };
             if (partyWord != null) {
                 b.setPositiveButton(partyWord, toParty);
                 if (c.message != null) b.setNeutralButton(c.message, toMessage);
             } else b.setPositiveButton(c.message, toMessage);
         }
-        b.setOnKeyListener((d, k, e) -> { a.main.removeCallbacks(idle); a.main.postDelayed(idle, CARD_MS); return false; });
+        if (!touch) b.setOnKeyListener((d, k, e) -> { a.main.removeCallbacks(idle); a.main.postDelayed(idle, CARD_MS); return false; });
         b.setOnDismissListener(d -> {
             a.main.removeCallbacks(idle);
             dlg = null;
-            if (!chose[0]) a.finish(); // Back, the 10 s, or the screen going
+            DebugLog.add(a, DebugLog.EVENT, "Game end card closed: " + closedBy);
+            if (!chose[0]) a.finish(); // Back, a TV's 10 s, or the screen going
         });
         DebugLog.add(a, DebugLog.EVENT, "Game end card: " + c.title + (c.line == null ? "" : " · " + c.line)
-                + (partyWord == null ? "" : " · " + partyWord) + (c.message == null ? "" : " · " + c.message));
+                + (partyWord == null ? "" : " · " + partyWord) + (c.message == null ? "" : " · " + c.message)
+                + (touch ? " (stays until a choice)" : ""));
         dlg = b.show();
-        a.main.postDelayed(idle, CARD_MS);
+        // the game is over: the phone sleeps as usual (that is leaving: Back)
+        if (touch) a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else a.main.postDelayed(idle, CARD_MS);
         return true;
     }
 
     /** Leaving the app with the card up is Back (onStop). */
     void leaving() {
         Dlg card = dlg;
-        if (card != null && !a.isFinishing()) card.cancel();
+        if (card != null && !a.isFinishing()) { closedBy = "left the app"; card.cancel(); }
     }
 
     /** The screen goes (onDestroy). */
     void gone() {
         Dlg card = dlg;
         dlg = null;
-        if (card != null) try { card.dismiss(); } catch (Exception ignored) { }
+        if (card != null) { closedBy = "the screen closed"; try { card.dismiss(); } catch (Exception ignored) { } }
     }
 
     /** "Stay together" or "Join the party", then the party screen. */

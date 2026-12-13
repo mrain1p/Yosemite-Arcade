@@ -96,6 +96,14 @@ public final class AStartButtonTakesNoTapItWasNotThereFor {
         T.no(c.takes(5000 + 100), "a touch right after its game changed");
     }
 
+    /** The end-of-game card (Dlg.Builder.setSettle): thumbs still on the game's pad as it ended never press or close it. */
+    public static void testACardTakesNoPressThatBeganAsItCameUp() {
+        long shown = 10_000;
+        T.no(Hands.settled(shown - 50, shown), "a thumb already down as it came up");
+        T.no(Hands.settled(shown + Hands.ARRIVE_MS + Hands.GRACE_MS - 1, shown), "just before it settled");
+        T.yes(Hands.settled(shown + Hands.ARRIVE_MS + Hands.GRACE_MS, shown), "once it settled");
+    }
+
     public static void testHeldUpdatesWaitForTheHand() {
         T.eq(-1L, Hands.quietIn(true, 1000, 0, 1200), "a finger is down: wait for the lift");
         T.eq(Hands.QUIET_MS, Hands.quietIn(false, 1000, 2000, 2000), "just lifted: the whole quiet time");

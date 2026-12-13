@@ -12,6 +12,7 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -60,6 +61,9 @@ final class Dlg extends Dialog {
     private boolean cancelable = true;
     private View first, card;
     private boolean cornerCard, arrived;
+    private boolean settle, outsideCloses = true; // Builder.setSettle / setOutsideCloses
+    private long shownAt;
+    private boolean held, saidHeld;
     private final TextView[] buttons = new TextView[3]; // positive, negative, neutral
 
     private Dlg(Context c) {
@@ -75,7 +79,7 @@ final class Dlg extends Dialog {
         }
         root = Device.touch(c) ? new SheetRoot(c, w) : new FrameLayout(c);
         root.setBackgroundColor(Look.SCRIM);
-        root.setOnClickListener(v -> { if (cancelable) cancel(); }); // a tap on the dark around the card
+        root.setOnClickListener(v -> { if (cancelable && outsideCloses) cancel(); }); // a tap on the dark around the card
         root.setFocusable(false);
         root.setClipChildren(false);
         if (owner != null) root.setSystemUiVisibility(owner.getWindow().getDecorView().getSystemUiVisibility());
@@ -212,6 +216,7 @@ final class Dlg extends Dialog {
     }
 
     @Override protected void onStart() {
+        shownAt = android.os.SystemClock.uptimeMillis();
         super.onStart();
         SHOWING.remove(this);
         SHOWING.add(this);
@@ -243,7 +248,23 @@ final class Dlg extends Dialog {
         PlayingWatch.dialogClosed();
     }
 
+    @Override public boolean dispatchTouchEvent(MotionEvent e) {
+        if (settle) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) held = !Hands.settled(e.getDownTime(), shownAt);
+            if (held) { heldOnce(); return true; } // the whole touch: no press, no close
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    private void heldOnce() {
+        if (saidHeld) return;
+        saidHeld = true;
+        DebugLog.add(getContext(), DebugLog.EVENT, "Dialog: a press that began as it came up was let go");
+    }
+
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        // a press that began before it settled (a thumb or a controller's A still down as the game ended) is let go
+        if (settle && !Hands.settled(e.getDownTime(), shownAt)) { heldOnce(); return true; }
         UiSounds.key(getContext(), getWindow(), e);
         // a controller works here like the remote: A presses (or types in a field), B is Back
         if (PadBridge.isFromController(e.getDevice(), e.getSource())) {
@@ -285,6 +306,7 @@ final class Dlg extends Dialog {
         private final DialogInterface.OnClickListener[] clicks = new DialogInterface.OnClickListener[3];
         private final boolean[] danger = new boolean[3];
         private boolean cancelable = true, primaryFirst, corner, busy;
+        private boolean settle, outsideCloses = true;
         private final java.util.Set<Integer> dangerItems = new java.util.HashSet<>();
         private int disc = -1;
         private float retryProgress;
@@ -355,6 +377,10 @@ final class Dlg extends Dialog {
         Builder setBusy(boolean b) { busy = b; return this; }
         /** The view sits above the list rows instead of under them (a row of quick reactions). */
         Builder setViewFirst(boolean b) { viewFirst = b; return this; }
+        /** Presses that began before it had stood ARRIVE_MS + GRACE_MS are let go (Hands.settled): touch and keys. */
+        Builder setSettle(boolean b) { settle = b; return this; }
+        /** False: a tap on the dark around it doesn't close it (Back and its buttons still do). */
+        Builder setOutsideCloses(boolean b) { outsideCloses = b; return this; }
 
         Dlg show() {
             Dlg d = create();
@@ -381,6 +407,8 @@ final class Dlg extends Dialog {
         Dlg create() {
             final Dlg d = new Dlg(c);
             d.setCancelable(cancelable);
+            d.settle = settle;
+            d.outsideCloses = outsideCloses;
             if (onCancel != null) d.setOnCancelListener(onCancel);
             if (onDismiss != null) d.setOnDismissListener(onDismiss);
             if (onKey != null) d.setOnKeyListener(onKey);

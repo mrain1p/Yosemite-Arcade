@@ -37,7 +37,10 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   (plain Java) decides the card: who played (People who held a seat, never a phone by this TV: `StreamParty.met`,
   `RoomLink.seatedNow`, `PlayedWith.seated`), "Stay together" (`stayHow`, `inviteToTake`), "Join the party",
   "Message ...". In the party's own game nobody gets one. A corner card on a TV, a sheet upright
-  (`Dlg.Builder.setCorner`), over the game's art (`StreamScreens.Launch.backdrop`).
+  (`Dlg.Builder.setCorner`), over the game's art (`StreamScreens.Launch.backdrop`). On a TV the card goes back after
+  `StreamEndCard.CARD_MS` with no key; on a phone or tablet it stays until Back, a choice or leaving (screen off is
+  leaving; it lets the screen sleep), and the dark around it does nothing. A press that began before it settled is let
+  go (`Dlg.Builder.setSettle`, `Hands.settled`). The game screen takes no touch while closing.
 - `IdleWatch` (plain Java): "Are you still playing?" after `Store.stillPlayingMinutes` with no input
   (`StreamInput.usedAt`, `IdleWatch.played`), only for the host's game, in front, with nobody else in it;
   `StreamActivity.stillPlaying` saves and quits it; the next screen says so in a dialog

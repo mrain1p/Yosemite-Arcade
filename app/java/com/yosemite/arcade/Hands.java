@@ -29,6 +29,15 @@ final class Hands {
     /** How long a start control has to have stood still before a touch on it counts (the corner card's too). */
     static final long GRACE_MS = 600;
 
+    /** How long a pop-up or corner card takes to arrive (Motion), before the GRACE_MS of standing still starts. */
+    static final long ARRIVE_MS = 220;
+
+    /**
+     * A pop-up that came up at shownAt (uptime) takes a touch or key whose press began at downAt only once it had
+     * arrived and stood ARRIVE_MS + GRACE_MS: thumbs still on a game's pad as it ended never press or close it.
+     */
+    static boolean settled(long downAt, long shownAt) { return downAt - shownAt >= ARRIVE_MS + GRACE_MS; }
+
     /** A finger "down" longer than this is taken as gone (a lift that never reached us): held updates run. */
     static final long STUCK_MS = 8000;
 

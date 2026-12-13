@@ -59,8 +59,10 @@ that comes in late above others makes what goes under it wait rather than push i
 (`GameData.belowSavesWait`). A control that starts or joins a game by a plain tap (Resume, Play, a save, Join, a
 person playing, an invite) gets `Hands.guard`: it ignores a touch that came down before it had stood still
 `Hands.GRACE_MS`; a redraw that puts the same control for the same thing back in place doesn't start the wait
-again (`guard`'s third argument). A TV runs it all at once, as before. Checks: `UprightPagesKeepTextReadable`,
-`UprightGridsFillTheLineWithoutOverlapping`, `AStartButtonTakesNoTapItWasNotThereFor`,
+again (`guard`'s third argument). A pop-up that comes up under a hand still playing (the end-of-game card) uses
+`Dlg.Builder.setSettle`: a touch or key whose press began before it had arrived and stood `Hands.ARRIVE_MS` +
+`Hands.GRACE_MS` (`Hands.settled`) is let go, on every device. A TV runs the rest all at once, as before. Checks:
+`UprightPagesKeepTextReadable`, `UprightGridsFillTheLineWithoutOverlapping`, `AStartButtonTakesNoTapItWasNotThereFor`,
 `AGamePageDrawsNothingTheSavesWouldPushDown`.
 
 ## TV or hand-held, and turning (rule 16)

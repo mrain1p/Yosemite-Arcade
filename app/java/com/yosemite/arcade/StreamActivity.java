@@ -3614,9 +3614,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         }
     }
 
-    /** A finger anywhere on the game screen: someone is here ("Are you still playing?"). */
+    /**
+     * A finger anywhere on the game screen: someone is here ("Are you still playing?"). While the screen closes (the end
+     * card's Back, a choice, Leave) a touch reaches nothing on it.
+     */
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
+        if (isFinishing()) return true; // closing: a tap here reaches nothing
         idle.used();
         return super.dispatchTouchEvent(e);
     }
