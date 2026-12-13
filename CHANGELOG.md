@@ -3,7 +3,7 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
-## Next
+## 0.27.87 (2026-12-12)
 
 **More from, one row under another.** A game's page now shows each list as its own row instead of chips you switch between: Recommended first, then each franchise, the series, who made it, and your own and smart collections that hold the game. Rows load as you scroll down to them, so the page opens as quickly as before. A row with no other games is left out; one your server didn't answer says so, and tries again when you come back to it (or press Try again).
 
