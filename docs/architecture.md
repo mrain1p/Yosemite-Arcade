@@ -189,7 +189,9 @@ How these work together, with the measurements behind them: `docs/streaming.md`.
   `SavePictureUpload` (a thread that outlives the screen).
 - `SelkiesSocket`: the websocket client; where each connection goes is `WsRoute`'s (plain Java). **One connection
   at a time:** a connection is closed when it is replaced, and its owner hears only the current one
-  (`StreamActivity.current`, `SeatLink`).
+  (`StreamActivity.current`, `SeatLink`). On a phone or tablet the game's connection keeps to the network it was made
+  on and moves when Android's default changes: `StreamNet` (the default network during a hand-held game), `NetSwitch`
+  (plain Java, when to move).
 - Video: `FrameAck`, `NetDelay` (the stream path's round trip), `VideoPipe`, `FrameFeed`, `VideoDecoder`,
   `FrameShow` and `FrameHold` (how a decoded frame reaches the screen), `VideoStats`, `Decoders`, `FrameRate`,
   `QueueWait`, `StartRate`, `DecodeGate` (`DecoderHold`), `DecodePace`, `GamePace`, `KeyAsk`. A `LOST_FRAME` or a keyframe acts

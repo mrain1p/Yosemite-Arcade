@@ -29,6 +29,8 @@ final class StreamStats {
     /** wired/cellular were read at least once; how often they changed during this game. */
     private volatile boolean netKnown;
     private volatile int netChanges;
+    /** A phone or tablet: the network the stream's connection was made on (StreamNet); null: the default (a TV). */
+    private volatile android.net.Network socketNet;
     /** The stream path's round trip (a websocket ping on the game's socket): the overlay and the end line. */
     final NetDelay netDelay = new NetDelay();
 
@@ -203,9 +205,20 @@ final class StreamStats {
         slTicks = 0;
     }
 
-    /** Cable, Wi-Fi or mobile data now: each connect (StreamActivity.onOpen). The stats name it; the start rate is kept per kind. Any thread. */
+    /**
+     * Each connect (StreamActivity.connect): the network the connection goes over, which the stats and the start rate
+     * read from then on, not whatever is the default (a phone's default can move to mobile data while its stream stays
+     * on the Wi-Fi). null: the default (a TV).
+     */
+    void network(android.net.Network n) { socketNet = n; }
+
+    /**
+     * Cable, Wi-Fi or mobile data now, of the network the connection is on: each connect (StreamActivity.onOpen). The
+     * stats name it; the start rate is kept per kind. Any thread.
+     */
     synchronized void readNetwork() {
-        NetState n = NetState.now(a);
+        android.net.Network on = socketNet;
+        NetState n = on != null ? NetState.on(a, on) : NetState.now(a);
         if (n.failed || !n.connected) return; // between two networks: the last reading stands
         boolean w = n.wired, c = Device.touch(a) && n.cellular;
         if (netKnown && (w != wired || c != cellular)) {

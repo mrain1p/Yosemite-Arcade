@@ -75,6 +75,14 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   (`StreamInput.close`) and takes over its seat map, last player numbers and slot books (`StreamInput.takeOver`), so
   each player here keeps the seat it played on through a reconnect (a fresh map swapped two players' characters); until
   the new connection names its seats the map stays as it was. With no network (`Reach.offline`) the stream's tries wait for it.
+- On a phone or tablet the stream connection is bound to the network it was made on (`SelkiesSocket.network`), and the
+  stats and the start rate read that one (`StreamStats.network`, `NetState.on`), not the default. When Android's default
+  network changes (`StreamNet`, `NetSwitch`, `StreamActivity.networkChanged`), the stream moves: onto Wi-Fi or a cable
+  after 2 s; onto mobile data only once nothing came for 1 s or no picture for 3 s on the old one (never while stepped
+  away without the picture: coming back reconnects anyway), or at once when the old one is gone; at most once per
+  10 s. A stream between tries tries again at once on the new network, and the game's room follows
+  (`RoomLink.networkMoved`); the game's RomM calls ask again where RomM answers (`apiElsewhere`). A Wi-Fi that Android keeps as the default while it carries nothing is still only noticed
+  after 15 s of silence. A TV doesn't watch.
 
 ## Video
 

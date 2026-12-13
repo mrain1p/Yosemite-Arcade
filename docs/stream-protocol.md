@@ -134,7 +134,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
   (mobile data always counts as the web-address route); a game that changes kind keeps each kind's highest under it,
   and a reconnect on the new kind opens at the rate kept for that kind; never under the seat's 4000, never over what
   is asked; seen 2026-12-07: the seat log's `starting at` line and the end line's `opened at 16000`). The network is
-  read again at every connect (`StreamStats.readNetwork`); a change is logged as `Native stream: the network is
+  read again at every connect (`StreamStats.readNetwork`; on a phone or tablet the one the connection is bound to,
+  not the default); a change is logged as `Native stream: the network is
   mobile data now (was Wi-Fi)` and, for the host, `Native stream: reconnected on mobile-away (was wifi-home), opens at
   ...`. The end line says `server bitrate last N kbps (lowest M, opened at K)`, or `no bitrate from the server`, and
   ends with `; network <Ethernet|Wi-Fi|mobile data>` (`(changed Nx)` after it when the game changed network).

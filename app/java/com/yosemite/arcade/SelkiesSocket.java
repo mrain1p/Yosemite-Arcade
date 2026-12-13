@@ -64,6 +64,11 @@ final class SelkiesSocket {
     private boolean alive; // (the reading thread's)
     /** More request header lines for the handshake, each ending in \r\n (a sign-in cookie, say). */
     volatile String extraHeaders;
+    /**
+     * The network this connection goes over (bound before it connects: a phone's game stream, StreamNet); null:
+     * whatever is the default at connect. Set before connect.
+     */
+    volatile android.net.Network network;
 
     /** The biggest whole message taken; anything bigger ends the connection. The room's frames are small (RM-D11). */
     volatile int maxMessage = 24 << 20;
@@ -108,7 +113,11 @@ final class SelkiesSocket {
                 Socket s = new Socket();
                 s.setTcpNoDelay(true);
                 s.setReceiveBufferSize(1 << 20);
-                s.connect(new InetSocketAddress(connectHost, port), 5000);
+                android.net.Network net = network;
+                // (a network gone meanwhile: the default's then, so the try isn't wasted)
+                if (net != null) try { net.bindSocket(s); } catch (IOException gone) { net = null; network = null; }
+                s.connect(net != null ? new InetSocketAddress(net.getByName(connectHost), port) // (its own DNS too)
+                        : new InetSocketAddress(connectHost, port), 5000);
                 s.setSoTimeout(10_000); // the TLS and websocket handshakes can't hang forever
                 if (tlsHost != null) {
                     SSLSocket ssl = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault())

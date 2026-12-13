@@ -128,6 +128,8 @@ final class RoomLink implements SelkiesSocket.Listener {
     private volatile SelkiesSocket socket; // (read on the mic, camera and socket reader threads too)
     private volatile boolean stopped;
     private int retries;
+    /** The next join after a drop (onClosed), one at a time: a move to another network (networkMoved) takes its place. */
+    private final Runnable again = this::start;
     private volatile String myId = ""; // the controller line's publicId (a host: ourselves; a guest: the host)
     private volatile String me = "";      // a guest: its seat's publicId (the session context's userPublicId)
     private volatile String myMedia = ""; // our own media id in the room, once its list shows it
@@ -376,7 +378,24 @@ final class RoomLink implements SelkiesSocket.Listener {
         // the stream server restarts or Wi-Fi blinks: come back (the stream itself reconnects separately)
         long wait = Math.min(15_000, 1500L << Math.min(retries++, 4));
         events.log("Stream room: the connection dropped (" + why + "), joining again in " + wait / 1000.0 + " s");
-        main.postDelayed(this::start, wait);
+        main.postDelayed(again, wait);
+    }
+
+    /**
+     * The game's stream moved to another network (StreamActivity: a phone's Wi-Fi to mobile data, or back): the room
+     * joins again now on the new default, without its back-off. always false (the stream was between tries): a room
+     * that is up stays. Others see this device leave and come back within OFFLINE_GRACE_MS, as after a Wi-Fi blink.
+     */
+    void networkMoved(String to, boolean always) {
+        main.post(() -> {
+            if (stopped) return;
+            SelkiesSocket s = socket;
+            if (!always && s != null && s.isOpen()) return;
+            main.removeCallbacks(again);
+            retries = 0;
+            events.log("Stream room: the network changed to " + to + ", joining again now");
+            start(); // (it closes the old socket as its owner: no onClosed, no second join)
+        });
     }
 
     @Override
