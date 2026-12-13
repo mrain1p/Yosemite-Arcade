@@ -196,7 +196,7 @@ final class StreamMenuPanels {
         comfortRow(p, tp, Icons.I.PICTURE, "Over the game", "see", TouchFace.SEE_NAMES, null, store.padSee());
         p.note("Held sideways the buttons lie over the picture: fainter shows more of the game, solid is easier to find.");
         comfortRow(p, tp, Icons.I.SPARKLE, "Brightness", "dim", TouchFace.DIM_NAMES, null, store.padDim());
-        p.note("Dim or dimmer when the controller is brighter than your game.");
+        p.note("Dim or dimmer when the controller is brighter than your game. Over the picture, Over the game decides instead.");
         comfortRow(p, tp, Icons.I.GAUGE, "Vibration", "buzz", TouchFace.BUZZ_NAMES, null, store.padBuzz());
         m.push(p);
     }

@@ -23,8 +23,8 @@ body.tall #pad, body.solid #pad { background: #0C0A10; }
 #stage [data-c].on { transform: translateY(3px) !important; filter: brightness(.82); }
 #stage svg[data-kid].on { filter: brightness(.82) drop-shadow(0 2px 3px rgba(0,0,0,.35)) !important; }
 body.wide:not(.solid) #stage { overflow: visible; }
-#stage { filter: brightness(var(--bright, 1)); } /* (Brightness: the player's choice, opts.pDim) */
-body.wide:not(.solid):not(.shell) #stage { opacity: var(--see, .5); } /* (how see-through: the player's choice, opts.see) */
+#stage { filter: brightness(var(--bright, 1)); } /* (Brightness: the player's choice, opts.pDim; only where nothing but the page is behind the face) */
+body.wide:not(.solid):not(.shell) #stage { opacity: var(--see, .5); filter: none; } /* (how see-through: the player's choice, opts.see. Over the game it is the only setting: Brightness would lay dark shapes on the picture; Michael, 2026-12-12) */
 /* The app's controller screen showing a DS's lower screen, held sideways (opts.shell; Michael, 2026-12-11: "like a real
    DS"): the console's own body all over the screen, as a real one's lower half, the touch screen (the app's picture,
    behind this page) seen through a cut in it (TP.hole) with a dark frame around it, and the controls solid, as on the
@@ -483,7 +483,7 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
     it.push(row('spread'));
     if (o.tall) it.push(row('lift', 'pLift'));
     if (!o.tall && !o.solid && !o.shell) it.push(row('see', 'pSee')); // (the console's body is solid: nothing to see through)
-    it.push(row('dim', 'pDim'));
+    if (o.tall || o.solid || o.shell) it.push(row('dim', 'pDim')); // (over the game, "Over the game" is the one setting: both would fade it)
     it.push(row('buzz'));
     return it;
   }
