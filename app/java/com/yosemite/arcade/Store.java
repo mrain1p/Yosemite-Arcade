@@ -21,9 +21,12 @@ import java.util.UUID;
 final class Store {
 
     static final class Server {
-        /** No name of its own: none, blank, or just an address (an address isn't a name). The one test for it. */
+        /**
+         * No name of its own: none, blank, just an address (an address isn't a name), or "RomM", the name a server is
+         * saved under when its name was left empty (the forms do that). The one test for it.
+         */
         boolean unnamed() {
-            return name == null || name.trim().isEmpty() || name.trim().matches("[0-9.:]+");
+            return name == null || name.trim().isEmpty() || name.trim().matches("[0-9.:]+") || name.trim().equalsIgnoreCase("RomM");
         }
 
         /** The name to show as a title or label: the one you gave it, or "RomM". */

@@ -27,6 +27,16 @@ public final class AnUnnamedServerIsCalledTheSameEverywhere {
         T.eq("RomM", named("   ").displayName(), "spaces as a title");
     }
 
+    /**
+     * The server forms save an empty name as "RomM"; a sentence then said "Games stream from RomM" and "Streams from
+     * RomM" for a server whose name was cleared (TV emulator, 2026-12-13).
+     */
+    public static void testTheNameAnEmptyFieldIsSavedUnderIsUnnamed() {
+        T.yes(named("RomM").unnamed(), "saved from an empty Name field");
+        T.eq("your server", named("RomM").inSentence(), "in a sentence");
+        T.eq("RomM", named(" romm ").displayName(), "as a title, the usual word");
+    }
+
     public static void testAnAddressIsNotAName() {
         T.yes(named("192.168.0.10:8080").unnamed(), "address with a port");
         T.eq("your server", named(" 192.168.0.10 ").inSentence(), "address with spaces");

@@ -23,6 +23,9 @@
 //   only <text>    apply slow / stall only to requests whose path contains <text> (e.g. only /api/roms);
 //                  `only` alone clears it. A stream's socket keeps the path it was opened with.
 //                  `only raw`: the --also ports alone (an https address's stream and rooms; the main port passes)
+//   answer <path> <json>   answer GET requests for exactly <path> (no query) with this JSON, 200, whatever the
+//                  mode (`answer <path>` alone forgets it): a server whose stream list is empty, say
+//                  `answer /api/streaming/config {"enabled":false,"containers":[]}`
 //   status         what is set, and how many connections are open
 //   quit
 // It prints one line per request (method and path, never the query string or any header).
@@ -55,6 +58,7 @@ const port = Number(portArg), listen = Number(listenArg || 8899);
 if (!host || !port) { console.error('usage: faultproxy.mjs <server host> <server port> [listen port] [--control <file>]'); process.exit(2); }
 
 let mode = 'ok', slowMs = 0, only = '', muteBytes = 0;
+const answers = new Map();             // path -> JSON text this proxy answers itself
 let waiters = [];                      // held data waits here until the mode changes
 const conns = new Set();
 const changed = () => { const w = waiters; waiters = []; w.forEach(f => f()); };
@@ -87,7 +91,13 @@ function pipe(c, from, to, isClient) {
   from.on('data', chunk => {
     if (isClient) {
       const m = /^([A-Z]{3,7}) (\S+) HTTP\/1\.[01]\r\n/.exec(chunk.subarray(0, 2048).toString('latin1'));
-      if (m) { c.path = m[2].split('?')[0]; console.log(`  ${m[1]} ${c.path}${applies(c) && mode !== 'ok' ? '   [' + mode + ']' : ''}`); }
+      if (m) { c.path = m[2].split('?')[0]; console.log(`  ${m[1]} ${c.path}${answers.has(c.path) ? '   [answered]' : applies(c) && mode !== 'ok' ? '   [' + mode + ']' : ''}`); }
+      if (m && m[1] === 'GET' && answers.has(c.path)) {
+        const body = Buffer.from(answers.get(c.path));
+        c.client.end(`HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n` + body.toString('latin1'), 'latin1');
+        c.dead = true; conns.delete(c); c.upstream.destroy();
+        return;
+      }
       if (mode === 'fail' && applies(c)) { c.close(); return; }
     }
     chain = chain.then(() => send(chunk));
@@ -129,6 +139,14 @@ function command(line) {
     case 'fail': mode = 'fail'; break;
     case 'mute': mode = 'mute'; muteBytes = Math.max(0, Number(arg) || 0); break;
     case 'only': only = arg; break;
+    case 'answer': {
+      const sp = arg.indexOf(' ');
+      const path = sp < 0 ? arg : arg.slice(0, sp), json = sp < 0 ? '' : arg.slice(sp + 1).trim();
+      if (!json) answers.delete(path);
+      else { try { JSON.parse(json); } catch { console.log('proxy: not JSON: ' + json); return; } answers.set(path, json); }
+      console.log(`proxy: answering ${[...answers.keys()].join(', ') || 'nothing'} itself`);
+      return;
+    }
     case 'status': break;
     case 'quit': process.exit(0);
     default: console.log('proxy: unknown command: ' + word); return;
