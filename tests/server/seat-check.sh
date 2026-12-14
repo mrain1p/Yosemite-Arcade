@@ -87,6 +87,16 @@ for slug, name in DS:
     CHECKS.append((slug, name + ": mic / lid / camera labels off",
                    [("end", "mic_state", "disabled"), ("end", "lid_state", "disabled"), ("end", "camera_state", "disabled")]))
 
+# Sharper 3D on a 1080p stream: without these the cores draw at the console's own size
+CHECKS.append(("psx", "PlayStation: 5x size, true colour, polygon fix",
+               [("eq", "swanstation_GPU_ResolutionScale", "5"), ("eq", "swanstation_GPU_TrueColor", "true"),
+                ("eq", "swanstation_GPU_PGXPEnable", "true")]))
+CHECKS.append(("n64", "Nintendo 64: drawn at 1440x1080", [("eq", "mupen64plus-43screensize", "1440x1080")]))
+for slug, name in DS:
+    CHECKS.append((slug, name + ": 3D drawn at 4x (OpenGL)",
+                   [("eq", "melonds_render_mode", "opengl"), ("eq", "melonds_opengl_resolution", "4")]))
+CHECKS.append(("psp", "PSP: drawn at 1920x1088", [("eq", "ppsspp_internal_resolution", "1920x1088")]))
+
 # Consoles the image's table does not have: the whole entry was added by hand, so "no entry" means MISSING.
 ADDED = {"acpc", "pocket-challenge-v2"}
 CHECKS.append(("acpc", "Amstrad CPC: entry added, core cap32", [("core", "core", "cap32")]))
