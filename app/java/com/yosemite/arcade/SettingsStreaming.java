@@ -57,7 +57,8 @@ final class SettingsStreaming extends SettingsPage {
 
         if (Device.touch(a)) { // a phone or tablet can be on mobile data; a TV never is
             kit.add(col, kit.choice("mobilepic", "On mobile data", "Used on mobile data and other metered connections, such as a "
-                    + "phone's hotspot. Used from the next game.", new String[]{"720p, up to 3.6 GB an hour", "1080p, up to 7 GB an hour"},
+                    + "phone's hotspot. A game uses up to 3.6 GB an hour at 720p and up to 7 GB at 1080p, often much less. "
+                    + "Used from the next game.", new String[]{"720p, half the data", "1080p, sharpest"},
                     store.mobileHeight() == 1080 ? 1 : 0, i -> store.setMobileHeight(i == 1 ? 1080 : 720)), false);
         }
 

@@ -19,7 +19,7 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Walking out of Wi-Fi mid-game.** On a phone or tablet, when your Wi-Fi fades and the phone turns to mobile data, the game now goes with it, and back to Wi-Fi when you come home: a short blip instead of a freeze. A note says "Switched to mobile data" or "Switched to Wi-Fi".
 
-**Data used on mobile data.** The mobile data choice in Settings, and the note your first game on mobile data shows, now say their data figures are the most a game can use ("up to 3.6 GB an hour"). Real use is often much less.
+**Data used on mobile data.** The mobile data choice in Settings, and the note your first game on mobile data shows, now say their data figures are the most a game can use ("up to 3.6 GB an hour"); real use is often much less. On a narrow phone screen the two choices no longer run off the edge.
 
 ## 0.27.88 (2026-12-13)
 
