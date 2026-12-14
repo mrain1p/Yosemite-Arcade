@@ -296,7 +296,7 @@ final class StreamStats {
                 .append(video.framesDropped).append(" dropped, ")
                 .append(video.game30() ? "game 30 fps (" + video.repeatsSkipped + " copies left out), " : "").append(video.framesLost).append(" lost (").append(video.gateDrops).append(" let go behind), ").append(video.olderRefs).append(" on older frames, ").append(video.keyframes).append(" keyframes ").append(keyAsksNow()).append(", ")
                 .append(video.flushes).append(" caught up at a keyframe, ").append(video.inputWaits).append(" waited for the decoder (it holds ")
-                .append(video.decoderHolds()).append("), ")
+                .append(video.decoderHolds()).append(video.decoderStepDown == null ? "" : "; " + video.decoderStepDown).append("), ")
                 .append(video.pacedSeconds == 0 ? "never paced" : "paced " + video.pacedSeconds + " s (lowest " + video.lowestPace + " fps)")
                 .append(rateLast == 0 ? ", no bitrate from the server" : ", server bitrate last " + rateLast + " kbps (lowest " + rateLowest
                         + (rateOpened > 0 ? ", opened at " + rateOpened : "") + ")")
@@ -309,7 +309,8 @@ final class StreamStats {
                 .append(audio.gaps25Total)
                 .append(" sound gaps >25 ms (max ").append(audio.gapMaxTotal).append(" ms), ").append(audio.quietGates)
                 .append(" quiet gates, sound queue ").append(queueCount == 0 ? "?" : (queueSum / queueCount) + " ms avg")
-                .append(" over ").append(queueCount).append(" s of sound (target ").append(audio.targetMs()).append(" ms); keyframe reasons ")
+                .append(" over ").append(queueCount).append(" s of sound (target ").append(audio.targetMs()).append(" ms), sound decode avg ")
+                .append(audio.decodeCount == 0 ? "?" : String.format(java.util.Locale.ROOT, "%.1f", audio.decodeUsSum / 1000.0 / audio.decodeCount)).append(" ms; keyframe reasons ")
                 .append(keyReasonsNow()).append("; ").append(audio.output)
                 .append("; decoder ").append(video.decoderName());
         String queue = video.queueSummary();

@@ -39,6 +39,7 @@ DebugLog.file | kept: this device's event log
 DebugLog.lines | kept: this device's event log
 DebugLog.shared | kept: this device's event log
 DebugLog.writeQueued | kept: this device's event log
+Decoders.firstAttempt | kept: about the device (which of its decoders broke on which low-latency keys)
 Device.h | kept: about the device and its window
 Device.tv | kept: about the device and its window
 Device.w | kept: about the device and its window

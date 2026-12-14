@@ -19,6 +19,14 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Walking out of Wi-Fi mid-game.** On a phone or tablet, when your Wi-Fi fades and the phone turns to mobile data, the game now goes with it, and back to Wi-Fi when you come home: a short blip instead of a freeze. A note says "Switched to mobile data" or "Switched to Wi-Fi".
 
+**A quicker picture on more phones and TV boxes.** The app now asks phones and TV boxes with Snapdragon, Samsung Exynos, Huawei Kirin and Amlogic chips (most Android phones, the Chromecast with Google TV and many TV boxes) to show each frame of the picture as soon as it is decoded, as it already did on MediaTek ones. A device that turns that down, or plays badly with it, gets the settings it can take.
+
+**Phone as a controller.** While a phone is your controller, it keeps its Wi-Fi in its fastest mode, so presses reach the game more evenly.
+
+**Sound a little sooner.** On some devices the game's sound could come out about 10 ms later than it needed to; it no longer waits.
+
+**On the server: one frame sooner on older consoles.** NES, SNES, Genesis/Mega Drive, Master System, Game Gear, Game Boy, PC Engine, WonderSwan, Neo Geo Pocket and 32X games now answer your presses about a frame (17 ms) sooner, and their sound plays a little sooner too. Nothing to change in the app.
+
 **Data used on mobile data.** The mobile data choice in Settings, and the note your first game on mobile data shows, now say their data figures are the most a game can use ("up to 3.6 GB an hour"); real use is often much less. On a narrow phone screen the two choices no longer run off the edge.
 
 ## 0.27.88 (2026-12-13)

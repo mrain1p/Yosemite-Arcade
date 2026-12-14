@@ -368,11 +368,27 @@ check_retroarch_cfg() {
   local key want what
   for kv in 'input_auto_game_focus|"1"|keys go to the game, not RetroArch (game focus on)' \
             'input_exit_emulator|"nul"|Esc does not close RetroArch' \
-            'input_audio_mute|"nul"|F9 does not mute RetroArch'; do
+            'input_audio_mute|"nul"|F9 does not mute RetroArch' \
+            'audio_latency|"32"|sound buffer 32 ms (default 64)'; do
     key=${kv%%|*}; want=${kv#*|}; what=${want#*|}; want=${want%%|*}
     if grep -qE "^$key = $want\$" "$tmp/ra.cfg"; then say OK "$seat" "RetroArch: $what"
     else say MISSING "$seat" "RetroArch: $what ($key should be $want)"; fi
   done
+}
+
+# ---- RetroArch run-ahead, 1 frame on a second copy of the core (config folder; survives a re-create) ----
+# The 8- and 16-bit cores whose save states are exact: one frame (about 17 ms) less between a press and the picture.
+# Same three lines in each core's own file under config/<core>/; RetroArch reads them at every launch.
+check_runahead() {
+  local seat="$1" d=/config/.config/retroarch/config core n=0 miss=""
+  if ! rd "$tmp/ra.ahead" "$DOCKER exec $seat sh -c 'for c in Mesen Snes9x \"Genesis Plus GX\" Gambatte \"Beetle PCE\" \"Beetle SuperGrafx\" PicoDrive \"Beetle WonderSwan\" \"Beetle NeoPop\"; do f=\"$d/\$c/\$c.cfg\"; if grep -q \"^run_ahead_enabled = .true.\" \"\$f\" 2>/dev/null && grep -q \"^run_ahead_frames = .1.\" \"\$f\" && grep -q \"^run_ahead_secondary_instance = .true.\" \"\$f\"; then echo \"OK \$c\"; else echo \"NO \$c\"; fi; done'"; then
+    say UNKNOWN "$seat" "RetroArch: run-ahead 1 frame on the 8/16-bit cores (not read)"; return
+  fi
+  n=$(grep -c '^OK ' "$tmp/ra.ahead")
+  miss=$(grep '^NO ' "$tmp/ra.ahead" | cut -c4- | tr '\n' ',' | sed 's/,$//')
+  detail "run-ahead files present for $n of 9 cores"
+  if [ "$n" -eq 9 ]; then say OK "$seat" "RetroArch: run-ahead 1 frame on the 8/16-bit cores"
+  else say MISSING "$seat" "RetroArch: run-ahead 1 frame on the 8/16-bit cores (missing: $miss; see seat-changes.md)"; fi
 }
 
 # ---- Eden's own settings (config folder; survives a re-create) ----
@@ -464,6 +480,7 @@ for seat in $SEATS; do
   check_azahar "$seat"
   check_eden_wrapper "$seat"
   check_retroarch_cfg "$seat"
+  check_runahead "$seat"
   check_eden_cfg "$seat"
   check_eden_joycon "$seat"
   check_vita3k "$seat"

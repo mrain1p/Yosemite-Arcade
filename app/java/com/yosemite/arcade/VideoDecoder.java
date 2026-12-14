@@ -43,6 +43,9 @@ final class VideoDecoder {
     private volatile MediaCodec codec;
     private volatile String codecName = "";
     private int openCodec; // the header's codec number the open decoder is for (0: none). Guarded by this
+    // the open attempt (Decoders.keys) the decoder opened with, and the pts fed before it: nothing turned out since = lastOut <= openFed
+    private volatile int openAttempt;
+    private volatile long openFed;
 
     // Android's own software decoder: it seems to freeze on a gap in the frames (H.264 frame_num) rather than take a
     // frame built past a lost one (a phone emulator's picture stood still, 2026-12-06; not yet proven), so a frame it
@@ -207,8 +210,18 @@ final class VideoDecoder {
     }
 
     private void failed(MediaCodec c, Exception e) {
-        synchronized (this) { if (codec == c) release(); }
+        synchronized (this) { if (codec == c) { brokeEarly(); release(); } }
         owner.restart("decoder error: " + e.getMessage());
+    }
+
+    /**
+     * The open decoder failed. If not one frame came out of it since it opened, the keys it opened with are suspect:
+     * it opens with the next attempt's from now on (Decoders.brokeAt). Under this lock, or on the output thread.
+     */
+    private void brokeEarly() {
+        if (lastOut > openFed) return; // it decoded: the keys work, something else went wrong
+        int next = Decoders.brokeAt(codecName, openAttempt);
+        if (next >= 0) stats.decoderStepDown = codecName + " opens with keys " + next + " of " + (Decoders.ATTEMPTS - 1);
     }
 
     // ---- open and release -----------------------------------------------------------------------
@@ -226,7 +239,7 @@ final class VideoDecoder {
         String mime = Decoders.mimeOf(codecId);
         if (mime == null) return false;
         String name = Decoders.pick(mime);
-        for (int attempt = 0; attempt < 3; attempt++) {
+        for (int attempt = Decoders.firstAttempt(name); attempt < Decoders.ATTEMPTS; attempt++) {
             MediaCodec c = null;
             try {
                 c = name != null ? MediaCodec.createByCodecName(name) : MediaCodec.createDecoderByType(mime);
@@ -243,6 +256,8 @@ final class VideoDecoder {
                 show.use(c);
                 openCodec = codecId;
                 codecName = c.getName();
+                openAttempt = attempt;
+                openFed = fed;
                 software = Decoders.software(codecName);
                 boolean resized = show.firstShown() && (w != width || h != height);
                 width = w; height = h;
@@ -319,7 +334,10 @@ final class VideoDecoder {
                         continue;
                     }
                     if (flushGen != seenFlush) { seenFlush = flushGen; continue; } // one call caught by a flush just done
-                    if (running && codec == c) owner.outputStopped(); // it failed: the feed thread starts it over at the next keyframe
+                    if (running && codec == c) { // it failed: the feed thread starts it over at the next keyframe
+                        brokeEarly();
+                        owner.outputStopped();
+                    }
                     break;
                 }
             }

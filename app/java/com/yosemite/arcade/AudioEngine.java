@@ -67,6 +67,8 @@ final class AudioEngine {
     private Long lastTs;           // redundancy: newest timestamp already decoded
     // counters (read by stats)
     volatile long packetsIn, quietGates, decodeErrors;
+    /** Time from a packet going into the decoder to its sound coming out, in microseconds (the sound thread). */
+    volatile long decodeUsSum, decodeCount;
     volatile long gaps25, gapMaxMs, gaps25Total, gapMaxTotal; // network: messages more than 25 ms apart
     private long lastArrival;
     private boolean lastWasQuiet;
@@ -218,9 +220,17 @@ final class AudioEngine {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         short[] pcm = new short[RATE / 10 * CH];
         long pts = 0;
+        // Packets in the decoder whose sound has not come out yet. While one is, the loop looks again every 2 ms
+        // instead of waiting for the next packet: a decoder slower than the 2 ms wait below had its sound picked up
+        // only when the next packet came, 10 ms later, every time (review 2026-12-13).
+        long fedIn = 0, takenOut = 0;
+        long[] fedAt = new long[64];
+        long lastOutAt = System.nanoTime();
         while (running) {
             byte[] p;
-            try { p = packets.poll(20, TimeUnit.MILLISECONDS); } catch (InterruptedException e) { break; }
+            boolean waiting = fedIn > takenOut;
+            if (waiting && System.nanoTime() - lastOutAt > 100_000_000L) { takenOut = fedIn; waiting = false; } // it gives fewer out than in
+            try { p = packets.poll(waiting ? 2 : 20, TimeUnit.MILLISECONDS); } catch (InterruptedException e) { break; }
             if (reopen) { // HDMI re-synced, a receiver or headphones switched: the old output is dead
                 reopen = false;
                 closeOutput();
@@ -234,11 +244,19 @@ final class AudioEngine {
                         b.clear();
                         b.put(p);
                         decoder.queueInputBuffer(in, 0, p.length, pts, 0);
-                        pts += 10_000;
+                        if (fedIn == takenOut) lastOutAt = System.nanoTime();
+                        fedAt[(int) (fedIn++ & 63)] = System.nanoTime();
+                        pts += 10_000; // a counter only: the sound is played as it comes, never by its time
                     }
                 }
                 int o;
                 while ((o = decoder.dequeueOutputBuffer(info, p != null ? 2_000 : 0)) >= 0) {
+                    long now = System.nanoTime();
+                    lastOutAt = now;
+                    if (takenOut < fedIn) {
+                        long us = (now - fedAt[(int) (takenOut++ & 63)]) / 1000;
+                        if (us >= 0 && us < 1_000_000) { decodeUsSum += us; decodeCount++; }
+                    }
                     ByteBuffer b = decoder.getOutputBuffer(o);
                     int samples = info.size / 2;
                     if (samples > pcm.length) pcm = new short[samples];

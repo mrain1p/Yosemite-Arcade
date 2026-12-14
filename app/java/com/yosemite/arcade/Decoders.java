@@ -8,8 +8,8 @@ import android.os.Build;
 /**
  * Which decoder the stream's picture gets, and how it is asked to open (VideoPipe opens it): the header's codec number
  * to Android's name for it, the device's best decoder for that (hardware first, a low-latency one before any other:
- * the Google TV Streamer's c2.mtk.avc.decoder.lowlatency), and the low-latency keys (Moonlight's), dropped on a later
- * attempt for a decoder that refuses them.
+ * the Google TV Streamer's c2.mtk.avc.decoder.lowlatency), and the low-latency keys (Moonlight's), dropped one by one
+ * on later attempts for a decoder that refuses them, or that took them and then broke.
  */
 final class Decoders {
     private Decoders() { }
@@ -50,35 +50,87 @@ final class Decoders {
         return best;
     }
 
+    /** How many ways a decoder is asked to open, most low-latency keys first ({@link #keys}); the last asks nothing. */
+    static final int ATTEMPTS = 6;
+
     /**
-     * The format a decoder named `codecName` is configured with on open attempt 0, 1 or 2: the first two ask for low
-     * latency and real-time priority, the first also the chip maker's own low-latency keys ({@link #vendorKeys}); the
-     * third asks nothing (a decoder that refused).
+     * Decoders that opened with the keys of an attempt and then failed before turning out a single frame: their
+     * name to the attempt they open with from then on (while the app runs). Moonlight's gap: a decoder that takes a
+     * key and then breaks on it would otherwise be opened with the same key after every error.
      */
+    private static final java.util.Map<String, Integer> firstAttempt = new java.util.HashMap<>();
+
+    /** The attempt a decoder named `codecName` opens with: 0, or later for one that broke on the keys of an earlier one. */
+    static synchronized int firstAttempt(String codecName) {
+        Integer a = codecName == null ? null : firstAttempt.get(codecName);
+        return a == null ? 0 : a;
+    }
+
+    /**
+     * The decoder opened with attempt `attempt` failed before turning out a frame: from now on it opens with the next
+     * attempt. Returns that attempt, or -1 when nothing changed (no name, already the last attempt or a later one).
+     */
+    static synchronized int brokeAt(String codecName, int attempt) {
+        if (codecName == null || attempt + 1 >= ATTEMPTS || firstAttempt(codecName) > attempt) return -1;
+        firstAttempt.put(codecName, attempt + 1);
+        return attempt + 1;
+    }
+
+    /** The format a decoder named `codecName` is configured with on open attempt 0 to {@link #ATTEMPTS}-1 ({@link #keys}). */
     static MediaFormat format(String mime, int w, int h, int attempt, String codecName) {
         MediaFormat f = MediaFormat.createVideoFormat(mime, w, h);
-        if (attempt < 2) {
-            if (Build.VERSION.SDK_INT >= 30) f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
-            f.setInteger(MediaFormat.KEY_PRIORITY, 0); // real time
-        }
-        if (attempt == 0) {
-            for (String[] k : vendorKeys(codecName, Build.VERSION.SDK_INT)) f.setInteger(k[0], Integer.parseInt(k[1]));
-        }
+        for (String[] k : keys(attempt, codecName, Build.VERSION.SDK_INT)) f.setInteger(k[0], Integer.parseInt(k[1]));
         return f;
+    }
+
+    /**
+     * The keys of open attempt `attempt` for a decoder named `codecName`, as {name, value} pairs, Moonlight's ladder
+     * (`MediaCodecHelper.setDecoderLowLatencyOptions`): every attempt drops the riskiest key the one before had, so a
+     * decoder that refuses one at configure is opened with the rest.
+     * <ul>
+     * <li>0: Android's own "low-latency" (Android 11+), and everything below.</li>
+     * <li>below 2: "vdec-lowlatency", to every decoder. MediaTek's decoders read it, and so do Amazon's on Amlogic Fire
+     * TVs; the others ignore a key they don't know.</li>
+     * <li>below 3: real-time priority. (Moonlight asks Qualcomm's for the highest operating rate instead, except on one
+     * GPU it can tell by its OpenGL name, which the app never opens; priority is Android's documented key.)</li>
+     * <li>below 4: the chip maker's own keys ({@link #vendorKeys}), Android 8+.</li>
+     * <li>4: Qualcomm's low-latency key alone (without picture order).</li>
+     * <li>5: nothing.</li>
+     * </ul>
+     * Every decoder gets the whole set at attempt 0. Moonlight sends only "low-latency" to one that says it supports
+     * low latency (FEATURE_LowLatency); the app keeps the rest there too, as before, so the Google TV Streamer's
+     * low-latency decoder keeps opening as it does today.
+     */
+    static String[][] keys(int attempt, String codecName, int sdk) {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        if (attempt < 1 && sdk >= 30) out.add(new String[] { "low-latency", "1" });
+        if (attempt < 2) out.add(new String[] { "vdec-lowlatency", "1" });
+        if (attempt < 3) out.add(new String[] { "priority", "0" });
+        if (sdk >= 26) {
+            if (attempt < 4) {
+                for (String[] k : vendorKeys(codecName, sdk)) out.add(k);
+            } else if (attempt < 5 && qualcomm(codecName)) {
+                out.add(new String[] { "vendor.qti-ext-dec-low-latency.enable", "1" });
+            }
+        }
+        return out.toArray(new String[0][]);
+    }
+
+    private static boolean qualcomm(String codecName) {
+        String n = codecName == null ? "" : codecName.toLowerCase(java.util.Locale.ROOT);
+        return n.startsWith("omx.qcom.") || n.startsWith("c2.qti.");
     }
 
     /**
      * The chip maker's own keys that make its decoder give each frame out as soon as it is decoded, instead of filling
      * its picture buffer first (Moonlight's list, `MediaCodecHelper`): {name, value} pairs, none for a decoder not on
-     * it. Before Android 8 only MediaTek's (the Fire TV Stick 4K's, Android 7.1), as Moonlight does: the others are
-     * vendor parameters, which older decoders don't take. A decoder that refuses one fails to configure and is opened
-     * again without them (attempt 1).
+     * it, none before Android 8 (vendor parameters came with it). MediaTek's own key, "vdec-lowlatency", is not one of
+     * these: {@link #keys} sends it to every decoder.
      */
     static String[][] vendorKeys(String codecName, int sdk) {
         String n = codecName == null ? "" : codecName.toLowerCase(java.util.Locale.ROOT);
-        if (n.contains("mtk")) return new String[][] { { "vdec-lowlatency", "1" } };
         if (sdk < 26) return new String[0][];
-        if (n.startsWith("omx.qcom.") || n.startsWith("c2.qti.")) { // most phones (Snapdragon)
+        if (qualcomm(codecName)) { // most phones (Snapdragon); the picture-order key is dropped alone at attempt 4
             return new String[][] { { "vendor.qti-ext-dec-picture-order.enable", "1" },
                     { "vendor.qti-ext-dec-low-latency.enable", "1" } };
         }

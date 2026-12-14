@@ -25,4 +25,6 @@ class VideoStats {
     volatile long framesHeld, heldShown;
     /** What Android reports as really rendered (OnFrameRenderedListener). */
     volatile long framesShown;
+    /** A decoder that broke before its first frame and now opens with fewer low-latency keys (null: none). Feed or output thread. */
+    volatile String decoderStepDown;
 }
