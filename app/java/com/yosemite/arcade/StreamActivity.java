@@ -1664,7 +1664,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             // the network delay (NetDelay), host and guest alike: a ping only on an open connection (between two, the
             // new one's handshake must not count as pings unanswered)
             if (s.isOpen() && stats.netDelay.due(System.nanoTime())) s.pingTimed();
-            else if (stats.netDelay.gaveUpNow()) DebugLog.add(StreamActivity.this, DebugLog.NETWORK,
+            else if (stats.netDelay.gaveUpNow()) DebugLog.add(StreamActivity.this, DebugLog.EVENT,
                     "Native stream: the stream server answers no pings, network delay not measured");
             acks.postDelayed(this, 50);
         }
@@ -1824,7 +1824,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     /** A pong to the delay's ping (reading thread): Debug mode logs each connection's delay once, at its 5th answer. */
     @Override
     public void onPong(SelkiesSocket from, long ns) {
-        if (stats.netDelay.answered(ns) && store.debug()) DebugLog.add(this, DebugLog.NETWORK, "Native stream: network delay "
+        if (stats.netDelay.answered(ns) && store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: network delay "
                 + stats.netDelay.recentMedian() + " ms on this connection (" + (wentDirect() ? "home route" : "web address") + ")");
     }
 
@@ -3255,7 +3255,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: mobile data took over from " + from + " while away: staying until back");
                 return;
             }
-            DebugLog.add(this, DebugLog.NETWORK, "Native stream: mobile data took over from " + from + "; the stream stays on " + from + " while it still delivers");
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: mobile data took over from " + from + "; the stream stays on " + from + " while it still delivers");
             SelkiesSocket s = link.socket();
             netSwitch.watchFrom(s == null ? -1 : s.bytesIn, android.os.SystemClock.uptimeMillis());
             stallFromKind = from;
@@ -3328,7 +3328,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     /** A new default network while the stream is between tries: the next try goes now, on it; and the room's. Main thread. */
     private void retryOn(String to) {
-        DebugLog.add(this, DebugLog.NETWORK, "Native stream: " + to + " came up while reconnecting: trying on it now");
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: " + to + " came up while reconnecting: trying on it now");
         reconnects = 0;
         main.removeCallbacks(connectTask);
         connect();
@@ -3345,7 +3345,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         SelkiesSocket s = link.socket();
         if (s == null || game.ending()) return;
         netSwitch.moved(android.os.SystemClock.uptimeMillis());
-        DebugLog.add(this, DebugLog.NETWORK, "Native stream: the network changed (" + from + " to " + to + ")" + why + ": reconnecting on " + to + " now");
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: the network changed (" + from + " to " + to + ")" + why + ": reconnecting on " + to + " now");
         pads.setDirect(null);
         outage.mark(System.nanoTime());
         s.close(); // (it stays in the slot, closed, until connect replaces it)
