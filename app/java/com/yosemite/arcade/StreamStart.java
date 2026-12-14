@@ -353,6 +353,9 @@ final class StreamStart {
         a.work.postDelayed(a.heartbeat, 15_000);
         a.work.post(a.party::loadRoomContext);
         a.step(2, null);
+        // nobody can be in a game just started before the room lists them (CodecChoice); a game reopened to let
+        // someone in, or to seat again those it dropped, is not a game played alone
+        a.freshStart = !a.getIntent().hasExtra(StreamActivity.EXTRA_LET_IN) && !a.getIntent().getBooleanExtra(StreamActivity.EXTRA_RESEAT, false);
         a.main.post(a::connect);
     }
 

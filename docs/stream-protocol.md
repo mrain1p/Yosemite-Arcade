@@ -97,7 +97,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
   `selkies.token.<base64url(token)>` (`SelkiesSocket.streamPath`, `streamProtocols`). Where any of the app's
   websockets goes (TLS, port, Host header, the home direct route tried once) is `WsRoute`'s.
 - Handshake: `AUTH_SUCCESS` → `MODE websockets` → `server_settings`. Video starts only after the client sends
-  `SETTINGS,{encoder: h264enc, framerate: 60, video_bitrate: 16000, video_fullcolor: false, video_10bit: false, ...}`.
+  `SETTINGS,{encoder: h264enc, framerate: 60, video_bitrate: 16000, video_fullcolor: false, video_10bit: false, ...}`
+  (`h265enc` for a game played alone where it pays: "The format" below).
   Leaving out the two `false` flags can inherit 4:4:4 10-bit from an earlier browser session, which hardware
   decoders refuse. The host's SETTINGS carry the picture size, as the seat's web client's do: `manual_resolution:
   false, initialClientWidth: 1920, initialClientHeight: 1080` (1280x720 for 720p). Without them the capture opens at
@@ -118,6 +119,30 @@ RomM never lets an account join its own session. Testing a join needs a second a
   is none of rule 10's host-only messages). The seat measures its own round trip from the acks but never sends it. A
   connection whose first 3 pings get no answer pings no more, and the event log says once a game `Native stream: the
   stream server answers no pings, network delay not measured`.
+- The format (`CodecChoice`): `server_settings` carries `settings.encoder.allowed` (the encoders the seat serves, by
+  either its graphics card or software) and, once the seat has looked at its graphics card,
+  `settings.encoder_backends.value` = `{h264|h265|vp8|vp9|av1: {hardware: "nvenc"|"vaapi"|null, software:
+  "x265"|...|null, fullcolor, ten_bit, cbr_streams}}` (stream server source `settings/mod.rs`, `encoder_backends`;
+  absent before that probe). `h265enc` in `allowed` and a non-null `h265.hardware` is "this seat encodes H.265 on its
+  card", kept per server (`seatHevc.<server>`). When the host's capture changes the seat tells the host alone
+  `{"type":"stream_info","displayId":...,"info":{encoder, hardware: bool, codec: "h264"|"h265"|..., ...}}`
+  (`stats/mod.rs`, `stream_info_message`; `ws/server.rs`, `publish_stream_info`); H.265 with `hardware: false` moves
+  the game back to H.264 and the server counts as without for a day (`encoder_backends` is the seat's probe at its own
+  start: it goes on naming `nvenc` after a capture fell back to x265). The seat keeps the host's `encoder` as its own
+  default (`ws/server.rs`, `seed_session`), so a game ending on H.265 sends `h264enc` again before it closes. A new `encoder` in a live SETTINGS makes the seat restart
+  its capture (frame ids start again, `PIPELINE_RESETTING` to everyone) and send a keyframe in the new format; the app
+  reopens its decoder on a keyframe of another codec number (header nibble, `Decoders.mimeOf`) and forgets the decode
+  pace learnt for the old one. The move sends the whole SETTINGS the connection opened with, only `encoder` changed
+  (the seat applies only the keys that changed). Software H.265 (x265) can't drop a lost frame's references and codes
+  a keyframe for each; NVENC can.
+- The seat's own figures: `_stats,1` from the controller (the host) asks for `{"type":"stream_stats","displayId":...,
+  "stats":{...}}` about once a second until `_stats,0` (a viewer's ask is refused). Each is an average over the time since
+  the last: `encode_ms`, `pipeline_ms` (capture to the end of the encode, with `pipeline_min_ms` / `pipeline_max_ms`),
+  `send_ms` (capture to the socket, with `send_min_ms` / `send_max_ms`), `wire_median_ms` / `wire_p99_ms`, `rtt_ms`,
+  `throttled`, `encoded_fps` and the host's load (stream server source `stats/mod.rs`, `rates`; `ws/server.rs`,
+  `send_stream_stats`). The first one after an ask has no encode figures. The app asks only while Debug mode's
+  press-to-picture probe runs (`DelayProbe`). The seat never stamps an input, so its part from a press to the first
+  changed capture can't be read.
 - The bitrate belongs to the game's display, not to a client: one encoder per display, and every player in a
   game watches the same one. The seat takes `video_bitrate` from the controller's (the host's) SETTINGS and
   ignores a viewer's whole SETTINGS ("Ignoring SETTINGS payload from viewer" at debug level; stream server
@@ -309,14 +334,14 @@ go through this table again then.
 
 | The panel | What it does on the seat | The app |
 |---|---|---|
-| Encoder | the picture's format: H.264, H.265, VP8, VP9, AV1 (NVENC here), JPEG | asks `h264enc`; plays whatever arrives (`VideoPipe`). Measured on the Streamer, same game: H.265 2262 kbps against H.264's 3897 at the same smoothness; AV1 7493 and less even. Not a player's choice |
+| Encoder | the picture's format: H.264, H.265, VP8, VP9, AV1 (NVENC here), JPEG | `h264enc`. (`h265enc` for a game nobody else sees on a seat whose card encodes it and a device that decodes it well is built and off for players: `CodecChoice.FOR_PLAYERS`, `docs/streaming.md`); plays whatever arrives (`VideoPipe`). Same bitrate either way. Measured on the Streamer, same game: H.265 2262 kbps against H.264's 3897 at the same smoothness; AV1 7493 and less even. Not a player's choice |
 | Webcam encoder | how a browser's camera is coded into the seat's virtual webcam | not used: cameras go person to person in the party call, never into the seat |
 | FullColor 4:4:4, 10-bit Color | finer colour; 10-bit H.264 falls to a software encoder | always sent off: TV hardware decoders take 4:2:0 8-bit only |
 | Frames per second | the capture's rate (the seats allow 30-60) | 60; a slow decoder asks for fewer by itself (`DecodePace`). The menu's Frame rate is about showing a 30 fps game evenly, not this |
-| Encoder Rate Control Mode | `cbr`: held at the bitrate; `crf`: constant quality under a steered peak | `cbr`. `crf` never tried |
+| Encoder Rate Control Mode | `cbr`: held at the bitrate; `crf`: constant quality under a steered peak | `cbr`, on every connect, so a Debug mode trial of `crf` (`--es settings`) ends with the next game |
 | Video Bitrate | the most the picture gets | Settings' Stream picture (1080p / 720p) and Picture quality (Lighter / Standard / Sharper): `StreamPicture.kbps` |
-| Turbo (`video_streaming_mode`) | code every frame as a video encoder does, also the unchanged ones | not sent: the seat's default |
-| Paint-Overs CRF, Paint-Over Burst Frames | how sharp and how fast a still screen is cleaned up | not sent: the seat's defaults |
+| Turbo (`video_streaming_mode`) | code every frame as a video encoder does, also the unchanged ones | `false` on every connect: the seat keeps a key a client sent until one sends it again, so a Debug mode trial's Turbo ends with the next game. Under a trial's Turbo `EmulatorStop` is off: a dead emulator's desktop streams too |
+| Paint-Overs CRF, Paint-Over Burst Frames | how sharp and how fast a still screen is cleaned up | not sent: the seat's defaults (`video_crf` and `use_paint_over_quality` only in a Debug mode trial) |
 | CPU Encoding | software encoder instead of the graphics card | never |
 | Screen settings (anti-aliasing, cursors, raw pointer, HiDPI, aligned resolution, UI scaling, presets, manual size, scale locally) | a desktop in a browser window | the host names the picture's size (`initialClientWidth` / `Height`); the rest has no meaning for a game on a TV |
 | Audio Bitrate | Opus bitrate | 128000 |

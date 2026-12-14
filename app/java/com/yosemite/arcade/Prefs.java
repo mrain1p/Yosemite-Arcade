@@ -94,7 +94,7 @@ final class Prefs {
     /** Is this key of the main file kept for that server (its sign-in, profiles, stream notes)? */
     static boolean serverKey(String key, String id) {
         return key.equals("token_" + id) || key.equals("profiles_" + id) || key.equals("hostSlot." + id)
-                || key.equals("hiddenPeople." + id) || key.equals("streamServerSettings." + id)
+                || key.equals("hiddenPeople." + id) || key.equals("streamServerSettings." + id) || key.equals("seatHevc." + id)
                 || key.startsWith("disc." + id + ".") || key.startsWith("claim." + id + ".");
     }
 

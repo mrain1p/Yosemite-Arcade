@@ -8,6 +8,8 @@ package com.yosemite.arcade;
  * (mobile data, a phone's hotspot) unless "On mobile data" says 1080p. That is decided at the game's first connect
  * and kept for its reconnects: r, resizes the seat's display for everyone in the game, and a 1080p picture at
  * 8 Mbps would only look worse.
+ *
+ * Also the keys SETTINGS ends with: the seat's Turbo, and a Debug mode trial's (trialKeys).
  */
 final class StreamPicture {
     private StreamPicture() { }
@@ -37,6 +39,31 @@ final class StreamPicture {
         if (first != null) return first;
         return picked720 || metered && mobileHeight != 1080;
     }
+
+    /** The seat's Turbo: every frame sent, a still picture's copies too (the seat's own setting is off). */
+    static final String TURBO = "video_streaming_mode";
+
+    /**
+     * SETTINGS' last keys, over everything the app put in: Turbo off, then a Debug mode trial's own keys (trial: a JSON
+     * object's text, null for none; StreamActivity.debugSettings). Turbo is said on every connect because the seat keeps
+     * a key a client sent until a client sends it again (its session seeds): a trial's Turbo ends with the next ordinary
+     * game. video_crf and use_paint_over_quality are not sent ordinarily, so they stay the seat's own (a trial that
+     * changes video_crf is followed by a restart of the seat); rate_control_mode is the app's on every connect, so a
+     * crf trial ends by itself too. Throws when trial is not a JSON object, with Turbo off already in and nothing of
+     * the trial.
+     */
+    static void trialKeys(org.json.JSONObject s, String trial) throws org.json.JSONException {
+        s.put(TURBO, false);
+        if (trial == null || trial.trim().isEmpty()) return;
+        org.json.JSONObject t = new org.json.JSONObject(trial);
+        for (java.util.Iterator<String> k = t.keys(); k.hasNext(); ) {
+            String name = k.next();
+            s.put(name, t.get(name));
+        }
+    }
+
+    /** These SETTINGS turn the seat's Turbo on (only a trial does). */
+    static boolean turbo(org.json.JSONObject s) { return s.optBoolean(TURBO, false); }
 
     /**
      * A phone's player stepped away from the game (the 5-minute wait): does the picture keep coming, acked, though

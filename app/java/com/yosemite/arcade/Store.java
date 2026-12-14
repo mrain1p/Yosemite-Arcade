@@ -312,6 +312,33 @@ final class Store {
     void setStreamServerSettings(String names) { p.edit().putString("streamServerSettings." + p.getString("active", ""), names).apply(); }
 
     /**
+     * Whether the server in use's stream seat encodes H.265 on its graphics card, as its server_settings said:
+     * CodecChoice.HW, CodecChoice.NO, "" not known yet (CodecChoice.seat), or "sw@" and a time: seen streaming H.265
+     * in software then (CodecChoice.keep).
+     */
+    String seatHevc() { return p.getString("seatHevc." + p.getString("active", ""), ""); }
+    void setSeatHevc(String v) { p.edit().putString("seatHevc." + p.getString("active", ""), v).apply(); }
+
+    /** What this device learnt about decoding H.264 and H.265 (CodecChoice; device-wide, by decoder name). */
+    CodecChoice.Device codecFacts(String hevcDecoder, String avcDecoder) {
+        CodecChoice.Device d = new CodecChoice.Device();
+        d.hevcDecoder = hevcDecoder;
+        d.avcDecoder = avcDecoder;
+        d.verdict = p.getString("hevcVerdict", "");
+        d.verdictFor = p.getString("hevcDecoder", "");
+        d.hevcMs = p.getFloat("hevcDecodeMs", 0);
+        d.avcMs = p.getFloat("avcDecodeMs", 0);
+        d.avcFor = p.getString("avcDecoder", "");
+        d.avcGames = p.getInt("avcGames", 0);
+        return d;
+    }
+
+    void setCodecFacts(CodecChoice.Device d) {
+        p.edit().putString("hevcVerdict", d.verdict).putString("hevcDecoder", d.verdictFor).putFloat("hevcDecodeMs", (float) d.hevcMs)
+                .putFloat("avcDecodeMs", (float) d.avcMs).putString("avcDecoder", d.avcFor).putInt("avcGames", d.avcGames).apply();
+    }
+
+    /**
      * This device has given a game its fast sound output (AAudio exclusive) before. A game that then gets only the slow
      * one is told so: the fast one is taken, and restarting the device frees it (AudioEngine).
      */

@@ -404,6 +404,44 @@ final class StreamInput implements PadBridge.Direct {
         fallbackOn = false;
     }
 
+    /** The local slot Debug mode's delay probe holds a button on, -1 none (probeButton). */
+    private int probeSlot = -1;
+
+    /**
+     * Debug mode's press-to-picture probe (DelayProbe): one button of player 1 as it is played here, down or up, its
+     * message marked with `sent` (when it left the socket; null: not asked). Player 1 here is the lowest slot someone
+     * plays that has a seat; with nobody playing, the remote's fallback pad, announced as the remote's first press does.
+     * Through send(), so a guest presses only on its own seats (rule 10). The real pads' books (sentB, the remote's) are
+     * left alone: a real press during the probe still goes out after it. The up goes where the down went, and not at
+     * all when that pad left the game meanwhile or a real press holds the same button now. False when nothing went:
+     * no seat yet, or no seat for player 1 here.
+     */
+    synchronized boolean probeButton(int button, boolean down, SelkiesSocket.Sent sent) {
+        if (!seated || closed || button < 0 || button >= BUTTONS) return false;
+        int s;
+        if (down) {
+            s = -1;
+            for (int i = 0; i < PadBridge.SLOTS && s < 0; i++) if (active(i) && map[i] >= 0) s = i;
+            if (s < 0) {
+                // nobody here plays on a seat: the remote's way (someone here waiting for a seat: nothing to press)
+                if (guestP1 || p1Taken() || map[0] < 0) return false;
+                if (!fallbackOn) { announce(0, null); announced[0] = false; fallbackOn = true; }
+                s = 0;
+            }
+            probeSlot = s;
+        } else {
+            s = probeSlot;
+            probeSlot = -1;
+            if (s < 0) return false;
+            boolean fallback = s == 0 && fallbackOn && !active(0);
+            if (!fallback && !(active(s) && map[s] >= 0)) return false; // its pad left the game: nothing of it is held
+            if ((fallback ? remote[button] : sentB[s][button]) != 0f) return false; // a real press holds it now: theirs to let go
+        }
+        mark = sent;
+        try { send("js,b," + s + "," + button + "," + (down ? 1 : 0)); } finally { mark = null; }
+        return true;
+    }
+
     /** Let go of everything the remote holds (menu opened, app paused): its key-ups go elsewhere then. */
     synchronized void releaseRemote() { // (as every sender: send reads and clears a phone's mark)
         for (int i = 0; i < remote.length; i++) {

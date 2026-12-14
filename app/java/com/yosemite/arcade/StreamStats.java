@@ -255,8 +255,8 @@ final class StreamStats {
         if (!netKnown) readNetwork(); // (each connect reads it again)
         int d = netDelay.recentMedian(), lo = netDelay.recentLow(), hi = netDelay.recentHigh(); // (-1: not measured yet)
         String[][] rows = {
-                { shown, String.format(java.util.Locale.ROOT, "Decode %.1f ms · %s · %d dropped · %d keyframes",
-                        dec, a.pacedNow ? "smooth pacing" : "lowest delay, " + video.framesHeld + " held", video.framesDropped,
+                { shown, String.format(java.util.Locale.ROOT, "%s %.1f ms · %s · %d dropped · %d keyframes",
+                        video.codecNow() == CodecChoice.HEVC ? "H.265 decode" : "Decode", dec, a.pacedNow ? "smooth pacing" : "lowest delay, " + video.framesHeld + " held", video.framesDropped,
                         video.keyframes) },
                 { gameFps < 5 ? "Still picture (menu or pause)" : thirty ? "Game runs at 30 fps" : "Game runs at " + Math.min(gameFps, 60) + " fps",
                         "Frame rate " + (video.autoRate ? "Auto" : "60") + (evenCadence ? ": each frame shown twice, evenly"
@@ -312,7 +312,7 @@ final class StreamStats {
                 .append(" over ").append(queueCount).append(" s of sound (target ").append(audio.targetMs()).append(" ms), sound decode avg ")
                 .append(audio.decodeCount == 0 ? "?" : String.format(java.util.Locale.ROOT, "%.1f", audio.decodeUsSum / 1000.0 / audio.decodeCount)).append(" ms; keyframe reasons ")
                 .append(keyReasonsNow()).append("; ").append(audio.output)
-                .append("; decoder ").append(video.decoderName());
+                .append("; decoder ").append(video.decoderName()).append(a.codecEnd());
         String queue = video.queueSummary();
         if (!queue.isEmpty()) summary.append("; ").append(queue);
         if (a.touchPad != null) {

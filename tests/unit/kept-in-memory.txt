@@ -294,6 +294,8 @@ SetupTips.pending | kept: a tip about the device's set-up, waiting for the next 
 Store.camFailed | kept: this device's mic or camera failed this run
 Store.micFailed | kept: this device's mic or camera failed this run
 StreamActivity.debugEncoder | kept: a debug switch, set by a test start
+StreamActivity.debugProbe | kept: a debug switch, set by a test start
+StreamActivity.debugSettings | kept: a debug switch, set by a test start
 Toasts.carriedFrom | kept: the toast on screen
 Toasts.endsAt | kept: the toast on screen
 Toasts.keptFor | kept: a toast waiting a second for its screen

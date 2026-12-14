@@ -119,11 +119,60 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   that says neither holds nothing. The Detailed stats say `lowest delay, N held`; the end line says what was held and
   let go. Measured on the Streamer (2026-12-10, Wi-Fi): frames came in pairs 28 ms then 5 ms apart for seconds at a
   time and Lowest delay showed 30 of 60.
+- The format (`CodecChoice`, plain Java). **Off for players since 2026-12-14** (`CodecChoice.FOR_PLAYERS`; his
+  word: only with a payoff a player sees): every game asks H.264 and a device learns nothing. Measured on this code:
+  the Fire TV Stick 4K fails the trial (18.5 ms a frame against 7.7), the Streamer passes (4.8 against 5.4) and gains
+  nothing at home (press to picture 113 ms against 112). Debug mode's `--es codec auto` lets a device's games choose
+  as follows. No setting, nothing for the server owner: H.264 as always, H.265 only when
+  (a) the seat encodes it on its graphics card (`server_settings`' `encoder_backends`, kept per server; unknown counts
+  as no), (b) this device decodes it well, and (c) nobody else sees the picture: not a guest, nobody in the room who
+  takes the picture (`StreamParty.othersSeePicture`), not the party's game, and the room has listed who is in it (a
+  game gone back into or a reconnect may have guests before the list; a fresh start has nobody until it says so; a
+  game reopened to let someone in or to seat again those it dropped is not alone). Joining allowed alone does not
+  count, nor phones that are only controllers (a newcomer must seem to see the picture for 2 s before the game moves:
+  a phone is listed a moment before it says it is a controller). (b) is learnt per decoder name,
+  device-wide in `Store` (a firmware update with another decoder learns again; no hardware H.265 decoder, never):
+  a game with a minute or more of H.264 adds to the device's H.264 decode time (a running average of the last five);
+  with that known and no verdict, the next game that may is the trial: from its first H.265 frame 3 s skipped, then
+  the decode time over 20 s. Over max(H.264 x 1.5, H.264 + 4 ms), or over 12 ms whatever H.264 takes, is too slow: back to H.264 at once and
+  never again on this device; else good, and a good verdict is checked again at each later H.265 game's end. Frames that come for 5 s
+  with none decoded also go back; only in the trial, with no H.265 frame ever decoded and no way left to open the
+  decoder (`Decoders.ATTEMPTS`), is that a bad verdict too. H.265 is asked only at a
+  game's first connect; in the game it only moves back to H.264 (someone else sees the picture, the trial, the seat
+  says software in `stream_info`, or this connection's seat says it has no hardware H.265), never forward again; a
+  reconnect asks what the game is on. A seat seen streaming H.265 in software is kept so for a day (`CodecChoice.keep`):
+  its `server_settings` goes on naming the card, which it found at its own start. A game that ends on H.265 sends
+  `h264enc` once more before it closes: the seat keeps the host's encoder as its own default for the next one.
+  The move sends the same SETTINGS with only the encoder changed (`docs/stream-protocol.md`, "The format"): a short
+  hitch for everyone. Debug mode's `--es codec <encoder>` still wins and teaches nothing. The overlay's decode figure says
+  "H.265 decode" while H.265 plays; the end line says `decoder X (H.265)` and, when it moved, `H.265 -> H.264 at N s
+  (why)`. Debug mode logs what the seat said and why a game asked what it asked.
 - Network delay: `NetDelay` (plain Java) times a ping on the game's stream socket every 2 s (from the ack thread,
   `StreamActivity.ackTick`; the pong through `WsSlot`, so only the current connection's counts). The overlay's `delay N
   ms` is the median of the last 15 (upright on a phone the pill shows it in place of Mbps); the end line says `network
   delay over N pings: M ms median / P ms for the slowest tenth, worst W ms`. A late pong counts with its real time. It
   is not judged: the verdict (`StatsVerdict`) stays the picture's and the sound's evenness.
+- Press to picture (Debug mode only, for trials): F12 in a running game (`adb shell input keyevent KEYCODE_F12`)
+  starts `DelayProbe` (its plain-Java figures and comparison are `PressToPicture`'s); F12 again stops it. It presses
+  player 1's button through `StreamInput.probeButton` (the lowest slot someone plays on a seat, else the remote's
+  fallback pad; rule 10 holds) N times (default 20, down and up in turn, one unscored warm-up press first), and times
+  each to the first PixelCopy of the game's SurfaceView that shows something the picture did not show in the 600 ms
+  before the press (each pixel's own range of luma over that time, so a cursor that spins or blinks in its place is
+  no change and its arrival in a new place is one; a mean against a grid of cells read 150 ms in one game and 300 in
+  the next on Mario Kart 64's pause menu, this rule 72 to 81 over four runs), on its own thread (`arcade-probe`; never the vsync thread, no decoder lock). It ends where the changed frame was
+  handed to the display: Android's key delivery and the screen's own delay are not in it. The event log gets one line
+  with median, mean, min, max, down and up apart, the time to the socket, the first new frame's arrival (a still
+  picture's only), timeouts and a copy's round trip, the seat's own encode and capture-to-send figures (`_stats,1`,
+  `docs/stream-protocol.md`), and what it ran under (Smooth or Lowest delay as set, decoder and codec, network delay,
+  route, extra settings); a second line has each press. A menu, the app leaving, a reconnect, a new picture size or the
+  game's end stops it, and what was measured is still logged, marked stopped early. A start command sets its plan:
+  `--es probe "n=20,keys=down/up,region=x0:y0:x1:y1"` (keys also `a/b`, `start`; the region in fractions of the game's
+  picture).
+- Extra SETTINGS (Debug mode only, for trials): `--es settings '{"video_streaming_mode":true}'` sends those keys over the
+  app's own on every connect of a game of your own ('' clears; `StreamPicture.trialKeys`). The app always sends
+  Turbo off otherwise, since the seat keeps a key until a client sends it again; it never sends `video_crf` or
+  `use_paint_over_quality` itself (a `video_crf` trial is followed by a seat restart). While a trial has Turbo on,
+  `EmulatorStop` is not asked: Turbo streams a dead emulator's desktop too, so its quiet never comes.
 
 ## Seats and input
 

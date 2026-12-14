@@ -27,7 +27,26 @@ final class Decoders {
     }
 
     /** The device's best decoder for a format: hardware first, a low-latency one before any other; null = Android's default. */
-    static String pick(String mime) {
+    static String pick(String mime) { return best(mime, false); }
+
+    /**
+     * The decoder pick would give a format, when it is a hardware one; null when the device has none for it (only
+     * Android's software decoder, or nothing): H.265 is never asked of a device without one (CodecChoice).
+     */
+    static String hardware(String mime) {
+        String h = best(mime, true);
+        return h != null && h.equals(pick(mime)) ? h : null; // (the one the game would open, or none)
+    }
+
+    /**
+     * Software decoders by name that Android before 10 can't tell from hardware ones, by their names: a chip maker's
+     * own software H.265 (Qualcomm's hevcswvdec, Samsung's .sw.) and FFmpeg's. Never asked for H.265.
+     */
+    static boolean softwareByName(String lowerName) {
+        return lowerName.contains(".sw.") || lowerName.contains("swvdec") || lowerName.contains("ffmpeg") || lowerName.contains("avcodec");
+    }
+
+    private static String best(String mime, boolean hardwareOnly) {
         String best = null;
         int bestScore = -1;
         for (MediaCodecInfo i : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
@@ -40,6 +59,8 @@ final class Decoders {
             int score = 0;
             boolean software = Build.VERSION.SDK_INT >= 29 ? i.isSoftwareOnly() : n.startsWith("omx.google") || n.startsWith("c2.android");
             if (!software) score += 10;
+            else if (hardwareOnly) continue;
+            if (hardwareOnly && softwareByName(n)) continue;
             try {
                 if (Build.VERSION.SDK_INT >= 30 && i.getCapabilitiesForType(mime)
                         .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)) score += 5;

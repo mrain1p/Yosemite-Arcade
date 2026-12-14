@@ -127,6 +127,8 @@ final class RoomLink implements SelkiesSocket.Listener {
     private final Events events;
     private volatile SelkiesSocket socket; // (read on the mic, camera and socket reader threads too)
     private volatile boolean stopped;
+    /** The room's first list (state_update) has come: until then nobody is known to be in it, not that nobody is. */
+    private volatile boolean listed;
     private int retries;
     /** The next join after a drop (onClosed), one at a time: a move to another network (networkMoved) takes its place. */
     private final Runnable again = this::start;
@@ -258,6 +260,9 @@ final class RoomLink implements SelkiesSocket.Listener {
         for (String id : online.keySet()) if (wants.get(id) == null || "watching".equals(roles.get(id))) return true;
         return false;
     }
+
+    /** The room has listed who is in it at least once (any thread). */
+    boolean listed() { return listed; }
 
     /** "player 2", "players 2 and 3", "players 2, 3 and 4". */
     static String playerWords(java.util.List<Integer> seats) {
@@ -416,6 +421,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         if ("state_update".equals(type)) {
             JSONArray v = m.optJSONArray("viewers");
             people(v);
+            listed = true;
             if (v != null) events.viewers(v);
         }
         else if ("keyframe_request".equals(type)) events.keyframeWanted();

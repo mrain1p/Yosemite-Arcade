@@ -21,7 +21,10 @@ final class VideoDecoder {
 
     /** What the decoder tells the pipe. */
     interface Owner {
-        /** A keyframe at another size than the decoder's: the pace learnt for the old size doesn't hold. Under this lock. */
+        /**
+         * A keyframe at another size or in another format than the decoder's (the seat moved a game from H.265 to
+         * H.264): the pace learnt for the old one doesn't hold. Under this lock.
+         */
         void newSize();
         /** No decoder now (none opened, or it failed): what waits is dropped and a keyframe asked for. */
         void restart(String why);
@@ -43,6 +46,7 @@ final class VideoDecoder {
     private volatile MediaCodec codec;
     private volatile String codecName = "";
     private int openCodec; // the header's codec number the open decoder is for (0: none). Guarded by this
+    private volatile int codecShown; // the same, for readers without the lock (the stats tick, CodecChoice)
     // the open attempt (Decoders.keys) the decoder opened with, and the pts fed before it: nothing turned out since = lastOut <= openFed
     private volatile int openAttempt;
     private volatile long openFed;
@@ -97,6 +101,9 @@ final class VideoDecoder {
 
     String name() { return codecName; }
 
+    /** The header's codec number the latest decoder opened for (0: none yet). Any thread. */
+    int codec() { return codecShown; }
+
     /** Android's software decoder (it freezes on a gap: a frame let go is repaired by a keyframe). */
     boolean software() { return software; }
 
@@ -138,7 +145,7 @@ final class VideoDecoder {
                 // the output side died (decoder error): start the decoder over with this keyframe
                 boolean outDead = codec != null && outThread != null && !outThread.isAlive();
                 if (codec == null || outDead || f.w != width || f.h != height || f.codec != openCodec) {
-                    if (width != 0 && (f.w != width || f.h != height)) owner.newSize();
+                    if (width != 0 && (f.w != width || f.h != height || openCodec != 0 && f.codec != openCodec)) owner.newSize();
                     release();
                     if (!open(f.w, f.h, f.codec)) { noDecoder(); return; }
                 } else if (f.flush) {
@@ -255,6 +262,7 @@ final class VideoDecoder {
                 codec = c;
                 show.use(c);
                 openCodec = codecId;
+                codecShown = codecId;
                 codecName = c.getName();
                 openAttempt = attempt;
                 openFed = fed;

@@ -168,6 +168,22 @@ final class VideoPipe extends VideoStats {
 
     String decoderName() { return decoder.name(); }
 
+    /** The header's codec number the decoder is open for (1 H.264, 5 H.265; 0 none yet). Any thread. */
+    int codecNow() { return decoder.codec(); }
+
+    /**
+     * Debug mode's press-to-picture probe (DelayProbe): armed by each press, the arrival (nanoTime) of the first new frame
+     * after it, 0 until one came, and the codec the frames come in. Written on the network thread only while armed, so a
+     * game without a probe pays one volatile read a frame.
+     */
+    volatile long probeNewAt;
+    volatile int probeCodec;
+    private volatile boolean probeArmed;
+
+    void probeArm() { probeNewAt = 0; probeArmed = true; }
+
+    void probeDisarm() { probeArmed = false; }
+
     /** Frames the decoder holds even while it keeps up (for the stats). */
     int decoderHolds() { return decoder.holds(); }
 
@@ -203,6 +219,7 @@ final class VideoPipe extends VideoStats {
     void onFrame(byte[] d, int len) {
         if (len <= 12) return;
         boolean repeat = rate.count(len); // (a copy of the last frame? also votes on the game's frame rate)
+        if (probeArmed) { probeCodec = (d[1] >> 4) & 0x0F; if (!repeat && probeNewAt == 0) probeNewAt = System.nanoTime(); }
         framesIn++;
         bytesIn += len;
         boolean key = (d[1] & 0x0F) == 1;
@@ -280,7 +297,7 @@ final class VideoPipe extends VideoStats {
         vsync.removeCallbacksAndMessages(null); // (the thread stays for the next game)
     }
 
-    /** The picture changed size: the pace learnt for the old size doesn't hold. */
+    /** The picture changed size or format: the pace learnt for the old one doesn't hold. */
     private void newSize() {
         synchronized (paceSay) {
             if (pace.reset() && host) listener.decodePace(0, null);

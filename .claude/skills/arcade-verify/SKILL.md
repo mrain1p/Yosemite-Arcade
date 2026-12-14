@@ -79,9 +79,39 @@ Which tool answers which question: `tests/device/README.md`.
   `--ez party true` opens a party of the device's own about 8 s in (the app itself only starts one by
   inviting someone who is online).
   `--es codec h265enc|av1enc` makes this device's next games ask the seat for that picture format (until the
-  app is stopped). `--es sound slowfirst` opens a game's sound on the TV's slow output first, so the move
+  app is stopped); `--es codec auto` lets them choose H.265 by the device's own trial (`CodecChoice`, off for
+  players). `--es sound slowfirst` opens a game's sound on the TV's slow output first, so the move
   to the quick one can be watched (`Stream sound: the fast sound output is free: moved to it`);
   `--es sound slow` keeps it there, which brings up the "Sound delayed" notice.
+  `--es settings '{"video_streaming_mode":true}'` sends those SETTINGS keys to the seat over the app's own (Turbo,
+  crf, paint-over trials; '' clears; a `video_crf` trial needs a seat restart after). `--es probe
+  "n=20,keys=down/up,region=x0:y0:x1:y1"` sets what the press-to-picture probe does: in a running game
+  `adb shell input keyevent KEYCODE_F12` starts it (about 1 s a press), F12 again stops it; read the result from the
+  event log (`press to picture over N presses`). Put the game on a screen whose cursor moves with the keys (a
+  pause menu) first; the region keeps an animated corner out.
+- **Reading the press-to-picture probe.** About 1.7 s a press. It learns the picture for 600 ms before each press,
+  so a cursor that spins or blinks in its place is fine; "N left out (the picture moved by itself)" are presses whose
+  picture changed before an answer could have come. Compare medians of 40 presses or more: two runs of the same
+  game agree within a few ms (Fire TV, Mario Kart 64's pause menu, 2026-12-14: 143 and 142 ms). A game's own
+  answer time is in the number (that menu runs at 30 fps and answers in about 80 to 110 ms on the seat alone), so
+  compare only the same game on the same screen, and never read the number as "the app's delay".
+  **Look at the screen first** (`screencap`): the probe times whatever changes. A run on a screen whose keys do
+  nothing reads the screen's own blinking (Mario Kart's Game Select: 70 ms on two presses of three, 600 to 900 on
+  the third, mean 300), and a "Resume" that lands somewhere else than last time puts the game on another screen
+  without a word. Start from a named save state, check the log's `from state N`, and check paused against running
+  by two screenshots of something that counts (a race timer).
+  With no controller the probe presses as the remote does: on a TV `input keyevent 85` (⏯) is Start, and the first
+  remote press of a game only makes the pad, so it may take two. An injected `input gamepad` press before that
+  takes player 1 as a controller and the remote's keys then go nowhere.
+- **The PC may be on Wi-Fi** (`netsh wlan show interfaces`). Then the emulators stream over that Wi-Fi (stalls,
+  "no picture", seconds of delay), adb to the TVs drops mid-run, and nothing measured through the PC is a wired
+  comparison. Take numbers on the TVs themselves, with the PC only pressing the start key.
+- **One account, one game per console.** The Fire TV and the Streamer are signed in as the same person: a second
+  start of the same console answers "Your game is running on another device". Back out of it; don't run both.
+- **A test game left running is saved.** When the device sleeps, adb drops or a script dies, the server ends the
+  game by itself after a few minutes WITH a save state, which then leads that person's Resume. End every test game
+  yourself (Quit without saving), and check each focus by its whole text before OK: "Save and quit" is also the
+  start of "Save and quit it" on the running-elsewhere card.
 - **`--longpress`** sends down, one repeat flagged long-press, then up at once. Code that waits on a timer
   never sees it; honour `FLAG_LONG_PRESS` too.
 - **The emulator quick-boots from a snapshot.** An install made on top is lost on the next boot unless the

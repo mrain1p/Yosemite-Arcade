@@ -103,6 +103,15 @@ final class StreamParty {
         return r != null && (r.othersTakePicture() || touchScreenElsewhere());
     }
 
+    /**
+     * The room has said who is in it at least once. Before that othersSeePicture is false because nothing is known:
+     * a game gone back into, or a reconnect, may already have guests (StreamActivity.aloneNow). Any thread.
+     */
+    boolean roomListed() {
+        RoomLink r = room;
+        return r != null && r.listed();
+    }
+
     /** A line to everyone in this game: the stream room (other TVs, phones on the server's page) and this TV's own phones. */
     void sayToRoom(String text) {
         if (text == null || text.trim().isEmpty()) return;

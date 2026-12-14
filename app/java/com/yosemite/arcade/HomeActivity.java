@@ -265,6 +265,13 @@ public class HomeActivity extends TvActivity {
         // this run of the app ('' is H.264 again), to measure a format on this device
         String codec = getIntent().getStringExtra("codec");
         if (codec != null && store.debug()) StreamActivity.debugEncoder = codec.isEmpty() ? null : codec;
+        // test hooks (debug mode only), for timing trials on this device in games started in this run of the app ('' clears):
+        // --es settings '{"video_streaming_mode":true}' sends those SETTINGS keys to the seat over the app's own (Turbo,
+        // crf, paint-over); --es probe "n=20,keys=down/up,region=x0:y0:x1:y1" is what F12's press-to-picture probe does
+        String settings = getIntent().getStringExtra("settings");
+        if (settings != null && store.debug()) StreamActivity.debugSettings = settings.trim().isEmpty() ? null : settings;
+        String probe = getIntent().getStringExtra("probe");
+        if (probe != null && store.debug()) StreamActivity.debugProbe = probe.trim().isEmpty() ? null : probe;
         // test hook (debug mode only): --es sound slowfirst opens games on the slow sound output, as when the fast one
         // is taken, so the move to the fast one can be watched; --es sound slow keeps them there (what the player is told)
         String sound = getIntent().getStringExtra("sound");
