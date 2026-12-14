@@ -2,10 +2,11 @@ package com.yosemite.arcade;
 
 /**
  * When a keyframe ask goes out (REQUEST_KEYFRAME; plain Java). A keyframe comes from the seat's one shared encoder,
- * so it reaches everyone in the game: the host, each guest (some on mobile data), each phone showing a lower screen.
- * Alone, the timing is as it always was. With others in, every ask from a decoder that had a picture and lost it
- * waits as a guest's 'behind' ask does: 3 s, then 6, then 8; back to that after 30 s with none. Asks that start a
- * picture stay quick. Any thread.
+ * so it reaches everyone in the game who takes the picture: the host, each guest (some on mobile data), each phone
+ * showing a lower screen. Alone (phones that only talk or are controllers take no picture), the timing is as it always
+ * was. With others taking the picture, every ask from a decoder that had a picture and lost it waits as a guest's
+ * 'behind' ask does: 3 s, then 6, then 8; back to that after 30 s with none. Asks that start a picture stay quick.
+ * Any thread.
  */
 final class KeyAsk {
     /** The shortest time between two asks: the host's, and a viewer's (the seat's own web client's limit for one). */
@@ -32,7 +33,9 @@ final class KeyAsk {
 
     /**
      * @param base   the shortest time between two asks ({@link #HOST_MS}, {@link #GUEST_MS})
-     * @param shared others are in the game
+     * @param shared someone else takes the picture
+     * @param now    a clock that never steps back (uptime ms): a wall clock set back would hold every ask until it
+     *               passes the last one again
      * @return -1: held back. Else send it now; the number held back since the last one sent.
      */
     synchronized int ask(String why, long base, boolean shared, long now) {

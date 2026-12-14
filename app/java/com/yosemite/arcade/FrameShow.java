@@ -11,19 +11,19 @@ import java.util.function.BooleanSupplier;
 
 /**
  * Hands the decoder's frames to the screen, two ways (Moonlight's names):
- *  - smooth ("balanced", default): decoded frames wait in a queue of at most two; on every screen refresh
+ *  - smooth ("balanced", the player's choice): decoded frames wait in a queue of at most two; on every screen refresh
  *    (Choreographer, on the picture's refresh thread) exactly one is handed to the screen. Wi-Fi delivers frames in
  *    small clumps; handing them over as they come made two land in one refresh (one lost) and the next refresh repeat
  *    (measured: 45-53 of 60 frames really shown). Costs about one refresh of delay; QueueWait counts it for the end
  *    line and says why the second frame is not let go early.
- *  - lowest latency: each decoded frame goes to the screen at once, except the second of two that came for the same
+ *  - lowest latency (the default): each decoded frame goes to the screen at once, except the second of two that came for the same
  *    refresh, which waits until just after the first is taken and is shown one refresh later instead of being lost
  *    ({@link FrameHold}: the rule, and when it lets a held frame go). The refresh thread tells it each refresh and the
  *    screen's cut-off. A device that says no cut-off (none from Android 13's frame timeline, no presentation deadline)
  *    holds nothing: the decoder's output thread then drops the older decoded frames, as before
  *    ({@link VideoDecoder}).
- * In Auto frame rate a 30 fps game whose copies are tiny has them left out, and each game frame stays on screen
- * exactly 2 refreshes (even pacing, no 1-3 judder).
+ * In Auto frame rate under smooth, a 30 fps game whose copies are tiny has them left out, and each game frame stays
+ * on screen exactly 2 refreshes (even pacing, no 1-3 judder).
  */
 final class FrameShow {
 

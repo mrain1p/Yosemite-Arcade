@@ -148,6 +148,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     /** When the stream moves to a new default network (NetSwitch). Main thread. */
     private final NetSwitch netSwitch = new NetSwitch();
     private boolean stallWatching;
+    /** The kind of network the stall watch stays on (a network that went says "no network" by then). Main thread. */
+    private String stallFromKind;
     private long openedAt;
     long startedAt;
     private volatile long lastVideoAt;
@@ -1514,8 +1516,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         // At home: straight to the NAS for the https name (no router detour), once; then the normal way.
         if (route == null || !route.origin.equals(streamOrigin)) route = WsRoute.of(streamOrigin, directHost);
         video.host = !guest(); // a guest's LOST_FRAME and DECODE_PACE never go out (rule 10)
-        video.shared = guest() || party.roomHasOthers(); // (a keyframe asked here reaches them too; statsTick keeps it up)
+        video.shared = guest() || party.othersSeePicture(); // (a keyframe asked here reaches them too; statsTick keeps it up)
         linkUp = false;
+        stopStallWatch(); // (a watch is of the connection it began on: this one is new)
         SelkiesSocket socket = link.open(this); // (the older connection closed first: it must not keep feeding the decoder)
         stats.netDelay.newConnection(); // (the overlay's delay starts again, and this connection's own count towards giving up)
         // a phone or tablet: the connection stays on the network it is made on, and the stats read that one
@@ -1829,8 +1832,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     @Override
     public void onClosed(SelkiesSocket from, String why) {
         main.post(() -> {
+            boolean wasWatching = link.current(from) && stallWatching;
             if (link.current(from)) { linkUp = false; stopStallWatch(); } // (its network's watch ends: the ladder below takes over)
             if (game.ending() || game.endedByRomm() || gameOver.over() || !link.current(from)) return; // (replaced meanwhile: the new one is under way; ended by RomM: its page stays, nothing reconnects)
+            // the network the stall watch stayed on went (Android let it go, or out of its range): its socket went with
+            // it and the default didn't change, so this is the move onto the default, at once, not a drop
+            if (wasWatching && net != null) {
+                android.net.Network d = net.now();
+                if (d != null && !d.equals(linkNetwork) && !net.present(linkNetwork)) {
+                    moveNetwork(stallFromKind, net.kind(d), ": " + stallFromKind + " went away");
+                    return;
+                }
+            }
             outage.mark(System.nanoTime()); // (frames shown in this second are from before the drop: not "playing again")
             pads.setDirect(null);
             emulatorStop.dropped();
@@ -2004,11 +2017,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     @Override
     public void needKeyframe(String why) {
-        long now = System.currentTimeMillis();
+        long now = android.os.SystemClock.uptimeMillis(); // (KeyAsk needs a clock that never steps back)
         stats.keyframeAsked(why);
         // A keyframe goes to everyone at the game (one shared encoder): a guest at most every 1.5 s, as the seat's own
         // web client allows a shared viewer, the host every 0.5 s; asks to mend a picture wait longer each time (KeyAsk),
-        // and with others in, every one of them does.
+        // and while someone else takes the picture, every one of them does.
         boolean shared = video.shared;
         SelkiesSocket s = link.socket();
         if (s == null) return;
@@ -2018,7 +2031,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         s.sendText("REQUEST_KEYFRAME");
         if (store.debug() && game.ran()) DebugLog.add(this, DebugLog.EVENT, "Native stream: asked for a keyframe (" + why + ")"
                 + (heldBefore > 0 ? ", " + heldBefore + " held back before it" : "")
-                + (shared && KeyAsk.repair(why) ? "; others are in the game, so the next waits " + keyAsk.gapMs() / 1000 + " s" : ""));
+                + (shared && KeyAsk.repair(why) ? "; others take the picture too, so the next waits " + keyAsk.gapMs() / 1000 + " s" : ""));
     }
 
     @Override
@@ -3228,9 +3241,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      * Android has a new default network (StreamNet: a phone or tablet only). Main thread. When it isn't the one the
      * stream's connection was made on, the stream moves onto it, and the game's room with it: onto Wi-Fi or a cable
      * once it settled; onto mobile data while the old network is still there only once that stops delivering
-     * (stallWatch), and never while stepped away without the picture; at most once per NetSwitch.GAP_MS. A stream
-     * between tries tries again on it at once. A Wi-Fi that Android keeps as the default while it carries nothing is
-     * still only noticed after the connection's 15 s of silence.
+     * (stallWatch) or goes (onClosed), and never while stepped away without the picture. A move that settles comes no
+     * sooner than NetSwitch.GAP_MS after the last one; a move off a stalled or gone connection goes at once (waiting
+     * would freeze the game). A stream between tries tries again on it at once. A Wi-Fi that Android keeps as the
+     * default while it carries nothing is still only noticed after the connection's 15 s of silence.
      */
     void networkChanged(android.net.Network n) {
         if (link.socket() == null) return; // no connect yet (the claim, the launch): the first one goes out on the default by itself
@@ -3255,6 +3269,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             DebugLog.add(this, DebugLog.NETWORK, "Native stream: mobile data took over from " + from + "; the stream stays on " + from + " while it still delivers");
             SelkiesSocket s = link.socket();
             netSwitch.watchFrom(s == null ? -1 : s.bytesIn, android.os.SystemClock.uptimeMillis());
+            stallFromKind = from;
             stallWatching = true;
             main.postDelayed(stallWatch, 250);
             return;
@@ -3278,8 +3293,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private final Runnable settleMove = () -> {
         android.net.Network n = settleTo, d = net.now();
         settleTo = null;
-        if (n == null || game.ending() || !n.equals(d) || n.equals(linkNetwork)) {
-            if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: the network changed back within 2 s: nothing to do");
+        if (n == null) return;
+        String stay = game.ending() ? "the game is ending" : n.equals(linkNetwork) ? "the stream is on " + net.kind(n) + " already"
+                : !n.equals(d) ? "the default network changed again (now " + net.kind(d) + ")" : null;
+        if (stay != null) {
+            if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: no network move: " + stay);
             return;
         }
         if (!linkUp) { retryOn(net.kind(n)); return; } // (the old network's connection dropped meanwhile)
@@ -3288,7 +3306,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     /**
      * Every 250 ms while mobile data is the default and the stream still on the old network: the stream moves once
-     * that stops delivering (NetSwitch.stalled). Stops when the old one is the default again, or its connection drops.
+     * that stops delivering (NetSwitch.stalled). Stops when the old one is the default again, its connection drops, or
+     * the stream connects again (connect: linkNetwork stays the watch's own network meanwhile).
      */
     private final Runnable stallWatch = new Runnable() {
         @Override public void run() {
@@ -3302,10 +3321,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             }
             SelkiesSocket s = link.socket();
             long seen = lastVideoAt, sincePic = seen == 0 ? 0 : (System.nanoTime() - seen) / 1_000_000;
-            if (s != null && netSwitch.stalled(s.bytesIn, android.os.SystemClock.uptimeMillis(), sincePic, !away() || stepAway.watching())) {
+            // a picture is expected only from an emulator that draws every frame (ScummVM sends none on a still scene)
+            boolean pic = (!away() || stepAway.watching()) && EmulatorStop.drawsEveryFrame(session.emulator);
+            if (s != null && netSwitch.stalled(s.bytesIn, android.os.SystemClock.uptimeMillis(), sincePic, pic)) {
                 stopStallWatch();
                 String from = net.kind(linkNetwork);
-                moveNetwork(from, "mobile data", sincePic >= NetSwitch.NO_PICTURE_MS ? ": no picture came on " + from + " for 3 s"
+                moveNetwork(from, "mobile data", pic && sincePic >= NetSwitch.NO_PICTURE_MS ? ": no picture came on " + from + " for 3 s"
                         : ": nothing came on " + from + " for 1 s");
             } else main.postDelayed(this, 250);
         }
@@ -3885,9 +3906,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     final Runnable statsTick = new Runnable() {
         @Override public void run() {
             if (game.ending()) { statsView.setAlpha(0f); return; } // the game is over: no numbers left standing as they last read
-            // others in the game: read here on the main thread (RoomLink's lock), the decoder threads read only the field;
-            // a guest is always with its host, even before its room link is up
-            video.shared = guest() || party.roomHasOthers();
+            // someone else takes the picture: read here on the main thread (RoomLink's lock), the decoder threads read only
+            // the field; a guest is always with its host, even before its room link is up (phones that only talk or are
+            // controllers take none)
+            video.shared = guest() || party.othersSeePicture();
             long now = System.currentTimeMillis();
             int fpsShown = stats.frames(now);
             int sound = audio.tick();

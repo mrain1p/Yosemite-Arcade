@@ -15,7 +15,7 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Delay in the stats overlay.** The stats overlay now shows your delay to your server and back ("delay 48 ms"), measured on the game's own connection. Detailed stats also show how far it has ranged lately. Held upright on a phone, the short overlay shows the delay where the Mbps was.
 
-**Playing together with a slow device.** When one device in a game can't keep up with the picture (often an older phone or tablet), it no longer makes the picture heavier for everyone else every second or so, which was hard on a player on mobile data. That device's own picture may pause for a few seconds now and then while it catches up. Playing alone, nothing changes.
+**Playing together with a slow device.** When one device in a game can't keep up with the picture (often an older phone or tablet), it no longer makes the picture heavier for everyone else every second or so, which was hard on a player on mobile data. That device's own picture may pause for a few seconds now and then while it catches up. Playing alone, or with phones only as controllers, nothing changes.
 
 **Games that run at 30 frames a second.** With Frame rate on Auto (the usual), a game that runs at 30 frames a second (Mario Kart 64, for one) is now streamed at 30 instead of sending each picture twice, so only new pictures cross your connection: half as many frames, which helps most on mobile data. Every so often the app checks whether the game runs at 60 again. Frame rate 60 in the game menu keeps the full rate.
 

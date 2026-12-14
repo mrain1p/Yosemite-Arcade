@@ -93,6 +93,16 @@ final class StreamParty {
         return !r.people().isEmpty();
     }
 
+    /**
+     * Someone else in the game takes the picture, so a keyframe asked here reaches them too (VideoPipe.shared): a guest
+     * TV or phone, a watcher, the stream server's own page, a phone by this TV showing the touch screen. Phones that
+     * only talk or are controllers take none. Main thread.
+     */
+    boolean othersSeePicture() {
+        RoomLink r = room;
+        return r != null && (r.othersTakePicture() || touchScreenElsewhere());
+    }
+
     /** A line to everyone in this game: the stream room (other TVs, phones on the server's page) and this TV's own phones. */
     void sayToRoom(String text) {
         if (text == null || text.trim().isEmpty()) return;

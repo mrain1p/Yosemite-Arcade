@@ -23,10 +23,11 @@ final class DebugLog {
     private static final int MAX = 600;
     /**
      * The longest line kept. A stream's end line ("Native stream ended ...") is the longest the app writes, about
-     * 700 characters with every note in it, and the Connection test reads its sound figures near the end: cut at
-     * 400 it lost them, and "Last stream" found nothing to show.
+     * 1600 characters with every note in it (a phone's game at 30 fps, touch and network notes), and the Connection
+     * test reads its sound figures near the end: cut at 400 it lost them, and "Last stream" found nothing to show;
+     * cut at 1200 it lost its last field, the network.
      */
-    static final int LINE_MAX = 1200;
+    static final int LINE_MAX = 2000;
     private static List<String> lines;
     private static File file;
     /** A copy in the app's shared folder (Android/data/&lt;package&gt;/files): readable over adb on release builds. */

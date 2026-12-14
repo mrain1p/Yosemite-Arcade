@@ -8,14 +8,14 @@ package com.yosemite.arcade;
  *
  * It works on FrameRate's window counts, never on its sticky votes: it asks after {@link #ASK_WINDOWS} windows of a
  * costly-copy 30 with no 60 or tiny-copy window between. It counts as streaming 30 only once the seat obeyed: 2 s of
- * at most {@link #CONFIRM_FPS} frames arriving (only then does VideoPipe hold each frame 2 refreshes). A seat that
+ * at most {@link #CONFIRM_FPS} frames arriving (only then, under Smooth, does VideoPipe hold each frame 2 refreshes). A seat that
  * still sends over {@link #REFUSED_FPS} a second for {@link #REFUSE_S} s is not asked again this game (another
  * server's seats may allow only 60).
  *
  * Now and then it takes the pace off to see whether the game runs at 60 again (a still screen, at least
  * {@link #MIN_CHECK_GAP_S} s after the ask; else the timer, {@link #CHECK_FIRST_S} s then doubling up to
  * {@link #CHECK_MAX_S}). A check skips {@link #SETTLE_S} s (a window that mixes both rates), then reads
- * {@link #CHECK_WINDOWS} windows in motion: 30 asks again, tiny copies leave it off (FrameRate leaves them out), 60
+ * {@link #CHECK_WINDOWS} windows in motion: 30 asks again, tiny copies leave it off (left out under Smooth), 60
  * leaves it off; the {@link #MAX_BACK}th time back to 60 it stops asking this game (a rate that keeps changing would
  * toggle everyone's capture). One per game: a new game has a new VideoPipe.
  */
@@ -112,7 +112,7 @@ final class GamePace {
                 waitS = CHECK_FIRST_S;
                 if (kTiny >= 2) {
                     state = OFF;
-                    return "the game's copies are tiny now; they are left out here";
+                    return "the game's copies are tiny now (left out under Smooth)";
                 }
                 backTo60++;
                 if (backTo60 >= MAX_BACK) {

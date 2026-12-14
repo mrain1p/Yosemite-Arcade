@@ -6,7 +6,8 @@ package com.yosemite.arcade;
  * only after two seconds agree: the copies are tiny (nothing changed), or, on a constant-bitrate encoder that still
  * spends bits on a copy (it sharpens the same picture), a steady small/big/small/big rhythm a 60 fps game doesn't
  * have. A still screen (a menu, a pause: under 24 new pictures a second) votes for neither.
- * In Auto, a 30 fps game whose copies are tiny has them left out, so each game frame stays exactly two refreshes.
+ * In Auto under Smooth, a 30 fps game whose copies are tiny has them left out, so each game frame stays exactly two
+ * refreshes.
  * While the seat streams 30 for us ({@link #held}, GamePace) the votes keep what they said; each window of 60 frames
  * is still counted by kind (still, tiny-copy 30, costly-copy 30, 60), and GamePace reads those counts' changes.
  */

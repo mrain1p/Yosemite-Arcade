@@ -53,9 +53,6 @@ final class WsRoute {
         return host;
     }
 
-    /** The direct route was taken (a connect went to it). */
-    boolean triedDirect() { return triedDirect; }
-
     /** The latest connect went to the direct route (its failure is that route refused, not a drop). */
     boolean lastWasDirect() { return lastDirect; }
 }

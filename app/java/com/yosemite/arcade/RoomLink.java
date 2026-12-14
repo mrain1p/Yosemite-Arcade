@@ -249,6 +249,16 @@ final class RoomLink implements SelkiesSocket.Listener {
         return out;
     }
 
+    /**
+     * Someone in the room besides this device takes the game's picture: a watcher, or anyone who said no kind (a guest
+     * TV or phone, the stream server's own page). A phone that said it only talks (1) or is a controller (2) takes none
+     * (a controller sends STOP_VIDEO; one showing a touch screen is StreamParty's to count).
+     */
+    synchronized boolean othersTakePicture() {
+        for (String id : online.keySet()) if (wants.get(id) == null || "watching".equals(roles.get(id))) return true;
+        return false;
+    }
+
     /** "player 2", "players 2 and 3", "players 2, 3 and 4". */
     static String playerWords(java.util.List<Integer> seats) {
         if (seats.size() == 1) return "player " + seats.get(0);

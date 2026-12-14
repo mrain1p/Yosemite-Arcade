@@ -60,7 +60,7 @@ public final class AThirtyFpsGameIsStreamedAtThirty {
         for (int i = 0; i < GamePace.ASK_WINDOWS - 1; i++) T.eq(null, costly(p, r), "window " + (i + 1));
         T.eq(null, second(p, r, 0, 1, 0, 0, 60), "a window at 60");
         for (int i = 0; i < GamePace.ASK_WINDOWS - 1; i++) T.eq(null, costly(p, r), "counted again from 0: window " + (i + 1));
-        T.eq(null, second(p, r, 0, 0, 1, 0, 60), "a window of tiny copies (left out here, nothing to ask)");
+        T.eq(null, second(p, r, 0, 0, 1, 0, 60), "a window of tiny copies (left out under Smooth, nothing to ask)");
         for (int i = 0; i < GamePace.ASK_WINDOWS - 1; i++) costly(p, r);
         T.eq(null, second(p, r, 0, 0, 0, 1, 60), "a still window neither counts nor starts again");
         T.eq(null, second(p, r, 0, 0, 0, 0, 60), "nor does a second with no window");
@@ -163,7 +163,7 @@ public final class AThirtyFpsGameIsStreamedAtThirty {
         GamePace p = streaming(r);
         toTimer(p, r, 1000);
         settled(p, r);
-        T.eq("the game's copies are tiny now; they are left out here", second(p, r, 0, 1, 2, 0, 60), "two windows of tiny copies");
+        T.eq("the game's copies are tiny now (left out under Smooth)", second(p, r, 0, 1, 2, 0, 60), "two windows of tiny copies");
         T.eq(GamePace.OFF, p.state, "off");
         T.eq(0, p.backTo60, "not counted as 60");
     }

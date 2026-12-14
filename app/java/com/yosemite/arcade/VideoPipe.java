@@ -71,12 +71,12 @@ final class VideoPipe extends VideoStats {
      */
     volatile boolean host = true;
     /**
-     * Auto frame rate: a 30 fps game's tiny copies are left out and each game frame stays on screen 2 refreshes; the
-     * host has a game whose copies cost bits streamed at 30 (GamePace). Read anywhere; written only by
+     * Auto frame rate: under Smooth, a 30 fps game's tiny copies are left out and each game frame stays on screen 2
+     * refreshes; the host has a game whose copies cost bits streamed at 30 (GamePace). Read anywhere; written only by
      * {@link #setAutoRate}.
      */
     volatile boolean autoRate = true;
-    /** Others are in this game: a keyframe asked here reaches them too (KeyAsk, DecodeGate.shared). Main thread writes. */
+    /** Someone else takes this game's picture: a keyframe asked here reaches them too (KeyAsk, DecodeGate.shared). Main thread writes. */
     volatile boolean shared;
     private volatile boolean running = true;
 

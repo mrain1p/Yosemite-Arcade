@@ -154,20 +154,27 @@ RomM never lets an account join its own session. Testing a join needs a second a
   that finds the decoder behind flushes it and is decoded in place of the backlog. The host sends `LOST_FRAME <id>`
   for each frame let go; a guest, and a host on Android's software decoder (`c2.android.*`, `OMX.google.*`, which
   seem to freeze on a gap in the frames; not yet checked on a device), ask for a keyframe instead; so does anyone after 1 s of frames built on lost ones.
-  With others in the game, where a frame let go costs everyone a keyframe (a guest, Android's software decoder, a
+  With others taking the picture, where a frame let go costs everyone a keyframe (a guest, Android's software decoder, a
   frame that doesn't say what it builds on), the backlog may stand 1 s instead (`DecodeGate.SHARED_HOLD_MS`): the web
-  client never meets that case. The late frames still count for `DecodePace`, so a slow host's pace starts in seconds.
+  client never meets that case. A hardware host's `LOST_FRAME` needs no keyframe there; it costs one only when a viewer
+  on Android's software decoder is in the game (its `OLDER` ask, below, spaced by `KeyAsk`), and the host can't tell
+  that, so its backlog stands 250 ms as before. The late frames still count for `DecodePace`, so a slow host's pace
+  starts in seconds.
 - Keyframe asks (`KeyAsk`): a keyframe comes from the one shared encoder and goes to every viewer. Alone, the host
   asks at most every 0.5 s, and asks because the decoder fell behind (`decoder behind`, `frames lost for 1 s`,
-  `built on an older frame`) wait 1, 2, 4, then 8 s, back to the base after 30 s without one. A guest asks at most
-  every 1.5 s (the seat's own web client's limit for a shared viewer). With others in the game (a guest always is;
-  the host when its stream room has anyone else; a phone showing a DS lower screen always), every ask that mends a
+  `built on an older frame`) wait 1, 2, 4, then 8 s, back to the base after 30 s without one; alone, the follow-up
+  once a second (`still no keyframe`) still goes at the 0.5 s base, so those steps space only the behind asks
+  themselves and a keyframe still comes about a second after each. A guest asks at most every 1.5 s (the seat's own
+  web client's limit for a shared viewer). With others taking the picture (a guest always is, and so is a phone
+  showing a DS lower screen; the host when someone else in the room takes it, `StreamParty.othersSeePicture`: a guest
+  TV or phone, a watcher, the stream server's own page, a phone by its TV showing the touch screen, never a phone that
+  only talks or is a controller), every ask that mends a
   picture (`frame let go ...`, those three, and `still no keyframe`, the follow-up once a second while it waits for
   the keyframe one of them asked for) waits 3 s, then 6, then 8, back to 3 after 30 s without one. Asks that start a
   picture stay quick: `surface ready`, a decoder restart, `decoder output stopped`, `no picture yet`, `unknown codec`,
   and `no keyframe yet`, their follow-up. Before (2026-12-13), a guest of a host on a software decoder got 38
   keyframes in 186 s, each a burst on its connection. The end line counts them: `N keyframes (S asked here, H held
-  back)`; its keyframe reasons count every ask, held ones too. With others in, a decoder that let a frame go can
+  back)`; its keyframe reasons count every ask, held ones too. With others taking the picture, a decoder that let a frame go can
   freeze 3 to 8 s until the spaced keyframe comes.
   Whether the seat itself drops a `REQUEST_KEYFRAME` (then a repair is tried again only 3 to 8 s later) is not
   known. Its stream server is a compiled program (`/opt/selkies/bin/selkies`, read 2026-12-13): its strings name a
@@ -204,10 +211,10 @@ RomM never lets an account join its own session. Testing a join needs a second a
   A second source of the pace, the app's own (`GamePace`): in Frame rate Auto, a host whose game runs at 30 fps on a
   constant-bitrate encoder (every copy costs about as many bits as a new picture, so half the stream is copies) asks
   `DECODE_PACE 30` after 5 windows of 60 frames of that rhythm in a row. It counts the seat as streaming 30 only once
-  2 s of at most 36 frames arrive (only then is each frame held two refreshes); a seat still sending over 45 a second
+  2 s of at most 36 frames arrive (only then, under Smooth, is each frame held two refreshes); a seat still sending over 45 a second
   3 s after the ask (another server may allow only 60) is not asked again that game. It takes the pace off to check
   for 60 at a still screen (at least 40 s after the ask) or by a timer (60 s, doubling to 240): 2 s skipped, then of 3
-  windows in motion, 2 of the 30 rhythm ask again, 2 of tiny copies leave it off (those copies are left out here), and
+  windows in motion, 2 of the 30 rhythm ask again, 2 of tiny copies leave it off (under Smooth those copies are left out), and
   otherwise the game is at 60 again; the third time, it stops asking that game. A tiny-copy game, a game at 60, Frame
   rate 60 and a guest never ask. The server holds one pace from us, the lower of the decoder's and the game's
   (`VideoPipe.sayPace`), said again on every new connection (0 too), and taken off at every rest.

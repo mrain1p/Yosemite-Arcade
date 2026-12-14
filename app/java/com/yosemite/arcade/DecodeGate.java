@@ -13,9 +13,11 @@ import java.util.ArrayDeque;
  * way: the gate asks for a keyframe instead. So does a run of frames built on lost ones lasting
  * {@link #LOST_RECOVERY_MS}. A keyframe is never let go; one that finds the decoder behind is decoded in place of
  * everything waiting ahead of it ({@link #FLUSH}), which all predicts from before it and would only show late.
- * With others in the game, where a frame let go costs everyone a keyframe (a guest, Android's software decoder, a frame
- * that doesn't say what it builds on), the backlog may stand {@link #SHARED_HOLD_MS} instead. The seat's web client
- * never meets that case (like {@link #OLDER}), so its numbers are otherwise the same.
+ * With others taking the picture, where a frame let go costs everyone a keyframe (a guest, Android's software decoder, a
+ * frame that doesn't say what it builds on), the backlog may stand {@link #SHARED_HOLD_MS} instead. A hardware host's
+ * LOST_FRAME needs no keyframe here; it costs one only when a viewer on Android's software decoder is in (its
+ * {@link #OLDER} ask, spaced by KeyAsk), which the host can't tell. The seat's web client never meets that case (like
+ * {@link #OLDER}), so its numbers are otherwise the same.
  *
  * Incident (0.27.17, 2026-12-06): the player called every frame lost that found no free decoder input within 8 ms,
  * keyframes too. A slow emulator's decoder sent about 57 LOST_FRAMEs a second, and the seat's shared encoder,
@@ -63,7 +65,7 @@ final class DecodeGate {
     volatile boolean chainOnly;
     /** This decoder's frames let go are reported (LOST_FRAME); a guest's aren't. */
     volatile boolean host = true;
-    /** Others are in the game: a keyframe asked here reaches them too. */
+    /** Someone else takes the picture: a keyframe asked here reaches them too. */
     volatile boolean shared;
     private int last = -1; // the last frame decided for the decoder (-1: none since a keyframe was needed)
 
@@ -123,7 +125,8 @@ final class DecodeGate {
         }
         if (backlog > OVERLOAD_QUEUE) {
             // a let-go that a keyframe must mend waits longer while others share that keyframe; a hardware host's
-            // LOST_FRAME costs nobody one
+            // LOST_FRAME needs no keyframe here (it costs one only when a viewer on Android's software decoder is in:
+            // its OLDER ask, spaced by KeyAsk)
             if (overloadSince == 0) overloadSince = now;
             else if (now - overloadSince > (shared && (!host || chainOnly || !tracked) ? SHARED_HOLD_MS : OVERLOAD_HOLD_MS)) {
                 if (!tracked) {

@@ -27,9 +27,9 @@ public final class AWebsocketAddressIsWorkedOutOnce {
     /** At home: straight to the NAS once (no router detour), then the name, the way every connection did it. */
     public static void testTheDirectRouteIsTriedOnceThenTheName() {
         WsRoute r = WsRoute.of("https://romm.example.com", "192.168.0.10");
-        T.no(r.triedDirect(), "not yet");
+        T.no(r.lastWasDirect(), "not yet");
         T.eq("192.168.0.10", r.next(), "first: straight to the NAS");
-        T.yes(r.triedDirect(), "said for the stats and the stream's fallback");
+        T.yes(r.lastWasDirect(), "said for the stream's fallback");
         T.eq("romm.example.com", r.next(), "then the normal route");
         T.eq("romm.example.com", r.next(), "and on");
         T.eq("romm.example.com", r.hostHeader(), "TLS and Host always name the real server");
@@ -56,7 +56,7 @@ public final class AWebsocketAddressIsWorkedOutOnce {
     public static void testPlainHttpNeverTakesTheDirectRoute() {
         WsRoute r = WsRoute.of("http://romm.example.com", "192.168.0.10");
         T.eq("romm.example.com", r.next(), "http goes where its address says");
-        T.no(r.triedDirect(), "nothing tried");
+        T.no(r.lastWasDirect(), "nothing tried");
     }
 
     public static void testAHostWithAnUnderscoreIsAHost() {

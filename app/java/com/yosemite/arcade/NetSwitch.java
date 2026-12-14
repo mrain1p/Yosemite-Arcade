@@ -6,8 +6,9 @@ package com.yosemite.arcade;
  *  - onto Wi-Fi or a cable: once it has settled for SETTLE_MS;
  *  - onto mobile data while the old network is still there: only once the old connection delivers nothing worth
  *    staying for (stalled): no bytes for STALL_MS, or no picture for NO_PICTURE_MS while one is expected (sound alone
- *    keeps bytes coming on a fading Wi-Fi);
- *  - at most one move per GAP_MS.
+ *    keeps bytes coming on a fading Wi-Fi), or the old network goes (StreamActivity.onClosed);
+ *  - a move that settles comes no sooner than GAP_MS after the last one; a move off a stalled or gone connection goes
+ *    at once (waiting would freeze the game).
  */
 final class NetSwitch {
     static final long SETTLE_MS = 2000, STALL_MS = 1000, NO_PICTURE_MS = 3000, GAP_MS = 10_000;
