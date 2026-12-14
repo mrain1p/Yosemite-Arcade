@@ -100,7 +100,9 @@ how far each hand moves, the same for the phone page, `touchpad.html` (both ways
   the two in step). Medium is halfway between Wide and Close: 17 mm, drawn down to 92.5 % at most; over the game 17.5 mm
   from the edge and 87.5 %. Auto is a fixed 24 mm target, not a pick between the others.
 - Auto moves each hand in until its main controls' centres (D-pad, sticks, face buttons) are 24 mm in from the
-  screen's side (Close 34 mm), never closer than 10 design px to another hand's piece (`room`). Pieces as drawn
+  screen's side (Close 34 mm), never closer than 10 design px to another hand's piece (`room`), and the left and
+  right hands' drawings never closer than `HANDS_GAP` (28 design px, about 4 mm on a 16:9 phone: at 10 the Switch's
+  D-pad well and right stick collar nearly touched, which no real controller does; 2026-12-13). Pieces as drawn
   count, not only their touch boxes: each json has `ink`, the boxes each hand draws (D-pad wells, button sockets, the
   SNES plate; `drawn_boxes` in `gen_pads.py`, both generators write it). Drawings keep 10 px, or as close as the face
   draws them if that is less (Michael, 2026-12-10: the upright SNES D-pad ran into the button plate). Close may also draw
@@ -256,7 +258,7 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    the input hook did not load. Seen: A 0, B 1, X 2, Y 3, Select 6, Start 7, D-pad as hat; a game's host on pad
    0, a phone guest on the pad of its seat. What the emulator then does with it is the emulator's binding on the
    seat (skill `arcade-server`).
-7. **The server's copy.** RomM serves `phone.html`, `pad_touch.js`, `pad_index.json` and the sideways `pad_*`
+7. **The server's copy.** RomM serves `phone.html`, `pad_touch.js`, `pad_kit.css`, `pad_index.json` and the sideways `pad_*`
    files to phones away from the TV, at the away address plus `/arcade-tv/` (in `.claude/OPERATOR.local.md`).
    `node tests/device/servercopy.mjs <that url> [assets dir]` (from the project root) compares all of them with
    `app/assets` by SHA-256, reading only. It ends `N files: N same, 0 different, 0 missing` and exits 0; a `.json`
@@ -302,7 +304,36 @@ argument starts with `/`). A review of a few families runs each tool once per fa
 - **One pressed button is drawn in.** Most faces draw one button already pressed (a design-board demo baked in);
   it still darkens when pressed. Known, not a bug unless the owner says so.
 - **`check_tall.py` must follow `pad_touch.js`.** It and `check_faces.py` carry a copy of the touch rules; change
-  the rules and change both copies, or their "pass" means nothing.
+  the rules and change both copies, or their "pass" means nothing. (`check_faces.py` copies only `score()` / `hit()`;
+  `check_tall.py` runs `pad_touch.js`'s own `place()`, so `room()`'s gaps need no copy.)
+- **Every part is drawn by the part kit** (`design/pads/kit.py`, "Tactile", matte; Michael 2026-12-13). Its shared CSS
+  is `app/assets/pad_kit.css`, written by `gen_pads.py`, loaded once by `touchpad.html` and `phone.html` (and the
+  pad lab, the gallery, the upright board); a face's html carries only each part's colours as CSS variables. A face
+  opened without it draws as bare boxes. A press is one class, `on`, on the control's root (`pad_touch.js visual`);
+  a D-pad adds `data-dir` (u, r, d, l, two letters on a diagonal); a stick tilts its `[data-cap]`. Over the game the
+  stage gets class `og` and `--see` (the player's Over the game: .3 / .62 / .8): caps turn to glass, labels white,
+  plates, wells and `.deco` hidden. The PhoneHub serves `pad_*.css` too; the server's copy needs `pad_kit.css`.
+- **Rules the 2026-12-14 polish round put in the generators** (change the rule, never one face):
+  - *Press:* one glow rule (`kit.glowc` / `bloom`): a coloured cap glows in its own colour, everything else white
+    (on a light shell a dark rim with a white bloom); no app accent on a face. A pressed D-pad arm sinks and the
+    well's rim lights as an arc beyond the thumb (70° for one direction, one arc across both arms on a diagonal).
+  - *Light on light:* a pale cap on a pale shell of nearly its tone gets its form from `cap_vars` (lit top, core
+    shadow, deeper wall and contact shadow), still matte. The Wii's white buttons are the test.
+  - *Letters:* `Board.finish` picks each cluster's ink (white where it reads, else a deep shade of the cap's hue); no
+    per-face letter colours. A word on a round cap is one size (`WORD`); a one-word shoulder label is in capitals.
+  - *Shoulders sideways:* `SHOULDER_ROW` keeps every shoulder socket 12 under the bar.
+  - *Pills:* `above=True` prints the caption over the pill (NES, DualShock 4); `shape='rect' | 'arrow'` are the first
+    DualShock's SELECT and START. Sticks: `nub=True` (a `NUB` px nub in a thumb-sized box), `disc=True` (slide pad),
+    `knob=True` (a short stick's dome), `arcstick(round_=True)` (a round boot, no octagon).
+  - *Over the game:* dark glass (`og_glass`, L at most .30) with the console's colour in a 2 px ring and the letter;
+    keys take the lightest glass so a keypad on the picture lets it show through. Nothing is moved or hidden for
+    it (Michael, 2026-12-14: covering the game is sometimes unavoidable; best effort only).
+  - *Upright insets:* `gen_tall.py` `SIDE` (14) from the left, right and bottom edges, `EDGE` (12) from the top;
+    `put()` holds a piece to it, `row()` narrows a row to it, `FOOT` adds 2 under every face but the frozen Switch;
+    `check_tall.py` `INSET_SIDE` measures it. Only top-level Board calls are replayed upright: a text drawn inside
+    another brush (`slider`) has to be printed again with `t.text`.
+  - *A middle decoration counts as ink for Spread* (`drawn_boxes`): the Wii U's screen outline is no wider than − and
+    + under it, or Close draws the whole face smaller (`reach.mjs` showed two new "small").
 - **The key tables are two:** `StreamInput.keysym` and `phone.html`'s `KEYSYM`. A key added to one only works on
   one path. The unit test `ThePhonePageAndTheAppKnowTheSameKeys` fails on any difference in names or numbers (it
   runs on every commit that touches `app/`): add a key to both.

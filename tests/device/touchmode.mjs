@@ -25,8 +25,8 @@ let slug = '';
 const srv = http.createServer((q, r) => {
   const rest = new URL(q.url, 'http://x').pathname.replace(/^\/s\//, '');
   if (rest === '') { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return r.end(readFileSync(path.join(assets, 'phone.html'))); }
-  if (/^pad_[A-Za-z0-9]+\.(html|json|js)$/.test(rest) && existsSync(path.join(assets, rest))) {
-    r.writeHead(200, rest.endsWith('.js') ? { 'content-type': 'text/javascript; charset=utf-8' } : {}); return r.end(readFileSync(path.join(assets, rest)));
+  if (/^pad_[A-Za-z0-9]+\.(html|json|js|css)$/.test(rest) && existsSync(path.join(assets, rest))) {
+    r.writeHead(200, rest.endsWith('.js') ? { 'content-type': 'text/javascript; charset=utf-8' } : rest.endsWith('.css') ? { 'content-type': 'text/css; charset=utf-8' } : {}); return r.end(readFileSync(path.join(assets, rest)));
   }
   if (rest === 'info') { r.writeHead(200, { 'content-type': 'application/json' }); return r.end(JSON.stringify({ game: 'Test Game', console: 'Test Console', slug, players: 1, host: 'Robin', seats: [{ n: 1, name: 'Robin', phone: false }], seatsKnown: true, free: 3 })); }
   r.writeHead(404); r.end();

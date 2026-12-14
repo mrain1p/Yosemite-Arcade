@@ -31,10 +31,14 @@ final class TouchFace {
     static final int CHAT_TO_DP = 26, CHAT_FIELD_DP = 52, CHAT_LINES_MIN_DP = 84, CHAT_LINES_DP = 150;
     /** The chat's sheet never takes more of the screen's height than this (some of the picture always shows). */
     static final float CHAT_MOST = 0.82f;
-    /** Comfort (Store.padLift, padBuzz, padSee): the upright face this many dp higher; a press's buzz; the sideways face's opacity over the game. */
+    /**
+     * Comfort (Store.padLift, padBuzz, padSee): the upright face this many dp higher; a press's buzz; over the game, how
+     * much of each cap's glass shows (touchpad.html --see, pad_kit.css: outlines and labels never fade; Normal is the
+     * part kit's .62, 2026-12-13).
+     */
     static final int[] LIFT_DP = {0, 24, 48};
     static final String[] LIFT_NAMES = {"Low", "Middle", "High"}, BUZZ_NAMES = {"Off", "Light", "Strong"}, SEE_NAMES = {"Faint", "Normal", "Solid"};
-    static final float[] SEE = {.3f, .5f, .8f};
+    static final float[] SEE = {.3f, .62f, .8f};
     /** Brightness (Store.padDim): how bright the face is drawn, both ways up (pad_touch.js PadTouch.DIM, VALUES.dim). */
     static final String[] DIM_NAMES = {"Bright", "Dim", "Dimmer"};
     /**

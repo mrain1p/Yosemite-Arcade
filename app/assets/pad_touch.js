@@ -19,10 +19,10 @@
 // lifted off a button or the D-pad, 'dir' the D-pad onto a new direction, 'stick' a thumb onto a stick, 'hold' the
 // Touch pad held to draw.
 //
-// A press shows (the pages' CSS, on what this file marks): a button, pill, key or shoulder held gets .on (it sinks
-// onto its base and a ring in its --ring shows round it), a kidney's drawing too; a D-pad gets .on and its arm .on (a
-// lit arc past the arm's tip, drawn here at load, pt-arm); a stick's touch area gets .grab while a thumb is on it (a
-// ring round its collar).
+// A press shows (the part kit, pad_kit.css, on what this file marks): a control held gets .on on its root ([data-c]: a
+// button, pill, key, shoulder, kidney or trackpad sinks and a soft glow shows round its socket); a D-pad gets .on and
+// data-dir, the ways held ("u", "ul", ...: those arms light); a stick gets .on while a thumb is on it, its cap the tilt
+// ([data-cap]).
 (function () {
   window.PadTouch = function (opts) {
     var pad = null, scale = 1, offX = 0, offY = 0, pointers = {}, held = {}, digi = {}, mouseMask = 0, mouseRest = [0, 0];
@@ -80,57 +80,12 @@
         axis(ax, digi[ax].p - digi[ax].n);
       }
     }
+    // What a press shows is the part kit's (pad_kit.css): the class "on" on the control's root (its data-c; a kidney's,
+    // a D-pad's, a stick's and a trackpad's too): a cap sinks on its inner wrapper and a soft glow shows round its
+    // socket. Nothing in the control's box moves, so the touch map stays where it is drawn.
     function visual(c, on) {
       var el = pad.el.querySelector('[data-c="' + c.n + '"]');
-      if (c.t === 'kidney') el = pad.el.querySelector('[data-kid="' + c.n + '"]');
       if (el) el.classList.toggle('on', !!on);
-    }
-    // ---- what a press shows beyond the face's own drawing (set up once per face, at load) ----
-    // The press ring's colour (--ring) is the face's, written on each cap (gen_pads.py Board): the ring lies just round
-    // the cap, in its well where it has one, so it is picked to show against that. What carries none takes the stage's:
-    // for the face's shell, light on a dark one and dark on a light one (a stick's ring lies round its collar, on the
-    // shell). A D-pad's arcs lie in its well, darker than any shell: light, unless its drawing says otherwise.
-    var LIGHT_RING = 'rgba(255,255,255,.62)', DARK_RING = 'rgba(26,22,34,.50)';
-    function shellRing(shell) {
-      var m = /^#?([0-9a-f]{6})$/i.exec(String(shell || '')), v = m ? parseInt(m[1], 16) : 0x222222;
-      var f = function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
-      var lum = 0.2126 * f(v >> 16 & 255) + 0.7152 * f(v >> 8 & 255) + 0.0722 * f(v & 255);
-      return lum > 0.33 ? DARK_RING : LIGHT_RING;
-    }
-    function dress(map) {
-      var st = map.el, NS = 'http://www.w3.org/2000/svg';
-      st.style.setProperty('--ring', shellRing(map.shell));
-      map.controls.forEach(function (c) {
-        // a touch surface (a trackpad, the PS4's touchpad): over the game only its edge shows (the pages' CSS)
-        if (c.t === 'trackpad' || c.t === 'btn' && c.shape === 'pad') { var s = st.querySelector('[data-c="' + c.n + '"]'); if (s) s.classList.add('pt-surface'); }
-        // a stick's ring lies round its hit area: a circle, also where that is the square box of an arcade stick's gate
-        if (c.t === 'stick') { var h = st.querySelector('[data-c="' + c.n + '"]'); if (h && !/border-radius/.test(h.getAttribute('style') || '')) h.classList.add('pt-round'); }
-        if (c.t !== 'dpad') return;
-        // a D-pad: a short arc past each arm's tip, inside its well, lit while that way is held (.pt-arm.on). Drawn
-        // in an svg of its own laid exactly over the D-pad's, so it neither rocks with the cross nor takes its shadow
-        var svg = st.querySelector('svg[data-dpad="' + c.n + '"]'), vb = svg && svg.viewBox && svg.viewBox.baseVal;
-        var w = svg && parseFloat(svg.getAttribute('width'));
-        if (!vb || !vb.width || !(w > 0) || !c.s) return;
-        var k = vb.width / w, num = function (v) { var m = /(-?[\d.]+)px/.exec(v || ''); return m ? +m[1] : NaN; };
-        var left = num(svg.style.left), top = num(svg.style.top);
-        var cx = isNaN(left) ? vb.x + vb.width / 2 : vb.x + (c.x - left) * k, cy = isNaN(top) ? vb.y + vb.height / 2 : vb.y + (c.y - top) * k;
-        var R = (c.s / 2 + 6) * k, o = document.createElementNS(NS, 'svg');
-        ['width', 'height', 'viewBox'].forEach(function (a) { o.setAttribute(a, svg.getAttribute(a)); });
-        o.setAttribute('aria-hidden', 'true');
-        o.setAttribute('class', 'pt-arms');
-        o.setAttribute('data-arms', c.n);
-        o.setAttribute('style', (svg.getAttribute('style') || '').replace(/filter:[^;]*;?/g, '').replace(/;?\s*$/, '')
-          + '; --ring: ' + (svg.style.getPropertyValue('--ring').trim() || LIGHT_RING));
-        [[12, -90], [15, 0], [13, 90], [14, 180]].forEach(function (d) {
-          var a0 = (d[1] - 22) * Math.PI / 180, a1 = (d[1] + 22) * Math.PI / 180, p = document.createElementNS(NS, 'path');
-          p.setAttribute('d', 'M' + (cx + R * Math.cos(a0)).toFixed(1) + ' ' + (cy + R * Math.sin(a0)).toFixed(1) + 'A' + R.toFixed(1) + ' ' + R.toFixed(1)
-            + ' 0 0 1 ' + (cx + R * Math.cos(a1)).toFixed(1) + ' ' + (cy + R * Math.sin(a1)).toFixed(1));
-          p.setAttribute('class', 'pt-arm'); p.setAttribute('data-d', d[0]);
-          p.setAttribute('fill', 'none'); p.setAttribute('stroke-width', (3.5 * k).toFixed(2)); p.setAttribute('stroke-linecap', 'round');
-          o.appendChild(p);
-        });
-        svg.parentNode.insertBefore(o, svg.nextSibling);
-      });
     }
     // quiet: a release no finger made (slid onto a neighbour, which clicks itself; Home, a new face): no tick
     function press(c, v, quiet) {
@@ -156,14 +111,12 @@
       });
       if (dirs.length && dirs.join() !== old.join()) buzz('dir');
       st.dirs = dirs;
-      var el = pad.el.querySelector('[data-dpad="' + c.n + '"]') || pad.el.querySelector('[data-cap="' + c.n + '"]');
-      if (el && c.t === 'dpad') {
-        // the cross rocks 2 px toward the way it is pushed; its pressed look (.on: the pages' CSS, which keeps the
-        // drawing's own resting shadow in its style untouched) and the lit arc past each pressed arm's tip
-        var tx = (dirs.indexOf(15) >= 0) - (dirs.indexOf(14) >= 0), ty = (dirs.indexOf(13) >= 0) - (dirs.indexOf(12) >= 0);
-        el.style.transform = dirs.length ? 'translate(' + tx * 2 + 'px,' + ty * 2 + 'px)' : '';
+      var el = c.t === 'dpad' && pad.el.querySelector('[data-dpad="' + c.n + '"]');
+      if (el) {
+        // the arms held (pad_kit.css): each lights from the hub to its end, the cross leans 1 px that way and the
+        // well's rim glows on that side (a diagonal: one glow on the diagonal); its resting shadow stays as drawn
         el.classList.toggle('on', dirs.length > 0);
-        Array.prototype.forEach.call(pad.el.querySelectorAll('[data-arms="' + c.n + '"] .pt-arm'), function (a) { a.classList.toggle('on', dirs.indexOf(+a.getAttribute('data-d')) >= 0); });
+        el.setAttribute('data-dir', dirs.map(function (d) { return { 12: 'u', 13: 'd', 14: 'l', 15: 'r' }[d]; }).join(''));
       }
     }
     function stickMove(st, p) {
@@ -181,11 +134,8 @@
       grab(c, false);
       if (c.digital) dpadSet(st, c, []); else { axis(c.axes[0], 0); axis(c.axes[1], 0); }
     }
-    /** A thumb on a stick: a ring round its collar (the stick's touch area, which is its base: .grab, the pages' CSS). */
-    function grab(c, on) {
-      var e = pad.el.querySelector('[data-c="' + c.n + '"]');
-      if (e) e.classList.toggle('grab', !!on);
-    }
+    /** A thumb on a stick: it glows round its collar and its cap sinks a little ("on", pad_kit.css); the tilt is the cap's. */
+    function grab(c, on) { visual(c, on); }
     function mouseMove(dx, dy) {
       mouseRest[0] += dx; mouseRest[1] += dy;
       var ix = Math.trunc(mouseRest[0]), iy = Math.trunc(mouseRest[1]);
@@ -225,7 +175,8 @@
       if (c.t === 'stick') { if (c.digital) { st.ox = c.x; st.oy = c.y; } grab(c, true); stickMove(st, p); buzz('stick'); }
       else if (c.t === 'dpad') dpadSet(st, c, dirsOf(p.x - c.x, p.y - c.y, c.s * 0.11));
       else if (c.t !== 'trackpad') press(c, 1);
-      else if (c.hold) st.holdT = setTimeout(function () {   // still for a moment: the touch is held while the finger drags
+      if (c.t === 'trackpad') visual(c, 1);   // (lit while a finger is on it)
+      if (c.t === 'trackpad' && c.hold) st.holdT = setTimeout(function () {   // still for a moment: the touch is held while the finger drags
         if (pointers[e.pointerId] === st && st.moved < 8) { st.held = true; touchBtn(c, 1); buzz('hold'); }
       }, 350);
     }
@@ -256,6 +207,7 @@
       else if (c.t === 'dpad') { if (taps && st.dirs && st.dirs.length) buzz('release'); dpadSet(st, c, []); }
       else if (c.t === 'trackpad') {
         clearTimeout(st.holdT);
+        if (!Object.keys(pointers).some(function (id) { return pointers[id].c === c; })) visual(c, 0);
         if (c.stylus) stylusStop(c);
         if (st.held) touchBtn(c, 0);
         else if ((quick || c.hold && taps) && st.moved < 6) { touchBtn(c, 1); setTimeout(function () { touchBtn(c, 0); }, c.stylus ? 90 : 60); }
@@ -283,7 +235,6 @@
         opts.stage.innerHTML = html;
         pad = map; pad.el = opts.stage;
         pad.controls.forEach(function (c) { c.x0 = c.x; c.y0 = c.y; c.w0 = c.w; if (c.cx != null) c.cx0 = c.cx; });
-        dress(pad);
         return pad;
       },
       /**
@@ -332,6 +283,10 @@
   var MM = 160 / 25.4;                 // css px per mm (Android: 160 dp to the inch; an iPhone's points are close)
   var REACH_MM = [0, 24, 34, 17];      // where a main control's centre wants to be, in from its edge (mm)
   var GAP = 10, SHRINK = 0.85;         // design px kept between pieces of different hands (as drawn: the json's ink); Close draws at least 85 %
+  // Between the LEFT and the RIGHT hand more is kept than between a hand and the middle: on a real controller the two
+  // thumbs' controls never nearly touch (a Switch Pro Controller's D-pad and right stick sit about a quarter of its
+  // width apart), and at GAP the D-pad's well and the right stick's collar ended up touching on a phone (2026-12-13).
+  var HANDS_GAP = 28;
   var MID_SHRINK = 0.925;              // Medium draws at least 92.5 % (halfway to Close's)
   // Held upright the face is drawn edge to edge for a 390 dp phone, so its hands have no room to come in: Auto may
   // draw it a little smaller (to TALL_AUTO_SHRINK) to get its main controls off the very edge (Michael, 2026-12-09,
@@ -357,10 +312,10 @@
     bx.forEach(function (a) {
       bx.forEach(function (o) {
         if (a.s === o.s || a.s === 'r' || (a.s === 'c' && o.s !== 'r')) return; // each pair once: l-c, l-r, c-r
-        var ink = a.ink || o.ink, vg = ink ? 0 : GAP;
+        var ink = a.ink || o.ink, vg = ink ? 0 : GAP, g = a.s === 'l' && o.s === 'r' ? HANDS_GAP : GAP;
         if (a.b.b + vg <= o.b.t || o.b.b + vg <= a.b.t) return;                // not side by side
         if (o.b.x <= a.b.x) return;                                             // moving in takes it further away
-        var drawn = o.b.l - a.b.r, gap = drawn - (ink ? Math.min(GAP, Math.max(0, drawn)) : GAP);
+        var drawn = o.b.l - a.b.r, gap = drawn - (ink ? Math.min(g, Math.max(0, drawn)) : g);
         var k = a.s === 'l' && o.s === 'r' ? (gap + extra) / 2 : gap + extra / 2;
         most = Math.min(most, k);
       });

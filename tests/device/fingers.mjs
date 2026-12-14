@@ -103,9 +103,9 @@ const WHERE = `JSON.stringify((function () {
   var st = document.getElementById('stage'), R = st.getBoundingClientRect(), sc = R.width / st.offsetWidth;
   return { W: innerWidth, H: innerHeight, dpr: devicePixelRatio, sc: sc, tall: document.body.className, c: window.__m.controls.map(function (c) {
     var q = function (a) { return st.querySelector('[' + a + '="' + c.n + '"]'); }, el, x, y;
-    el = c.t === 'kidney' ? q('data-kid') : c.t === 'dpad' ? (q('data-dpad') || q('data-cap')) : c.t === 'stick' ? q('data-cap') : q('data-c');
+    el = c.t === 'kidney' ? q('data-kid') : c.t === 'dpad' ? q('data-dpad') : c.t === 'stick' ? q('data-cap') : q('data-c');
     if (!el) return { n: c.n, none: 1 };
-    if (c.t === 'kidney') { var p = el.querySelector('path'), L = p.getTotalLength(), m = p.getPointAtLength(L / 2), s = new DOMPoint(m.x, m.y).matrixTransform(p.getScreenCTM()); x = s.x; y = s.y; }
+    if (c.t === 'kidney') { var lr = el.querySelector('text.lb').getBoundingClientRect(); x = lr.left + lr.width / 2; y = lr.top + lr.height / 2; } // (its letter: the arc's middle)
     else { var r = el.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2; }
     return { n: c.n, x: x, y: y, name: c.label || el.getAttribute('aria-label') || (el.closest('[aria-label]') || {getAttribute: function () { return ''; }}).getAttribute('aria-label') || '' };
   }) };

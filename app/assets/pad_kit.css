@@ -1,0 +1,245 @@
+
+.tk{position:absolute;box-sizing:border-box;margin:0;padding:0;border:0;background:none;
+  --ux:0;--uy:1;--dx:.21;--dy:.978;--ga:168deg;--wall:3px;--sk:6px;
+  font-family:Roboto, 'Segoe UI', system-ui, -apple-system, sans-serif;font-weight:700;line-height:1;-webkit-tap-highlight-color:transparent}
+.tk *{box-sizing:border-box}
+.tk i,.tk b{position:absolute;display:block;font-style:normal}
+.tk>svg{position:absolute;overflow:visible;pointer-events:none}
+.tk .lb{position:relative;z-index:2;color:var(--ink);text-shadow:var(--ts);white-space:nowrap}
+
+/* socket: a recess in the surface under the part, lit as the inverse of a cap */
+.tk .sock{top:calc(-1 * var(--sk));right:calc(-1 * var(--sk));bottom:calc(-1 * var(--sk));left:calc(-1 * var(--sk));border-radius:inherit;background:linear-gradient(var(--ga),var(--f1),var(--f0) 75%);
+  box-shadow:inset calc(var(--dx) * 1.5px) calc(var(--dy) * 2.5px) 3.5px var(--fs),
+    inset calc(var(--dx) * -1px) calc(var(--dy) * -1px) 0 var(--fl),
+    calc(var(--dx) * 1px) calc(var(--dy) * 1px) 0 var(--lp),
+    calc(var(--dx) * -.75px) calc(var(--dy) * -.75px) 0 var(--lt)}
+
+/* press glow: soft, from the socket's edge outward, in a colour picked to show on the surface (glowc). Two wide
+   blurred layers and no crisp inner one, so it never reads as a focus ring */
+.tk .ring{top:calc(-1 * var(--sk));right:calc(-1 * var(--sk));bottom:calc(-1 * var(--sk));left:calc(-1 * var(--sk));border-radius:inherit;opacity:0;transition:opacity .08s;
+  box-shadow:0 0 var(--gb,10px) var(--gs,2px) var(--gl),0 0 22px 7px var(--gl2)}
+.tk.on .ring{opacity:1}
+
+/* the moving wrapper: a plain transform (old WebViews sink too; a stick's tilt on [data-cap] is never touched) */
+.tk .mv{top:0;right:0;bottom:0;left:0;border-radius:inherit;transition:transform .05s ease-out}
+.tk.on .mv{transform:translate(calc(var(--ux) * (var(--wall) - .6px)),calc(var(--uy) * (var(--wall) - .6px)))}
+
+/* the cap: body + soft bevel + side wall + contact shadow in one box-shadow list */
+.tk .cap{top:0;right:0;bottom:0;left:0;border-radius:inherit;display:flex;align-items:center;justify-content:center;
+  box-shadow:inset calc(var(--dx) * 1px) calc(var(--dy) * 1px) 0 var(--hl),
+    inset calc(var(--dx) * -1.5px) calc(var(--dy) * -2px) 2.5px -1px var(--rim),
+    0 0 0 .6px var(--ed),
+    calc(var(--ux) * var(--wall)) calc(var(--uy) * var(--wall)) 0 var(--w0),
+    calc(var(--ux) * var(--wall) + var(--dx) * 1.5px) calc(var(--uy) * var(--wall) + var(--dy) * 2px) 4px var(--cs);
+  transition:box-shadow .05s ease-out}
+.tk.on .cap{box-shadow:inset calc(var(--dx) * 1px) calc(var(--dy) * 1px) 0 var(--hl),
+    inset calc(var(--dx) * -1.5px) calc(var(--dy) * -2px) 2.5px -1px var(--rim),
+    0 0 0 .6px var(--ed),
+    calc(var(--ux) * .6px) calc(var(--uy) * .6px) 0 var(--w0),
+    calc(var(--dx) * .6px) calc(var(--dy) * 1px) 1.5px var(--cs)}
+.tk .cap::after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border-radius:inherit;pointer-events:none;z-index:1;opacity:0;
+  background:radial-gradient(closest-side,rgba(0,0,0,.03) 35%,rgba(0,0,0,.18));transition:opacity .05s}
+.tk.on .cap::after{opacity:1}
+
+/* 1-2. round button: matte dome; concave dish (SNES X/Y); small (Start/Home) */
+.tk-btn{border-radius:50%}
+.tk-btn .cap{background:radial-gradient(30% 20% at 40% 20%,var(--sp),rgba(255,255,255,0)),
+  radial-gradient(circle at 42% 30%,var(--t0) 0%,var(--t1) 48%,var(--t2) 100%)}
+/* a square key (the Master System's 1 / 2): flat, so lit from the top down, never a spherical hot spot */
+.tk-btn.sq .cap{background:linear-gradient(180deg,var(--q0) 0%,var(--t1) 52%,var(--q2) 100%)}
+/* concave (SNES X/Y): the rim is lit at the top and falls to shadow at the bottom; the dish is shaded under the
+   upper rim and comes back only to the body colour at the bottom, so the light runs one way (never a washer ring) */
+.tk-btn.ccv .cap{background:linear-gradient(var(--ga),var(--t0) 4%,var(--t1) 42%,var(--t2) 100%)}
+.tk-btn.ccv .cap::before{content:"";position:absolute;top:9%;right:9%;bottom:9%;left:9%;border-radius:50%;
+  background:radial-gradient(44% 28% at 56% 84%,var(--sp),rgba(255,255,255,0)),linear-gradient(var(--ga),var(--t2) 0%,var(--t1) 70%,var(--t1) 100%);
+  box-shadow:inset calc(var(--dx) * 1.5px) calc(var(--dy) * 2.5px) 3.5px var(--dsh)}
+.tk-btn.sm{--wall:2px}
+.tk .sym{position:relative;z-index:2;display:block;overflow:visible;color:var(--ink)}
+.tk .lb .sym{color:inherit}
+.tk .gh{display:none}
+.tk .cbl{display:flex;align-items:center;letter-spacing:0}
+.tk .cbl .sym{margin:0}
+.tk .ogl{display:none}
+
+/* 3. pill (Start/Select): matte rubber, its caption printed on the shell (does not move) */
+.tk-pill{border-radius:999px;--wall:2.5px}
+.tk-pill .cap{background:linear-gradient(var(--ga),var(--t0),var(--t1) 50%,var(--t2))}
+.tk .cpt{position:absolute;left:50%;top:calc(100% + var(--sk) + 6px);transform:translateX(-50%);
+  font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--pi);white-space:nowrap}
+
+/* 4-5. shoulder bumper and trigger: one plain rounded bar (today's shoulder, redrawn): lit top, core shadow below,
+   a soft bevel, its wall and a gentle contact shadow, in today's well made a little calmer. No crease, no rails, no
+   specular. Corners are today's, set per instance: a bumper's outer end is round, a trigger has both top corners round. */
+.tk-sh{--wall:3px;--sk:4px;font-size:15px;letter-spacing:.06em}
+.tk-sh .cap{background:linear-gradient(var(--ga),var(--t0) 0%,var(--t1) 46%,var(--t2) 100%)}
+.tk-sh .sock{box-shadow:inset calc(var(--dx) * 1px) calc(var(--dy) * 1.5px) 2px var(--fs),
+    inset calc(var(--dx) * -1px) calc(var(--dy) * -1px) 0 var(--fl),calc(var(--dx) * 1px) calc(var(--dy) * 1px) 0 var(--lp)}
+/* a pressed bar, pill or key darkens evenly (a radial shade made a bar look like a cushion) */
+.tk-sh .cap::after,.tk-pill .cap::after,.tk-key .cap::after{background:rgba(0,0,0,.12)}
+
+/* 6-8. d-pads (SVG, real rounded geometry; one light across all arms). A press, as a button's: the pressed arm sinks
+   over its own wall and shades (.po), and the well's rim lights outside it in an arc round that direction (.ra, one
+   arc over both arms on a diagonal; the PlayStation's recess along the key's outer edges) */
+.tk-dpad{border-radius:50%;--sk:11px}
+.tk .po,.tk .ra{opacity:0;transition:opacity .06s}
+.tk-dpad.on[data-dir*="u"] .pu,.tk-dpad.on[data-dir*="r"] .pr,.tk-dpad.on[data-dir*="d"] .pd,.tk-dpad.on[data-dir*="l"] .pl,
+.tk-dpad.on[data-dir*="u"]:not([data-dir*="l"]):not([data-dir*="r"]) .wu,.tk-dpad.on[data-dir*="d"]:not([data-dir*="l"]):not([data-dir*="r"]) .wd,
+.tk-dpad.on[data-dir*="l"]:not([data-dir*="u"]):not([data-dir*="d"]) .wl,.tk-dpad.on[data-dir*="r"]:not([data-dir*="u"]):not([data-dir*="d"]) .wr,
+.tk-dpad.on[data-dir*="u"][data-dir*="r"] .wur,.tk-dpad.on[data-dir*="u"][data-dir*="l"] .wul,
+.tk-dpad.on[data-dir*="d"][data-dir*="r"] .wdr,.tk-dpad.on[data-dir*="d"][data-dir*="l"] .wdl{opacity:1}
+.tk-dpad .kt{transition:transform .05s}
+.tk-dpad.on[data-dir*="u"] .aku .arw,.tk-dpad.on[data-dir*="r"] .akr .arw,.tk-dpad.on[data-dir*="d"] .akd .arw,.tk-dpad.on[data-dir*="l"] .akl .arw{fill:var(--pa);fill-opacity:1}
+.tk-dpad.on[data-dir*="u"] .aku .arl,.tk-dpad.on[data-dir*="r"] .akr .arl,.tk-dpad.on[data-dir*="d"] .akd .arl,.tk-dpad.on[data-dir*="l"] .akl .arl{opacity:0}
+.tk-dpad.on[data-dir*="u"] .ku .kt,.tk-dpad.on[data-dir*="r"] .kr .kt,.tk-dpad.on[data-dir*="d"] .kd .kt,.tk-dpad.on[data-dir*="l"] .kl .kt{transform:translate(0,var(--kw))}
+
+/* 9. analog stick: collar in the shell, the opening, the stick's dome, the cap (data-cap: the app's tilt),
+   an inner wrapper (.mv) that a click scales, the cap's dish */
+.tk-stick{border-radius:50%;--sk:0px}
+.tk-stick .sock{top:0;right:0;bottom:0;left:0}
+.tk-stick .hole{top:var(--cw);right:var(--cw);bottom:var(--cw);left:var(--cw);border-radius:50%;background:radial-gradient(circle at 50% 62%,var(--h0),var(--h1) 80%);
+  box-shadow:inset calc(var(--dx) * 2px) calc(var(--dy) * 4px) 6px var(--fs),inset calc(var(--dx) * -1px) calc(var(--dy) * -1px) 0 var(--fl),
+    calc(var(--dx) * -.75px) calc(var(--dy) * -.75px) 0 var(--lt)}
+.tk-stick .gate{top:0;right:0;bottom:0;left:0;width:100%;height:100%}
+.tk-stick .dome{top:var(--di);right:var(--di);bottom:var(--di);left:var(--di);border-radius:50%;
+  background:radial-gradient(36% 22% at 36% 18%,var(--dsp),rgba(255,255,255,0)),radial-gradient(circle at 38% 28%,var(--d0),var(--d1) 52%,var(--d2) 100%);
+  box-shadow:inset calc(var(--dx) * -2px) calc(var(--dy) * -3px) 4px -1px var(--rim),0 0 0 .6px var(--ed)}
+.tk-stick .cw,.tk-nub .cw,.tk-cpad .cw{border-radius:50%}
+.tk-stick .cw{top:var(--ci);right:var(--ci);bottom:var(--ci);left:var(--ci)}
+.tk-stick .mv,.tk-nub .mv,.tk-cpad .mv,.tk-arc .mv{transition:transform .06s}
+.tk-stick.on .mv{transform:scale(.955)}
+.tk-stick .cap{display:block;background:radial-gradient(circle at 42% 30%,var(--t0),var(--t1) 50%,var(--t2) 100%);
+  box-shadow:inset calc(var(--dx) * 1px) calc(var(--dy) * 1px) 0 var(--hl),0 0 0 .6px var(--ed),
+    0 var(--wall) 0 var(--w0),calc(var(--dx) * 5px) calc(var(--wall) + var(--dy) * 4px) 6px var(--cs)}
+.tk-stick.on .cap{box-shadow:inset calc(var(--dx) * 1px) calc(var(--dy) * 1px) 0 var(--hl),0 0 0 .6px var(--ed),
+    0 1.5px 0 var(--w0),calc(var(--dx) * 2.5px) calc(var(--dy) * 3px) 3.5px var(--cs)}
+/* a knob (a short stick's ball seen from above): a dome lit at its top left and falling to its edge, no dish, its
+   shadow on the floor of the well; matte (a soft light, not a spark) */
+.tk-stick.kb .cap{background:radial-gradient(40% 28% at 38% 24%,var(--kh),rgba(255,255,255,0)),
+    radial-gradient(circle at 40% 32%,var(--t0) 0%,var(--t1) 46%,var(--t2) 86%,var(--w0) 100%);
+  box-shadow:inset calc(var(--dx) * -3px) calc(var(--dy) * -4px) 6px -2px var(--rim),0 0 0 .6px var(--ed),
+    calc(var(--dx) * 6px) calc(var(--dy) * 8px) 8px var(--cs)}
+.tk-stick.kb.on .cap{box-shadow:inset calc(var(--dx) * -3px) calc(var(--dy) * -4px) 6px -2px var(--rim),0 0 0 .6px var(--ed),
+    calc(var(--dx) * 3px) calc(var(--dy) * 4px) 4px var(--cs)}
+.tk-stick.kb .dish{display:none}
+.tk-stick .kn{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;overflow:visible}
+.tk-stick .dish{top:var(--dsi);right:var(--dsi);bottom:var(--dsi);left:var(--dsi);border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(44% 30% at 56% 82%,var(--sp),rgba(255,255,255,0)),linear-gradient(var(--ga),var(--t2),var(--t1) 58%,var(--t0));
+  box-shadow:inset calc(var(--dx) * 1.5px) calc(var(--dy) * 3px) 4px var(--dsh),calc(var(--dx) * .8px) calc(var(--dy) * .8px) 0 var(--hl)}
+.tk-stick .ring,.tk-cpad .ring{top:0;right:0;bottom:0;left:0}
+
+/* 10. 3DS: nub (C-Stick) and circle pad */
+.tk-nub{border-radius:50%;--sk:0px;--wall:2px}
+.tk-nub .sock{top:var(--ni);right:var(--ni);bottom:var(--ni);left:var(--ni)}
+.tk-nub .cw{top:calc(var(--ni) + var(--ng));right:calc(var(--ni) + var(--ng));bottom:calc(var(--ni) + var(--ng));left:calc(var(--ni) + var(--ng))}
+.tk-nub.on .mv,.tk-cpad.on .mv{transform:scale(.96)}
+.tk-nub .cap{background:radial-gradient(circle at 42% 30%,var(--t0),var(--t1) 55%,var(--t2))}
+.tk-nub .cap::before{content:"";position:absolute;top:30%;right:30%;bottom:30%;left:30%;border-radius:50%;background:linear-gradient(var(--ga),var(--t2),var(--t0));
+  box-shadow:inset calc(var(--dx) * 1px) calc(var(--dy) * 1.5px) 2px var(--dsh)}
+.tk-nub .ring{top:var(--ni);right:var(--ni);bottom:var(--ni);left:var(--ni)}
+.tk-cpad{border-radius:50%;--sk:0px;--wall:2.5px}
+.tk-cpad .sock{top:0;right:0;bottom:0;left:0}
+.tk-cpad .cw{top:var(--pi2);right:var(--pi2);bottom:var(--pi2);left:var(--pi2)}
+.tk-cpad .cap{background:linear-gradient(var(--ga),var(--t0),var(--t1) 55%,var(--t2))}
+.tk-cpad .nch{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%}
+.tk-cpad .cap::before{content:"";position:absolute;top:13%;right:13%;bottom:13%;left:13%;border-radius:50%;
+  background:linear-gradient(var(--ga),var(--t2) 0%,var(--t1) 55%,var(--t0) 100%);opacity:.75;
+  box-shadow:inset calc(var(--dx) * 1px) calc(var(--dy) * 2px) 3px var(--dsh),calc(var(--dx) * .7px) calc(var(--dy) * .7px) 0 var(--hl)}
+
+/* 11. arcade ball-top: faceted octagonal plate (SVG), dust washer, ball (data-cap; .mv scales on a press) */
+.tk-arc{border-radius:26%;--sk:0px}
+.tk-arc .plate{top:0;right:0;bottom:0;left:0;width:100%;height:100%}
+.tk-arc .wsh{border-radius:50%;background:radial-gradient(circle at 46% 36%,var(--x0),var(--x1) 60%,var(--x2));
+  box-shadow:inset calc(var(--dx) * .8px) calc(var(--dy) * .8px) 0 var(--xh),0 1.5px 0 var(--x2),calc(var(--dx) * 2px) calc(var(--dy) * 3px) 4px var(--cs)}
+.tk-arc .ball{border-radius:50%}
+.tk-arc.on .mv{transform:scale(.97)}
+.tk-arc .bl{top:0;right:0;bottom:0;left:0;border-radius:50%;
+  background:radial-gradient(34% 24% at 38% 24%,var(--sp),rgba(255,255,255,0)),radial-gradient(44% 20% at 58% 90%,var(--bn),rgba(255,255,255,0)),
+    radial-gradient(circle at 40% 32%,var(--t0) 0%,var(--t1) 46%,var(--t2) 86%,var(--w0) 100%);
+  box-shadow:inset calc(var(--dx) * -3px) calc(var(--dy) * -4px) 6px -2px var(--rim),0 0 0 .6px var(--ed),
+    calc(var(--dx) * 6px) calc(var(--dy) * 8px) 8px var(--cs)}
+
+/* 12. keycap: a skirt (top band lit, bottom band dark) and a flat top face; "sys" = the low console key */
+.tk-key{--wall:3.5px;--sk:0px;font-size:13px;letter-spacing:.04em}
+.tk-key .cap{background:linear-gradient(90deg,rgba(255,255,255,.07),rgba(255,255,255,0) 9%,rgba(0,0,0,0) 91%,rgba(0,0,0,.09)),
+  linear-gradient(180deg,var(--t0) 0%,var(--t1) 18%,var(--t1) 66%,var(--t2) 100%)}
+.tk-key .cap::before{content:"";position:absolute;left:4px;right:4px;top:2px;bottom:6px;border-radius:var(--kr2);
+  background:linear-gradient(180deg,var(--k0),var(--k1));box-shadow:0 1px 1px var(--k2),0 0 0 .5px var(--k2),inset 0 1px 0 var(--hl)}
+.tk-key .lb{margin-top:-4px}
+.tk-key.sys{--wall:2px}
+.tk-key.sys .cap::before{left:2px;right:2px;top:1.5px;bottom:3.5px}
+.tk-key.sys .lb{margin-top:-2px}
+.tk-key .ring{top:-1px;right:-1px;bottom:-1px;left:-1px}
+
+/* 13. wells / tray, 14. plate / panel / recess (SNES dish and grooves), 15. trackpad */
+.tk-well>.sock{top:0;right:0;bottom:0;left:0}
+.tk-tray{--sk:0px}
+.tk-tray>.sock{top:0;right:0;bottom:0;left:0;box-shadow:inset calc(var(--dx) * 2px) calc(var(--dy) * 4px) 6px var(--fs),
+    inset calc(var(--dx) * -1px) calc(var(--dy) * -1px) 0 var(--fl),
+    calc(var(--dx) * 1px) calc(var(--dy) * 1px) 0 var(--lp),calc(var(--dx) * -.75px) calc(var(--dy) * -.75px) 0 var(--lt)}
+.tk-panel.in{background:linear-gradient(var(--ga),var(--p1),var(--p0) 80%);
+  box-shadow:inset calc(var(--dx) * 2px) calc(var(--dy) * 3px) 5px var(--fs),inset calc(var(--dx) * -1px) calc(var(--dy) * -1px) 0 var(--fl),
+    calc(var(--dx) * 1px) calc(var(--dy) * 1px) 0 var(--lp),calc(var(--dx) * -.75px) calc(var(--dy) * -.75px) 0 var(--lt)}
+.tk-panel.up{background:linear-gradient(var(--ga),var(--p0),var(--p1));
+  box-shadow:inset calc(var(--dx) * 1px) calc(var(--dy) * 1px) 0 var(--hl),0 0 0 .6px var(--ed),0 2px 0 var(--w0),calc(var(--dx) * 2px) calc(var(--dy) * 4px) 6px var(--cs)}
+.tk-panel.flat{background:var(--p0);box-shadow:inset 0 1px 0 var(--hl),inset 0 0 0 .6px var(--ed)}
+.tk-tp{border-radius:14px;--sk:0px}
+.tk-tp>.sock{top:0;right:0;bottom:0;left:0;background:radial-gradient(70% 60% at 40% 30%,var(--tps),rgba(255,255,255,0)),linear-gradient(var(--ga),var(--f1),var(--f0) 70%)}
+.tk-tp .cpt{top:50%;transform:translate(-50%,-50%);font-size:12px;opacity:.8}
+.tk-tp>.ring{top:0;right:0;bottom:0;left:0}
+.tk-tp .tpg{position:absolute;opacity:.85}
+.tk-tp.on>.sock{background:linear-gradient(var(--ga),var(--f1),var(--f1))}
+
+/* kidney (GameCube X / Y): SVG, a round tube */
+.tk-kid .capg{transition:transform .05s}
+.tk-kid.on .capg{transform:translate(0,var(--kw))}
+.tk-kid.on .po,.tk-kid.on .ra,.tk-arc.on .ra{opacity:1}
+
+/* ================= over the game (class "og" on the stage; --see from the player's setting) =================
+   sockets become thin crisp outlines, caps glass of their own colour (L <= .50) with a light ring of their hue,
+   no drop shadows, the wall at half; dishes, gates, plates and grooves are hidden; labels white with a dark halo.
+   The alphas come from --see (cap = --see, wall = half, pressed = --see + .2); outlines and labels never fade. */
+.og .tk .sock{background:none !important;box-shadow:inset 0 0 0 1.25px rgba(255,255,255,.58),0 0 0 1.25px rgba(0,0,0,.38) !important}
+/* one edge per control: a cap's own ring is its edge, so its socket outline goes (two concentric lines read as
+   rails); the d-pad well (a circle round a cross) and a stick's collar (its range) stay, fainter */
+.og .tk-btn>.sock,.og .tk-pill>.sock,.og .tk-sh>.sock,.og .tk-dpad.ps .rec,.og .tk-dpad.ps .rec2,.og .tk-kid .rec,.og .tk-kid .rec2{display:none}
+.og .tk-dpad>.sock{box-shadow:inset 0 0 0 1.25px rgba(255,255,255,.50),0 0 0 1.25px rgba(0,0,0,.38) !important}
+.og .tk .ogl{display:inline}
+.og .shl{display:none}
+.og .tk .cap{background:rgba(var(--ogc),var(--see,.62)) !important;
+  box-shadow:inset 0 0 0 var(--ogrw,1.5px) var(--ogr),0 0 0 1px rgba(0,0,0,.38),
+    calc(var(--ux) * var(--wall) * .5) calc(var(--uy) * var(--wall) * .5) 0 rgba(var(--ogw),calc(var(--see,.62) * .5)) !important}
+.og .tk.on .cap{background:rgba(var(--ogc),calc(var(--see,.62) + .2)) !important;
+  box-shadow:inset 0 0 0 var(--ogrw,1.5px) var(--ogr),0 0 0 1px rgba(0,0,0,.38) !important}
+/* a key (keypads, a keyboard's rows, the console's own keys: the groups that lie on the middle of the picture): the
+   lightest glass, so the picture shows through it; its edge and its legend stay */
+.og .tk-key .cap{background:rgba(var(--ogc),calc(var(--see,.62) * .42)) !important}
+.og .tk-key.on .cap{background:rgba(var(--ogc),calc(var(--see,.62) * .42 + .3)) !important}
+.og .tk .cap::after,.og .tk-key .cap::before,.og .tk-nub .cap::before,.og .tk-btn.ccv .cap::before,.og .tk-cpad .cap::before{display:none}
+.og .tk .lb{color:var(--ogi,#FFFFFF) !important}
+.og .tk .lb,.og .tk .cpt,.og .prn{text-shadow:0 0 1px rgba(0,0,0,.9),0 0 3px rgba(0,0,0,.8),0 1px 2px rgba(0,0,0,.7) !important}
+.og .tk .cpt,.og .prn{color:#FFFFFF !important}
+.og .tk text.lb{fill:var(--ogi,#FFFFFF);stroke:rgba(0,0,0,.62);stroke-width:2.5px;paint-order:stroke;stroke-linejoin:round;text-shadow:none !important}
+.og .tk .sym .ink{fill:var(--ogi,#FFFFFF);stroke:rgba(0,0,0,.55);stroke-width:6px;paint-order:stroke}
+.og .tk .sym .col{stroke-width:13px}
+.og .tk .gh{display:inline}
+.og .tk .ring{--gl:rgba(255,255,255,.70);--gl2:rgba(255,255,255,.26)}
+.og .tk-stick .hole,.og .tk-stick .dome,.og .tk-arc .wsh,.og .tk-nub .sock,.og .tk-stick .kn{display:none}
+.og .tk-stick .dish{background:none;box-shadow:none}
+.og .tk-stick .cap,.og .tk-stick.on .cap{box-shadow:inset 0 0 0 1.5px var(--ogr),0 0 0 1px rgba(0,0,0,.32) !important}
+.og .tk-arc .bl{background:rgba(var(--ogc),var(--see,.62));box-shadow:inset 0 0 0 1.5px var(--ogr),0 0 0 1px rgba(0,0,0,.32)}
+.og .tk-arc.on .bl{background:rgba(var(--ogc),calc(var(--see,.62) + .2))}
+.og .tk .pkd,.og .tk .cs,.og .tk .spec,.og .tk .floor,.og .tk .lip,.og .tk .ish,.og .tk .arl,.og .tk .dim,.og .tk .facet,.og .tk .ptop,.og .tk .pedge,.og .tk .hole,.og .tk .tube,.og .tk .shd{display:none}
+.og .tk .wall{fill-opacity:calc(var(--see,.62) * .5)}
+.og .tk .top{fill:rgb(var(--ogc));fill-opacity:var(--see,.62)}
+.og .tk.on .top{fill-opacity:calc(var(--see,.62) + .2)}
+.og .tk .bev{stroke:var(--ogr);stroke-width:1.5px}
+.og .tk .rec{fill:none;stroke:rgba(255,255,255,.58);stroke-width:1.25px}
+.og .tk .rec2{fill:none;stroke:rgba(0,0,0,.30);stroke-width:3.4px}
+.og .tk .arw{fill:#FFFFFF;fill-opacity:.92}
+.og .tk .ra path{stroke:#FFFFFF}
+.og .tk-dpad{--pa:#FFFFFF !important;--wc:#FFFFFF !important;--wc2:#FFFFFF !important}
+.og .tk-kid,.og .tk-arc{--gk:#FFFFFF !important}
+.og .tk-panel,.og .tk-well,.og .tk-tray,.og .deco{display:none}
+.og .tk-panel.ogo{display:block;background:none !important;box-shadow:inset 0 0 0 1.25px rgba(255,255,255,.30),0 0 0 1px rgba(0,0,0,.22) !important}
+.og .tk-tp>.sock{background:none !important;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.35),0 0 0 1px rgba(0,0,0,.30) !important}
+.og .tk-tp .tpg path{fill:#FFFFFF;stroke:rgba(0,0,0,.5)}

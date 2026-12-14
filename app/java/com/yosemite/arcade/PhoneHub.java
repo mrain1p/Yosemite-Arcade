@@ -25,7 +25,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * links (they work from anywhere). Everything sits behind a random secret in the path.
  *
  * The websocket's words both ways are {@link LanWords}'s (one table; PadLan speaks them as a phone). Pad faces are the
- * flat assets pad_<Family>.html / .json (+ pad_index.json, pad_touch.js).
+ * flat assets pad_<Family>.html / .json (+ pad_index.json, pad_touch.js, and pad_kit.css: every face's parts' look).
  * HTTP: "info" (game, console, slug, players, host, seats [{n, name, phone}], seatsKnown, free) | "cover" (box art) |
  * "invite?type=participant|readonly".
  */
@@ -355,10 +355,11 @@ final class PhoneHub {
 
     /** Everything the page fetches besides itself. */
     private void page(OutputStream out, String rest, String query) throws Exception {
-        if (rest.matches("pad_[A-Za-z0-9]+\\.(html|json|js)")) { // the faces, and their touch rules (pad_touch.js)
+        if (rest.matches("pad_[A-Za-z0-9]+\\.(html|json|js|css)")) { // the faces, their touch rules (pad_touch.js) and their parts' look (pad_kit.css)
             byte[] body;
             try { body = asset(rest); /* the same flat names the server copy of the page uses */ } catch (Exception missing) { Lan.respond(out, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8)); return; }
-            Lan.respond(out, 200, rest.endsWith(".html") ? "text/html; charset=utf-8" : rest.endsWith(".js") ? "text/javascript; charset=utf-8" : "application/json", body, true);
+            Lan.respond(out, 200, rest.endsWith(".html") ? "text/html; charset=utf-8" : rest.endsWith(".js") ? "text/javascript; charset=utf-8"
+                    : rest.endsWith(".css") ? "text/css; charset=utf-8" : "application/json", body, true);
             return;
         }
         if (rest.equals("info")) {

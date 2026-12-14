@@ -9,6 +9,7 @@
      /tests/pads/lab.html (node tests/pads/labshots.mjs does both and takes the pictures).
      The hash picks what shows: #family=PlayStation&set=wide|tall|app&spread=1&pic=4:3|16:9|3:2&devices=all|phone,fold-open&band=1
      (pic: the game picture's shape under "app over the picture": the hands keep to the bars beside it, offPicture) -->
+<link rel="stylesheet" href="../../app/assets/pad_kit.css">
 <style>
 body { margin: 0; background: #1B1724; color: #EDE9F3; font: 13px Roboto, system-ui, sans-serif; }
 header { display: flex; gap: 10px; align-items: center; padding: 10px 14px; background: #120F18; position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
@@ -22,7 +23,8 @@ figcaption b { color: #EDE9F3; font-weight: 600; }
 .pic { position: absolute; background: repeating-linear-gradient(135deg, #2F4A3A 0 14px, #29412F 14px 28px); }
 .pic::after { content: "game picture"; position: absolute; left: 8px; top: 6px; color: #9FC3AB; font-size: 11px; }
 .stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: visible; } /* (shoulders moved above the face) */
-.app .stage { opacity: .5; }
+/* over the picture: the part kit's glass caps (class og on the stage, --see; pad_kit.css) */
+.app .stage { --see: .62; }
 .app .stage .stagebg, .app .stage .deco { display: none; }
 .band { position: absolute; top: 0; bottom: 0; background: rgba(177, 59, 255, .16); border-left: 1px dashed rgba(201, 167, 255, .7); border-right: 1px dashed rgba(201, 167, 255, .7); pointer-events: none; }
 .bar { position: absolute; left: 0; right: 0; top: 0; background: #0C0A10; border-bottom: 1px solid #2A2435; }
@@ -89,7 +91,7 @@ figcaption b { color: #EDE9F3; font-weight: 600; }
         var g = document.createElement('div'); g.className = 'grip'; g.style.left = (W / 2 - 22) * PX + 'px'; g.style.width = 44 * PX + 'px'; dev.appendChild(g);
       }
     }
-    var st = document.createElement('div'); st.className = 'stage';
+    var st = document.createElement('div'); st.className = 'stage' + (set === 'app' ? ' og' : '');
     var sw = (tall ? fw : 844) + (p.extra || 0);
     st.style.width = sw + 'px'; st.style.height = fh + 'px';
     st.style.setProperty('--tl', p.sh.l + 'px'); st.style.setProperty('--tc', p.sh.c + 'px'); st.style.setProperty('--tr', p.sh.r + 'px');

@@ -121,8 +121,8 @@ const srv = http.createServer((q, r) => {
   const rest = new URL(q.url, 'http://x').pathname.replace(/^\/s\//, '');
   if (rest === '') { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return r.end(readFileSync(path.join(assets, 'phone.html'))); }
   if (rest === 'pad_index.json') { r.writeHead(200, { 'content-type': 'application/json' }); return r.end(JSON.stringify(served)); }
-  if (/^pad_[A-Za-z0-9]+\.(html|json|js)$/.test(rest) && existsSync(path.join(assets, rest))) { // the same names PhoneHub serves
-    r.writeHead(200, rest.endsWith('.js') ? { 'content-type': 'text/javascript; charset=utf-8' } : {});
+  if (/^pad_[A-Za-z0-9]+\.(html|json|js|css)$/.test(rest) && existsSync(path.join(assets, rest))) { // the same names PhoneHub serves
+    r.writeHead(200, rest.endsWith('.js') ? { 'content-type': 'text/javascript; charset=utf-8' } : rest.endsWith('.css') ? { 'content-type': 'text/css; charset=utf-8' } : {});
     return r.end(readFileSync(path.join(assets, rest)));
   }
   if (rest === 'info') {
@@ -202,11 +202,12 @@ const WHERE = skip => `JSON.stringify((function () {
   return window.__m.controls.map(function (c) {
     var d = sh[c.side] || 0, bx = (c.x0 != null ? c.x0 : c.x) + d, bcx = (c.cx0 != null ? c.cx0 : c.cx) + d;
     var q = function (a) { return st.querySelector('[' + a + '="' + c.n + '"]'); }, el, x, y, jx = bx, jy = c.y;
-    el = c.t === 'kidney' ? q('data-kid') : c.t === 'dpad' ? (q('data-dpad') || q('data-cap')) : c.t === 'stick' ? q('data-cap') : q('data-c');
+    el = c.t === 'kidney' ? q('data-kid') : c.t === 'dpad' ? q('data-dpad') : c.t === 'stick' ? q('data-cap') : q('data-c');
     if (!el) return { n: c.n, none: 1 };
-    if (c.t === 'kidney') {          // the middle of the arc the kidney is drawn along
-      var p = el.querySelector('path'), L = p.getTotalLength(), m = p.getPointAtLength(L / 2), s = new DOMPoint(m.x, m.y).matrixTransform(p.getScreenCTM());
-      x = s.x; y = s.y; jx = bcx + c.r * Math.cos(c.mid * Math.PI / 180); jy = c.cy + c.r * Math.sin(c.mid * Math.PI / 180);
+    if (c.t === 'kidney') {          // the middle of the arc the kidney is drawn along: its letter is printed there
+      var lb = el.querySelector('text.lb'), lr = lb && lb.getBoundingClientRect();
+      if (!lr || !lr.width) return { n: c.n, none: 1 };
+      x = lr.left + lr.width / 2; y = lr.top + lr.height / 2; jx = bcx + c.r * Math.cos(c.mid * Math.PI / 180); jy = c.cy + c.r * Math.sin(c.mid * Math.PI / 180);
     } else { var r = el.getBoundingClientRect(); if (!r.width || !r.height) return { n: c.n, none: 1 }; x = r.left + r.width / 2; y = r.top + r.height / 2; }
     var e = document.elementFromPoint(x, y), cover = '';
     if (x < 0 || y < 0 || x >= W || y >= H) cover = 'off screen';
@@ -220,7 +221,7 @@ const WHERE = skip => `JSON.stringify((function () {
 // which control is lit instead.
 const LIT = c => `(function () {
   var st = document.getElementById('stage'), n = ${JSON.stringify(String(c.n))}, t = ${JSON.stringify(c.t)}, e;
-  if (t === 'dpad') { e = st.querySelector('[data-dpad="' + n + '"]') || st.querySelector('[data-cap="' + n + '"]'); return !!(e && e.style.transform) || 'nothing moved'; }
+  if (t === 'dpad') { e = st.querySelector('[data-dpad="' + n + '"]'); return !!(e && e.classList.contains('on') && e.getAttribute('data-dir')) || 'no arm lit'; }
   if (t === 'stick') { e = st.querySelector('[data-cap="' + n + '"]'); return !!(e && e.style.transform) || 'its cap did not move'; }
   e = st.querySelector(t === 'kidney' ? '[data-kid="' + n + '"]' : '[data-c="' + n + '"]');
   if (e && e.classList.contains('on')) return true;

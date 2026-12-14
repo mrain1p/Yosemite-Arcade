@@ -32,14 +32,18 @@ public final class ControllerBrightnessIsTheSameEverywhere {
 
     /**
      * Over the game (the app held sideways, the face see-through over the picture) Brightness does nothing and is not
-     * offered: "Over the game" fades the face there, and darkening it laid dark shapes on the picture (Michael,
-     * 2026-12-12: dim it "but wouldn't impact if the controller was overlaid over a game"). Everywhere else nothing but
-     * the page is behind the face, so darkening it is what a fade would look like; a fade washed the phone page's
-     * face out instead (its colour is also painted behind the face, 2026-12-12).
+     * offered: "Over the game" sets how much of each cap's glass shows there (the part kit, pad_kit.css: the stage is
+     * class og, --see), and darkening it laid dark shapes on the picture (Michael, 2026-12-12: dim it "but wouldn't
+     * impact if the controller was overlaid over a game"). Everywhere else nothing but the page is behind the face, so
+     * darkening it is what a fade would look like; a fade washed the phone page's face out instead (its colour is also
+     * painted behind the face, 2026-12-12). No stage-wide fade either: the kit's outlines and labels never fade.
      */
     public static void testBrightnessStaysOffTheGame() throws Exception {
         String tp = new String(Files.readAllBytes(new java.io.File(T.repo(), "app/assets/touchpad.html").toPath()), StandardCharsets.UTF_8);
-        T.yes(tp.contains("body.wide:not(.solid):not(.shell) #stage { opacity: var(--see, .5); filter: none; }"), "over the game only Over the game applies");
+        T.yes(tp.contains("body.wide:not(.solid):not(.shell) #stage { filter: none; }"), "over the game Brightness does not apply");
+        T.yes(tp.contains("face.el.classList.toggle('og', !opts.tall && !opts.solid && !opts.shell)"), "over the game the caps are glass (pad_kit.css og, --see)");
+        T.yes(!tp.contains("#stage { opacity"), "no stage-wide fade over the game");
+        T.yes(tp.contains("<link rel=\"stylesheet\" href=\"pad_kit.css\">"), "the page loads the part kit");
         T.yes(tp.contains("if (o.tall || o.solid || o.shell) it.push(row('dim', 'pDim'))"), "Brightness only where the face is not over the game");
         T.yes(tp.contains("if (!o.tall && !o.solid && !o.shell) it.push(row('see', 'pSee'))"), "Over the game exactly there instead");
     }

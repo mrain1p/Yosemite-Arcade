@@ -1,7 +1,7 @@
 """Write docs/controllers/: a click-through page of every on-screen controller, sideways and upright.
 
 Run from the project root after the faces change:  python tests/pads/make_gallery.py
-It copies app/assets/pad_*.html / .json and pad_index.json into docs/controllers/faces/ and writes
+It copies app/assets/pad_*.html / .json, pad_kit.css and pad_index.json into docs/controllers/faces/ and writes
 docs/controllers/index.html (served by GitHub Pages with the rest of docs/). Titles come from
 design/pads/pads.json when it is there (this PC only); otherwise the face's own short name is used.
 """
@@ -23,6 +23,7 @@ fams = sorted({f[4:-5] for f in os.listdir(A) if re.match(r'pad_[A-Za-z0-9]+\.js
 os.makedirs(FACES, exist_ok=True)
 for f in os.listdir(FACES):
     if f.startswith('pad_'): os.remove(os.path.join(FACES, f))
+shutil.copyfile(os.path.join(A, 'pad_kit.css'), os.path.join(FACES, 'pad_kit.css'))   # every face's parts' look (gen_pads.py)
 items = []
 for fam in fams:
     for suf in ('', '_tall'):
