@@ -109,9 +109,13 @@ Which tool answers which question: `tests/device/README.md`.
 - **One account, one game per console.** The Fire TV and the Streamer are signed in as the same person: a second
   start of the same console answers "Your game is running on another device". Back out of it; don't run both.
 - **A test game left running is saved.** When the device sleeps, adb drops or a script dies, the server ends the
-  game by itself after a few minutes WITH a save state, which then leads that person's Resume. End every test game
-  yourself (Quit without saving), and check each focus by its whole text before OK: "Save and quit" is also the
-  start of "Save and quit it" on the running-elsewhere card.
+  game by itself about 2.5 minutes after the stream drops, WITH a save state, which then leads that person's
+  Resume. End every test game yourself (Quit without saving), and check each focus by its whole text before OK:
+  "Save and quit" is also the start of "Save and quit it" on the running-elsewhere card.
+  The Fire TV sleeps when its TV is switched off and drops off Wi-Fi with the game still up; adb can't reach it
+  then, so that game can't be quit from here (twice on 2026-12-13/14, each left a save state on the owner's
+  account). On a device signed in as the owner: keep a game to the minutes a run needs, never queue a series late
+  in the evening, and after any dropped run read that game's save states and tell him what was added.
 - **`--longpress`** sends down, one repeat flagged long-press, then up at once. Code that waits on a timer
   never sees it; honour `FLAG_LONG_PRESS` too.
 - **The emulator quick-boots from a snapshot.** An install made on top is lost on the next boot unless the
