@@ -44,7 +44,9 @@ key() { for k in "$@"; do adb -s "$S" shell input keyevent "KEYCODE_$k"; sleep 0
 # (A run across midnight reads wrong.)
 mark() { sleep 1.1; adb -s "$S" shell date +%H:%M:%S 2>/dev/null | tr -d '\r '; }
 since() {
-  adb -s "$S" shell "cat $LOG" 2>/dev/null | tr -d '\r' | tac |
+  # (sed: the log's newest line can come without its line end; tac would then glue it to the line before it, and a
+  # game's end glued to an "each second" line was filtered out with it: step 7 failed on a game that had quit)
+  adb -s "$S" shell "cat $LOG" 2>/dev/null | tr -d '\r' | sed -e '$a\' | tac |
     awk -v m="$1" '/^[0-9][0-9]:[0-9][0-9]:[0-9][0-9] / && substr($0,1,8) < m {exit} {print}' | tac | grep -v 'each second'
 }
 # waitlog <mark> <seconds> <pattern> : 0 as soon as a line since then matches
