@@ -94,7 +94,40 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 24px 24px 20px; }
   .card h3 { display: flex; align-items: center; gap: 12px; }
   .card p { color: #CFC8DA; margin: 0; font-size: 16px; }
-  .ico { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 21px; background: var(--raised); }
+  .ico { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+         font-size: 18px; font-weight: 800; line-height: 1; color: var(--lav);
+         background: rgba(146,5,242,.2); box-shadow: inset 0 0 0 1px rgba(177,59,255,.34); }
+  /* line icons: one hand, the app's own shapes (Icons.java), 24 x 24, stroked */
+  .i { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .eyebrow { display: flex; align-items: center; gap: 8px; }
+  .eyebrow .i { width: 18px; height: 18px; }
+  .reacts { display: inline-flex; align-items: center; gap: 6px; vertical-align: -5px; margin-left: 2px; white-space: nowrap; }
+  .reacts .i, .reacts b { width: 26px; height: 26px; padding: 4px; border-radius: 50%; background: var(--raised); color: var(--lav); }
+  .reacts b { display: inline-grid; place-items: center; padding: 0; font-size: 10.5px; letter-spacing: .02em; }
+  footer nav .i { width: 16px; height: 16px; display: inline-block; vertical-align: -3px; margin-left: 5px; }
+
+  /* the strip of live controllers */
+  .pads-block { margin-top: 80px; }
+  .pads-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px; margin-bottom: 20px; }
+  .pads-head .sub-h { margin: 0; }
+  .pads-head p { margin: 0; font-size: 16px; }
+  .pads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; list-style: none; margin: 0; padding: 0; }
+  .pad { display: block; text-decoration: none; color: var(--text); background: var(--card); border: 1px solid var(--line);
+         border-radius: var(--r); padding: 10px 10px 0; }
+  .pad:hover, .pad:focus-visible { border-color: #5B4680; }
+  .pad:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  .pad-frame { display: block; position: relative; overflow: hidden; aspect-ratio: 844 / 390; border-radius: 10px; background: #0A080D; pointer-events: none; }
+  .pad-stage { position: absolute; left: 0; top: 0; width: 844px; height: 390px; transform-origin: 0 0; overflow: hidden;
+               font-family: Roboto, system-ui, sans-serif; opacity: 0; }
+  .pad-stage.in { opacity: 1; }
+  .pad-name { display: block; text-align: center; font-size: 15px; font-weight: 700; padding: 10px 4px 11px; }
+  .pads-more { margin-top: 22px; }
+  .pads-block.off .pads, .pads-block.off .pads-head p { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .pad { transition: border-color .15s, transform .15s; }
+    .pad:hover { transform: translateY(-2px); }
+    .pad-stage { transition: opacity .3s; }
+  }
   .new { font-size: 11.5px; font-weight: 800; letter-spacing: .08em; color: #0C0A10; background: var(--live); border-radius: 999px; padding: 2px 9px; vertical-align: middle; margin-left: 6px; }
 
   ul.ticks { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
@@ -133,6 +166,11 @@
   footer nav { display: flex; flex-wrap: wrap; gap: 18px; }
 
   @media (max-width: 960px) {
+    /* the strip scrolls sideways and snaps, edge to edge */
+    .pads { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+            margin: 0 -24px; padding: 4px 24px; scroll-padding: 0 24px; -webkit-overflow-scrolling: touch; }
+    .pads::-webkit-scrollbar { display: none; }
+    .pads > li { flex: none; width: min(76vw, 300px); scroll-snap-align: start; }
     .hero .wrap, .split, .split.big { grid-template-columns: 1fr; }
     .split.rev > :first-child { order: 0; }
     .steps, .install { grid-template-columns: 1fr 1fr; }
@@ -145,11 +183,40 @@
     .steps, .install { grid-template-columns: 1fr; }
     .brand span { display: none; }
     .hero-phone { width: 30%; right: -8px; bottom: -40px; }
+    .pads-block { margin-top: 64px; }
   }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 </style>
+<noscript><style>.pads, .pads-head p { display: none; }</style></noscript>
 </head>
 <body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M9 2.5h6a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM11 18h2"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><path d="M5.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0zM2.5 20a6.5 6.5 0 0 1 13 0M14.4 9a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0zM15.5 14.2a5.3 5.3 0 0 1 6 5.3"/></symbol>
+  <symbol id="i-pad" viewBox="0 0 24 24"><path d="M6.5 7h11a4.5 4.5 0 0 1 4.4 5.4l-.9 4.2A2.5 2.5 0 0 1 16.8 18L14 15h-4l-2.8 3a2.5 2.5 0 0 1-4.2-1.4l-.9-4.2A4.5 4.5 0 0 1 6.5 7zM8 10v4M6 12h4M16 11h.01M18.4 13h.01"/></symbol>
+  <symbol id="i-stick" viewBox="0 0 24 24"><path d="M9 6.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0zM12 9.5v5.5M5.5 15h13a2 2 0 0 1 2 2v3.5h-17V17a2 2 0 0 1 2-2zM16.5 17.8h.01"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="i-stream" viewBox="0 0 24 24"><path d="M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M12 12h.01"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM10 8.5v7M14 8.5v7"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5zM8 3v6h8V3M8 21v-7h8v7"/></symbol>
+  <symbol id="i-disc" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0z"/></symbol>
+  <symbol id="i-web" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="i-update" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.3L4 9M4 4v5h5M4 13a8 8 0 0 0 14.3 4.3L20 15M20 20v-5h-5"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8.5 4.5v9L12 21l-8.5-4.5v-9zM3.5 7.5L12 12l8.5-4.5M12 12v9M7.700 5.3l8.5 4.5"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-tv" viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8 21h8M12 17v4"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3c.6 3.4 5.5 5.600 5.5 10.8a5.5 5.5 0 0 1-11 0c0-1.9.8-3.3 1.9-4.3.2 1.5.9 2.5 2 2.9C9.9 9.3 10.5 5.600 12 3z"/></symbol>
+  <symbol id="i-thumb" viewBox="0 0 24 24"><path d="M7 11v9H4v-9zM7 11l4-7a2 2 0 0 1 2.5 2.3L13 10h5a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7"/></symbol>
+  <symbol id="i-laugh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM7.5 13h9a4.5 4.5 0 0 1-9 0zM7.5 9.5l2-1M16.5 9.5l-2-1"/></symbol>
+  <symbol id="i-party" viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2zM19 17l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
+  <symbol id="i-wow" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM10 15a2 2 0 1 0 4 0a2 2 0 1 0-4 0zM8.5 9.5h.01M15.5 9.5h.01"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.600-7 10-7 10z"/></symbol>
+  <symbol id="i-coffee" viewBox="0 0 24 24"><path d="M5 9h12v6a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5zM17 10.5h1.5a2.5 2.5 0 0 1 0 5H17M9 3v3M13 3v3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+</svg>
 
 <header class="top">
   <div class="wrap">
@@ -199,7 +266,7 @@
 <section id="phones" class="alt">
   <div class="wrap">
     <div class="head">
-      <div class="eyebrow">📱 Phones</div>
+      <div class="eyebrow"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg> Phones</div>
       <h2>A controller in every pocket. A handheld in every hand.</h2>
       <p>Whoever walks in with a phone can play. Scan a code and it is a controller; install the app and the phone is the console.</p>
     </div>
@@ -234,6 +301,23 @@
         </ul>
       </div>
     </div>
+    <div class="pads-block" id="pads">
+      <div class="pads-head">
+        <h3 class="sub-h">Each console gets its own</h3>
+        <p class="muted">The same controllers the phone shows, drawn live.</p>
+      </div>
+      <ul class="pads" aria-label="A few of the controllers">
+        <li><a class="pad" href="controllers/#SNES" data-f="SNES"><span class="pad-frame" aria-hidden="true"></span><span class="pad-name">SNES</span></a></li>
+        <li><a class="pad" href="controllers/#GameCube" data-f="GameCube"><span class="pad-frame" aria-hidden="true"></span><span class="pad-name">GameCube</span></a></li>
+        <li><a class="pad" href="controllers/#N64" data-f="N64"><span class="pad-frame" aria-hidden="true"></span><span class="pad-name">N64</span></a></li>
+        <li><a class="pad" href="controllers/#Xbox" data-f="Xbox"><span class="pad-frame" aria-hidden="true"></span><span class="pad-name">Xbox 360</span></a></li>
+        <li><a class="pad" href="controllers/#PlayStation" data-f="PlayStation"><span class="pad-frame" aria-hidden="true"></span><span class="pad-name">PlayStation</span></a></li>
+        <li><a class="pad" href="controllers/#Atari" data-f="Atari"><span class="pad-frame" aria-hidden="true"></span><span class="pad-name">Atari 2600</span></a></li>
+        <li><a class="pad" href="controllers/#NES" data-f="NES"><span class="pad-frame" aria-hidden="true"></span><span class="pad-name">NES</span></a></li>
+        <li><a class="pad" href="controllers/#Genesis" data-f="Genesis"><span class="pad-frame" aria-hidden="true"></span><span class="pad-name">Genesis</span></a></li>
+      </ul>
+      <p class="pads-more"><a class="btn" href="controllers/"><span>See all <span id="pads-n">58</span> controllers</span><svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
+    </div>
   </div>
 </section>
 
@@ -241,7 +325,7 @@
 <section id="parties">
   <div class="wrap">
     <div class="head">
-      <div class="eyebrow">🎉 Parties &amp; playing together</div>
+      <div class="eyebrow"><svg class="i" aria-hidden="true"><use href="#i-people"/></svg> Parties &amp; playing together</div>
       <h2>Couch co-op, even when the couch is in another town.</h2>
       <p>Everyone on your server, one button away. Invite friends, see each other, pick a game together, and play in the same game from your own TVs and phones.</p>
     </div>
@@ -253,11 +337,11 @@
         <li><b>Parties.</b> Four seats, anyone suggests a game from the library, the host picks, and everyone goes in together with <b>Start for everyone</b>. Save, and the whole party comes back to the party room.</li>
         <li><b>See who is playing</b> and what, and whether their game is open.</li>
         <li><b>Join a friend's game</b> from your own TV, on a real player seat. Open lets friends straight in; Closed means they ask first.</li>
-        <li><b>Messages and reactions.</b> Private messages, invites, party chat, and one-press 👍 😂 🎉 😮 ❤️ GG.</li>
+        <li><b>Messages and reactions.</b> Private messages, invites, party chat, and one-press reactions: <span class="reacts" role="img" aria-label="thumbs up, laugh, party, wow, heart and GG"><svg class="i" aria-hidden="true"><use href="#i-thumb"/></svg><svg class="i" aria-hidden="true"><use href="#i-laugh"/></svg><svg class="i" aria-hidden="true"><use href="#i-party"/></svg><svg class="i" aria-hidden="true"><use href="#i-wow"/></svg><svg class="i" aria-hidden="true"><use href="#i-heart"/></svg><b aria-hidden="true">GG</b></span></li>
         <li><b>Hidden</b> when you'd rather play alone.</li>
       </ul>
       <div class="card" style="padding:26px">
-        <h3><span class="ico">🎙️</span>Voice and cameras, start to finish</h3>
+        <h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></span>Voice and cameras, start to finish</h3>
         <p>Talk and see each other before, between and during games, on every TV and phone in the party. Your mic and camera: an Android phone with the app, a phone controller, or a USB mic or webcam on the TV box.</p>
       </div>
     </div>
@@ -282,17 +366,17 @@
 <section id="playing" class="alt">
   <div class="wrap">
     <div class="head">
-      <div class="eyebrow">🎮 Playing</div>
+      <div class="eyebrow"><svg class="i" aria-hidden="true"><use href="#i-pad"/></svg> Playing</div>
       <h2>Made for a couch, a remote and a controller.</h2>
       <p>Games run on your server and stream to the TV through the app's own low-latency player. Or they open in RomM's web player, right on the TV. The app picks what your server offers.</p>
     </div>
     <div class="grid">
-      <div class="card"><h3><span class="ico">📡</span>Its own stream player</h3><p>Built for TV boxes. 1080p, or 720p for weak Wi-Fi; a connection test tells you which.</p></div>
-      <div class="card"><h3><span class="ico">⏸️</span>A two-tab game menu</h3><p><b>Game</b>: resume, save and load states, picture and sound. <b>Party</b>: seats, chat, reactions, voice, who may join.</p></div>
-      <div class="card"><h3><span class="ico">💾</span>Saves you can trust</h3><p>Save states, in-game saves, Resume to your newest. A failed save says so. A game left untouched asks, then saves and closes by itself. Tidy up clears RomM's old copies.</p></div>
-      <div class="card"><h3><span class="ico">💿</span>Multi-disc games</h3><p>Start on any disc or disk. Swap PlayStation discs mid-game and keep your memory card.</p></div>
-      <div class="card"><h3><span class="ico">🌐</span>In-browser games too</h3><p>Systems RomM's web player covers open full screen on the TV, at full speed.</p></div>
-      <div class="card"><h3><span class="ico">🔄</span>Updates itself</h3><p>Checks every few hours, tells you when a new version is out, shows what's new, and installs only a download signed with the same key.</p></div>
+      <div class="card"><h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-stream"/></svg></span>Its own stream player</h3><p>Built for TV boxes. 1080p, or 720p for weak Wi-Fi; a connection test tells you which.</p></div>
+      <div class="card"><h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg></span>A two-tab game menu</h3><p><b>Game</b>: resume, save and load states, picture and sound. <b>Party</b>: seats, chat, reactions, voice, who may join.</p></div>
+      <div class="card"><h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-save"/></svg></span>Saves you can trust</h3><p>Save states, in-game saves, Resume to your newest. A failed save says so. A game left untouched asks, then saves and closes by itself. Tidy up clears RomM's old copies.</p></div>
+      <div class="card"><h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-disc"/></svg></span>Multi-disc games</h3><p>Start on any disc or disk. Swap PlayStation discs mid-game and keep your memory card.</p></div>
+      <div class="card"><h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-web"/></svg></span>In-browser games too</h3><p>Systems RomM's web player covers open full screen on the TV, at full speed.</p></div>
+      <div class="card"><h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-update"/></svg></span>Updates itself</h3><p>Checks every few hours, tells you when a new version is out, shows what's new, and installs only a download signed with the same key.</p></div>
     </div>
   </div>
 </section>
@@ -303,7 +387,7 @@
     <div class="split">
       <div class="shot"><img src="img/players.png" alt="Players and controllers: four seats on the mountain, and a code to scan with a phone" loading="lazy" width="1280" height="720"></div>
       <div>
-        <div class="eyebrow">🕹️ Four players on one TV</div>
+        <div class="eyebrow"><svg class="i" aria-hidden="true"><use href="#i-stick"/></svg> Four players on one TV</div>
         <h2>Four seats on the mountain.</h2>
         <ul class="ticks">
           <li><b>Controllers and phones, mixed,</b> up to four players.</li>
@@ -320,7 +404,7 @@
 <section id="library" class="alt">
   <div class="wrap">
     <div class="head">
-      <div class="eyebrow">📚 Your library</div>
+      <div class="eyebrow"><svg class="i" aria-hidden="true"><use href="#i-book"/></svg> Your library</div>
       <h2>Your collection, TV-sized.</h2>
       <p>Home, Consoles, Collections and Search, with box art in each console's own shape. Profiles for everyone in the house, and sign-in by phone so nobody types a password with a remote.</p>
     </div>
@@ -332,9 +416,9 @@
       </div>
     </div>
     <div class="grid" style="margin-top:26px">
-      <div class="card"><h3><span class="ico">🏠</span>A home that knows you</h3><p>Continue playing, Jump back in, "Because you played" and Recommended for you.</p></div>
-      <div class="card"><h3><span class="ico">📦</span>Box art in its own shape</h3><p>Wide N64 boxes, square Game Boy ones, tall GameCube ones, or equal tiles.</p></div>
-      <div class="card"><h3><span class="ico">👤</span>Profiles and phone sign-in</h3><p>Several RomM accounts on one TV with "Who's playing?". Sign in by scanning a code.</p></div>
+      <div class="card"><h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg></span>A home that knows you</h3><p>Continue playing, Jump back in, "Because you played" and Recommended for you.</p></div>
+      <div class="card"><h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-box"/></svg></span>Box art in its own shape</h3><p>Wide N64 boxes, square Game Boy ones, tall GameCube ones, or equal tiles.</p></div>
+      <div class="card"><h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-user"/></svg></span>Profiles and phone sign-in</h3><p>Several RomM accounts on one TV with "Who's playing?". Sign in by scanning a code.</p></div>
     </div>
     <p class="muted" style="font-size:14px;margin-top:18px">The games, covers, studios and console names in these pictures are made up for the pictures.</p>
   </div>
@@ -376,15 +460,15 @@
       <a class="btn primary small" href="https://github.com/mrain1p/Yosemite-Arcade/releases/latest">All releases</a>
     </div>
     <div class="install">
-      <div class="card"><h3><span class="ico">📺</span>Google TV · Android TV</h3>
+      <div class="card"><h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-tv"/></svg></span>Google TV · Android TV</h3>
         <ol><li>Install <b>Downloader</b> from the Play Store.</li>
           <li>Settings › Apps › Security &amp; restrictions › Unknown sources: allow Downloader.</li>
           <li>In Downloader, type the link above and install.</li></ol></div>
-      <div class="card"><h3><span class="ico">🔥</span>Fire TV</h3>
+      <div class="card"><h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-flame"/></svg></span>Fire TV</h3>
         <ol><li>Install <b>Downloader</b> from the Appstore.</li>
           <li>Settings › My Fire TV › Developer options › Install unknown apps: allow Downloader. (No Developer options? Select the device's name in About seven times.)</li>
           <li>In Downloader, type the link above and install.</li></ol></div>
-      <div class="card"><h3><span class="ico">📱</span>Phone · tablet</h3>
+      <div class="card"><h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg></span>Phone · tablet</h3>
         <ol><li>Open the link in the phone's browser.</li>
           <li>Open the file; allow the browser to install apps when Android asks.</li>
           <li>Install, open, and sign in.</li></ol></div>
@@ -411,7 +495,7 @@
       <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/CHANGELOG.md">What's new</a>
       <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/PRIVACY.md">Privacy</a>
       <a href="https://github.com/mrain1p/Yosemite-Arcade/issues/new/choose">Report a problem</a>
-      <a href="https://ko-fi.com/mrain1p">Buy me a coffee ☕</a>
+      <a href="https://ko-fi.com/mrain1p">Buy me a coffee<svg class="i" aria-hidden="true"><use href="#i-coffee"/></svg></a>
     </nav>
   </div>
 </footer>
@@ -432,6 +516,53 @@
       });
     }, { rootMargin: '-40% 0px -55% 0px' });
     Object.keys(byId).forEach(function (id) { var s = document.getElementById(id); if (s) io.observe(s); });
+  })();
+
+  // The strip of controllers: the gallery's own files (controllers/faces), mounted as the gallery mounts them
+  // (tests/pads/gallery_template.html), small and not for pressing. Nothing loads until the strip is near the
+  // screen; if the files cannot be had the strip goes and the link stays.
+  (function () {
+    var block = document.getElementById('pads');
+    if (!block) return;
+    var tiles = Array.prototype.slice.call(block.querySelectorAll('.pad')), W = 844, H = 390, BASE = 'controllers/faces/';
+    function off() { block.classList.add('off'); }
+    if (!window.fetch || !window.Promise) { off(); return; }
+    function text(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return r.text(); }); }
+    function fit(frame) { var st = frame.firstChild; if (st) st.style.transform = 'scale(' + frame.clientWidth / W + ')'; }
+    function kit() {
+      return new Promise(function (ok, no) {
+        var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = BASE + 'pad_kit.css';
+        l.onload = ok; l.onerror = no; document.head.appendChild(l);
+      });
+    }
+    function mount() {
+      var ro = 'ResizeObserver' in window ? new ResizeObserver(function (es) { es.forEach(function (e) { fit(e.target); }); }) : null;
+      if (!ro) window.addEventListener('resize', function () { tiles.forEach(function (a) { fit(a.firstChild); }); });
+      kit().then(function () {
+        return Promise.all(tiles.map(function (a) {
+          return text(BASE + 'pad_' + a.getAttribute('data-f') + '.html').then(function (html) {
+            var frame = a.firstChild, st = document.createElement('span');
+            st.className = 'pad-stage'; st.setAttribute('inert', '');
+            st.innerHTML = html.replace(/Space Grotesk, Inter, /g, 'Roboto, ');
+            Array.prototype.forEach.call(st.querySelectorAll('button, [tabindex]'), function (b) { b.tabIndex = -1; });
+            frame.appendChild(st); fit(frame); if (ro) ro.observe(frame);
+            requestAnimationFrame(function () { st.classList.add('in'); });
+            return true;
+          }, function () { a.parentNode.parentNode.removeChild(a.parentNode); return false; });
+        }));
+      }).then(function (got) { if (!got.some(Boolean)) off(); }, off);
+      // how many there are: the gallery's own list
+      text('controllers/index.html').then(function (page) {
+        var m = /var FAM = (\[[^\n]*\]);/.exec(page), n = m && JSON.parse(m[1]).length;
+        if (n > 0) document.getElementById('pads-n').textContent = n;
+      }).catch(function () { });
+    }
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (es) {
+        if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); mount(); }
+      }, { rootMargin: '600px 0px' });
+      io.observe(block);
+    } else mount();
   })();
 </script>
 </body>
