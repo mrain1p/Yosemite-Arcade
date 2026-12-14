@@ -264,7 +264,7 @@ final class StreamStats {
                 { sd + " behind the picture", soundSub },
                 { String.format(java.util.Locale.ROOT, "%.1f Mbps · %s", mbps, wired ? "Ethernet" : cellular ? "Mobile data" : "Wi-Fi")
                         + (d >= 0 ? " · delay " + d + " ms" : ""),
-                        (d < 0 ? "" : hi > lo ? "To your server and back, lately " + lo + " to " + hi + " ms · " : "To your server and back · ")
+                        (d < 0 ? "" : hi > lo ? "Delay lately " + lo + " to " + hi + " ms · " : "")
                                 + (a.wentDirect() ? "Straight to your server (home route)" : "Through your server's web address")
                                 + (wired || cellular || !Device.tv(a) ? "" : " · Ethernet is steadier") }, // (Ethernet: a TV's word)
         };
