@@ -114,7 +114,9 @@ how far each hand moves, the same for the phone page, `touchpad.html` (both ways
   the picture's edge, out toward the screen's edge until clear of the picture but no closer than 15 mm (Wide) or
   20 mm (Auto) from a main control's centre to the edge, and the face drawn smaller (Wide 85 %, Auto 90 %, never a main
   control under 7.5 mm) when that is still not enough. Close keeps the thumbs first and ignores the picture. A hand
-  drawn closer to the edge than the floor comes in to it. The phone page (no picture) and upright are unchanged.
+  drawn closer to the edge than the floor comes in to it, but never onto another piece: it stops `GAP` short of the
+  middle pieces beside it and `HANDS_GAP` short of the other hand (`rooms`; 2026-12-14: on a 640 x 360 phone the
+  WonderSwan's X2 lay on Y4). `reach.mjs` shows such a hand as "edge" on the 16:9 phone: nearer the side, not on a key. The phone page (no picture) and upright are unchanged.
   Measured 2026-12-08 over a 4:3 picture: Auto covers 12 % of the picture on average (was 17 %), Wide 10 % (was 16 %).
   Two-stick faces (PlayStation, N64, Xbox, Switch, PS4) gain least: their sticks are drawn toward the middle, so the
   hand as a whole can't clear the picture.
@@ -150,8 +152,9 @@ how far each hand moves, the same for the phone page, `touchpad.html` (both ways
   Michael 2026-12-09: no "shrink the whole interface like in MS Paint and leave it floating in the middle"): the
   pages give `place` the scale the height allows, at most `PadTouch.SIDE_MAX` (1.15: a phone's size, so the buttons
   stay thumb-sized on a tablet), and `place` puts the spare width between the hands (`extra`, as upright); on a
-  screen narrower than the face the hands come together as far as their pieces allow (`room(.., raw)`) and only then
-  is the face drawn smaller. The stage is drawn `844 + extra` wide (its backdrop stretches) and always at the bottom;
+  screen narrower than the face the hands come together as far as their pieces allow (`room(.., raw)`) and its middle
+  pieces stay on the screen (`edgeRoom`: they move by half of what is missing, so a keypad tray or a key row drawn
+  near a side slid off it; 2026-12-14), and only then is the face drawn smaller. The stage is drawn `844 + extra` wide (its backdrop stretches) and always at the bottom;
   the phone page's bar is the screen's top, full width. Over the game the face is never wider than the screen.
   `phonepage.mjs` shoots the phone page on a 16:9 phone, a tablet and a window too.
 - **To change how controllers sit, change the numbers or the rule in `place`, not a face.** Then run `reach.mjs`
@@ -213,8 +216,12 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    moves with its touch area on a wide screen. A slow tap is tried again up to three times and counted. `--shots`
    gives `wide-`, `app-`, `tall-<F>-390` and `tall-<F>-820` pictures (the `app-` ones look pale: the see-through face
    over a white page). The `app` set also notes `in the cameras' corner: <control>` for any control (not a
-   shoulder) drawn under the first camera tile (RoomMedia, top right); a note, not a failure. Keep the out folder in scratch, not in the repo. A healthy run's summary has
-   `0 script errors` and `0 families with problems` (then the run time) and exits 0. It tests the working copy:
+   shoulder) drawn under the first camera tile (RoomMedia, top right); a note, not a failure. Three more views are
+   measured without pressing ("fits"): the phone page and the controller-only screen on a 16:9 phone (667 x 375),
+   where nothing drawn may end past the left or right edge, and the app over a 4:3 game on an 800 x 360 phone at
+   Auto, where no control may lie on one of another hand (2026-12-14: a face wider than the screen slid its middle
+   pieces off both sides; the Genesis's X stayed behind under Y). Keep the out folder in scratch, not in the repo. A healthy run's summary has
+   `fits 0 out`, `0 script errors` and `0 families with problems` (then the run time) and exits 0. It tests the working copy:
    say so when `app/assets` holds uncommitted edits.
 3. **Look at them.** `reach.mjs` first (where things land, in mm), then the pad lab for the families it flags, then
    the pictures from step 2, and for the upright set the boards: `design/pads/tall/render.mjs`
@@ -315,10 +322,16 @@ argument starts with `/`). A review of a few families runs each tool once per fa
   plates, wells and `.deco` hidden. The PhoneHub serves `pad_*.css` too; the server's copy needs `pad_kit.css`.
 - **Rules the 2026-12-14 polish round put in the generators** (change the rule, never one face):
   - *Press:* one glow rule (`kit.glowc` / `bloom`): a coloured cap glows in its own colour, everything else white
-    (on a light shell a dark rim with a white bloom); no app accent on a face. A pressed D-pad arm sinks and the
-    well's rim lights as an arc beyond the thumb (70° for one direction, one arc across both arms on a diagonal).
-  - *Light on light:* a pale cap on a pale shell of nearly its tone gets its form from `cap_vars` (lit top, core
-    shadow, deeper wall and contact shadow), still matte. The Wii's white buttons are the test.
+    (on a light shell a soft dark glow under a white bloom, `NEUTRAL_GLOW`: it has to hold about 1.5:1 against the
+    shell 10 px outside the socket, past the thumb, as a coloured glow does); no app accent on a face. A pressed
+    D-pad tilts as one piece toward the pressed side (CSS on `.capg`; the PlayStation's four keys sink one by one),
+    the arm shades from the hub out, and the well's rim lights as an arc beyond the thumb (70° for one direction,
+    one arc across both arms on a diagonal; round the key's outer end on the PlayStation), in the ring's own
+    strength, ending inside `HANDS_GAP` so it never reaches the other hand's stick.
+  - *Light on light:* a pale cap on a pale shell of nearly its tone gets its form from `cap_vars` (`light_on_light`):
+    a top that falls from near white to a clear shade, a wide soft core shadow low on the cap, a longer contact
+    shadow, a fainter edge and a shallower socket, still matte. Form on the cap and under it, never a darker line
+    round it: that reads as an outlined circle. The Wii's white buttons are the test.
   - *Letters:* `Board.finish` picks each cluster's ink (white where it reads, else a deep shade of the cap's hue); no
     per-face letter colours. A word on a round cap is one size (`WORD`); a one-word shoulder label is in capitals.
   - *Shoulders sideways:* `SHOULDER_ROW` keeps every shoulder socket 12 under the bar.
@@ -327,13 +340,20 @@ argument starts with `/`). A review of a few families runs each tool once per fa
     `knob=True` (a short stick's dome), `arcstick(round_=True)` (a round boot, no octagon).
   - *Over the game:* dark glass (`og_glass`, L at most .30) with the console's colour in a 2 px ring and the letter;
     keys take the lightest glass so a keypad on the picture lets it show through. Nothing is moved or hidden for
-    it (Michael, 2026-12-14: covering the game is sometimes unavoidable; best effort only).
+    it (Michael, 2026-12-14: covering the game is sometimes unavoidable; best effort only). Every HTML label there
+    has a real 1 px dark outline under its halo (four shadows; on a key's light glass over a bright frame the halo
+    alone was not enough), a drawn legend (the keypads' `*`) a halo stroke (`.gh`) under a `currentColor` stroke.
+    A plate that keeps an outline there (`panel(og='line')`, the WonderSwan's) is not `.deco`: the pages hide
+    every `.deco` over the game.
   - *Upright insets:* `gen_tall.py` `SIDE` (14) from the left, right and bottom edges, `EDGE` (12) from the top;
     `put()` holds a piece to it, `row()` narrows a row to it, `FOOT` adds 2 under every face but the frozen Switch;
     `check_tall.py` `INSET_SIDE` measures it. Only top-level Board calls are replayed upright: a text drawn inside
     another brush (`slider`) has to be printed again with `t.text`.
   - *A middle decoration counts as ink for Spread* (`drawn_boxes`): the Wii U's screen outline is no wider than − and
-    + under it, or Close draws the whole face smaller (`reach.mjs` showed two new "small").
+    + under it, or Close draws the whole face smaller (`reach.mjs` showed two new "small"). A turned piece counts as
+    the box round it as drawn (turned, round corners): the WonderSwan's plates stand on a corner.
+  - *Sides:* a small button in the middle band is a middle piece (Start, − and +) unless it belongs to a hand's
+    cluster of buttons (`cluster_sides`: the Genesis's and Saturn's X); upright, `side=` on `put`.
 - **The key tables are two:** `StreamInput.keysym` and `phone.html`'s `KEYSYM`. A key added to one only works on
   one path. The unit test `ThePhonePageAndTheAppKnowTheSameKeys` fails on any difference in names or numbers (it
   runs on every commit that touches `app/`): add a key to both.

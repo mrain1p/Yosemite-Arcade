@@ -302,10 +302,11 @@
     return { l: x - w / 2, r: x + w / 2, t: y - h / 2, b: y + h / 2, x: x };
   }
   function main(c) { return c.t === 'dpad' || c.t === 'stick' || (c.t === 'btn' && c.idx !== 16) || c.t === 'kidney'; }
-  /** How far (design px) each hand may move in with `extra` spare design px across the face (spread evenly); with
-   *  raw, unclamped (below 0: the face's pieces would run into each other at that width). */
-  function room(map, extra, raw) {
-    var bx = map.controls.map(function (c) { return { s: c.side || 'c', b: box(c) }; }), most = Infinity;
+  /** The least room (design px) between the pieces of two sides that sit side by side, less what they keep between
+   *  them: {lc: the left hand and the middle, cr: the middle and the right hand, lr: the two hands}; Infinity where
+   *  no two do. */
+  function rooms(map) {
+    var bx = map.controls.map(function (c) { return { s: c.side || 'c', b: box(c) }; }), most = { lc: Infinity, cr: Infinity, lr: Infinity };
     // and what each hand draws round its controls (wells, sockets, plates): the generators' "ink". Drawings keep
     // GAP apart, or as close as the face draws them if that is closer; above one another, they may pass.
     (map.ink || []).forEach(function (k) { bx.push({ s: k[0], ink: true, b: { l: k[1], t: k[2], r: k[3], b: k[4], x: (k[1] + k[3]) / 2 } }); });
@@ -315,13 +316,31 @@
         var ink = a.ink || o.ink, vg = ink ? 0 : GAP, g = a.s === 'l' && o.s === 'r' ? HANDS_GAP : GAP;
         if (a.b.b + vg <= o.b.t || o.b.b + vg <= a.b.t) return;                // not side by side
         if (o.b.x <= a.b.x) return;                                             // moving in takes it further away
-        var drawn = o.b.l - a.b.r, gap = drawn - (ink ? Math.min(g, Math.max(0, drawn)) : g);
-        var k = a.s === 'l' && o.s === 'r' ? (gap + extra) / 2 : gap + extra / 2;
-        most = Math.min(most, k);
+        var drawn = o.b.l - a.b.r, gap = drawn - (ink ? Math.min(g, Math.max(0, drawn)) : g), k = a.s + o.s;
+        most[k] = Math.min(most[k], gap);
       });
     });
+    return most;
+  }
+  /** How far (design px) each hand may move in with `extra` spare design px across the face (spread evenly); with
+   *  raw, unclamped (below 0: the face's pieces would run into each other at that width). */
+  function room(map, extra, raw) {
+    var g = rooms(map), most = Math.min(g.lc + extra / 2, (g.lr + extra) / 2, g.cr + extra / 2);
     most = most === Infinity ? 1e4 : most;
     return raw ? most : Math.max(0, most);
+  }
+  /** How far (design px) the middle pieces and what is drawn with them stay inside the screen's edges with `extra`
+   *  spare design px across a face w wide (below 0: one would end past an edge). On a screen narrower than the face
+   *  the left hand stays, the right hand comes in by all that is missing and the middle by half of it: a middle piece
+   *  drawn near a side (a keypad's tray, a key row from edge to edge) slid off the screen that way, and room() only
+   *  looks at pairs of pieces (the controller-only screen on a 16:9 phone cut the Atari 5200's keypads, Arcadia's
+   *  Option A and the trackpad's keys at both edges, review round 3). inset: kept from the edge, design px. */
+  function edgeRoom(map, w, extra, inset) {
+    var most = Infinity;
+    function see(side, l, r) { if (side === 'c') most = Math.min(most, Math.min(l, w - r) + extra / 2 - inset); }
+    map.controls.forEach(function (c) { var b = box(c); see(c.side || 'c', b.l, b.r); });
+    (map.ink || []).forEach(function (k) { see(k[0], k[1], k[3]); });
+    return most;
   }
   /**
    * Where a face goes on a W x H css px area: o = {w: the face's design width, h, tall: upright (the spare width
@@ -331,8 +350,9 @@
    * Sideways the face fills the width the same way (Michael, 2026-12-09: not "shrunk like in MS Paint and left
    * floating in the middle"): the caller gives the scale its height allows, at most SIDE_MAX (a phone's size: the
    * buttons stay thumb-sized on a tablet), and the spare width goes between the hands; on a screen narrower than the
-   * face the hands come together as far as their pieces allow, and only then is the face drawn smaller. The caller
-   * draws the stage 844 + extra wide (its backdrop stretches) and puts it at the bottom.
+   * face the hands come together as far as their pieces allow and its middle pieces stay on the screen (edgeRoom),
+   * and only then is the face drawn smaller. The caller draws the stage 844 + extra wide (its backdrop stretches)
+   * and puts it at the bottom.
    */
   window.PadTouch.SIDE_MAX = 1.15;
   /** A sideways face's top band, design px: nothing of it but its backdrop and its shoulders' tops (gen_pads.py check
@@ -343,7 +363,7 @@
     var spread = o.spread == null ? 1 : o.spread, s = o.scale, k = 0, r, pic = !o.tall && o.pic > 0 && o.H > 0;
     var mains = map.controls.filter(main), fill = !o.tall && (!pic || (spread === 2 && !o.shell)); // (Close over the game: as if none)
     if (pic && !fill) s = Math.min(s, W / o.w); // over the game: the face as drawn, no wider than the screen (offPicture)
-    if (fill || o.tall) for (var j = 0; j < 40 && W / s - o.w < 0 && room(map, W / s - o.w, true) < 0; j++) s *= 0.98;
+    if (fill || o.tall) for (var j = 0; j < 40 && W / s - o.w < 0 && (room(map, W / s - o.w, true) < 0 || edgeRoom(map, o.w, W / s - o.w, MARGIN / s) < 0); j++) s *= 0.98;
     function at(s1) {
       // sideways: the spare width (or the want of it) between the hands
       var extra = o.tall || fill ? W / s1 - o.w : 0, ox = o.tall || fill ? 0 : (W - o.w * s1) / 2;
@@ -399,8 +419,13 @@
       e.l = Math.min(e.l, b.l); e.r = Math.max(e.r, b.r);
       if (main(c)) { e.ml = Math.min(e.ml, b.x); e.mr = Math.max(e.mr, b.x); }
     });
+    // Never onto another piece: a hand brought in from the edge for the thumb (least, below) stops GAP short of the
+    // middle pieces beside it, and the two hands HANDS_GAP short of each other, as Spread's own move does (room).
+    // Over a 4:3 game on a 640 x 360 phone a hand came in past them: the WonderSwan's X2 lay on Y4, the Amiga's
+    // button 2 on its mouse pad (review round 3). A hand that moves out is never stopped.
+    var gaps = rooms(map), lcMax = Math.max(0, gaps.lc), crMax = Math.max(0, gaps.cr), lrMax = Math.max(0, gaps.lr);
     function lay(s1) {
-      var ox = (W - o.w * s1) / 2, want = spread ? at(s1).k : 0, out = { s: s1, ox: ox, clear: true };
+      var ox = (W - o.w * s1) / 2, want = spread ? at(s1).k : 0, out = { s: s1, ox: ox, clear: true }, far = { l: Infinity, r: Infinity };
       ['l', 'r'].forEach(function (h) {
         var e = hand[h], k = 0;
         if (e) {
@@ -413,10 +438,14 @@
           var least = o.shell ? (SHELL_EDGE[spread] - outer) / s1
             : Math.max((MARGIN - outer) / s1, centre < Infinity ? (edge - centre) / s1 : -Infinity);
           k = o.shell ? least : Math.max(least, Math.min(want, most));
-          if (k > most + 0.5) out.clear = false;
+          far[h] = most;
         }
-        out[h] = k;
+        out[h] = o.shell ? k : Math.min(k, h === 'l' ? lcMax : crMax);
       });
+      var over = o.shell ? 0 : out.l + out.r - lrMax;   // the two hands: both give way alike, then the one still coming in
+      if (over > 0 && out.l > 0 && out.r > 0) { var cut = Math.min(over / 2, out.l, out.r); out.l -= cut; out.r -= cut; over -= 2 * cut; }
+      if (over > 0) ['l', 'r'].forEach(function (h) { var c = Math.min(over, Math.max(0, out[h])); out[h] -= c; over -= c; });
+      if (out.l > far.l + 0.5 || out.r > far.r + 0.5) out.clear = false;
       return out;
     }
     // never smaller than a finger can hit: the smallest main control at least MIN_MM (unless drawn smaller)

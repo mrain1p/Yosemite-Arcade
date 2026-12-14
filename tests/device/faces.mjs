@@ -19,6 +19,11 @@
 //   solid the controller-only screen (TouchFace with {solid: true, hide: false}): sideways at 915x412 the face is
 //         drawn whole, its empty top band (PadTouch.TOP_BAND) under a full-width bar strip (nothing else may sit under
 //         it), and upright at 390 and 820 as tall.
+// Three more views are measured, not pressed ("fits"): the phone page (wide) and the controller-only screen (solid) on
+// a 16:9 phone, 667x375, where nothing drawn may end past the screen's left or right edge (a screen narrower than the
+// face: its middle pieces slid off both sides, 2026-12-14); and the app over a 4:3 game on an 800x360 phone at Auto
+// (app), where no control may lie on one of another hand or of the middle (a hand moved into the black bar beside
+// the picture and a middle piece stayed behind: the Genesis's X under its Y).
 // Everything is recorded in one form: b,i,v / a,i,v / k,name,v / m,dx,dy / mb,mask.
 // Every control: its drawing must sit on its own touch area (within 6 design px, as buttons and stick caps are drawn
 // up to 4 px off for their depth; a kidney: the middle of its arc), and not under the bar. Then a button, pill, key, shoulder or kidney is pressed (its own drawing must light, so a touch
@@ -40,7 +45,7 @@
 // A healthy run prints one line per family, then a summary, and exits 0:
 //   NES           wide 5/5 ok · app 5/5 ok · tall@390 5/5 ok · tall@820 5/5 ok · sides ok
 //   PS4           wide 15/15 ok · app 15/15 ok · ... · note: 17 dropped by the app (Touchpad)
-//   49 families · wide 517/517 · app 517/517 · tall@390 517/517 · tall@820 517/517 · sides 0 apart (411 controls moved) · 0 script errors · 0 families with problems · 420 s
+//   49 families · wide 517/517 · app 517/517 · tall@390 517/517 · tall@820 517/517 · sides 0 apart (411 controls moved) · fits 0 out (3 views) · 0 script errors · 0 families with problems · 420 s
 // Button 17 (PS4's touchpad) is sent as b,17 by both pages, so it passes here, but the app drops it (StreamInput
 // sends a phone's buttons 0-15 to the seat; 16, Home, opens the app's menu): the note says so. A problem prints an
 // indented line under the family ("X: pressed, sent [] want [b,2,1]", "covered by #bar", "drawing sits 25,0 design px from its touch
@@ -58,6 +63,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const HUB_PORT = 8767, CDP_PORT = 9339, MAX = 1.12, BAR = 48, NEAR = 6, APP_W = 915, APP_H = 412;
+const SMALL_W = 667, SMALL_H = 375, GAME_W = 800, GAME_H = 360;   // "fits": a 16:9 phone; a 20:9 one of 360 dp over a 4:3 game
 const USAGE = 'usage: node tests/device/faces.mjs <assets dir> <out dir> [--family F] [--set wide|app|tall|solid|both|all] [--shots]';
 const SETS = { wide: ['wide'], app: ['app'], tall: ['tall'], solid: ['solid'], both: ['wide', 'tall'], all: ['wide', 'app', 'tall', 'solid'] };
 const argv = process.argv.slice(2), pos = [];
@@ -217,6 +223,40 @@ const WHERE = skip => `JSON.stringify((function () {
   }).concat([{ scale: sc }]);
 })())`;
 
+// "fits": what is drawn where, without pressing. edge: every part of the kit that is drawn (controls, wells, trays;
+// not a plate half the face wide or more, which may run off as the backdrop does) must end inside the screen's left
+// and right edges. over: no control's drawing on one of another side (l / c / r): they move apart from each other,
+// so only those can meet (round ones as circles).
+const FITS = (edge, over) => `JSON.stringify((function () {
+  var st = document.getElementById('stage'), W = innerWidth, half = st.offsetWidth / 2, bad = [], M = {}, cs = [];
+  window.__m.controls.forEach(function (c) { M[c.n] = c; });
+  function own(el) {
+    var a = el.getAttribute('data-c') || el.getAttribute('data-dpad') || el.getAttribute('data-kid'), cap = a == null && el.querySelector('[data-cap]');
+    return a != null ? M[a] : cap ? M[cap.getAttribute('data-cap')] : null;
+  }
+  function name(c) { return c ? String(c.label || c.sym || c.t + ' n' + c.n) : 'a drawn part'; }
+  [].forEach.call(st.querySelectorAll('.tk'), function (el) {
+    var r = el.getBoundingClientRect(), c = own(el);
+    if (!r.width || !r.height || el.offsetWidth >= half || getComputedStyle(el).visibility === 'hidden') return;
+    if (${edge} && r.left < -0.5) bad.push(name(c) + ' is drawn ' + Math.round(-r.left) + ' px past the left edge');
+    if (${edge} && r.right > W + 0.5) bad.push(name(c) + ' is drawn ' + Math.round(r.right - W) + ' px past the right edge');
+    if (c && c.t !== 'kidney') cs.push({ c: c, r: r, round: c.t === 'dpad' || c.t === 'stick' || (c.t === 'btn' && !c.shape && Math.abs(r.width - r.height) < 2) });
+  });
+  if (${over}) cs.forEach(function (a, i) {
+    cs.slice(i + 1).forEach(function (b) {
+      if ((a.c.side || 'c') === (b.c.side || 'c')) return;
+      var ax = a.r.left + a.r.width / 2, ay = a.r.top + a.r.height / 2, bx = b.r.left + b.r.width / 2, by = b.r.top + b.r.height / 2, d;
+      if (a.round && b.round) d = a.r.width / 2 + b.r.width / 2 - Math.hypot(ax - bx, ay - by);
+      else if (a.round || b.round) {
+        var o = a.round ? a : b, q = a.round ? b.r : a.r, ox = a.round ? ax : bx, oy = a.round ? ay : by;
+        d = o.r.width / 2 - Math.hypot(Math.max(q.left - ox, 0, ox - q.right), Math.max(q.top - oy, 0, oy - q.bottom));
+      } else d = Math.min(Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top));
+      if (d > 1) bad.push(name(a.c) + ' (side ' + (a.c.side || 'c') + ') lies ' + Math.round(d) + ' px over ' + name(b.c) + ' (side ' + (b.c.side || 'c') + ')');
+    });
+  });
+  return bad;
+})())`;
+
 // While a control is held: is its own drawing the one showing it (pad_touch.js lights the control it hit)? If not,
 // which control is lit instead.
 const LIT = c => `(function () {
@@ -354,13 +394,14 @@ async function runFace(map, skip, W, H) {
 // touchpad.html as StreamTouchPad.load: TP.load(<html as a string>, <the json as it is>, {tall, max}), then the fullest bar
 // (TP.bar: the player, the time, Chat with a count, Mic, Camera),
 // plus {solid: true, hide: false} for the controller-only screen (solid).
-async function touchpad(tp, W, H, html, json, tall, shotName, solid) {
+async function touchpad(tp, W, H, html, json, tall, shotName, solid, fits) {
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: true });
   await send('Page.navigate', { url: tp });
-  if (!await until(`document.readyState === 'complete' && !!window.TP`, 10000)) return { ok: 0, total: JSON.parse(json).controls.length, bad: ['touchpad.html never got ready'], pos: {} };
-  await ev(`window.__m = ${json}; TP.load(${JSON.stringify(html)}, window.__m, ${JSON.stringify(Object.assign({ tall, max: MAX }, solid ? { solid: true, hide: false } : {}))}); TP.bar({ name: 'Player 1', short: 'P1', seat: '#9205F2', clock: '9:41', chat: true, unread: 2, mic: true, cam: true, micOn: true, camOn: false }); 1`);
+  if (!await until(`document.readyState === 'complete' && !!window.TP`, 10000)) return fits ? ['touchpad.html never got ready'] : { ok: 0, total: JSON.parse(json).controls.length, bad: ['touchpad.html never got ready'], pos: {} };
+  await ev(`window.__m = ${json}; TP.load(${JSON.stringify(html)}, window.__m, ${JSON.stringify(Object.assign({ tall, max: MAX }, solid ? { solid: true, hide: false } : {}, fits && fits.opts))}); TP.bar({ name: 'Player 1', short: 'P1', seat: '#9205F2', clock: '9:41', chat: true, unread: 2, mic: true, cam: true, micOn: true, camOn: false }); 1`);
   await sleep(150);
   if (shots) await shot(shotName);
+  if (fits) return JSON.parse(await ev(FITS(fits.edge, fits.over)));
   const map = await ev('JSON.stringify(window.__m)').then(JSON.parse);
   return runFace(map, '#bar,#chat', W, H);
 }
@@ -384,7 +425,7 @@ async function phonePage(fam, map) {
     : 'the page shows "' + con + '", want "' + want + '" (wrong face loaded, or none); not pressed';
 }
 
-const total = { fams: 0, bad: 0, exc: 0, side: 0, moved: 0, sets: {} };
+const total = { fams: 0, bad: 0, exc: 0, side: 0, moved: 0, out: 0, sets: {} };
 const tally = (k, r) => { const t = total.sets[k] = total.sets[k] || { ok: 0, n: 0 }; t.ok += r.ok; t.n += r.total; };
 for (const k of sets) for (const s of k === 'tall' ? ['tall@390', 'tall@820'] : k === 'solid' ? ['solid', 'solid@390', 'solid@820'] : [k]) total.sets[s] = { ok: 0, n: 0 };
 let failed = false, slowTaps = 0;
@@ -420,6 +461,8 @@ try {
       parts.push(k + ' ' + r.ok + '/' + r.total + (r.bad.length || e ? ' BAD' : ' ok'));
       lines.push(...r.bad.map(b => k + ': ' + b));
     };
+    const out = [];                             // "fits": one part for the family, a line per piece that does not
+    const fit = (k, bad, from) => { errs(k, from); total.out += bad.length; out.push(...bad.map(b => k + ': ' + b)); };
     try {
       if (sets.includes('wide') || sets.includes('app') || sets.includes('solid')) {
         const map = readJson('pad_' + fam + '.json'), html = read('pad_' + fam + '.html');
@@ -439,6 +482,13 @@ try {
             note17(map);
           }
           report('wide', r, from);
+          if (!wrongFace) {                     // the same page on a 16:9 phone: it lays itself out again
+            const f2 = exc.length;
+            await send('Emulation.setDeviceMetricsOverride', { width: SMALL_W, height: SMALL_H, deviceScaleFactor: 1, mobile: true });
+            await sleep(250);
+            if (shots) await shot('wide-' + fam + '-' + SMALL_W);
+            fit('fits wide@' + SMALL_W, JSON.parse(await ev(FITS(true, false))), f2);
+          }
         }
         if (sets.includes('app')) {
           const from = exc.length;
@@ -448,12 +498,16 @@ try {
           const cam = camCorner(map, r.pos, APP_W);
           if (cam.length) notes.add("in the cameras' corner: " + cam.join(', '));
           report('app', r, from);
+          const f2 = exc.length;                // over a 4:3 game on a 360 dp phone, Spread Auto
+          fit('fits game@' + GAME_W, await touchpad(tp, GAME_W, GAME_H, html, JSON.stringify(map), false, 'game-' + fam + '-' + GAME_W, false, { edge: true, over: true, opts: { pic: 4 / 3, spread: 1 } }), f2);
         }
         if (sets.includes('solid')) {
           // the controller-only screen, sideways: drawn whole under its bar strip; the bar must cover nothing
           const from = exc.length;
           const r = await touchpad(tp, APP_W, APP_H, html, JSON.stringify(map), false, 'solid-' + fam, true);
           report('solid', r, from);
+          const f3 = exc.length;                // the same screen on a 16:9 phone, narrower than the face
+          fit('fits solid@' + SMALL_W, await touchpad(tp, SMALL_W, SMALL_H, html, JSON.stringify(map), false, 'solid-' + fam + '-' + SMALL_W + 'w', true, { edge: true, over: false }), f3);
           const tallJson = 'pad_' + fam + '_tall.json';
           if (existsSync(path.join(assets, tallJson))) {
             const tm = readJson(tallJson), th = read('pad_' + fam + '_tall.html'), h = tm.h || 272;
@@ -496,6 +550,7 @@ try {
       lines.push((e && e.message || String(e)) + ' (the rest of this family not checked)');
       parts.push('stopped');
     }
+    if (sets.some(k => k !== 'tall')) { parts.push(out.length ? 'fits ' + out.length + ' out' : 'fits ok'); lines.push(...out); }
     const bad = lines.length > 0;
     if (bad) { failed = true; total.bad++; }
     console.log(fam.padEnd(14) + parts.join(' · ') + (notes.size ? ' · note: ' + [...notes].join(', ') : ''));
@@ -503,6 +558,8 @@ try {
   }
   const sum = Object.entries(total.sets).map(([k, t]) => k + ' ' + t.ok + '/' + t.n);
   if (sets.includes('tall')) sum.push('sides ' + total.side + ' apart (' + total.moved + ' controls moved)');
+  const fitViews = sets.filter(k => k !== 'tall').length;
+  if (fitViews) sum.push('fits ' + total.out + ' out (' + fitViews + (fitViews === 1 ? ' view)' : ' views)'));
   console.log(total.fams + ' families · ' + sum.join(' · ') + ' · ' + total.exc + ' script errors · ' + (slowTaps ? slowTaps + (slowTaps === 1 ? ' slow tap' : ' slow taps') + ' tried again · ' : '') + total.bad + ' families with problems · ' + Math.round((Date.now() - t0) / 1000) + ' s');
 } catch (e) {
   failed = true;

@@ -17,7 +17,7 @@
 /* press glow: soft, from the socket's edge outward, in a colour picked to show on the surface (glowc). Two wide
    blurred layers and no crisp inner one, so it never reads as a focus ring */
 .tk .ring{top:calc(-1 * var(--sk));right:calc(-1 * var(--sk));bottom:calc(-1 * var(--sk));left:calc(-1 * var(--sk));border-radius:inherit;opacity:0;transition:opacity .08s;
-  box-shadow:0 0 var(--gb,10px) var(--gs,2px) var(--gl),0 0 22px 7px var(--gl2)}
+  box-shadow:0 0 var(--gb,10px) var(--gs,2px) var(--gl),0 0 var(--gb2,22px) var(--gs2,7px) var(--gl2)}
 .tk.on .ring{opacity:1}
 
 /* the moving wrapper: a plain transform (old WebViews sink too; a stick's tilt on [data-cap] is never touched) */
@@ -27,13 +27,13 @@
 /* the cap: body + soft bevel + side wall + contact shadow in one box-shadow list */
 .tk .cap{top:0;right:0;bottom:0;left:0;border-radius:inherit;display:flex;align-items:center;justify-content:center;
   box-shadow:inset calc(var(--dx) * 1px) calc(var(--dy) * 1px) 0 var(--hl),
-    inset calc(var(--dx) * -1.5px) calc(var(--dy) * -2px) 2.5px -1px var(--rim),
+    inset calc(var(--dx) * -1.5px) calc(var(--dy) * var(--ry,-2px)) var(--rb,2.5px) var(--rs,-1px) var(--rim),
     0 0 0 .6px var(--ed),
     calc(var(--ux) * var(--wall)) calc(var(--uy) * var(--wall)) 0 var(--w0),
-    calc(var(--ux) * var(--wall) + var(--dx) * 1.5px) calc(var(--uy) * var(--wall) + var(--dy) * 2px) 4px var(--cs);
+    calc(var(--ux) * var(--wall) + var(--dx) * 1.5px) calc(var(--uy) * var(--wall) + var(--dy) * var(--cy,2px)) var(--cb,4px) var(--cs);
   transition:box-shadow .05s ease-out}
 .tk.on .cap{box-shadow:inset calc(var(--dx) * 1px) calc(var(--dy) * 1px) 0 var(--hl),
-    inset calc(var(--dx) * -1.5px) calc(var(--dy) * -2px) 2.5px -1px var(--rim),
+    inset calc(var(--dx) * -1.5px) calc(var(--dy) * var(--ry,-2px)) var(--rb,2.5px) var(--rs,-1px) var(--rim),
     0 0 0 .6px var(--ed),
     calc(var(--ux) * .6px) calc(var(--uy) * .6px) 0 var(--w0),
     calc(var(--dx) * .6px) calc(var(--dy) * 1px) 1.5px var(--cs)}
@@ -77,10 +77,22 @@
 /* a pressed bar, pill or key darkens evenly (a radial shade made a bar look like a cushion) */
 .tk-sh .cap::after,.tk-pill .cap::after,.tk-key .cap::after{background:rgba(0,0,0,.12)}
 
-/* 6-8. d-pads (SVG, real rounded geometry; one light across all arms). A press, as a button's: the pressed arm sinks
-   over its own wall and shades (.po), and the well's rim lights outside it in an arc round that direction (.ra, one
-   arc over both arms on a diagonal; the PlayStation's recess along the key's outer edges) */
+/* 6-8. d-pads (SVG, real rounded geometry; one light across all arms). A press, as a button's: the cross is one piece
+   on a pivot, so all of it tilts toward the pressed side (.capg: that arm's end down onto its wall, the other end
+   where it was; a degree and a half, which is the wall's height over the cross's length at every size), the pressed
+   arm shades from the hub out (.po), and the well's rim lights outside it in an arc round that direction (.ra, one
+   arc over both arms on a diagonal; the PlayStation's four keys are separate: the pressed one sinks alone, and its
+   recess lights round its outer end) */
 .tk-dpad{border-radius:50%;--sk:11px}
+.tk-dpad .capg{transform-origin:0 0;transition:transform .05s ease-out}
+.tk-dpad.on[data-dir*="u"] .capg{transform:translate(0,var(--dh)) scaleY(.974)}
+.tk-dpad.on[data-dir*="d"] .capg{transform:translate(0,var(--dh)) scaleY(1.026)}
+.tk-dpad.on[data-dir*="r"] .capg{transform:translate(0,var(--dh)) skewY(1.5deg)}
+.tk-dpad.on[data-dir*="l"] .capg{transform:translate(0,var(--dh)) skewY(-1.5deg)}
+.tk-dpad.on[data-dir*="u"][data-dir*="r"] .capg{transform:translate(0,var(--dh)) skewY(1.06deg) scaleY(.982)}
+.tk-dpad.on[data-dir*="u"][data-dir*="l"] .capg{transform:translate(0,var(--dh)) skewY(-1.06deg) scaleY(.982)}
+.tk-dpad.on[data-dir*="d"][data-dir*="r"] .capg{transform:translate(0,var(--dh)) skewY(1.06deg) scaleY(1.018)}
+.tk-dpad.on[data-dir*="d"][data-dir*="l"] .capg{transform:translate(0,var(--dh)) skewY(-1.06deg) scaleY(1.018)}
 .tk .po,.tk .ra{opacity:0;transition:opacity .06s}
 .tk-dpad.on[data-dir*="u"] .pu,.tk-dpad.on[data-dir*="r"] .pr,.tk-dpad.on[data-dir*="d"] .pd,.tk-dpad.on[data-dir*="l"] .pl,
 .tk-dpad.on[data-dir*="u"]:not([data-dir*="l"]):not([data-dir*="r"]) .wu,.tk-dpad.on[data-dir*="d"]:not([data-dir*="l"]):not([data-dir*="r"]) .wd,
@@ -216,13 +228,17 @@
 .og .tk-key.on .cap{background:rgba(var(--ogc),calc(var(--see,.62) * .42 + .3)) !important}
 .og .tk .cap::after,.og .tk-key .cap::before,.og .tk-nub .cap::before,.og .tk-btn.ccv .cap::before,.og .tk-cpad .cap::before{display:none}
 .og .tk .lb{color:var(--ogi,#FFFFFF) !important}
-.og .tk .lb,.og .tk .cpt,.og .prn{text-shadow:0 0 1px rgba(0,0,0,.9),0 0 3px rgba(0,0,0,.8),0 1px 2px rgba(0,0,0,.7) !important}
+/* a real dark outline round every HTML label, as the svg ones have (four 1 px shadows: -webkit-text-stroke paints over
+   the letter on old WebViews), then the soft halo: on a key's light glass over a bright frame the halo alone left
+   white digits at 1.5:1 (review round 3) */
+.og .tk .lb,.og .tk .cpt,.og .prn{text-shadow:-1px 0 0 rgba(0,0,0,.62),1px 0 0 rgba(0,0,0,.62),0 -1px 0 rgba(0,0,0,.62),0 1px 0 rgba(0,0,0,.62),
+  0 0 3px rgba(0,0,0,.8),0 1px 2px rgba(0,0,0,.7) !important}
 .og .tk .cpt,.og .prn{color:#FFFFFF !important}
 .og .tk text.lb{fill:var(--ogi,#FFFFFF);stroke:rgba(0,0,0,.62);stroke-width:2.5px;paint-order:stroke;stroke-linejoin:round;text-shadow:none !important}
 .og .tk .sym .ink{fill:var(--ogi,#FFFFFF);stroke:rgba(0,0,0,.55);stroke-width:6px;paint-order:stroke}
 .og .tk .sym .col{stroke-width:13px}
 .og .tk .gh{display:inline}
-.og .tk .ring{--gl:rgba(255,255,255,.70);--gl2:rgba(255,255,255,.26)}
+.og .tk .ring{--gl:rgba(255,255,255,.70);--gl2:rgba(255,255,255,.26);--gb:10px;--gs:2px;--gb2:22px;--gs2:7px}
 .og .tk-stick .hole,.og .tk-stick .dome,.og .tk-arc .wsh,.og .tk-nub .sock,.og .tk-stick .kn{display:none}
 .og .tk-stick .dish{background:none;box-shadow:none}
 .og .tk-stick .cap,.og .tk-stick.on .cap{box-shadow:inset 0 0 0 1.5px var(--ogr),0 0 0 1px rgba(0,0,0,.32) !important}
@@ -231,6 +247,7 @@
 .og .tk .pkd,.og .tk .cs,.og .tk .spec,.og .tk .floor,.og .tk .lip,.og .tk .ish,.og .tk .arl,.og .tk .dim,.og .tk .facet,.og .tk .ptop,.og .tk .pedge,.og .tk .hole,.og .tk .tube,.og .tk .shd{display:none}
 .og .tk .wall{fill-opacity:calc(var(--see,.62) * .5)}
 .og .tk .top{fill:rgb(var(--ogc));fill-opacity:var(--see,.62)}
+.og .tk-dpad .po{fill:rgb(var(--ogc));fill-opacity:.34}
 .og .tk.on .top{fill-opacity:calc(var(--see,.62) + .2)}
 .og .tk .bev{stroke:var(--ogr);stroke-width:1.5px}
 .og .tk .rec{fill:none;stroke:rgba(255,255,255,.58);stroke-width:1.25px}
@@ -240,6 +257,6 @@
 .og .tk-dpad{--pa:#FFFFFF !important;--wc:#FFFFFF !important;--wc2:#FFFFFF !important}
 .og .tk-kid,.og .tk-arc{--gk:#FFFFFF !important}
 .og .tk-panel,.og .tk-well,.og .tk-tray,.og .deco{display:none}
-.og .tk-panel.ogo{display:block;background:none !important;box-shadow:inset 0 0 0 1.25px rgba(255,255,255,.30),0 0 0 1px rgba(0,0,0,.22) !important}
+.og .tk-panel.ogo{display:block;background:none !important;box-shadow:inset 0 0 0 1.25px rgba(255,255,255,.38),0 0 0 1px rgba(0,0,0,.28) !important}
 .og .tk-tp>.sock{background:none !important;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.35),0 0 0 1px rgba(0,0,0,.30) !important}
 .og .tk-tp .tpg path{fill:#FFFFFF;stroke:rgba(0,0,0,.5)}
