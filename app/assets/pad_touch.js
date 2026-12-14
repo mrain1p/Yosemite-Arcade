@@ -11,15 +11,25 @@
 // A trackpad control with hold (the phone page's Touch): a finger kept still for 350 ms holds the left button until it
 // lifts, so a drag after it draws; a tap that never moved clicks whatever its length.
 // opts: surface (the element that takes the pointers), stage (the element the face is drawn into),
-// out() -> {button(i, v), axis(i, v), key(name, v), mouse(dx, dy), mouseMask(m)} or null, buzz(ms),
+// out() -> {button(i, v), axis(i, v), key(name, v), mouse(dx, dy), mouseMask(m)} or null, buzz(kind),
 // skip(target) -> true for a pointer that is not the face's (a bar or menu over it).
+//
+// buzz(kind): what the finger just did, for the page to turn into a vibration (the app: the phone's own tuned click
+// and tick, TouchFace.buzzFor; the phone page: a short navigator.vibrate). 'press' a button down, 'release' a finger
+// lifted off a button or the D-pad, 'dir' the D-pad onto a new direction, 'stick' a thumb onto a stick, 'hold' the
+// Touch pad held to draw.
+//
+// A press shows (the pages' CSS, on what this file marks): a button, pill, key or shoulder held gets .on (it sinks
+// onto its base and a ring in its --ring shows round it), a kidney's drawing too; a D-pad gets .on and its arm .on (a
+// lit arc past the arm's tip, drawn here at load, pt-arm); a stick's touch area gets .grab while a thumb is on it (a
+// ring round its collar).
 (function () {
   window.PadTouch = function (opts) {
     var pad = null, scale = 1, offX = 0, offY = 0, pointers = {}, held = {}, digi = {}, mouseMask = 0, mouseRest = [0, 0];
     var buttons = {}, axes = [0, 0, 0, 0];
 
     function out() { return opts.out(); }
-    function buzz(ms) { if (opts.buzz) opts.buzz(ms); }
+    function buzz(kind) { if (opts.buzz) opts.buzz(kind); }
     function btn(i, v) { if (buttons[i] === v) return; buttons[i] = v; var o = out(); if (o) o.button(i, v); }
     function axis(i, v) { v = Math.round(v * 100) / 100; if (axes[i] === v) return; axes[i] = v; var o = out(); if (o) o.axis(i, v); }
 
@@ -75,14 +85,62 @@
       if (c.t === 'kidney') el = pad.el.querySelector('[data-kid="' + c.n + '"]');
       if (el) el.classList.toggle('on', !!on);
     }
-    function press(c, v) {
+    // ---- what a press shows beyond the face's own drawing (set up once per face, at load) ----
+    // The press ring's colour (--ring) is the face's, written on each cap (gen_pads.py Board): the ring lies just round
+    // the cap, in its well where it has one, so it is picked to show against that. What carries none takes the stage's:
+    // for the face's shell, light on a dark one and dark on a light one (a stick's ring lies round its collar, on the
+    // shell). A D-pad's arcs lie in its well, darker than any shell: light, unless its drawing says otherwise.
+    var LIGHT_RING = 'rgba(255,255,255,.62)', DARK_RING = 'rgba(26,22,34,.50)';
+    function shellRing(shell) {
+      var m = /^#?([0-9a-f]{6})$/i.exec(String(shell || '')), v = m ? parseInt(m[1], 16) : 0x222222;
+      var f = function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+      var lum = 0.2126 * f(v >> 16 & 255) + 0.7152 * f(v >> 8 & 255) + 0.0722 * f(v & 255);
+      return lum > 0.33 ? DARK_RING : LIGHT_RING;
+    }
+    function dress(map) {
+      var st = map.el, NS = 'http://www.w3.org/2000/svg';
+      st.style.setProperty('--ring', shellRing(map.shell));
+      map.controls.forEach(function (c) {
+        // a touch surface (a trackpad, the PS4's touchpad): over the game only its edge shows (the pages' CSS)
+        if (c.t === 'trackpad' || c.t === 'btn' && c.shape === 'pad') { var s = st.querySelector('[data-c="' + c.n + '"]'); if (s) s.classList.add('pt-surface'); }
+        // a stick's ring lies round its hit area: a circle, also where that is the square box of an arcade stick's gate
+        if (c.t === 'stick') { var h = st.querySelector('[data-c="' + c.n + '"]'); if (h && !/border-radius/.test(h.getAttribute('style') || '')) h.classList.add('pt-round'); }
+        if (c.t !== 'dpad') return;
+        // a D-pad: a short arc past each arm's tip, inside its well, lit while that way is held (.pt-arm.on). Drawn
+        // in an svg of its own laid exactly over the D-pad's, so it neither rocks with the cross nor takes its shadow
+        var svg = st.querySelector('svg[data-dpad="' + c.n + '"]'), vb = svg && svg.viewBox && svg.viewBox.baseVal;
+        var w = svg && parseFloat(svg.getAttribute('width'));
+        if (!vb || !vb.width || !(w > 0) || !c.s) return;
+        var k = vb.width / w, num = function (v) { var m = /(-?[\d.]+)px/.exec(v || ''); return m ? +m[1] : NaN; };
+        var left = num(svg.style.left), top = num(svg.style.top);
+        var cx = isNaN(left) ? vb.x + vb.width / 2 : vb.x + (c.x - left) * k, cy = isNaN(top) ? vb.y + vb.height / 2 : vb.y + (c.y - top) * k;
+        var R = (c.s / 2 + 6) * k, o = document.createElementNS(NS, 'svg');
+        ['width', 'height', 'viewBox'].forEach(function (a) { o.setAttribute(a, svg.getAttribute(a)); });
+        o.setAttribute('aria-hidden', 'true');
+        o.setAttribute('class', 'pt-arms');
+        o.setAttribute('data-arms', c.n);
+        o.setAttribute('style', (svg.getAttribute('style') || '').replace(/filter:[^;]*;?/g, '').replace(/;?\s*$/, '')
+          + '; --ring: ' + (svg.style.getPropertyValue('--ring').trim() || LIGHT_RING));
+        [[12, -90], [15, 0], [13, 90], [14, 180]].forEach(function (d) {
+          var a0 = (d[1] - 22) * Math.PI / 180, a1 = (d[1] + 22) * Math.PI / 180, p = document.createElementNS(NS, 'path');
+          p.setAttribute('d', 'M' + (cx + R * Math.cos(a0)).toFixed(1) + ' ' + (cy + R * Math.sin(a0)).toFixed(1) + 'A' + R.toFixed(1) + ' ' + R.toFixed(1)
+            + ' 0 0 1 ' + (cx + R * Math.cos(a1)).toFixed(1) + ' ' + (cy + R * Math.sin(a1)).toFixed(1));
+          p.setAttribute('class', 'pt-arm'); p.setAttribute('data-d', d[0]);
+          p.setAttribute('fill', 'none'); p.setAttribute('stroke-width', (3.5 * k).toFixed(2)); p.setAttribute('stroke-linecap', 'round');
+          o.appendChild(p);
+        });
+        svg.parentNode.insertBefore(o, svg.nextSibling);
+      });
+    }
+    // quiet: a release no finger made (slid onto a neighbour, which clicks itself; Home, a new face): no tick
+    function press(c, v, quiet) {
       var n = (held[c.n] || 0) + (v ? 1 : -1);
       if (n < 0) n = 0;
       held[c.n] = n;
-      if (v && n === 1) { act(c.idx, 1); visual(c, 1); buzz(12); }
-      if (!v && n === 0) { act(c.idx, 0); visual(c, 0); }
+      if (v && n === 1) { act(c.idx, 1); visual(c, 1); buzz('press'); }
+      if (!v && n === 0) { act(c.idx, 0); visual(c, 0); if (!quiet) buzz('release'); }
     }
-    function tap(idx) { act(idx, 1); buzz(12); setTimeout(function () { act(idx, 0); }, 90); }
+    function tap(idx) { act(idx, 1); buzz('press'); setTimeout(function () { act(idx, 0); }, 90); }
 
     var DIRS = [[15], [15, 13], [13], [13, 14], [14], [14, 12], [12], [12, 15]];   // right, down-right, ... (8 sectors)
     function dirsOf(dx, dy, dead) {
@@ -96,13 +154,16 @@
         var was = old.indexOf(d) >= 0, now = dirs.indexOf(d) >= 0;
         if (was !== now) act(idx[map[d]], now ? 1 : 0);
       });
-      if (dirs.length && dirs.join() !== old.join()) buzz(10);
+      if (dirs.length && dirs.join() !== old.join()) buzz('dir');
       st.dirs = dirs;
       var el = pad.el.querySelector('[data-dpad="' + c.n + '"]') || pad.el.querySelector('[data-cap="' + c.n + '"]');
       if (el && c.t === 'dpad') {
+        // the cross rocks 2 px toward the way it is pushed; its pressed look (.on: the pages' CSS, which keeps the
+        // drawing's own resting shadow in its style untouched) and the lit arc past each pressed arm's tip
         var tx = (dirs.indexOf(15) >= 0) - (dirs.indexOf(14) >= 0), ty = (dirs.indexOf(13) >= 0) - (dirs.indexOf(12) >= 0);
         el.style.transform = dirs.length ? 'translate(' + tx * 2 + 'px,' + ty * 2 + 'px)' : '';
-        el.style.filter = dirs.length ? 'brightness(.9) drop-shadow(0 3px 4px rgba(0,0,0,.35))' : '';
+        el.classList.toggle('on', dirs.length > 0);
+        Array.prototype.forEach.call(pad.el.querySelectorAll('[data-arms="' + c.n + '"] .pt-arm'), function (a) { a.classList.toggle('on', dirs.indexOf(+a.getAttribute('data-d')) >= 0); });
       }
     }
     function stickMove(st, p) {
@@ -117,7 +178,13 @@
     function stickRelease(st) {
       var c = st.c, caps = pad.el.querySelectorAll('[data-cap="' + c.n + '"]');
       Array.prototype.forEach.call(caps, function (e) { e.style.transform = ''; });
+      grab(c, false);
       if (c.digital) dpadSet(st, c, []); else { axis(c.axes[0], 0); axis(c.axes[1], 0); }
+    }
+    /** A thumb on a stick: a ring round its collar (the stick's touch area, which is its base: .grab, the pages' CSS). */
+    function grab(c, on) {
+      var e = pad.el.querySelector('[data-c="' + c.n + '"]');
+      if (e) e.classList.toggle('grab', !!on);
     }
     function mouseMove(dx, dy) {
       mouseRest[0] += dx; mouseRest[1] += dy;
@@ -155,11 +222,11 @@
       try { opts.surface.setPointerCapture(e.pointerId); } catch (x) { }
       var st = { c: c, ox: p.x, oy: p.y, lx: p.x, ly: p.y, t: Date.now(), moved: 0 };
       pointers[e.pointerId] = st;
-      if (c.t === 'stick') { if (c.digital) { st.ox = c.x; st.oy = c.y; } stickMove(st, p); buzz(8); }
+      if (c.t === 'stick') { if (c.digital) { st.ox = c.x; st.oy = c.y; } grab(c, true); stickMove(st, p); buzz('stick'); }
       else if (c.t === 'dpad') dpadSet(st, c, dirsOf(p.x - c.x, p.y - c.y, c.s * 0.11));
       else if (c.t !== 'trackpad') press(c, 1);
       else if (c.hold) st.holdT = setTimeout(function () {   // still for a moment: the touch is held while the finger drags
-        if (pointers[e.pointerId] === st && st.moved < 8) { st.held = true; touchBtn(c, 1); buzz(20); }
+        if (pointers[e.pointerId] === st && st.moved < 8) { st.held = true; touchBtn(c, 1); buzz('hold'); }
       }, 350);
     }
     function onMove(e) {
@@ -176,7 +243,7 @@
       else {
         var h = hit(p.x, p.y, true);
         // slide onto a neighbour; never onto Home (16 opens the game menu: only a fresh touch-down presses it)
-        if (h && h !== c && h.t !== 'dpad' && h.t !== 'trackpad' && h.idx !== 16) { press(c, 0); st.c = h; press(h, 1); }
+        if (h && h !== c && h.t !== 'dpad' && h.t !== 'trackpad' && h.idx !== 16) { press(c, 0, true); st.c = h; press(h, 1); }
       }
     }
     // A thumb lifted: a quick touch on a stick is its click, on the trackpad a mouse click. Taps: false when the
@@ -186,20 +253,20 @@
       delete pointers[id];
       var c = st.c, quick = taps && Date.now() - st.t < 220;
       if (c.t === 'stick') { stickRelease(st); if (c.click != null && quick && st.moved < 8) tap(c.click); }
-      else if (c.t === 'dpad') dpadSet(st, c, []);
+      else if (c.t === 'dpad') { if (taps && st.dirs && st.dirs.length) buzz('release'); dpadSet(st, c, []); }
       else if (c.t === 'trackpad') {
         clearTimeout(st.holdT);
         if (c.stylus) stylusStop(c);
         if (st.held) touchBtn(c, 0);
         else if ((quick || c.hold && taps) && st.moved < 6) { touchBtn(c, 1); setTimeout(function () { touchBtn(c, 0); }, c.stylus ? 90 : 60); }
       }
-      else press(c, 0);
+      else press(c, 0, !taps);
     }
     function onUp(e) { end(e.pointerId, true); }
     function releaseAll() {
       Object.keys(pointers).forEach(function (id) { end(id, false); });
       pointers = {};
-      if (pad) pad.controls.forEach(function (c) { if (held[c.n]) { held[c.n] = 1; press(c, 0); } });
+      if (pad) pad.controls.forEach(function (c) { if (held[c.n]) { held[c.n] = 1; press(c, 0, true); } });
       held = {};
     }
     var s = opts.surface;
@@ -216,6 +283,7 @@
         opts.stage.innerHTML = html;
         pad = map; pad.el = opts.stage;
         pad.controls.forEach(function (c) { c.x0 = c.x; c.y0 = c.y; c.w0 = c.w; if (c.cx != null) c.cx0 = c.cx; });
+        dress(pad);
         return pad;
       },
       /**
@@ -312,6 +380,10 @@
    * draws the stage 844 + extra wide (its backdrop stretches) and puts it at the bottom.
    */
   window.PadTouch.SIDE_MAX = 1.15;
+  /** A sideways face's top band, design px: nothing of it but its backdrop and its shoulders' tops (gen_pads.py check
+   *  keeps every touch area below it), for the phone page's bar, which lies over it. The app's controller-only screen
+   *  puts it under its own bar's strip (touchpad.html layout). */
+  window.PadTouch.TOP_BAND = 44;
   window.PadTouch.place = function (map, W, o) {
     var spread = o.spread == null ? 1 : o.spread, s = o.scale, k = 0, r, pic = !o.tall && o.pic > 0 && o.H > 0;
     var mains = map.controls.filter(main), fill = !o.tall && (!pic || (spread === 2 && !o.shell)); // (Close over the game: as if none)
@@ -558,12 +630,13 @@
     return null;
   };
   /**
-   * The touch surface for a console: {html, map}, w x h design px (844 x 390 sideways, where the top 52 px stay clear
-   * for a bar over the face; barAbove: the bar has its own strip, as upright, where it is the size of the console's own upright face).
+   * The touch surface for a console: {html, map}, w x h design px (844 x 390 sideways, where the top band stays clear
+   * for a bar over the face, TOP_BAND, and 8 more; barAbove: the bar has its own strip above the face, as upright, where
+   * it is the size of the console's own upright face).
    */
   window.PadTouch.touchSurface = function (slug, dev, shell, w, h, barAbove) {
     w = w || 844; h = h || 390;
-    var top = barAbove ? 8 : 52, c = { n: 0, t: 'trackpad', idx: 'pointer', hold: true, side: 'c', x: w / 2, y: (top + h - 8) / 2, w: w - 16, h: h - 8 - top };
+    var top = barAbove ? 8 : window.PadTouch.TOP_BAND + 8, c = { n: 0, t: 'trackpad', idx: 'pointer', hold: true, side: 'c', x: w / 2, y: (top + h - 8) / 2, w: w - 16, h: h - 8 - top };
     if (window.PadTouch.touchKind(slug) === 'stylus') c.stylus = [2, 3, 7];
     var where = c.stylus ? 'the pointer on the ' + (dev || 'TV') : 'the ring on the ' + (dev || 'TV');
     return {

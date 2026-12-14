@@ -283,7 +283,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     /** A comfort choice changed in the game menu: the buzz at once; height and see-through with the next refresh. Main thread. */
     void comfort() {
         face.buzz = a.store.padBuzz();
-        face.buzz(12);
+        face.buzz("press");
     }
 
     /**
@@ -520,7 +520,7 @@ final class StreamTouchPad implements TouchFace.Sink {
             if (up != null) { a.main.removeCallbacks(up); up.run(); } // the last tap's release first
             finger = e.getPointerId(0);
             fingerAt = android.os.SystemClock.uptimeMillis();
-            face.buzz(8);
+            face.buzz("stick"); // (a thumb onto the touch screen: a tick, as onto a stick)
             send(v, e.getX(), e.getY(), true);
             return true;
         }
@@ -706,7 +706,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         fam = TouchFace.shown(a.store, consoleFam);
         faceH = TouchFace.faceHeight(a, fam, screen != null);
         face.buzz = a.store.padBuzz();
-        if ("buzz".equals(key)) face.buzz(12);
+        if ("buzz".equals(key)) face.buzz("press");
         a.placePicture();
         refresh();
     }

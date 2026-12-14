@@ -204,8 +204,8 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    `node tests/device/faces.mjs app/assets <scratch>/faces [--family F] [--set wide|app|tall|solid|both|all] [--shots]`.
    `wide` is the phone page (`phone.html` with a pretend hub), `app` the app held sideways (`touchpad.html` at
    915 x 412, also checking nothing sits under its bar), `tall` the app upright at 390 and 820 wide, `solid` the
-   controller-only screen (`touchpad.html` with `{solid: true, hide: false}`: sideways drawn whole under a full-width
-   bar strip, and upright at 390 and 820); `all` (the default) runs the four. Each control is touched at the centre of its drawing: what the page sent must match its
+   controller-only screen (`touchpad.html` with `{solid: true, hide: false}`: sideways drawn whole, its empty top band
+   under a full-width bar strip, and upright at 390 and 820); `all` (the default) runs the four. Each control is touched at the centre of its drawing: what the page sent must match its
    idx, its own drawing must light (else the report names the one that did), and the drawing must sit within 6
    design px of its touch area (drawings sit up to 4 px off for their depth). Upright it also checks each drawing
    moves with its touch area on a wide screen. A slow tap is tried again up to three times and counted. `--shots`

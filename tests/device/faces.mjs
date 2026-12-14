@@ -17,7 +17,8 @@
 //   tall  the app held upright: the same, with pad_<F>_tall.* and {tall: true}, in a window 48 + h * scale tall, at
 //         390 and 820 wide (scale min(width / 390, 1.12)).
 //   solid the controller-only screen (TouchFace with {solid: true, hide: false}): sideways at 915x412 the face is
-//         drawn whole under a full-width bar strip (nothing may sit under it), and upright at 390 and 820 as tall.
+//         drawn whole, its empty top band (PadTouch.TOP_BAND) under a full-width bar strip (nothing else may sit under
+//         it), and upright at 390 and 820 as tall.
 // Everything is recorded in one form: b,i,v / a,i,v / k,name,v / m,dx,dy / mb,mask.
 // Every control: its drawing must sit on its own touch area (within 6 design px, as buttons and stick caps are drawn
 // up to 4 px off for their depth; a kidney: the middle of its arc), and not under the bar. Then a button, pill, key, shoulder or kidney is pressed (its own drawing must light, so a touch

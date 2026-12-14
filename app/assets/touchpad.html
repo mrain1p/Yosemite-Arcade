@@ -19,9 +19,23 @@ body { font-family: Roboto, system-ui, sans-serif; -webkit-tap-highlight-color: 
 #pad { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
 body.tall #pad, body.solid #pad { background: #0C0A10; }
 #stage { position: absolute; left: 0; top: 0; width: 844px; height: 390px; transform-origin: 0 0; overflow: hidden; pointer-events: none; font-family: Roboto, system-ui, sans-serif; }
-#stage button { pointer-events: none; transition: transform .05s, filter .05s; }
-#stage [data-c].on { transform: translateY(3px) !important; filter: brightness(.82); }
-#stage svg[data-kid].on { filter: brightness(.82) drop-shadow(0 2px 3px rgba(0,0,0,.35)) !important; }
+#stage button { pointer-events: none; }
+/* ---- a press you can see (phone.html has the same block). The face's caps (button, pill, key, shoulder: [data-c],
+   gen_pads.py Board) write their lip as their first shadow, 0 var(--lip, Npx) 0 <edge>, their shadow on the shell as
+   var(--drop, ...), how far a press moves them (--dz: N - 1 px) and the ring that shows round them (--ring). Held
+   (.on, pad_touch.js): the cap sinks onto its base (its lip shrinks to 1 px as it moves down: the bottom edge stays
+   put) and the ring shows round it, past the thumb (2.5 to 5 px out: in its well, where it has one); its colour
+   barely changes. A kidney glows in its ring; a D-pad rocks toward the way it is pushed and lights an arc past that
+   arm (.pt-arm); a stick's collar gets the ring while a thumb is on it (.grab). In at once, out in 110 ms. */
+#stage [data-c] { outline: 0 solid transparent; outline-offset: 2.5px; transition: transform .11s cubic-bezier(.2,.8,.2,1), box-shadow .11s cubic-bezier(.2,.8,.2,1), filter .11s ease-out, outline-width .11s ease-out, outline-color .11s ease-out; }
+#stage [data-c].on { --lip: 1px; transform: translateY(var(--dz, 3px)) !important; filter: brightness(.95); outline: 2.5px solid var(--ring, rgba(255,255,255,.62)); transition-duration: 0s; }
+#stage [data-c].grab { outline: 2.5px solid var(--ring, rgba(255,255,255,.62)); outline-offset: 2px; transition-duration: 0s; }
+#stage [data-c].pt-round { border-radius: 50%; }
+#stage [data-c].pt-round.grab { outline-offset: 7px; }
+#stage svg[data-kid].on { filter: brightness(.95) drop-shadow(0 0 1px var(--ring, rgba(255,255,255,.62))) drop-shadow(0 0 2.5px var(--ring, rgba(255,255,255,.62))) !important; }
+#stage svg[data-dpad].on { filter: brightness(.95) drop-shadow(0 3px 4px rgba(0,0,0,.35)) !important; }
+#stage .pt-arm { stroke: var(--ring, rgba(255,255,255,.62)); opacity: 0; transition: opacity .11s ease-out; }
+#stage .pt-arm.on { opacity: 1; transition-duration: 0s; }
 body.wide:not(.solid) #stage { overflow: visible; }
 #stage { filter: brightness(var(--bright, 1)); } /* (Brightness: the player's choice, opts.pDim; only where nothing but the page is behind the face) */
 body.wide:not(.solid):not(.shell) #stage { opacity: var(--see, .5); filter: none; } /* (how see-through: the player's choice, opts.see. Over the game it is the only setting: Brightness would lay dark shapes on the picture; Michael, 2026-12-12) */
@@ -35,6 +49,24 @@ body.shell #frame { display: block; visibility: hidden; border: 6px solid #0A0A0
 body.wide:not(.solid) #stage .stagebg, body.wide:not(.solid) #stage .deco { display: none; } /* over the game: the buttons only, not the pad's body */
 /* printed labels (N64 Start, pill captions) were inked for the shell, which is hidden over the game: light, shadowed */
 body.wide:not(.solid):not(.shell) #stage span[aria-hidden="true"] { color: #F5F3F8 !important; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 4px rgba(0,0,0,.6); }
+/* Over the game the controls are crisp shapes on the picture, faded together by the player's "Over the game": nothing
+   casts a shadow on the picture (--drop, the D-pad's, the sticks' and the kidneys' drop shadows), a socket is only its
+   rim (.sock: no fill, a thin light line and a faint dark one outside it, for light pictures), a socket cut to a shape
+   (an octagonal gate) a faint tint, a touch pad (the PS4's, a trackpad: .pt-surface, pad_touch.js) only its edge and
+   its word. A press brightens instead of darkening, its ring always light. ("0 0 0 transparent", not none: --drop is
+   one layer among a cap's shadows, and none there would void them all.) */
+body.wide:not(.solid):not(.shell) #stage { --drop: 0 0 0 transparent; }
+body.wide:not(.solid):not(.shell) #stage, body.wide:not(.solid):not(.shell) #stage * { --ring: rgba(255,255,255,.85) !important; }
+body.wide:not(.solid):not(.shell) #stage .sock { background: none !important; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.38), 0 0 0 1px rgba(0,0,0,.14) !important; filter: none !important; }
+body.wide:not(.solid):not(.shell) #stage .sock[style*="clip-path"] { background: rgba(255,255,255,.08) !important; box-shadow: none !important; }
+body.wide:not(.solid):not(.shell) #stage svg .sock, body.wide:not(.solid):not(.shell) #stage svg.sock path, body.wide:not(.solid):not(.shell) #stage svg.sock circle,
+body.wide:not(.solid):not(.shell) #stage svg.sock ellipse, body.wide:not(.solid):not(.shell) #stage svg.sock rect, body.wide:not(.solid):not(.shell) #stage svg.sock polygon {
+  fill: none !important; stroke: rgba(255,255,255,.38) !important; stroke-width: 1.5px !important; filter: none !important; }
+body.wide:not(.solid):not(.shell) #stage svg[data-dpad], body.wide:not(.solid):not(.shell) #stage svg[data-kid], body.wide:not(.solid):not(.shell) #stage [data-cap] { filter: none !important; }
+body.wide:not(.solid):not(.shell) #stage .pt-surface { background: none !important; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.5), 0 0 0 1px rgba(0,0,0,.16) !important; color: #F5F3F8 !important; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 4px rgba(0,0,0,.6) !important; }
+body.wide:not(.solid):not(.shell) #stage [data-c].on { filter: brightness(1.25); }
+body.wide:not(.solid):not(.shell) #stage svg[data-dpad].on { filter: brightness(1.25) !important; }
+body.wide:not(.solid):not(.shell) #stage svg[data-kid].on { filter: brightness(1.25) drop-shadow(0 0 1px var(--ring)) drop-shadow(0 0 2.5px var(--ring)) !important; }
 body.menu #stage { display: none; } /* the game menu is open: only the bar is left */
 
 /* ---- the bar ---- */
@@ -152,7 +184,7 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
     mouseMask: function (m) { A.mb(m); }
   };
   var touch = PadTouch({ surface: $('pad'), stage: $('stage'), out: function () { return out; },
-    buzz: function (ms) { A.buzz(ms); }, skip: function (t) { return t.closest('#bar,#chat,#grip,#sets'); } });
+    buzz: function (kind) { A.buzz(kind); }, skip: function (t) { return t.closest('#bar,#chat,#grip,#sets'); } });
 
   /** Only the bar is left of this page: the game menu is open, or the app gave it the bar's height alone. */
   function barOnly() { return !!state.menu || (!!opts.tall && window.innerHeight < BAR + 20); }
@@ -192,10 +224,13 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
       // (opts.pic: the game picture's shape, the app draws it in the middle as large as it fits) each hand keeps to
       // the black bar beside the picture where it can (PadTouch.place, offPicture)
       // the face at a phone's size at most (PadTouch.SIDE_MAX: thumb-sized on a tablet too), at the bottom, its spare
-      // width between the hands (place); never drawn smaller just because the screen is narrower than it
-      var top = opts.solid ? BAR : 0, s0 = PadTouch.sideScale(H - top, 390, opts.size);
+      // width between the hands (place); never drawn smaller just because the screen is narrower than it.
+      // solid: a sideways face keeps its top TOP_BAND design px for the phone page's bar, which lies over it; here
+      // the bar has a strip of its own, so that band goes under the strip instead and the rest of the face fills the
+      // height under it (the 2026-12-13 review: the band showed as an empty strip under it, the face low and small)
+      var top = opts.solid ? BAR : 0, cut = opts.solid ? PadTouch.TOP_BAND : 0, s0 = PadTouch.sideScale(H - top, 390 - cut, opts.size);
       var q = PadTouch.place(face, W, { w: 844, h: 390, scale: s0, spread: opts.spread, pic: opts.solid ? 0 : opts.pic, H: H, shell: !!opts.shell }), s2 = q.s;
-      var ox2 = q.ox, oy2 = top + (H - top - 390 * s2);
+      var ox2 = q.ox, oy2 = H - 390 * s2; // (at the bottom: solid, its top band under the strip, or above it on a tablet)
       st.style.width = (844 + (q.extra || 0)) + 'px'; st.style.height = '390px';
       sides(st, q.sh);
       st.style.transform = 'translate(' + ox2 + 'px,' + oy2 + 'px) scale(' + s2 + ')';
@@ -413,7 +448,7 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
       document.body.classList.add(opts.tall ? 'tall' : 'wide');
       if (opts.solid) document.body.classList.add('solid');
       if (opts.surface) { // Touch on (the app's controller screen): one touch surface the size of the console's face
-        var sf = PadTouch.touchSurface(opts.surface, opts.dev, map.shell, map.w || (opts.tall ? 390 : 844), map.h || 390, !!opts.tall || !!opts.solid);
+        var sf = PadTouch.touchSurface(opts.surface, opts.dev, map.shell, map.w || (opts.tall ? 390 : 844), map.h || 390, !!opts.tall); // (solid sideways: its top band under the strip, as any face's)
         html = sf.html; map = sf.map;
       }
       face = touch.load(html.replace(/Space Grotesk, Inter, /g, 'Roboto, '), map);

@@ -40,8 +40,8 @@ final class PadScreen implements VideoPipe.Listener, PadSeat.Picture {
         void pictureChanged();
         /** x, y (px on the screen) is on one of the face's own controls now: the finger is the face's. Main thread. */
         boolean onFace(float x, float y);
-        /** A short buzz for a finger that came down on the touch screen. Main thread. */
-        void buzz(int ms);
+        /** A buzz for what a finger did (TouchFace.BUZZ_KINDS): here one that came down on the touch screen. Main thread. */
+        void buzz(String kind);
     }
 
     /** A tap is held at least this long, or a game reading the pointer once a frame can miss it (StreamTouchPad's). */
@@ -331,7 +331,7 @@ final class PadScreen implements VideoPipe.Listener, PadSeat.Picture {
             if (up != null) { main.removeCallbacks(up); up.run(); } // the last tap's release first
             finger = e.getPointerId(0);
             fingerAt = SystemClock.uptimeMillis();
-            owner.buzz(8);
+            owner.buzz("stick"); // (a thumb onto the touch screen: a tick, as onto a stick)
             say(v, e.getX(), e.getY(), true);
             return true;
         }

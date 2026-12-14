@@ -820,7 +820,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
             // (what is drawn of it, not its wider touch areas: the touch screen comes up to the drawings)
             return web.getVisibility() == View.VISIBLE && StreamTouchPad.inAny(face.drawn(0, web.getTop()), x, y);
         }
-        @Override public void buzz(int ms) { face.buzz(ms); }
+        @Override public void buzz(String kind) { face.buzz(kind); }
     };
 
     /** A key or the mouse touched while they aren't this phone's: said once what happens. */
@@ -947,7 +947,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         String f = TouchFace.shown(store, consoleFam);
         if (!f.equals(fam)) { face.releaseAll(); fam = f; faceH = TouchFace.faceHeight(this, f); face.reload(); }
         face.buzz = store.padBuzz();
-        if ("buzz".equals(key)) face.buzz(12);
+        if ("buzz".equals(key)) face.buzz("press");
         arrange();
     } // (friends' cameras keep off the face as it is laid out now)
 

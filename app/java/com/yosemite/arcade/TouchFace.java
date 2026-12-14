@@ -324,13 +324,79 @@ final class TouchFace {
     }
 
     /**
-     * A press's buzz of ms as the page asks for it, as strong as the player chose (buzz): none, as asked, or longer.
-     * Not while the game's own rumble runs (it would cut it short). Any thread.
+     * What a finger did on the face, felt as strongly as the player chose (buzz: Off, Light, Strong): kind is one of
+     * BUZZ_KINDS (pad_touch.js says which). Not while the game's own rumble runs (it would cut it short). Any thread.
      */
-    void buzz(int ms) {
+    void buzz(String kind) {
         int level = buzz;
         if (level <= 0 || android.os.SystemClock.uptimeMillis() < rumbleUntil) return;
-        vibrate(a, Math.max(1, Math.min(60, level >= 2 ? ms * 2 + 8 : ms)));
+        play(buzzFor(kind, level, Build.VERSION.SDK_INT));
+    }
+
+    /**
+     * What a finger did, as pad_touch.js names it: a button down, a finger lifted off a button or the D-pad, the D-pad
+     * onto a new direction, a thumb onto a stick (or onto the touch screen), the Touch pad held to draw.
+     */
+    static final String[] BUZZ_KINDS = {"press", "release", "dir", "stick", "hold"};
+    /** VibrationEffect's predefined effects (API 29+), by number: the phone's own tuned click and tick. */
+    static final int EFFECT_CLICK = 0, EFFECT_TICK = 2, EFFECT_HEAVY_CLICK = 5;
+
+    /**
+     * One vibration: effect, the phone's own predefined effect (API 29+; -1: none, a pulse instead), else a pulse of
+     * ms at amp (1..255; below Android 8 only its length counts); ms 0 and no effect: nothing. onlyIfReal: play the
+     * effect only where the phone says it has it for real (Android 11+), never its stand-in (a buzz, for a release).
+     */
+    static final class Buzz {
+        final int effect, ms, amp;
+        final boolean onlyIfReal;
+        Buzz(int effect, int ms, int amp, boolean onlyIfReal) { this.effect = effect; this.ms = ms; this.amp = amp; this.onlyIfReal = onlyIfReal; }
+    }
+
+    /**
+     * The vibration for what a finger did (kind: BUZZ_KINDS; anything else counts as a press) at the player's level
+     * (1 Light, 2 Strong) on Android sdk. Android 10+: the phone's own click and tick (a press a click, Strong a heavy
+     * one; a new direction and a thumb onto a stick a tick, Strong a click; the Touch pad held a heavy click; a release
+     * a tick where the phone has a real one, else nothing). Older: a pulse as short as a key's click, never over 20 ms
+     * (longer only buzzes), Strong a little longer and, where the motor can, stronger; a release nothing. The
+     * phone page does the same with the browser's pulses (phone.html BUZZ_MS).
+     */
+    static Buzz buzzFor(String kind, int level, int sdk) {
+        boolean strong = level >= 2;
+        String k = kind == null ? "press" : kind;
+        if (sdk >= 29) {
+            switch (k) {
+                case "release": return new Buzz(EFFECT_TICK, 0, 0, true);
+                case "dir": case "stick": return new Buzz(strong ? EFFECT_CLICK : EFFECT_TICK, 0, 0, false);
+                case "hold": return new Buzz(EFFECT_HEAVY_CLICK, 0, 0, false);
+                default: return new Buzz(strong ? EFFECT_HEAVY_CLICK : EFFECT_CLICK, 0, 0, false);
+            }
+        }
+        switch (k) {
+            case "release": return new Buzz(-1, 0, 0, false);
+            case "dir": return new Buzz(-1, strong ? 12 : 10, strong ? 220 : 120, false);
+            case "stick": return new Buzz(-1, strong ? 10 : 8, strong ? 200 : 100, false);
+            case "hold": return new Buzz(-1, 20, 255, false);
+            default: return new Buzz(-1, strong ? 14 : 12, strong ? 255 : 160, false);
+        }
+    }
+
+    private volatile android.os.Vibrator vibrator;
+
+    /** Plays b on this phone's motor. Any thread. */
+    @SuppressWarnings("deprecation")
+    private void play(Buzz b) {
+        try {
+            android.os.Vibrator v = vibrator;
+            if (v == null) vibrator = v = (android.os.Vibrator) a.getSystemService(Context.VIBRATOR_SERVICE);
+            if (v == null || !v.hasVibrator()) return;
+            if (b.effect >= 0 && Build.VERSION.SDK_INT >= 29) {
+                if (b.onlyIfReal && (Build.VERSION.SDK_INT < 30 || v.areAllEffectsSupported(b.effect) != android.os.Vibrator.VIBRATION_EFFECT_SUPPORT_YES)) return;
+                v.vibrate(android.os.VibrationEffect.createPredefined(b.effect));
+            } else if (b.ms > 0) {
+                if (Build.VERSION.SDK_INT >= 26) v.vibrate(android.os.VibrationEffect.createOneShot(b.ms, v.hasAmplitudeControl() ? b.amp : android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+                else v.vibrate(b.ms);
+            }
+        } catch (Exception ignored) { }
     }
 
     /** The bar's chat is open (the page says so as it opens and closes). Main thread. */
@@ -701,7 +767,7 @@ final class TouchFace {
         @JavascriptInterface public void mb(int mask) {
             synchronized (said) { heldM = mask; sink.mouseButtons(mask); }
         }
-        @JavascriptInterface public void buzz(int ms) { TouchFace.this.buzz(ms); }
+        @JavascriptInterface public void buzz(String kind) { TouchFace.this.buzz(kind); }
         @JavascriptInterface public void menu() { main.post(sink::menu); }
         @JavascriptInterface public void hide() { main.post(sink::hide); }
         @JavascriptInterface public void mic() { main.post(sink::mic); }
