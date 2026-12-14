@@ -259,12 +259,8 @@ final class StreamStats {
                         dec, a.pacedNow ? "smooth pacing" : "lowest delay, " + video.framesHeld + " held", video.framesDropped,
                         video.keyframes) },
                 { gameFps < 5 ? "Still picture (menu or pause)" : thirty ? "Game runs at 30 fps" : "Game runs at " + Math.min(gameFps, 60) + " fps",
-                        "Frame rate " + (video.autoRate ? "Auto" : "60") + (video.gameStreaming30()
-                                ? (evenCadence ? ": stream at 30, each frame shown twice, evenly" : ": stream at 30, the game's own rate")
-                                : evenCadence ? ": each frame shown twice, evenly"
-                                : thirty ? ": stream at 60, each game frame sent twice"
-                                : fpsIn >= 24 && fpsIn <= 36 && gameFps >= 24 ? ": the server streams 30" // (a guest of a game at 30)
-                                : ": stream at 60") },
+                        "Frame rate " + (video.autoRate ? "Auto" : "60") + (evenCadence ? ": each frame shown twice, evenly"
+                                : thirty ? ": stream at 60, each game frame sent twice" : ": stream at 60") },
                 { sd + " behind the picture", soundSub },
                 { String.format(java.util.Locale.ROOT, "%.1f Mbps · %s", mbps, wired ? "Ethernet" : cellular ? "Mobile data" : "Wi-Fi")
                         + (d >= 0 ? " · delay " + d + " ms" : ""),
@@ -294,15 +290,11 @@ final class StreamStats {
         VideoPipe video = a.video;
         AudioEngine audio = a.audio;
         long secs = (System.currentTimeMillis() - a.startedAt) / 1000;
-        String g = video.gamePacedSeconds == 0 ? "" : "streamed at 30 for " + video.gamePacedSeconds + " s, "
-                + video.gamePaceChecks + " checks, " + video.gamePaceBackTo60 + " back to 60, " + video.twiceAt30() + " caught twice";
-        if (video.gamePaceRefused) g += (g.isEmpty() ? "" : ", ") + "the server kept 60";
         summary.append("Native stream ended (").append(how).append(", was ").append(a.game.before().word()).append(") after ").append(secs).append(" s: ")
                 .append(video.framesReleased).append("/").append(video.framesIn).append(" frames to the screen (")
                 .append(video.framesShown).append(" reported shown), ")
                 .append(video.framesDropped).append(" dropped, ")
-                .append(video.game30() ? "game 30 fps (" + video.repeatsSkipped + " copies left out" + (g.isEmpty() ? "" : ", " + g) + "), "
-                        : g.isEmpty() ? "" : g + ", ").append(video.framesLost).append(" lost (").append(video.gateDrops).append(" let go behind), ").append(video.olderRefs).append(" on older frames, ").append(video.keyframes).append(" keyframes ").append(keyAsksNow()).append(", ")
+                .append(video.game30() ? "game 30 fps (" + video.repeatsSkipped + " copies left out), " : "").append(video.framesLost).append(" lost (").append(video.gateDrops).append(" let go behind), ").append(video.olderRefs).append(" on older frames, ").append(video.keyframes).append(" keyframes ").append(keyAsksNow()).append(", ")
                 .append(video.flushes).append(" caught up at a keyframe, ").append(video.inputWaits).append(" waited for the decoder (it holds ")
                 .append(video.decoderHolds()).append("), ")
                 .append(video.pacedSeconds == 0 ? "never paced" : "paced " + video.pacedSeconds + " s (lowest " + video.lowestPace + " fps)")

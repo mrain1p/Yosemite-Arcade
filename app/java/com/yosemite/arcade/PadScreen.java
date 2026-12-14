@@ -130,7 +130,7 @@ final class PadScreen implements VideoPipe.Listener, PadSeat.Picture {
         VideoPipe v = new VideoPipe(this, store.smoothPacing(), shown.getAppVsyncOffsetNanos(), shown.getPresentationDeadlineNanos());
         v.host = false; // this seat is a guest of the TV's game: no LOST_FRAME, no pace (rule 10)
         v.shared = true;
-        v.setAutoRate(store.frameRateAuto());
+        v.autoRate = store.frameRateAuto();
         video = v;
         box.setVisibility(View.VISIBLE); // (its surface comes, if it is not there yet: the listener hands it to the pipe)
         if (out != null) v.setSurface(out);

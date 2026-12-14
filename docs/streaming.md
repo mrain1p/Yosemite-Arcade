@@ -97,10 +97,7 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   (plain Java; `DecoderHold`) lets a frame go only after a backlog has stood a while, never a keyframe;
   `DecodePace` (plain Java) has the host ask for fewer frames (`DECODE_PACE`) while it stays behind and takes it
   off while it decodes nothing (`StreamActivity.restPace`), since it caps everyone's picture; a pace is decided and
-  sent in one step (`VideoPipe.paceSay`). Beside it, `GamePace` (plain Java): in Frame rate Auto the host has a 30 fps
-  game whose copies cost bits streamed at 30, checks now and then for 60, and takes it off with the decoder's at a rest.
-  The server holds one pace, the lower of the two (`VideoPipe.sayPace`); while the seat streams 30 for us `FrameRate`
-  is held (its votes keep the game at 30) and each frame is shown two refreshes under Smooth (`VideoPipe.evenCadence`). A `LOST_FRAME` or a keyframe acts on the encoder every viewer shares, so
+  sent in one step (`VideoPipe.paceSay`). A `LOST_FRAME` or a keyframe acts on the encoder every viewer shares, so
   they are kept for real losses: with others in the game, an ask to mend a picture waits 3, 6, then 8 s (`KeyAsk`;
   alone, the host's asks go as before), and where a frame let go would cost everyone a keyframe the backlog may stand
   1 s first (`DecodeGate.SHARED_HOLD_MS`): `docs/stream-protocol.md`. A new picture size tells the screen (`Listener.onSize`).

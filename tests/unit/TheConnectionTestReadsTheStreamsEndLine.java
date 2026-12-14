@@ -79,7 +79,7 @@ public class TheConnectionTestReadsTheStreamsEndLine {
     public static void testTheLongestEndLineIsKeptWhole() {
         String line = "Native stream ended (Quit without saving, a guest: nothing of theirs to save, was ended by server) after "
                 + "12391 s: 723322/723387 frames to the screen (722491 reported shown), 1163 dropped, game 30 fps (361200 copies "
-                + "left out, streamed at 30 for 11700 s, 12 checks, 2 back to 60, 1850 caught twice, the server kept 60), "
+                + "left out), "
                 + "120 lost (112 let go behind), 1340 on older frames, 21 keyframes (19 asked here, 240 held back), 13 caught up "
                 + "at a keyframe, 2273 waited for the decoder (it holds 4), "
                 + "paced 1108 s (lowest 12 fps), server bitrate last 16000 kbps (lowest 5658, opened at 16000), picture 15890 kbps avg, connection poor 12x, "
