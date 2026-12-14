@@ -330,7 +330,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                 // the header or the camera cut-out; sideways: in the middle, between the face's hands (load: pic;
                 // the face says where its controls are once it is laid out: keepMoved)
                 float[] at = tall ? GameLayout.place(w, h, hv == View.VISIBLE ? head.getBottom() : topInset(), pad, shape)
-                        : PadScreen.between(w, h, shape, face.drawnFace(0, 0), px(TOP_BAND_DP), px(SIDE_MARGIN_DP), px(SIDE_GAP_DP));
+                        : PadScreen.between(w, h, Look.dp(this, HINGE_DP), shape, face.drawnFace(0, 0), Look.dp(this, TOP_BAND_DP), Look.dp(this, SIDE_MARGIN_DP), Look.dp(this, SIDE_GAP_DP)); // (Android's dp = the page's css px: the hinge and the tray are drawn there)
                 if (tall) at[1] = h - pad - at[3];
                 picAt = new int[]{Math.round(at[0]), Math.round(at[1]), Math.round(at[2]), Math.round(at[3])};
                 screen.place(picAt[0], picAt[1], picAt[2], picAt[3], !face.chatOpen() && !route.menuOpen(SystemClock.uptimeMillis()));
@@ -366,10 +366,12 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     static final float PIC_LEAST = 0.75f;
     /** Sideways: the shoulder buttons, tucked into the top corners, lie within this of the top. */
     static final int TOP_BAND_DP = 60;
-    /** Sideways: this much of the console's body stays above and below the touch screen (its frame is 6 dp of it). */
-    static final int SIDE_MARGIN_DP = 16;
-    /** Sideways: the touch screen stays this far from the nearer hand's buttons (its frame is 6 dp of it). */
-    static final int SIDE_GAP_DP = 6;
+    /** Sideways: the console's hinge strip along the top, holding the shoulder buttons and the bar (touchpad.html #hinge, PadTouch.HINGE). */
+    static final int HINGE_DP = 52;
+    /** Sideways: this much of the console's body stays between the hinge strip, the touch screen and the bottom (its frame and tray are 14 dp of it). */
+    static final int SIDE_MARGIN_DP = 20;
+    /** Sideways: the touch screen stays this far from the nearer hand's buttons (its frame and most of its tray lie in it). */
+    static final int SIDE_GAP_DP = 12;
 
     /** How far the camera cut-out reaches down at the top, px (0 without one, or before Android 9): a picture with no header over it starts below. */
     private int topInset() {

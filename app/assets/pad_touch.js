@@ -467,6 +467,7 @@
   // side. Never onto another piece: a way that would touch one is not taken (stacked, then one row, then as drawn).
   // Select and Start follow, into the bars' bottom corners (below).
   var TUCK_TOP = 6, TUCK_SIDE = 10, TUCK_GAP = 6, TUCK_MIN_MM = 12; // css px from the top, from the side, between them
+  var HINGE = 52, HINGE_GAP = 12; // o.shell: the hinge strip's height, and the shoulders' distance from the bar in it (css px)
   var TUCK_FOOT = 24, TUCK_FOOT_SIDE = 18; // the bottom corners: further in (a phone's rounded corners, its gesture
                                            // edge, the word printed under Select / Start)
   function tuck(map, W, o, r, px) {
@@ -491,6 +492,16 @@
       }
       function stack() { return ws.map(function (w, i) { return [TUCK_SIDE, TUCK_TOP + i * (tall + TUCK_GAP), Math.min(w, Math.max(avail, min))]; }); }
       var ways = sum <= avail || avail < min ? [row()] : [stack(), row()];
+      // o.shell: the console's hinge strip runs along the top (HINGE css px, the bar in its middle) and the shoulder
+      // buttons lie in it side by side, as on the console's own top edge, each narrowed to fit beside the bar but
+      // never under 0.8 of TUCK_MIN_MM (Michael, 2026-12-14: stacked, a 3DS's ZL over L, "won't fit well")
+      if (o.shell) {
+        var hroom = W / 2 - (o.bar || 0) / 2 - HINGE_GAP - TUCK_SIDE, each = (hroom - (ws.length - 1) * TUCK_GAP) / ws.length;
+        if (each >= min * 0.8) {
+          var e2 = TUCK_SIDE;
+          ways.unshift(ws.map(function (w, i) { var q = [e2, Math.max(2, (HINGE - hs[i]) / 2), Math.min(w, each)]; e2 += q[2] + TUCK_GAP; return q; }));
+        }
+      }
       for (var i = 0; i < ways.length; i++) {
         var boxes = ways[i].map(function (q, j) { var x = h === 'l' ? q[0] : W - q[0] - q[2]; return [x, q[1], x + q[2], q[1] + hs[j]]; });
         var clash = boxes.some(function (b) {
@@ -511,13 +522,14 @@
     // o.shell (a DS's lower screen in the middle: a pill left as drawn would lie on it): Select with no room on the
     // left (a 3DS: its D-pad is there) goes beside Start on the right, as on the later 3DS's own body.
     var bottom = o.H - TUCK_FOOT;
-    (o.shell ? [[9, ['r']], [8, ['l', 'r']]] : [[8, ['l']], [9, ['r']]]).forEach(function (job) {
+    (o.shell ? [[9, ['r']], [8, ['r', 'l', 'R']]] : [[8, ['l']], [9, ['r']]]).forEach(function (job) {   // (shell: Select beside Start under the buttons, as on a DS Lite and a 3DS; else the left corner; else, 'R', over Start: a 3DS on a 640 px phone)
       var c = map.controls.filter(function (x) { return x.idx === job[0] && x.side === 'c' && (x.t === 'pill' || x.t === 'btn'); })[0];
       if (!c) return;
       var b = box(c), w = (b.r - b.l) * s, ht = (b.b - b.t) * s, done = false;
       job[1].forEach(function (h) {
         for (var k = 0; k < 4 && !done; k++) for (var j = 0; j < (o.shell ? 2 : 1) && !done; j++) {
           var side = TUCK_FOOT_SIDE + j * (w + TUCK_GAP * 2);                   // (j: one pill's width further in)
+          if (o.shell && job[0] === 8 && h === 'r' && k) continue;                // (Select on the right only in Start's own row: stacked over it, its word was hidden and it sat against B on a 640 px phone)
           var x = h === 'l' ? side : W - side - w, y = bottom - ht - k * (ht + TUCK_GAP);
           if (side + w > px - TUCK_GAP) { if (!j) return; continue; }           // no bar for it
           var q = [x, y, x + w, y + ht];
@@ -528,6 +540,7 @@
     });
     return m;
   }
+  window.PadTouch.HINGE = HINGE;
   window.PadTouch.SPREAD_NAMES = ['Wide', 'Auto', 'Close', 'Medium'];
 
   // ---- Size: the player's choice of how big the buttons are, one rule for every page (Michael, 2026-12-09) ----

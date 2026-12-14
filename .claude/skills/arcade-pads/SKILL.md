@@ -129,6 +129,13 @@ how far each hand moves, the same for the phone page, `touchpad.html` (both ways
   (`A.drawn` -> `TouchFace.drawnFace`, `PadScreen.between`): in the middle always, as wide as the nearer hand
   allows, both sides alike, so hands further out mean a larger screen. Select with no free bottom corner on its
   side (the 3DS: the D-pad is there) goes beside Start (`tuck`). The Screens pill is left out (`noScreens`).
+  **The body has a hinge strip** (Michael, 2026-12-14: the flat slab "didn't look like a DS", a 3DS's ZL stacked over L
+  "won't fit well"): 52 css px along the top (`#hinge`, `PadTouch.HINGE`, `PadActivity.HINGE_DP`: keep the three the
+  same), the bar in its middle, never folded, and the shoulders side by side in its corners (`tuck`, narrowed to fit
+  beside the bar). The screen lies under it in a shallow tray (`#frame`'s shadow). Select goes beside Start under the
+  buttons, else the left corner, else over Start (a 3DS on a 640 px phone). `PadScreen.between` takes the hinge as
+  `top`, and its sizes are Android dp (`Look.dp`), which are the page's css px; `Look.px` is design px and made the
+  hinge half as tall as drawn.
   To look at it: skill `arcade-two-device`, "The app as a controller", a DS game, the bar's Touch, turn sideways;
   the pictures of the first pass are `tests/device/shots/secondscreen/` (git-ignored).
 - **The phone emulator's software decoder smears a moving lower screen** when started with its hardware decoder off

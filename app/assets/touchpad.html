@@ -36,7 +36,17 @@ body.wide:not(.solid):not(.shell) #stage { filter: none; } /* (over the game the
    body they were drawn for. The face's own backdrop is one stage wide: its colours are drawn screen-wide here. */
 #shell, #frame { display: none; position: fixed; pointer-events: none; }
 body.shell #shell { display: block; inset: 0; }
-body.shell #frame { display: block; visibility: hidden; border: 6px solid #0A0A0D; border-radius: 7px; box-shadow: 0 1px 0 rgba(255,255,255,.10), 0 0 0 1px rgba(0,0,0,.35); }
+/* (the frame sits in a shallow tray, 8 px of the body pressed in around it, as the screen's surround on the console) */
+body.shell #frame { display: block; visibility: hidden; border: 6px solid #0A0A0D; border-radius: 7px; box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 0 0 9px rgba(0,0,0,.22), 0 1px 0 9px rgba(255,255,255,.08); }
+/* the console's body: its hinge strip along the top (PadTouch.HINGE), a shade darker, holding the shoulder buttons in
+   its corners and the bar in its middle (Michael, 2026-12-14: a flat slab with the menu over L did not look like a DS);
+   the body's own edge lit from above */
+#hinge { display: none; position: fixed; left: 0; right: 0; top: 0; height: 52px; pointer-events: none; box-shadow: 0 1px 0 rgba(255,255,255,.08), 0 2px 6px rgba(0,0,0,.45); }
+body.shell #hinge { display: block; }
+body.shell #shell::after { content: ""; position: absolute; left: 0; right: 0; top: 52px; bottom: 0; box-shadow: inset 0 1px 0 rgba(255,255,255,.10), inset 0 -3px 0 rgba(0,0,0,.32), inset 2px 0 0 rgba(255,255,255,.04), inset -2px 0 0 rgba(0,0,0,.16); }
+body.wide.shell #bar { left: 50%; right: auto; transform: translateX(-50%); height: 52px; padding: 0 10px; }
+body.wide.shell #bar::before, body.wide.shell #bar::after { content: ""; position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(0,0,0,.34); box-shadow: 1px 0 0 rgba(255,255,255,.07); }
+body.wide.shell #bar::before { left: -4px; } body.wide.shell #bar::after { right: -4px; }
 body.wide:not(.solid) #stage .stagebg, body.wide:not(.solid) #stage .deco { display: none; } /* over the game: the buttons only, not the pad's body */
 body.menu #stage { display: none; } /* the game menu is open: only the bar is left */
 
@@ -133,7 +143,7 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9.500l6 6 6-6"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5.500M6 11l6-6 6 6"/></symbol>
 </svg>
-<div id="pad"><div id="shell"></div><div id="frame"></div><div id="stage"></div>
+<div id="pad"><div id="shell"></div><div id="frame"></div><div id="hinge"></div><div id="stage"></div>
   <button id="grip" aria-label="Show the bar"></button>
   <div id="bar"><button id="menu" aria-label="Menu"></button><span id="talk" hidden><button id="chatBtn" aria-label="Chat" hidden></button><button id="mic" aria-label="Microphone" hidden></button><button id="cam" aria-label="Camera" hidden></button><button id="touch" aria-label="Touch" hidden></button></span><span class="grow"></span><span id="stat" hidden><span id="name"></span><span id="clk"></span></span><button id="setsBtn" aria-label="Controller settings"><svg><use href="#i-pad"/></svg></button><button id="hide" aria-label="Hide controller" hidden><svg><use href="#i-down"/></svg></button></div>
   <div id="sets"></div>
@@ -200,7 +210,7 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
       // the bar has a strip of its own, so that band goes under the strip instead and the rest of the face fills the
       // height under it (the 2026-12-13 review: the band showed as an empty strip under it, the face low and small)
       var top = opts.solid ? BAR : 0, cut = opts.solid ? PadTouch.TOP_BAND : 0, s0 = PadTouch.sideScale(H - top, 390 - cut, opts.size);
-      var q = PadTouch.place(face, W, { w: 844, h: 390, scale: s0, spread: opts.spread, pic: opts.solid ? 0 : opts.pic, H: H, shell: !!opts.shell }), s2 = q.s;
+      var q = PadTouch.place(face, W, { w: 844, h: 390, scale: s0, spread: opts.spread, pic: opts.solid ? 0 : opts.pic, H: H, shell: !!opts.shell, bar: opts.shell ? $('bar').getBoundingClientRect().width : 0 }), s2 = q.s;
       var ox2 = q.ox, oy2 = H - 390 * s2; // (at the bottom: solid, its top band under the strip, or above it on a tablet)
       st.style.width = (844 + (q.extra || 0)) + 'px'; st.style.height = '390px';
       sides(st, q.sh);
@@ -290,7 +300,7 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
   // Never folded while the game menu or the chat is open. A new message puts a dot on the line. Folding tells the
   // app nothing (the bar keeps its place in what the page says): a press under way is never disturbed by it.
   var FOLD_MS = 4000, foldLater = 0, lastUnread = 0;
-  function foldable() { return document.body.classList.contains('wide') && !opts.solid; }
+  function foldable() { return document.body.classList.contains('wide') && !opts.solid && !opts.shell; } // (shell: the bar lies in the hinge strip, over nothing)
   function folded() { return document.body.classList.contains('fold'); }
   function unfold() {
     clearTimeout(foldLater);
@@ -431,6 +441,8 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
       if (opts.shell && !opts.tall && !opts.solid) { // the console's body, screen-wide, in its own backdrop's colours
         var bg = face.el.querySelector('.stagebg');
         $('shell').style.background = bg && bg.style.background ? bg.style.background : (face.shell || '#18151d');
+        $('hinge').style.background = 'linear-gradient(180deg, rgba(0,0,0,.34), rgba(0,0,0,.22)), ' + $('shell').style.background;
+        document.body.classList.remove('fold');
         document.body.classList.add('shell');
       }
       drawBar();

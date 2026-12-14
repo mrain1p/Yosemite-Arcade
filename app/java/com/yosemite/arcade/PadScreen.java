@@ -204,11 +204,12 @@ final class PadScreen implements VideoPipe.Listener, PadSeat.Picture {
      * keep: what is drawn of the face's controls (TouchFace.drawnFace; the bar folds away and is not among them). What
      * lies wholly within band px of the top (the shoulder buttons) or across the middle is passed over: it lies over
      * the picture's edge as it does over a game's. Never under SIDE_LEAST of the full size: a face too wide for that
-     * keeps its controls on the picture.
+     * keeps its controls on the picture. top: the body's hinge strip along the top (PadActivity.HINGE_DP), px: the
+     * screen lies under it, in the middle of what is left.
      */
-    static float[] between(int w, int h, float shape, float[][] keep, float band, float margin, float gap) {
-        float[] f = GameLayout.middle(w, Math.max(1, Math.round(h - 2 * margin)), shape);
-        f[1] += margin;
+    static float[] between(int w, int h, float top, float shape, float[][] keep, float band, float margin, float gap) {
+        float[] f = GameLayout.middle(w, Math.max(1, Math.round(h - top - 2 * margin)), shape);
+        f[1] += top + margin;
         if (keep == null) return f;
         float mid = w / 2f, half = f[2] / 2;
         for (float[] k : keep) {
@@ -219,7 +220,7 @@ final class PadScreen implements VideoPipe.Listener, PadSeat.Picture {
         float pw = Math.max(2 * half, SIDE_LEAST * f[2]);
         if (pw >= f[2]) return f;
         float ph = pw / shape;
-        return new float[]{mid - pw / 2, (h - ph) / 2, pw, ph};
+        return new float[]{mid - pw / 2, top + (h - top - ph) / 2, pw, ph};
     }
 
     /**

@@ -110,35 +110,41 @@ public class ADsLowerScreenShowsOnTheControllerPhone {
 
     public static void testSidewaysTheScreenIsInTheMiddleAsLargeAsTheHandsLetIt() {
         // a 2400 x 1080 phone held sideways: a 4:3 screen fills the height, 1440 wide in the middle
-        float[] free = PadScreen.between(2400, 1080, 4 / 3f, new float[0][], 130, 0, 0);
+        float[] free = PadScreen.between(2400, 1080, 0, 4 / 3f, new float[0][], 130, 0, 0);
         near(480, free[0], 0.5f, "nothing drawn on it: as large as it fits");
         near(1440, free[2], 0.5f, "its full width");
         // a little of the console's body stays above and below it
-        float[] edged = PadScreen.between(2400, 1080, 4 / 3f, new float[0][], 130, 40, 0);
+        float[] edged = PadScreen.between(2400, 1080, 0, 4 / 3f, new float[0][], 130, 40, 0);
         near(1000, edged[3], 0.5f, "40 px above and below");
         near(40, edged[1], 0.5f, "from 40 px down");
         near(1200, edged[0] + edged[2] / 2, 0.5f, "in the middle across");
         // a D-pad drawn to 560 px and buttons from 1700: the buttons are the nearer; the screen stays in the middle
         float[][] hands = {{140, 500, 560, 900}, {1700, 440, 2150, 930}, {20, 15, 450, 110}, {1150, 0, 1250, 80}};
-        float[] at = PadScreen.between(2400, 1080, 4 / 3f, hands, 130, 0, 0);
+        float[] at = PadScreen.between(2400, 1080, 0, 4 / 3f, hands, 130, 0, 0);
         near(700, at[0], 0.5f, "as far from the middle on the left");
         near(1000, at[2], 0.5f, "as the buttons are on the right");
         near(750, at[3], 0.5f, "its shape kept");
         near((1080 - 750) / 2f, at[1], 0.5f, "in the middle of the height");
         // hands pushed further apart (the controller's Spread) leave a larger screen
         float[][] wide = {{40, 500, 460, 900}, {1850, 440, 2300, 930}};
-        float[] larger = PadScreen.between(2400, 1080, 4 / 3f, wide, 130, 0, 0);
+        float[] larger = PadScreen.between(2400, 1080, 0, 4 / 3f, wide, 130, 0, 0);
         near(550, larger[0], 0.5f, "still in the middle");
         near(1300, larger[2], 0.5f, "and larger than before");
         // and it keeps a little off the nearer hand
-        float[] off = PadScreen.between(2400, 1080, 4 / 3f, hands, 130, 0, 30);
+        float[] off = PadScreen.between(2400, 1080, 0, 4 / 3f, hands, 130, 0, 30);
         near(940, off[2], 0.5f, "30 px off the buttons, both sides alike");
         near(1200, off[0] + off[2] / 2, 0.5f, "in the middle all the same");
         // the shoulder buttons at the top, and what lies across the middle, are passed over
-        float[] top = PadScreen.between(2400, 1080, 4 / 3f, new float[][]{{20, 15, 700, 110}, {1100, 400, 1300, 500}}, 130, 0, 0);
+        float[] top = PadScreen.between(2400, 1080, 0, 4 / 3f, new float[][]{{20, 15, 700, 110}, {1100, 400, 1300, 500}}, 130, 0, 0);
         near(1440, top[2], 0.5f, "a shoulder button over its corner does not make it smaller");
+        // the body's hinge strip along the top: the screen lies under it, in the middle of what is left
+        float[] hinged = PadScreen.between(2400, 1080, 130, 4 / 3f, new float[0][], 130, 40, 0);
+        near(870, hinged[3], 0.5f, "the height left under the strip, 40 px above and below");
+        near(170, hinged[1], 0.5f, "from 40 px under the strip");
+        float[] hingedHands = PadScreen.between(2400, 1080, 130, 4 / 3f, hands, 130, 0, 0);
+        near(130 + (1080 - 130 - hingedHands[3]) / 2f, hingedHands[1], 0.5f, "narrowed by the hands: in the middle of what is under the strip");
         // a face too wide for the screen: never under SIDE_LEAST of the full size
-        float[] least = PadScreen.between(2400, 1080, 4 / 3f, new float[][]{{0, 300, 1100, 900}, {1300, 300, 2400, 900}}, 130, 0, 0);
+        float[] least = PadScreen.between(2400, 1080, 0, 4 / 3f, new float[][]{{0, 300, 1100, 900}, {1300, 300, 2400, 900}}, 130, 0, 0);
         near(1440 * PadScreen.SIDE_LEAST, least[2], 0.5f, "no smaller than that");
         near(1200, least[0] + least[2] / 2, 0.5f, "and still in the middle");
     }
