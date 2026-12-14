@@ -5,6 +5,12 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+**Every on-screen controller redrawn.** All 58 controllers, on the phone page and in the app, are drawn from one set of parts: smooth bodies in each console's colour, the same lighting on every button, stick and D-pad, plain matte shoulder buttons, and softer light-coloured consoles that no longer glare. A held button now sinks and glows, a D-pad lights the side you push and a stick lights its ring. Nothing was remapped: every button does what it did before.
+
+**A DS or 3DS lower screen that looks like the console.** With the lower screen on your controller phone, held sideways, the phone now looks like the console's lower half: a hinge strip along the top with the shoulder buttons side by side, the screen set in its own frame, and Select and Start under the A, B, X, Y buttons. The menu buttons no longer lie over the L button.
+
+**More room between your thumbs on 16:9 phones.** The D-pad and the right stick no longer sit almost touching on controllers with two sticks.
+
 **Lowest delay is now the picture's default.** Each frame goes to the screen the moment it arrives, so the picture follows your presses a little sooner (on mobile data about 30 ms sooner than Smooth, with fewer frames lost). If you never changed the Picture setting, your next game uses it. If motion looks uneven, Smooth is still in the game menu under Picture & sound.
 
 **Sound off on a phone or tablet.** When a game starts on a phone or tablet whose sound is turned all the way down or muted, a note now says so once, so you know to turn it up. On the game screen the volume buttons always turn the game up, even before it makes a sound.
