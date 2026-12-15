@@ -19,6 +19,12 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 body { font-family: Roboto, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
 #pad { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
 body.tall #pad, body.solid #pad { background: #0C0A10; }
+/* upright, the bar rides on the face: where Spread draws the face smaller than its room (PadTouch.place), the room it
+   leaves is above the bar (--bt, layout), clear like the black over it; it was a dark strip between the bar and the
+   shoulders (Michael, 2026-12-15) */
+body.tall #pad { background: linear-gradient(to bottom, transparent var(--bt, 0px), #0C0A10 var(--bt, 0px)); }
+body.tall #bar { top: var(--bt, 0px); }
+body.tall #chat { top: calc(48px + var(--bt, 0px)); }
 #stage { position: absolute; left: 0; top: 0; width: 844px; height: 390px; transform-origin: 0 0; overflow: hidden; pointer-events: none; font-family: Roboto, system-ui, sans-serif; }
 #stage button { pointer-events: none; }
 /* ---- a press you can see, and the face over the game: the part kit (pad_kit.css, written by gen_pads.py; phone.html
@@ -170,11 +176,14 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
   /** Only the bar is left of this page: the game menu is open, or the app gave it the bar's height alone. */
   function barOnly() { return !!state.menu || (!!opts.tall && window.innerHeight < BAR + 20); }
 
+  /** Upright: the bar starts px under the view's top (the room above it is clear). */
+  function rise(px) { document.body.style.setProperty('--bt', (px > 2 ? px : 0) + 'px'); }
+
   function layout() {
     if (!face) return;
     fit();
     // (the face keeps its last places meanwhile: the app's cameras don't move for the menu)
-    if (barOnly()) return;
+    if (barOnly()) { rise(0); return; }
     var W = window.innerWidth, H = window.innerHeight, st = $('stage');
     if (opts.tall) {
       // the face as drawn for a 390-wide phone, at most opts.max css px per design px; on a wider screen the spare
@@ -188,11 +197,15 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
       // (Size: opts.max is the app's largest times the player's Size; Bigger may be wider than the screen, so the
       // hands come in to fit, PadTouch.place)
       var size = PadTouch.SIZE[opts.size == null ? 1 : opts.size] || 1;
-      var p = PadTouch.place(face, W, { w: face.w, h: face.h, tall: true, scale: Math.min(W / face.w * size, opts.max, fitH), spread: opts.spread });
+      var asked = Math.min(W / face.w * size, opts.max, fitH);
+      var p = PadTouch.place(face, W, { w: face.w, h: face.h, tall: true, scale: asked, spread: opts.spread });
       var s = p.s, wide = face.w + p.extra, ox = (W - wide * s) / 2;
       // more height than the face needs (a Fold half folded on its side: the half below the fold; the chat's sheet):
       // the bar stays at the top and the face goes to the bottom, by the hands
       var spare = H - BAR - face.h * s - lift, oy = BAR + (spare > 2 ? spare : 0);
+      // what place drew the face smaller by (Spread) is not room of the bar's: the bar rides down on the face (never
+      // with the chat's sheet under it, which is the bar's own)
+      rise(spare > 2 && !chatOn() ? Math.min(spare, Math.round(face.h * (asked - s))) : 0);
       // (the stage reaches the view's foot: under the face the lift, or a few px of rounding, are the panel's too)
       var foot = Math.max(0, (H - oy) / s - face.h);
       st.style.width = wide + 'px'; st.style.height = (face.h + foot) + 'px';

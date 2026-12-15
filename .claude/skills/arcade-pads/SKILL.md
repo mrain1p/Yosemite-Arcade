@@ -166,6 +166,10 @@ how far each hand moves, the same for the phone page, `touchpad.html` (both ways
   `phonepage.mjs` shoots the phone page on a 16:9 phone, a tablet and a window too.
 - **To change how controllers sit, change the numbers or the rule in `place`, not a face.** Then run `reach.mjs`
   and compare its flag counts before and after.
+- **Upright, the bar rides on the face.** The app sizes the controller's room for the face at full size; Spread then
+  draws it up to 5 % (Auto), 7.5 % (Medium) or 15 % (Close) smaller. That room is above the bar, clear (`--bt`,
+  `touchpad.html` `rise`); it was a dark strip between the bar and the shoulders on 56 of 58 faces (2026-12-15).
+  The chat's sheet and the menu's bar keep the bar at the view's top.
 - **Upright on a phone (360 to 412 dp) there is no room to move**: the upright faces are drawn edge to edge, so
   Auto barely moves them (D-pads and sticks about 6 to 10 mm from the side). Only Close helps (by drawing smaller).
   Fixing that means more margin in `gen_tall.py`'s layouts.
