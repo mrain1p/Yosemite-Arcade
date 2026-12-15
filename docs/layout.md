@@ -127,11 +127,11 @@ on the keyboard (`Device.keyboardHeight`). Words that say how to do something co
   wait in the corner while the menu or the chat takes their room and leave the strip its band (`GameLayout.noteBand`), and the
   strip never lies over the controller, a touched lower screen or a tile. Each past "X no longer moves Y" fix is a
   test: `NothingOnAPhonesGameScreenMovesForSomethingElse`.
-- `StreamTouchPad`: the game's controller on a phone or tablet (one more phone player for `StreamInput`) and the
-  picture's shape (`shape()`); what it adds to the plan is `layoutIn`. Upright and on a near-square window
 - The picture's place upright is the player's: Top (the default), Middle or Bottom, in the game menu's Picture &
   sound (`Store.picPlace`, `CameraPlace.stackedPicture`'s `at`). Others' cameras keep to the room left: under a
   picture at the top or in the middle, above one at the bottom. The game menu never moves it.
+- `StreamTouchPad`: the game's controller on a phone or tablet (one more phone player for `StreamInput`) and the
+  picture's shape (`shape()`); what it adds to the plan is `layoutIn`. Upright and on a near-square window
   (`GameLayout.stacked`) the picture sits at the top, full width (`StreamActivity.topInset`, `GameLayout.place`), the
   face at the bottom, others' cameras between. The face's size comes from the window alone (`room()`,
   `TouchFace.stackedScale`, `TouchFace.MAX`, `PHONE_DP`, `PHONE_GIVE`, `MIN`). Sideways the picture is in the middle
