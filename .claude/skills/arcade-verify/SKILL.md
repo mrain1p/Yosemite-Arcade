@@ -37,6 +37,10 @@ Which tool answers which question: `tests/device/README.md`.
 - **Wait a second between `am force-stop` and `am start`**, or the TV's launcher stays in front.
 - **Never `adb shell input tap`.** It puts the device in touch mode: nothing is focused and OK "does nothing".
   One D-pad key leaves touch mode. (On the phone emulator taps do work: use them there only to test touch.)
+- **Never assume `emulator-5554`.** Other sessions start emulators too, also of other projects (`pickwick_tv`), and
+  the next one started gets the next free port. Start yours with `-port <n>` and check `adb -s <serial> emu avd name`
+  before the first install or key. An install and taps meant for the phone emulator once landed on another
+  project's TV emulator (2026-12-15).
 - **One driver at a time.** A background script that is still running will fight the next one for the device.
   Wait for its completion notice before starting another.
 - Someone may be using the TV. If another app is in front, don't take it over; say so.

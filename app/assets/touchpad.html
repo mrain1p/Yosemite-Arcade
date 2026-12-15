@@ -515,6 +515,7 @@ body.wide.kbd #quick, body.wide.kbd #to, body.kbd #chat.brief #quick, body.kbd #
     it.push(row('size'));
     it.push(row('spread'));
     if (o.tall) it.push(row('lift', 'pLift'));
+    if (o.tall && o.pPic != null) it.push(row('pic', 'pPic')); // (in a game: where its picture is above the controller)
     if (!o.tall && !o.solid && !o.shell) it.push(row('see', 'pSee')); // (the console's body is solid: nothing to see through)
     if (o.tall || o.solid || o.shell) it.push(row('dim', 'pDim')); // (over the game, "Over the game" is the one setting: both would fade it)
     it.push(row('buzz'));

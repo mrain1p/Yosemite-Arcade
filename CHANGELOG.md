@@ -3,6 +3,12 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
+## Next
+
+**Move the game's picture on your phone.** Held upright, the picture can sit at the top, in the middle or down by the controller: tap the controller button on the bar and choose Picture. It is also in the game menu under Controller.
+
+**No dark strip under the bar.** Held upright, the bar with Menu now sits right on the controller.
+
 ## 0.27.89 (2026-12-14)
 
 **Every on-screen controller redrawn.** All 58 controllers, on the phone page and in the app, are drawn from one set of parts: smooth bodies in each console's colour, the same lighting on every button, stick and D-pad, plain matte shoulder buttons, and softer light-coloured consoles that no longer glare. A held button now sinks and glows, a D-pad lights the side you push and a stick lights its ring. Nothing was remapped: every button does what it did before.

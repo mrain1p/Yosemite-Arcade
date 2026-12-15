@@ -2,7 +2,7 @@ package com.yosemite.arcade;
 
 /**
  * Held upright the game's picture is at the top of the room above the controller, in its middle or down on the
- * controller, as the player chose (Store.picPlace, the game menu's Picture &amp; sound; Michael, 2026-12-15). Others'
+ * controller, as the player chose (Store.picPlace, the controller's settings; Michael, 2026-12-15). Others'
  * camera tiles keep to the room left: under a picture at the top or in the middle, above one at the bottom.
  */
 public final class ThePictureGoesWhereThePlayerPutsIt {

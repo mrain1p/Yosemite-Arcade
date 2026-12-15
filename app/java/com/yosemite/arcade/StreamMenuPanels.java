@@ -70,15 +70,6 @@ final class StreamMenuPanels {
                 + "Wi-Fi delivers frames in bunches.");
         p.note("Lowest delay shows each frame the moment it is ready, about 10 ms sooner. When two come for the same "
                 + "refresh, the second waits one refresh instead of being lost.");
-        if (Device.touch(a)) { // a phone or tablet held upright: the picture's place above the controller
-            final PlayMenu.Row at = p.row(Icons.I.PHONE, "Position", CameraPlace.AT_NAMES[store.picPlace()], false, LibraryUi.ROW_PLAIN, null);
-            at.view.setOnClickListener(v -> {
-                store.setPicPlace((store.picPlace() + 1) % CameraPlace.AT_NAMES.length);
-                at.value.setText(CameraPlace.AT_NAMES[store.picPlace()]);
-                a.placePicture();
-            });
-            p.note("Held upright: where the picture is above the controller. Lower is nearer your thumbs.");
-        }
         final PlayMenu.Row fr = p.row(Icons.I.GAUGE, "Frame rate", frameLabel(), false, LibraryUi.ROW_PLAIN, null);
         fr.view.setOnClickListener(v -> {
             boolean auto = !store.frameRateAuto();
@@ -175,7 +166,8 @@ final class StreamMenuPanels {
 
     /**
      * The game menu's Controller panel (a phone or tablet): the controller on this screen hidden or back, and its
-     * comfort, kept for this device (Store.padLift, padSpread, padBuzz, padSee): how high the upright face sits, how far
+     * comfort, kept for this device (Store.padLift, picPlace, padSpread, padBuzz, padSee): how high the upright face sits, where
+     * the picture is above it, how far
      * in from the edges its buttons sit, how strongly a press buzzes, how see-through the sideways face is. A row's tap
      * goes to its next choice.
      */
@@ -203,6 +195,8 @@ final class StreamMenuPanels {
         p.note("Where the buttons sit across the screen: wide at the edges, medium a little in, close nearer the middle, auto a thumb's reach in.");
         comfortRow(p, tp, Icons.I.PHONE, "Height", "lift", TouchFace.LIFT_NAMES, null, store.padLift());
         p.note("Held upright: higher puts the buttons further from the bottom edge, easier on a tall phone.");
+        comfortRow(p, tp, Icons.I.PICTURE, "Picture", "pic", CameraPlace.AT_NAMES, null, store.picPlace());
+        p.note("Held upright: where the game's picture is above the controller. Lower is nearer your thumbs.");
         comfortRow(p, tp, Icons.I.PICTURE, "Over the game", "see", TouchFace.SEE_NAMES, null, store.padSee());
         p.note("Held sideways the buttons lie over the picture: fainter shows more of the game, solid is easier to find.");
         comfortRow(p, tp, Icons.I.SPARKLE, "Brightness", "dim", TouchFace.DIM_NAMES, null, store.padDim());

@@ -76,6 +76,7 @@ final class TouchFace {
             case "size": s.setPadSize(i); return true;
             case "spread": s.setPadSpread(Math.max(0, Math.min(SPREAD_NAMES.length - 1, v))); return true;
             case "lift": s.setPadLift(i); return true;
+            case "pic": s.setPicPlace(i); return true;
             case "see": s.setPadSee(i); return true;
             case "dim": s.setPadDim(i); return true;
             case "buzz": s.setPadBuzz(i); return true;

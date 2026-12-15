@@ -558,10 +558,10 @@
   // strip under the bar: each setting a pill with its name and value, a tap goes to the next value and the page lays
   // the face out again at once, so the change shows on the controller under it. Each page lists what applies there.
   window.PadTouch.WORDS = {
-    look: 'Controller', size: 'Size', spread: 'Spread', lift: 'Height', see: 'Over the game', dim: 'Brightness', buzz: 'Vibration'
+    look: 'Controller', size: 'Size', spread: 'Spread', lift: 'Height', pic: 'Picture', see: 'Over the game', dim: 'Brightness', buzz: 'Vibration'
   };
   window.PadTouch.VALUES = {
-    size: ['Smaller', 'Normal', 'Bigger'], spread: ['Wide', 'Auto', 'Close', 'Medium'], lift: ['Low', 'Middle', 'High'],
+    size: ['Smaller', 'Normal', 'Bigger'], spread: ['Wide', 'Auto', 'Close', 'Medium'], lift: ['Low', 'Middle', 'High'], pic: ['Top', 'Middle', 'Bottom'],
     see: ['Faint', 'Normal', 'Solid'], dim: ['Bright', 'Dim', 'Dimmer'], buzz: ['Off', 'Light', 'Strong']
   };
   /** The order a tap goes through a setting's values (by number); one not listed goes 0, 1, 2. Spread: Auto, then

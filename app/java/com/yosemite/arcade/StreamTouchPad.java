@@ -388,7 +388,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         if (!face.ready()) return;
         try {
             face.load(fam, tall, TouchFace.prefs(a, a.store, consoleFam, new JSONObject()).put("tall", tall).put("max", TouchFace.MAX * TouchFace.size(a.store.padSize()))
-                    .put("lift", tall && !folded() ? TouchFace.LIFT_DP[a.store.padLift()] : 0)
+                    .put("lift", tall && !folded() ? TouchFace.LIFT_DP[a.store.padLift()] : 0).put("pPic", a.store.picPlace())
                     .put("see", TouchFace.SEE[a.store.padSee()]).put("spread", a.store.padSpread())
                     // the picture is here: its touch screen is touched on it (the bar's Touch), not on a pad (touchpad.html)
                     .put("noPad", screen != null).put("h", faceH)

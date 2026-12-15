@@ -179,7 +179,7 @@ final class CameraPlace {
 
     /** Where the picture goes in the room above the controller: at the top, in the middle, or down on the controller. */
     static final int AT_TOP = 0, AT_MIDDLE = 1, AT_BOTTOM = 2;
-    /** The player's words for it (Store.picPlace; the game menu's Picture & sound). */
+    /** The player's words for it (Store.picPlace; the controller's settings, pad_touch.js PadTouch.VALUES.pic). */
     static final String[] AT_NAMES = {"Top", "Middle", "Bottom"};
 
     /**
