@@ -88,9 +88,12 @@ final class SettingsHome extends SettingsPage {
             // built again so the rail, eyebrow and buttons show the new colour at once
             Ui.applyDisplayMode(a);
             a.rebuild("acc_" + idx);
-            Toasts.show(a, "Accent color: " + UiPrefs.ACCENT_NAMES[idx].toLowerCase(java.util.Locale.ROOT) + " (buttons, selected tabs)");
+            String name = UiPrefs.ACCENT_NAMES[idx].toLowerCase(java.util.Locale.ROOT);
+            // the launcher entry switches only once the app is left (AppIcon): say when
+            Toasts.show(a, "Accent color: " + name + ". " + (Device.tv(a) ? "The app's tile on the home screen" : "The app's icon")
+                    + " turns " + name + " when you leave the app");
         });
-        LinearLayout accCard = kit.stackCard("Accent color", "Buttons and highlights everywhere · " + UiPrefs.ACCENT_NAMES[UiPrefs.accent(a)], acc);
+        LinearLayout accCard = kit.stackCard("Accent color", "Buttons, highlights and the logo · " + UiPrefs.ACCENT_NAMES[UiPrefs.accent(a)], acc);
         ((LinearLayout.LayoutParams) acc.getLayoutParams()).leftMargin = -kit.in - px(6); // the 56 px circles line up with the text
         kit.add(right, accCard, false);
         LinearLayout.LayoutParams rl = n ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)

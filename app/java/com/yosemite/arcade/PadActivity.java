@@ -99,7 +99,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         super.onCreate(b);
         if (Device.tv(this) || getIntent().getBooleanExtra(StreamActivity.EXTRA_KEEPER, false) && getIntent().getStringExtra(EXTRA_LINK) == null) {
             // (the game keeper's notification found no controller screen to bring back: the start screen)
-            if (!Device.tv(this)) startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            if (!Device.tv(this)) startActivity(new Intent(this, StartActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             finish();
             return;
         }

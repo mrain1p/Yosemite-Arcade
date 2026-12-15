@@ -1249,7 +1249,7 @@ final class LibraryUi {
         int in = inset();
 
         ImageView logo = new ImageView(a);
-        logo.setImageResource(R.drawable.logo_mark_small);   // the brand mark: its own purple, not the accent setting
+        logo.setImageResource(AppIcon.mark(a));   // the logo in the accent colour (the frame is built again when it changes)
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         logo.setFocusable(false);
         bar.addView(logo, new LinearLayout.LayoutParams(px(52), px(52)));
@@ -1545,7 +1545,7 @@ final class LibraryUi {
         row.setBackgroundColor(Look.PAGE); // the page scrolls under it, not through it
         row.setClickable(true);
         ImageView logo = new ImageView(a);
-        logo.setImageResource(R.drawable.logo_mark_small);
+        logo.setImageResource(AppIcon.mark(a));
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         logo.setFocusable(false);
         row.addView(logo, new LinearLayout.LayoutParams(px(60), px(60)));

@@ -59,7 +59,7 @@ final class PageQuickMenu {
         Store.Server s = store.active();
         m.header("RomM website", "Yosemite Arcade", s == null ? null : s.displayName(), null);
         m.noFaces();
-        try { m.setCover(BitmapFactory.decodeResource(a.getResources(), R.drawable.players_mountain)); }
+        try { m.setCover(BitmapFactory.decodeResource(a.getResources(), AppIcon.mountain(a))); }
         catch (Exception ignored) { } // (only the picture: the menu works without it)
 
         m.row(Icons.I.HOME, "Yosemite Arcade library", null, false, LibraryUi.ROW_ON, host::library);

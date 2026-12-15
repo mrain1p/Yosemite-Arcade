@@ -17,7 +17,7 @@ import android.widget.TextView;
 /**
  * "I have an invite" (design/invite-plan.md, releases A1 and A2): a friend's server added from RomM's own invite link,
  * or from its address alone, then a new account made with the invite or the sign-in. One screen for every way in, so
- * there is one rule: the first-run screen (HomeActivity, for a result), Settings' Add a server (ServersActivity), a
+ * there is one rule: the first-run screen (StartActivity, for a result), Settings' Add a server (ServersActivity), a
  * message shared to the app (LinkActivity) and Join's Paste (JoinActivity).
  * <ol>
  * <li>The link: given (EXTRA_TEXT), else pasted (Paste reads the clipboard only when pressed) or typed. On a TV a QR

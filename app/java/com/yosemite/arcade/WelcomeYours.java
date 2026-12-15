@@ -213,7 +213,7 @@ final class WelcomeYours implements WelcomePage {
         });
         p.addView(row(SWATCHES, "Accent color", accentRow).v);
         ((TextView) rows.get(rows.size() - 1).words.getChildAt(1))
-                .setText("Buttons and highlights everywhere · " + UiPrefs.ACCENT_NAMES[UiPrefs.accent(a)]);
+                .setText("Buttons, highlights and the logo · " + UiPrefs.ACCENT_NAMES[UiPrefs.accent(a)]);
 
         if (Device.tv(a)) {
             p.addView(line());

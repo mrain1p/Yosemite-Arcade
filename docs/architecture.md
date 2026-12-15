@@ -84,7 +84,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
     them, so `pad_N64.html`, not `pads/N64.html`.
 15. **Internal names stay.** Package `com.yosemite.arcade`, the page bridge object `ArcadeTV`, the logcat tag
     `ArcadeTV`, the `arcade_tv` invite key, prefs names and the keystore alias are not user-visible and are
-    not renamed. Nor is `HomeActivity`, the launcher component: a TV's pinned app tile and the debug hooks name it.
+    not renamed. Nor is `.HomeActivity`, the launcher entry (purple's, the default; `AppIcon`): a TV's pinned app tile
+    names it. The start screen behind it is `StartActivity`, which the debug hooks name, so they work in any accent.
     Class names are otherwise free, and mean one thing: `Home*` (`HomePage`, `HomeRows`, `HomeBackdrop`) is the
     library's Home tab only; what serves all its tabs is `Library*` (`LibraryFeed`, `LibraryTiles`).
 16. **One check for TV or hand-held.** `Device.tv()` / `Device.touch()`, nowhere else. Every hand-held
@@ -97,12 +98,13 @@ These are the invariants. A change that breaks one is wrong even when it works.
 ## Map by area
 
 ### Start and shell
-- `HomeActivity`: launcher (the name is the component's, rule 15; not the Home tab). First-run setup (adding a server through `ServerForm`), then the start screen (library
+- `StartActivity`: where the app starts; the launcher opens it through one entry per accent colour (`AppIcon`; purple's
+  is named `.HomeActivity`, rule 15). First-run setup (adding a server through `ServerForm`), then the start screen (library
   by default). Hosts the debug-mode start hooks (`--ei firstRun 3|4|5` opens a first-run step).
 - The first run after the sign-in: `FirstRun` (plain rules in one place: the step a device still owes, one `Store` key,
   owed and never done, so an updated install never sees it; owed by the first-run screen and by an invite on a device
   with no server, never by Add someone; a sign-in started while it is owed carries `FirstRun.EXTRA` and never shows the
-  typed code; opened once signed in by `HomeActivity`, `InviteActivity` and the library's safety net).
+  typed code; opened once signed in by `StartActivity`, `InviteActivity` and the library's safety net).
   `WelcomeActivity` hosts its steps as pages (`WelcomePage`: `WelcomeCheck`, `WelcomeYours`, `WelcomeTour`), keeps the
   step reached, and shares the server's check and the person with them; Back on Check leaves the app with the step
   still owed (rule 12). `SetupSteps` is the step header for every first-run screen (a TV's stepper, four bars upright)
@@ -322,6 +324,9 @@ How these work together, with the measurements behind them: `docs/streaming.md`.
   `StreamEndCard.leaving`, `StreamAway.swiped`), since a screen already finishing must still save and quit.
 - `Device` (TV or phone / tablet, the window's size, full screen on hand-held; the device's name in player text:
   `here` / `hereCap` / `kind`, never "this TV" written out).
+- `AppIcon`: the logo in the accent colour: the top bar's mark and the Players mountain in the app, and the launcher
+  entry (icon, TV banner) outside it, switched only once no screen of ours is up and no party or held game waits,
+  since Android closes the task an entry opened when it is turned off. Pictures from `design/logo/build_logo.py`.
 - `Look` (tokens; `form`, `edge`, `dw`, `grid`, `text`; `anchor` / `restore`), `Ui`, `Dlg` (pop-ups), `Toasts`,
   `Icons`, `UiSounds` (the native screens' sounds; never played on the main thread: `SoundHandOff` gives each to
   a thread of its own and drops one while the last is still there, since Android can hold a play for seconds),

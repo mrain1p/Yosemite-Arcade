@@ -130,7 +130,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         }
     }
 
-    static volatile String debugPlaying; // test hook, set by HomeActivity in debug mode only
+    static volatile String debugPlaying; // test hook, set by StartActivity in debug mode only
 
     /** RomM's list of joinable games (never our own). Blocking. */
     static List<Playing> playingNow(String base) {
@@ -181,7 +181,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         store = new Store(this);
-        if (store.active() == null) { startActivity(new Intent(this, HomeActivity.class)); finish(); return; }
+        if (store.active() == null) { startActivity(new Intent(this, StartActivity.class)); finish(); return; }
         ui = new LibraryUi(this);
         tiles = new LibraryTiles(this, ui, store);
         tiles.changed = this::refreshSoon;

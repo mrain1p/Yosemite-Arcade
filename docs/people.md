@@ -14,7 +14,7 @@ spelling (`Romm.origin`, also for "already saved", `Store.byAddress`). An addres
 as that server (typed, "Save anyway": `Store.Server.unsure`) is not one of them: no token, no web sign-in carried or
 shared there, and `Library.choose` uses it only once RomM answers there with the server's own mark, which makes it
 one (`Auth.answeredAt`). The few plain calls to RomM outside it
-carry no sign-in: the heartbeat probes (`Romm.probe`, `ServerForm`, `HomeActivity`'s console count,
+carry no sign-in: the heartbeat probes (`Romm.probe`, `ServerForm`, `StartActivity`'s console count,
 `ConnectionTestActivity`'s timing and speed test), the phone page's check (`StreamParty.phonePageAt`),
 `CoreCache`'s emulator cores, and `PasswordSignIn`'s login exchange, which is what makes a sign-in.
 Every signed-in device holds its own token, the web sign-in's person's (`Auth.ensureToken`). Who is signed in on

@@ -35,11 +35,11 @@ switch ($cmd) {
         # default); if the Yosemite Arcade home stays up instead, press its Play
         # the launcher's account chooser can pop up over a freshly started app: retry until we're in front
         for ($try = 0; $try -lt 4; $try++) {
-            Adb shell am start -a android.intent.action.MAIN -n "$pkg/.HomeActivity" | Out-Null
+            Adb shell am start -a android.intent.action.MAIN -n "$pkg/.StartActivity" | Out-Null
             Start-Sleep 5   # a press before the window has focus is lost
             if ((Adb shell dumpsys window) -match "mCurrentFocus=.*$pkg") { break }
         }
-        if ((Adb shell dumpsys window) -match 'mCurrentFocus=.*HomeActivity') { Adb shell input keyevent KEYCODE_DPAD_CENTER }
+        if ((Adb shell dumpsys window) -match 'mCurrentFocus=.*StartActivity') { Adb shell input keyevent KEYCODE_DPAD_CENTER }
         Start-Sleep 6
         if (-not ((Adb shell dumpsys window) -match "mCurrentFocus=.*$pkg")) { Write-Host 'Yosemite Arcade is not in front (the TV launcher may have come up): check a screenshot'; exit 1 }
         Connect

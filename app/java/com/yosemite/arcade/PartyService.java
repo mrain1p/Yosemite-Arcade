@@ -71,7 +71,7 @@ public class PartyService extends Service {
     }
 
     /** A party, or a game held on a phone or tablet: the service has something to keep. */
-    private static boolean needed() { return Party.in() || game != null; }
+    static boolean needed() { return Party.in() || game != null; }
 
     // ---- the game keeper (phones and tablets) ------------------------------------------------------------
 

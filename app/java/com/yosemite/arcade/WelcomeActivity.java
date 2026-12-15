@@ -17,7 +17,7 @@ import java.util.Map;
  * this one screen (FirstRun opens it; each page is a WelcomePage). It starts at the step FirstRun says is owed and keeps
  * each step it shows there, so a run closed half-way goes on where it was. Back is the page's (a step back), else it
  * leaves the app with the step still owed: never back over a finished sign-in (rule 12). Skip or Start playing ends it
- * (finishRun): HomeActivity then starts the app as on any start, or, opened over the library, the library shows.
+ * (finishRun): StartActivity then starts the app as on any start, or, opened over the library, the library shows.
  * <p>
  * At its start, in the background: the person's profile (Profiles.sync, as the library's first load does: Make it
  * yours writes that person's settings) and the server's check (ServerCheck), which the pages read from here.
@@ -61,7 +61,7 @@ public class WelcomeActivity extends TvActivity {
         server = store.active();
         int owed = FirstRun.owed(this);
         if (server == null || owed == FirstRun.NONE) { // (nothing to do here: the app's own start)
-            if (!overLibrary) startActivity(new Intent(this, HomeActivity.class));
+            if (!overLibrary) startActivity(new Intent(this, StartActivity.class));
             finish();
             return;
         }
@@ -192,7 +192,7 @@ public class WelcomeActivity extends TvActivity {
         if (isFinishing()) return; // a second press (a double tap, Skip then Next) before the window went
         FirstRun.done(this);
         DebugLog.add(this, DebugLog.EVENT, "First run: done");
-        if (!overLibrary) startActivity(new Intent(this, HomeActivity.class));
+        if (!overLibrary) startActivity(new Intent(this, StartActivity.class));
         finish();
     }
 

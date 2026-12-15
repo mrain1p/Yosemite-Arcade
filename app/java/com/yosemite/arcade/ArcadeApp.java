@@ -23,6 +23,7 @@ public final class ArcadeApp extends Application {
         try { boolean debug = new Store(this).debug(); watch(debug); PadBridge.fakePads = debug; } catch (Exception ignored) { }
         try { Look.loadEdges(this); } catch (Exception ignored) { } // a TV's safe line (Screen edges), before any screen is built
         handHeld();
+        try { AppIcon.watch(this); } catch (Exception ignored) { } // the launcher's icon follows the accent once the app is left
         Versions.region = UiPrefs.preferredRegionName(this);
     }
 

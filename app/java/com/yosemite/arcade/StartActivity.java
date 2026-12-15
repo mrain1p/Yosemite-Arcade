@@ -31,7 +31,7 @@ import java.util.Locale;
  * the way forward: OK on a server goes on to the sign-in (SignInActivity, the first run's) in one press, over the tiles
  * of WelcomeArt. Upright on a phone a tap picks a card and the pinned Next goes on (SetupSteps.pinned).
  */
-public class HomeActivity extends TvActivity {
+public class StartActivity extends TvActivity {
 
     private static final int REQ_SIGNIN = 2, REQ_INVITE = 3;
 
@@ -244,7 +244,7 @@ public class HomeActivity extends TvActivity {
         // more than one person uses this TV: "Who's playing?" first (Back keeps the one from last time)
         // (not while a party runs in the background: the app was only brought back, the same person carries on)
         if (Profiles.askAtStart(this) && !Party.in()) startActivity(new Intent(this, ProfilesActivity.class).putExtra(ProfilesActivity.EXTRA_AT_START, true));
-        // For testing over adb, in debug mode only: `am start -n com.yosemite.arcade/.HomeActivity --ei rom 123`
+        // For testing over adb, in debug mode only: `am start -n com.yosemite.arcade/.StartActivity --ei rom 123`
         // opens that game's page (the other screens can't be started from outside the app).
         // test hook (debug mode only): --es playing "Name|Game|romId|platform|container" shows that entry in the
         // library's "Playing now on your server" row, as if another user had opened a game to others

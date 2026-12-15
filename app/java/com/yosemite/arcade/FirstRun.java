@@ -9,10 +9,10 @@ import android.content.Intent;
  * WelcomeActivity. What this device still owes is one value in Store (firstRunOwed): an owed step, never a done one,
  * so an install from before the first run never sees it.
  * <ul>
- * <li>Owed from the first-run screen (HomeActivity.setup) and from an invite on a device with no server yet
+ * <li>Owed from the first-run screen (StartActivity.setup) and from an invite on a device with no server yet
  *     (InviteActivity), never by Add someone: a second person gets none of it.</li>
  * <li>A sign-in started while it is owed carries EXTRA (tag), and SignInActivity then never shows the typed code.</li>
- * <li>Opened once signed in (open): from HomeActivity after the sign-in and at its start, from InviteActivity, and from
+ * <li>Opened once signed in (open): from StartActivity after the sign-in and at its start, from InviteActivity, and from
  *     the library after a signed-in load (the safety net for the website sign-in and a Share before the first start).</li>
  * <li>Each step reached is kept (reached), so a run closed half-way goes on from there; Skip or Start playing ends it
  *     (done).</li>
@@ -66,7 +66,7 @@ final class FirstRun {
 
     /**
      * Owed and signed in: opens WelcomeActivity at the owed step and says true (the caller then gets out of the way).
-     * overLibrary: the library is under it, so the end just closes it (else the end starts HomeActivity's start).
+     * overLibrary: the library is under it, so the end just closes it (else the end starts StartActivity's start).
      */
     static boolean open(Activity a, boolean overLibrary) {
         if (!shouldOpen(owed(a), signedIn(new Store(a)))) return false;

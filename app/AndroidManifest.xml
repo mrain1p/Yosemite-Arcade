@@ -63,20 +63,82 @@
              sideways. A TV is kept sideways in code (Device.turn). See-through screens declare none (Android 8.0
              refuses it). tests/unit/EachScreenOpensTheWayItEnds.java checks this list. -->
 
-        <!-- The Yosemite Arcade home screen: what the TV launcher opens. -->
+        <!-- Where Yosemite Arcade starts. The launcher opens it through one of the entries below; exported so adb's
+             debug hooks reach it whichever entry is on. -->
         <activity
-            android:name=".HomeActivity"
+            android:name=".StartActivity"
             android:exported="true"
-            android:banner="@drawable/banner"
             android:launchMode="singleTop"
             android:screenOrientation="fullUser"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density">
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+
+        <!-- The app on the device's launcher and a TV's home screen: one entry per accent colour (UiPrefs.ACCENT_IDS,
+             same order), each with that colour's icon and banner, only the chosen one on (AppIcon). Purple's keeps
+             the name HomeActivity: a TV's pinned app tile names it (rule 15). -->
+        <activity-alias
+            android:name=".HomeActivity"
+            android:targetActivity=".StartActivity"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:banner="@drawable/banner">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherBlue"
+            android:targetActivity=".StartActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_blue"
+            android:banner="@drawable/banner_blue">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherGreen"
+            android:targetActivity=".StartActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_green"
+            android:banner="@drawable/banner_green">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherOrange"
+            android:targetActivity=".StartActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_orange"
+            android:banner="@drawable/banner_orange">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherPink"
+            android:targetActivity=".StartActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_pink"
+            android:banner="@drawable/banner_pink">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- RomM itself. Started from the home screen and kept alive behind it. -->
         <activity
@@ -175,7 +237,7 @@
             android:screenOrientation="fullUser"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|fontWeightAdjustment|locale|layoutDirection|colorMode|touchscreen|mcc|mnc" />
 
-        <!-- Settings > Streaming & picture > Screen edges (a TV only; also HomeActivity's debug edges hook) -->
+        <!-- Settings > Streaming & picture > Screen edges (a TV only; also StartActivity's debug edges hook) -->
         <activity android:name=".ScreenEdgesActivity" android:exported="false"
             android:theme="@style/AppTheme" android:screenOrientation="fullUser"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />

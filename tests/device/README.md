@@ -21,7 +21,7 @@ Software: `adb`; Node 22 or newer (the `.mjs` tools use its built-in WebSocket a
 
 Three things that waste an afternoon if you don't know them:
 
-- **Debug mode** (Settings, Updates & about) has to be on for anything that goes through DevTools (`cdp.mjs`, `profile.mjs`, `wscapture.mjs`, `lanphone.mjs`) and for the start hooks (`am start -n com.yosemite.arcade/.HomeActivity --ei rom <id>` opens a game's page).
+- **Debug mode** (Settings, Updates & about) has to be on for anything that goes through DevTools (`cdp.mjs`, `profile.mjs`, `wscapture.mjs`, `lanphone.mjs`) and for the start hooks (`am start -n com.yosemite.arcade/.StartActivity --ei rom <id>` opens a game's page).
 - **Injected gamepad presses** (`adb shell input gamepad keyevent KEYCODE_BUTTON_A`) only count as a controller while Debug mode is on. With it off the app ignores them, because they come from Android's virtual device and not from a real pad. Remote keys (`input keyevent KEYCODE_DPAD_CENTER`) always work.
 - **Never start a second run while one is still going.** Two scripts pressing keys on the same TV, or two fake phones on the same Chrome port, produce results that mean nothing.
 

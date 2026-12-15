@@ -12,7 +12,7 @@ import android.widget.TextView;
 
 /**
  * The first run's step header (design/first-run-build.md §1): Server · Sign in · Check · Make it yours. One per screen,
- * used by HomeActivity (step 1), SignInActivity in the first run (step 2) and WelcomeActivity (steps 3 and 4); the Tour
+ * used by StartActivity (step 1), SignInActivity in the first run (step 2) and WelcomeActivity (steps 3 and 4); the Tour
  * has none.
  * <ul>
  * <li>Wide (a TV always): the app's mark and name on the left, the stepper on the right. A finished step is a green

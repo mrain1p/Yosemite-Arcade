@@ -9,6 +9,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **No dark strip under the bar.** Held upright, the bar with Menu now sits right on the controller.
 
+**The logo takes your accent color.** Pick an accent color in Settings, Home & library, and the logo follows it: the mark at the top of your library, the mountain on Players & controllers, and the app's own icon on your phone's home screen or its tile on the TV's home screen. The icon or tile changes once you leave the app. Purple stays the default.
+
 ## 0.27.89 (2026-12-14)
 
 **Every on-screen controller redrawn.** All 58 controllers, on the phone page and in the app, are drawn from one set of parts: smooth bodies in each console's colour, the same lighting on every button, stick and D-pad, plain matte shoulder buttons, and softer light-coloured consoles that no longer glare. A held button now sinks and glows, a D-pad lights the side you push and a stick lights its ring. Nothing was remapped: every button does what it did before.

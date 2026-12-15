@@ -40,7 +40,7 @@ public final class EachScreenOpensTheWayItEnds {
     }
 
     public static void testEachOpaqueScreenDeclaresWhatAPhoneAsksForIt() throws Exception {
-        Matcher m = Pattern.compile("<activity\\b([^>]*)>").matcher(manifest());
+        Matcher m = Pattern.compile("<activity\\s([^>]*)>").matcher(manifest());
         int screens = 0;
         while (m.find()) {
             String tag = m.group(1), name = attr(tag, "name"), theme = attr(tag, "theme");
@@ -57,7 +57,7 @@ public final class EachScreenOpensTheWayItEnds {
 
     /** Android 8.0 throws for a see-through window with a fixed way up: those screens declare none. */
     public static void testSeeThroughScreensDeclareNoWayUp() throws Exception {
-        Matcher m = Pattern.compile("<activity\\b([^>]*)>").matcher(manifest());
+        Matcher m = Pattern.compile("<activity\\s([^>]*)>").matcher(manifest());
         int seen = 0;
         while (m.find()) {
             String tag = m.group(1), theme = attr(tag, "theme");
@@ -70,7 +70,7 @@ public final class EachScreenOpensTheWayItEnds {
 
     /** A turn re-arranges a screen; it never makes it again (a running game, a typed field, a party stay). */
     public static void testATurnNeverMakesAScreenAgain() throws Exception {
-        Matcher m = Pattern.compile("<activity\\b([^>]*)>").matcher(manifest());
+        Matcher m = Pattern.compile("<activity\\s([^>]*)>").matcher(manifest());
         while (m.find()) {
             String tag = m.group(1), theme = attr(tag, "theme");
             if (theme != null && theme.contains("Translucent")) continue;

@@ -15,7 +15,7 @@ Device addresses, adb serials and which account each device is signed in as are 
 
 1. Build: `.\build.ps1` (output `YosemiteArcade.apk`). Compile-only: `tests\check.ps1`.
 2. Install and start: `tests\device\loop.ps1 install` (env `ADB_SERIAL` picks the device), or
-   `adb -s <serial> install -r YosemiteArcade.apk`, then start `.HomeActivity` (the app opens in the library).
+   `adb -s <serial> install -r YosemiteArcade.apk`, then start `.StartActivity` (the app opens in the library).
 3. Drive with **keys**: `adb shell input keyevent KEYCODE_DPAD_DOWN|DPAD_CENTER|BACK`; hold:
    `input keyevent --longpress KEYCODE_BACK`. `tests\device\loop.ps1 keys ...` and `tests/device/d.sh` wrap this.
 4. Look: `tests\device\loop.ps1 shot NAME` (never `exec-out ... >` in Windows PowerShell: it mangles the
@@ -77,7 +77,7 @@ Which tool answers which question: `tests/device/README.md`.
   install read the version back (`dumpsys package com.yosemite.arcade | grep versionName`); for a released version
   take the file from the release (`gh release download v<version> -p "*.apk"`). A stale build made `fingers.mjs` report
   presses on the wrong buttons: it compares with today's face files (2026-12-11).
-- **Debug-mode start hooks** (fresh start of `.HomeActivity` only, so force-stop first):
+- **Debug-mode start hooks** (fresh start of `.StartActivity` only, so force-stop first):
   `--ei rom <id>` opens that game's page; `--es token <token>` signs in with a bearer token;
   `--es playing 'Name|Game|romId|platform|container'` fakes a "playing now" entry.
   `--ez party true` opens a party of the device's own about 8 s in (the app itself only starts one by

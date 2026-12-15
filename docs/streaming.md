@@ -256,7 +256,7 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   (`PartyService.holdGame(..., PadActivity.class)`). It drives a `PadConn`: `PadSeat`, or `PadLan` for the TV's
   local code (one of the TV's own phones through `PhoneHub`; no room, so no mic, camera or voices). Neither route
   changes anything on the TV. Offered on a phone or tablet only (`PadLink.controllerCode`). Debug hook:
-  `HomeActivity --es padlink '<code>'`.
+  `StartActivity --es padlink '<code>'`.
 - A controller phone's own stream connection (`PadSeat`, `SeatLink`) asks for no picture (`STOP_VIDEO`); it still
   takes in the game's sound, and its room connection everyone's voices and cameras, and drops them: the seat
   refuses `STOP_AUDIO` from a viewer, and the room has no way to join without the media

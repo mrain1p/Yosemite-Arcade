@@ -21,7 +21,7 @@ import android.widget.TextView;
  * Two rows: Sides and Top and bottom, Left moves those marks in and Right out, EDGE_STEP design px a press; Save keeps
  * it (Store.setEdges, which puts it in force), Reset puts the marks back at the standard line, Back leaves with
  * nothing saved. Everything sits in the middle, far inside any line, and the page has no hints bar (its marks run
- * along the bottom). HomeActivity's debug hook (--ez edges true) opens it too.
+ * along the bottom). StartActivity's debug hook (--ez edges true) opens it too.
  */
 public class ScreenEdgesActivity extends TvActivity {
 

@@ -839,7 +839,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         SeatMountain(Context c, boolean[] taken) {
             super(c);
             this.taken = taken;
-            scene = android.graphics.BitmapFactory.decodeResource(c.getResources(), R.drawable.players_mountain);
+            scene = android.graphics.BitmapFactory.decodeResource(c.getResources(), AppIcon.mountain(c));
             StringBuilder on = new StringBuilder(), free = new StringBuilder();
             for (int i = 0; i < taken.length; i++) {
                 StringBuilder to = taken[i] ? on : free;

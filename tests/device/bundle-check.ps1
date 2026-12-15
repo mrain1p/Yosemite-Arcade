@@ -42,7 +42,7 @@ if ($LASTEXITCODE) { throw 'install failed' }
 & adb -s $serial logcat -c
 & adb -s $serial shell am force-stop $pkg
 Start-Sleep -Seconds 1
-& adb -s $serial shell am start -n "$pkg/.HomeActivity" | Out-Null
+& adb -s $serial shell am start -n "$pkg/.StartActivity" | Out-Null
 Start-Sleep -Seconds 10
 $perm = (& adb -s $serial shell "dumpsys package $pkg | grep -c REQUEST_INSTALL_PACKAGES").Trim()
 $front = (& adb -s $serial shell "dumpsys window | grep mCurrentFocus | tail -1").Trim()

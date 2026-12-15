@@ -211,7 +211,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         Who.streamUp(this);
         if (getIntent().getBooleanExtra(EXTRA_KEEPER, false)) {
             // a tap on the game's notification found no game screen to bring back (the game just ended): the start screen
-            startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            startActivity(new Intent(this, StartActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             finish();
             return;
         }

@@ -17,6 +17,9 @@
 #       never written as "kept" to make the test pass. The test prints how many there are.
 #
 # Sorted by name as plain text. A nested class's field is Outer.Inner.field. Lines starting with # are comments.
+AppIcon.app | kept: the application context
+AppIcon.main | kept: the process's main-thread handler
+AppIcon.started | kept: the screens up now
 AudioEngine.debugStaySlow | kept: a debug switch, set by a test start
 Auth.PAIR_TRIED | kept: keyed by server id and web sign-in
 Auth.active | kept: the sign-in in use, one value; Auth.load reads it again at every server switch and sign-in change (Who.server, Auth.replace)

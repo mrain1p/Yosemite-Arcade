@@ -535,7 +535,7 @@ public class TvActivity extends Activity implements Device.Turning {
         if (!(this instanceof PartyActivity)) PartyService.afterPartyScreen(this); // (the party screen asks after its page is up)
         PartyService.sayEnded(this); // a game that ended while its player was away says so here (a TV: only "Are you still playing?" with no answer)
         // someone on the server opened a game to others: offered here, wherever you are in the app
-        if (!(this instanceof HomeActivity)) PlayingWatch.resume(this, this instanceof PlayingWatch.Listener ? (PlayingWatch.Listener) this : null);
+        if (!(this instanceof StartActivity)) PlayingWatch.resume(this, this instanceof PlayingWatch.Listener ? (PlayingWatch.Listener) this : null);
         // a controller turning on is said here (the Players screens show it themselves)
         if (padNotice == null && !(this instanceof SettingsActivity)) {
             padNotice = PadNotice.forScreen(this);

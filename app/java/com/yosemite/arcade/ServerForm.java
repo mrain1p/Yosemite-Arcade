@@ -7,7 +7,7 @@ import java.net.URL;
 import java.util.List;
 
 /**
- * Adding a server, one way for both screens that do it: the first-run screen (HomeActivity) and Settings' Add a
+ * Adding a server, one way for both screens that do it: the first-run screen (StartActivity) and Settings' Add a
  * server (ServersActivity). Typed addresses are checked (check: each one's Result), then what saving them means is
  * decided (decide: refuse, use a server already saved, link to one that is the same RomM, or a new one), and carried
  * out the same way (merge, create, and the dialogs refuse / askSame). Plain Java but for check (network) and the dialogs.
