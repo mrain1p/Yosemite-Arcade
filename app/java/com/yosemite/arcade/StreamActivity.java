@@ -3695,6 +3695,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         in.top = topInset();
         in.d = getResources().getDisplayMetrics().density;
         in.tablet = Device.tablet(this);
+        in.picAt = store.picPlace();
         in.live = game.ran() && !game.ending() && (launch == null || launch.getVisibility() != View.VISIBLE);
         StreamTouchPad tp = touchPad;
         in.touchOn = tp != null && tp.touchOn();

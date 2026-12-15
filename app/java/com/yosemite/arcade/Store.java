@@ -622,6 +622,9 @@ final class Store {
     void setPadBuzz(int i) { p.edit().putInt("padBuzz", i).apply(); }
     int padSee() { return Math.max(0, Math.min(2, p.getInt("padSee", 1))); }
     void setPadSee(int i) { p.edit().putInt("padSee", i).apply(); }
+    /** Held upright, where the game's picture is in the room above the controller (CameraPlace.AT_NAMES: 0 top, 1 middle, 2 bottom). */
+    int picPlace() { return Math.max(0, Math.min(2, p.getInt("picPlace", 0))); }
+    void setPicPlace(int i) { p.edit().putInt("picPlace", i).apply(); }
     /** How bright the on-screen controller is drawn on this device (TouchFace.DIM_NAMES: 0 bright, 1 dim, 2 dimmer). */
     int padDim() { return Math.max(0, Math.min(2, p.getInt("padDim", 0))); }
     void setPadDim(int i) { p.edit().putInt("padDim", i).apply(); }

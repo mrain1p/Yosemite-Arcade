@@ -70,6 +70,15 @@ final class StreamMenuPanels {
                 + "Wi-Fi delivers frames in bunches.");
         p.note("Lowest delay shows each frame the moment it is ready, about 10 ms sooner. When two come for the same "
                 + "refresh, the second waits one refresh instead of being lost.");
+        if (Device.touch(a)) { // a phone or tablet held upright: the picture's place above the controller
+            final PlayMenu.Row at = p.row(Icons.I.PHONE, "Position", CameraPlace.AT_NAMES[store.picPlace()], false, LibraryUi.ROW_PLAIN, null);
+            at.view.setOnClickListener(v -> {
+                store.setPicPlace((store.picPlace() + 1) % CameraPlace.AT_NAMES.length);
+                at.value.setText(CameraPlace.AT_NAMES[store.picPlace()]);
+                a.placePicture();
+            });
+            p.note("Held upright: where the picture is above the controller. Lower is nearer your thumbs.");
+        }
         final PlayMenu.Row fr = p.row(Icons.I.GAUGE, "Frame rate", frameLabel(), false, LibraryUi.ROW_PLAIN, null);
         fr.view.setOnClickListener(v -> {
             boolean auto = !store.frameRateAuto();

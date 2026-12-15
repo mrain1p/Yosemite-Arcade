@@ -56,6 +56,8 @@ final class GameLayout {
         float[] touchScreen;
         /** Touch is on: a finger on the lower screen is the seat's mouse. */
         boolean touchOn;
+        /** Stacked: where the player wants the picture in the room above the controller (CameraPlace.AT_TOP, AT_MIDDLE, AT_BOTTOM; Store.picPlace). */
+        int picAt;
         /** There is a finger controller (StreamTouchPad), shown (not hidden). */
         boolean pad, shown;
         /** Stacked: what its bar and face take under the picture when shown (StreamTouchPad.room). */
@@ -233,7 +235,7 @@ final class GameLayout {
     private static CameraPlace.Plan stackedPicture(In in, int under, float[] part) {
         boolean sits = part == in.partUnder && in.partUnder[3] < in.partAlone[3] - 1e-4f;
         return CameraPlace.stackedPicture(in.w, in.h, in.top, under, part[4], in.k, in.cameras ? in.friends : 0, in.cameras && in.self,
-                in.overGame, sits);
+                in.overGame, sits ? CameraPlace.AT_BOTTOM : in.picAt);
     }
 
     // ---- the pieces ---------------------------------------------------------------------------------------

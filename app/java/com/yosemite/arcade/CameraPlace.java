@@ -174,7 +174,22 @@ final class CameraPlace {
      */
     static Plan stackedPicture(int w, int h, int top, int under, float shape, float k, int friends, boolean self, boolean overGame,
                                boolean sits) {
-        float[] p = sat(GameLayout.place(w, h, top, under, shape), h, under, sits);
+        return stackedPicture(w, h, top, under, shape, k, friends, self, overGame, sits ? AT_BOTTOM : AT_TOP);
+    }
+
+    /** Where the picture goes in the room above the controller: at the top, in the middle, or down on the controller. */
+    static final int AT_TOP = 0, AT_MIDDLE = 1, AT_BOTTOM = 2;
+    /** The player's words for it (Store.picPlace; the game menu's Picture & sound). */
+    static final String[] AT_NAMES = {"Top", "Middle", "Bottom"};
+
+    /**
+     * The same with the picture at the player's place (at: AT_TOP, AT_MIDDLE, AT_BOTTOM; Michael, 2026-12-15). In the middle the
+     * tiles keep to the room under it; at the bottom, to the room above it.
+     */
+    static Plan stackedPicture(int w, int h, int top, int under, float shape, float k, int friends, boolean self, boolean overGame,
+                               int at) {
+        boolean sits = at == AT_BOTTOM;
+        float[] p = sat(GameLayout.place(w, h, top, under, shape), h, top, under, at);
         Plan out = new Plan();
         out.picture = p;
         out.above = sits;
@@ -185,7 +200,7 @@ final class CameraPlace {
             where = CORNER;
             if (!overGame) {
                 // a strip beside the picture: the picture shrinks just enough for a row of tiles at their size
-                float[] q = sat(GameLayout.place(w, h, top, Math.round(under + f0 * TILE_H * k + 2 * g), shape), h, under, sits);
+                float[] q = sat(GameLayout.place(w, h, top, Math.round(under + f0 * TILE_H * k + 2 * g), shape), h, top, under, at);
                 if (q[3] > 0 && rowFit(w, free(q, h, top, under, sits), k, friends, self, f0) >= MIN) {
                     out.picture = q;
                     where = IN_STRIP;
@@ -196,9 +211,11 @@ final class CameraPlace {
         return out;
     }
 
-    /** The picture p moved down to sit on the under px at the screen's foot (sits), else as it is. */
-    private static float[] sat(float[] p, int h, int under, boolean sits) {
-        if (sits) p[1] = Math.max(p[1], h - under - p[3]);
+    /** The picture p moved down to sit on the under px at the screen's foot (AT_BOTTOM), halfway there (AT_MIDDLE), else as it is. */
+    private static float[] sat(float[] p, int h, int top, int under, int at) {
+        float low = h - under - p[3];
+        if (at == AT_BOTTOM) p[1] = Math.max(p[1], low);
+        else if (at == AT_MIDDLE) p[1] = Math.max(p[1], Math.round((top + low) / 2));
         return p;
     }
 

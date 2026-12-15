@@ -129,6 +129,9 @@ on the keyboard (`Device.keyboardHeight`). Words that say how to do something co
   test: `NothingOnAPhonesGameScreenMovesForSomethingElse`.
 - `StreamTouchPad`: the game's controller on a phone or tablet (one more phone player for `StreamInput`) and the
   picture's shape (`shape()`); what it adds to the plan is `layoutIn`. Upright and on a near-square window
+- The picture's place upright is the player's: Top (the default), Middle or Bottom, in the game menu's Picture &
+  sound (`Store.picPlace`, `CameraPlace.stackedPicture`'s `at`). Others' cameras keep to the room left: under a
+  picture at the top or in the middle, above one at the bottom. The game menu never moves it.
   (`GameLayout.stacked`) the picture sits at the top, full width (`StreamActivity.topInset`, `GameLayout.place`), the
   face at the bottom, others' cameras between. The face's size comes from the window alone (`room()`,
   `TouchFace.stackedScale`, `TouchFace.MAX`, `PHONE_DP`, `PHONE_GIVE`, `MIN`). Sideways the picture is in the middle
