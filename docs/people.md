@@ -1,5 +1,15 @@
 # People: who is signed in, and who hears what
 
+> **At a glance**
+>
+> - **Your sign-in goes only to your own server:** every signed-in call goes one way, to that server's own
+>   addresses.
+> - **Changing who's playing always asks first,** and nothing of the last person (inbox, searches, sign-in)
+>   carries over.
+> - **Private things stay private:** invites, messages and answers go only to the person they are for.
+> - **Invites to a server** are RomM's own links: https (http only for a home address), never with a name in them.
+> - **On a phone:** the chat keeps each person's history, and notifications always know who they were for.
+
 The detail behind rules 2, 11 and 12 of `docs/architecture.md`, and the contracts of invites, the phone's chat
 and notifications. Read it before changing a call to RomM or the sign-in, anything that switches the person or
 the server, a cache or a setting, a hangout message kind, a party rule, an invite, the chat or a notification.

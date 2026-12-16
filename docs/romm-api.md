@@ -1,5 +1,12 @@
 # RomM facts the app depends on
 
+> **At a glance**
+>
+> - **What the app relies on RomM for,** in five parts: **sign-in, the library, saves and states, people,** and
+>   RomM's **website**.
+> - **Checked against RomM 5.4.1 to 5.5.0-beta.3.** After a RomM update, run the drift check before trusting a line.
+> - **Where to check:** the parts of RomM's source named below, so any fact can be confirmed again.
+
 Learned against RomM 5.4.1 through 5.5.0-beta.3. Source for reference: github.com/rommapp/romm
 (`backend/endpoints`, `backend/handler`, `frontend/src`, `docker/nginx`). After a RomM update run the drift
 check (see the `arcade-upstream` skill) before trusting any of this.

@@ -1,5 +1,13 @@
 # The stream player: a game's life, its picture, seats and its end
 
+> **At a glance**
+>
+> - **A busy console** offers clear choices: go back into your own game, save and quit it, or pick another.
+> - **A game ends one way at a time,** whichever signal comes first, and **your save is never thrown away**.
+> - **One connection at a time:** a reconnect takes over cleanly, and every player keeps their seat.
+> - **Picture, seats and controllers, mic and camera:** how each works and the measurements behind it.
+> - **A phone as just the controller** for a game on a TV.
+
 How the native player's classes work together: the contracts that cross classes, with the measurements and past
 faults that explain them. Read the part you are about to change before touching `StreamActivity` or anything it
 wires. The map of the classes is in `docs/architecture.md`; what goes over the wire is in

@@ -1,5 +1,13 @@
 # Stream protocol, as the app uses it
 
+> **At a glance**
+>
+> - **Starting and ending a game:** the RomM calls that claim a seat, start a game and end it.
+> - **One websocket carries it all:** picture, sound, controllers and the seat's own messages.
+> - **The seat's settings** and what the app does with each.
+> - **The session and room API** each seat runs, for parties and guests.
+> - **What the emulators already map** for controllers, and **device facts** that shaped the player.
+
 Facts learned by building the native player. `<origin>` is the server's https origin; a stream seat
 ("station") lives under a path the server config names, such as `/streaming` or `/streaming2`.
 `StreamSession.station(...)` picks it from the session's `host`; never assume `/streaming`.

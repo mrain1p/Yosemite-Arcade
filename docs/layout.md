@@ -1,5 +1,15 @@
 # Layout: one look, on a TV and in the hand
 
+> **At a glance**
+>
+> - **One look everywhere:** colours, sizes and type come from one place (`Look`), designed at 1920 wide and
+>   scaled to each screen.
+> - **TVs keep to a safe area,** so nothing is cut off at the edges; players can move it in **Screen edges**.
+> - **Phones are upright first:** tiles, grids and lists are counted for the hand, and **nothing moves under a
+>   finger**.
+> - **TV or hand-held** is decided in one place, and screens turn without losing your place.
+> - **A phone's game screen** has one plan for where the picture, the controller, the menu, chat and cameras go.
+
 The detail behind rules 13 and 16 of `docs/architecture.md`, and where everything goes on a phone or tablet's
 game screen. Read it before changing a size, a margin, a grid, a screen that turns, anything drawn over the game,
 or anything on a phone's game or controller screen. Colour roles, tiles and wording as design are the

@@ -1,5 +1,16 @@
 # Architecture
 
+> **At a glance**
+>
+> - **What it is:** a client for your RomM server on Android TV, Google TV, Fire TV, phones and tablets: native
+>   screens for the library, its **own low-latency stream player**, and RomM's website for in-browser games.
+> - **How it's built:** plain Java in one package, built by two short scripts with **pinned tool versions**.
+>   No Gradle.
+> - **The 16 rules** below are the promises every change keeps: streaming only, one way to call RomM, old
+>   Android works, a save is never lost, one look.
+> - **The map** after them says which classes do what, in **ten areas** that a check keeps from tangling further.
+> - **Going deeper:** each area has its own doc, linked at the end.
+
 Yosemite Arcade is an Android TV / Google TV / Fire TV client for a [RomM](https://github.com/rommapp/romm)
 server. Native 10-foot screens on RomM's API, its own low-latency stream player, and a WebView kept only for
 in-browser (EmulatorJS) games and RomM's full website. Gradle-free Java: `build.ps1` / `build.sh` run
