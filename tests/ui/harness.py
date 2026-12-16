@@ -1,0 +1,320 @@
+"""What the UI tests are written with: a device driven over adb, and the pretend RomM running beside the tests.
+
+A test never sleeps for a fixed time and never looks at pixels. It presses (a TV's remote keys, a phone's taps),
+then waits until the screen SAYS something (uiautomator's text of the window in front) or the pretend server SAW
+something (its request log). So a slow emulator makes a test slower, not wrong.
+"""
+import json, os, re, subprocess, sys, threading, time
+import xml.etree.ElementTree as ET
+from http.server import ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import mockromm  # noqa: E402
+
+PKG = "com.yosemite.arcade"
+for _o in (sys.stdout, sys.stderr):   # a Windows console is not UTF-8 by itself; the app's text is
+    try: _o.reconfigure(encoding="utf-8", errors="replace")
+    except Exception: pass
+OUT = os.path.join(HERE, "out")
+ADB = os.environ.get("ADB", "adb")
+
+
+class Failed(Exception):
+    pass
+
+
+class Mock:
+    """The pretend RomM, in this process: its switches and its log are read directly."""
+
+    def __init__(self, port=8098):
+        self.port = port
+        self.server = ThreadingHTTPServer(("0.0.0.0", port), mockromm.H)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    address = property(lambda self: "10.0.2.2:%d" % self.port)   # this PC, as an emulator reaches it
+
+    def reset(self):
+        mockromm.reset()
+
+    def set(self, **how):
+        mockromm.STATE.update(how)
+
+    def clear(self):
+        with mockromm.LOCK:
+            del mockromm.LOG[:]
+
+    def seen(self, part, method=None):
+        """The requests so far whose path contains part."""
+        with mockromm.LOCK:
+            return [r for r in mockromm.LOG if part in r["path"] and (method is None or r["method"] == method)]
+
+
+class Node:
+    def __init__(self, el, parent):
+        a = el.attrib
+        self.text = a.get("text", "") or a.get("content-desc", "")
+        self.focused = a.get("focused") == "true"
+        self.checked = a.get("checked") == "true"
+        self.cls = a.get("class", "")
+        m = re.match(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", a.get("bounds", ""))
+        self.box = tuple(int(x) for x in m.groups()) if m else (0, 0, 0, 0)
+        self.parent, self.kids = parent, []
+
+    @property
+    def mid(self):
+        return ((self.box[0] + self.box[2]) // 2, (self.box[1] + self.box[3]) // 2)
+
+    def all(self):
+        yield self
+        for k in self.kids:
+            for n in k.all():
+                yield n
+
+    def words(self):
+        return " | ".join(n.text for n in self.all() if n.text)
+
+    def inside(self, other):
+        return self.box[0] >= other.box[0] and self.box[1] >= other.box[1] and self.box[2] <= other.box[2] and self.box[3] <= other.box[3]
+
+
+class Screen:
+    def __init__(self, xml):
+        self.nodes = []
+        try:
+            root = ET.fromstring(xml)
+        except ET.ParseError:
+            root = None
+
+        def walk(el, parent):
+            n = Node(el, parent)
+            if parent:
+                parent.kids.append(n)
+            self.nodes.append(n)
+            for c in el:
+                walk(c, n)
+        if root is not None:
+            for c in root:
+                walk(c, None)
+        self.texts = [n.text for n in self.nodes if n.text]
+
+    def has(self, text):
+        return any(text.lower() in t.lower() for t in self.texts)
+
+    def find(self, text, exact=False):
+        t = text.lower()
+        hits = [n for n in self.nodes if n.text and (n.text.lower() == t if exact else t in n.text.lower())]
+        # the shortest text that holds it: "Search" the tab, not "Search again" the link
+        return min(hits, key=lambda n: len(n.text)) if hits else None
+
+    @property
+    def focus(self):
+        f = [n for n in self.nodes if n.focused]
+        return f[-1] if f else None
+
+    def focus_words(self):
+        f = self.focus
+        return f.words() if f else ""
+
+
+class Device:
+    """One emulator or device. kind: "tv" (remote keys) or "phone" (taps)."""
+
+    def __init__(self, serial, kind=None):
+        self.serial = serial
+        feats = self.sh("pm list features")
+        self.kind = kind or ("tv" if "leanback" in feats else "phone")
+
+    def adb(self, *args, timeout=60, binary=False):
+        r = subprocess.run([ADB, "-s", self.serial] + list(args), capture_output=True, timeout=timeout)
+        return r.stdout if binary else r.stdout.decode("utf-8", "replace").replace("\r", "")
+
+    def sh(self, cmd, timeout=60):
+        return self.adb("shell", cmd, timeout=timeout)
+
+    # ---- the app ------------------------------------------------------------------------------------------
+    def fresh(self):
+        """The app as just installed: nothing saved, not running."""
+        self.sh("am force-stop " + PKG)
+        self.sh("pm clear " + PKG)
+        # Android can't read a screen as text while something on it moves without end (the sign-in screen's
+        # waiting dot), so the device's animations are switched off for the tests
+        for k in ("animator_duration_scale", "transition_animation_scale", "window_animation_scale"):
+            self.sh("settings put global %s 0" % k)
+        # (what a fresh install would ask for while a test types: answered up front)
+        for p in ("POST_NOTIFICATIONS", "RECORD_AUDIO", "CAMERA", "BLUETOOTH_CONNECT"):
+            self.sh("pm grant %s android.permission.%s" % (PKG, p))
+
+    def start(self, *extras):
+        """Starts the app and sees that it stayed up. After a wipe, Android removes the app's old task a moment
+        late ("Destroy timeout of remove-task") and kills whatever of the app runs then, the new start included:
+        the screen stays black. That is Android's, not the app's, so a start that died is made once more."""
+        for attempt in range(3):
+            self.sh("am start -a android.intent.action.MAIN -n %s/.StartActivity %s" % (PKG, " ".join(extras)))
+            end, pid = time.time() + 10, ""
+            while time.time() < end and not (pid and PKG in self.front()):
+                time.sleep(0.5)
+                pid = self.sh("pidof " + PKG).strip()
+            time.sleep(1.5)
+            if pid and self.sh("pidof " + PKG).strip() == pid:
+                return
+            self.sh("am force-stop " + PKG)
+            time.sleep(2)
+        raise Failed("the app would not stay up after three starts")
+
+    def stop(self):
+        self.sh("am force-stop " + PKG)
+
+    def front(self):
+        m = re.search(r"mCurrentFocus=Window\{\S+ \S+ ([^}\s]+)", self.sh("dumpsys window | grep mCurrentFocus"))
+        return m.group(1) if m else ""
+
+    def crashes(self):
+        """Lines of Android's log that say the app died, since the log was last cleared."""
+        out = self.sh("logcat -d -s AndroidRuntime:E ActivityManager:I", timeout=30)
+        return [l for l in out.split("\n") if ("FATAL EXCEPTION" in l) or (PKG in l and "has died" in l) or ("ANR in " + PKG) in l]
+
+    def clear_log(self):
+        self.sh("logcat -c")
+
+    # ---- reading the screen -------------------------------------------------------------------------------
+    def screen(self):
+        for _ in range(4):
+            # (one trip to the device: read, print, remove)
+            xml = self.sh("uiautomator dump /sdcard/ui-test.xml >/dev/null 2>&1; cat /sdcard/ui-test.xml 2>/dev/null; rm -f /sdcard/ui-test.xml", timeout=60)
+            if "<hierarchy" in xml:
+                return Screen(xml[xml.index("<?xml") if "<?xml" in xml else xml.index("<hierarchy"):])
+            time.sleep(0.7)   # (a screen that is still moving can't be read: ask again)
+        return Screen("")
+
+    def wait(self, text, secs=30, gone=False):
+        """Until the screen shows text (or, gone, no longer shows it). Returns that screen."""
+        end = time.time() + secs
+        while True:
+            s = self.screen()
+            if s.has(text) != gone:
+                return s
+            if time.time() > end:
+                raise Failed("%s %r after %d s. The screen says: %s" % ("still shows" if gone else "never showed", text, secs, " | ".join(s.texts)[:700]))
+            time.sleep(0.5)
+
+    def wait_front(self, activity, secs=30):
+        end = time.time() + secs
+        while activity not in self.front():
+            if time.time() > end:
+                raise Failed("%s never came to the front (in front: %s)" % (activity, self.front()))
+            time.sleep(0.4)
+
+    def until(self, what, test, secs=30):
+        """Until test() is true: for what the pretend server must have seen."""
+        end = time.time() + secs
+        while True:
+            got = test()
+            if got:
+                return got
+            if time.time() > end:
+                raise Failed("never happened within %d s: %s" % (secs, what))
+            time.sleep(0.4)
+
+    # ---- pressing -----------------------------------------------------------------------------------------
+    def key(self, *names):
+        for n in names:
+            if PKG not in self.front():   # never a key into the launcher or a system dialog
+                raise Failed("the app is not in front (%s): no key pressed" % self.front())
+            self.sh("input keyevent KEYCODE_" + n)
+            time.sleep(0.35)
+
+    def type(self, text):
+        self.sh("input text '%s'" % text.replace(" ", "%s").replace("'", ""))
+        time.sleep(0.4)
+
+    def tap(self, node):
+        x, y = node.mid
+        self.sh("input tap %d %d" % (x, y))
+        time.sleep(0.5)
+
+    def focus(self, text, exact=False, pick=None):
+        """TV: moves the focus onto the item that shows text, by the remote's arrows. Returns the screen.
+        pick(screen) may choose the item itself, for words that are on the screen more than once."""
+        dead, before = {}, None   # dead[place]: the keys that moved nothing there, or led away from the target
+        for _ in range(45):
+            s = self.screen()
+            target, f = (pick(s) if pick else s.find(text, exact)), s.focus
+            if target is None:
+                raise Failed("%r is not on the screen to move to. The screen says: %s" % (text, " | ".join(s.texts)[:600]))
+            if f is not None and (target.inside(f) or f.inside(target) or target is f):
+                return s
+            if f is None:
+                self.key("DPAD_DOWN")
+                continue
+            dx, dy = target.mid[0] - f.mid[0], target.mid[1] - f.mid[1]
+            far = abs(dx) + abs(dy)
+            here = (f.box, f.words())   # (a list that scrolls keeps the focus in one place: its words change)
+            if before is not None and (here == before[0] or far > before[2] + 20):
+                dead.setdefault(before[0], set()).add(before[1])
+            down, right = ("DPAD_DOWN" if dy > 0 else "DPAD_UP"), ("DPAD_RIGHT" if dx > 0 else "DPAD_LEFT")
+            away = {"DPAD_DOWN": "DPAD_UP", "DPAD_UP": "DPAD_DOWN", "DPAD_RIGHT": "DPAD_LEFT", "DPAD_LEFT": "DPAD_RIGHT"}
+            # rows first: across only once the row is right (a row remembers its own item). A key that got
+            # nowhere from a place is not pressed there again: the other way next, then a step around
+            order = [down, right] if abs(dy) > max(40, (f.box[3] - f.box[1]) // 2) else [right, down]
+            order += [away[order[1]], away[order[0]]]
+            k = next((x for x in order if x not in dead.get(here, ())), None)
+            if k is None:
+                break
+            before = (here, k, far)
+            self.key(k)
+        raise Failed("the focus never reached %r (it is on: %s)" % (text, self.screen().focus_words()[:200]))
+
+    def choose(self, text, exact=False, pick=None):
+        """Presses the item that shows text: OK on it with a remote, a tap by finger."""
+        if self.kind == "tv":
+            self.focus(text, exact, pick)
+            self.key("DPAD_CENTER")
+        else:
+            s = self.screen()
+            n = pick(s) if pick else s.find(text, exact)
+            if n is None:
+                raise Failed("%r is not on the screen to tap. The screen says: %s" % (text, " | ".join(s.texts)[:600]))
+            self.tap(n)
+
+    def back(self):
+        self.key("BACK")
+
+    def shot(self, name):
+        os.makedirs(OUT, exist_ok=True)
+        with open(os.path.join(OUT, name + ".png"), "wb") as f:
+            f.write(self.adb("exec-out", "screencap", "-p", binary=True))
+
+
+# ---- running tests -------------------------------------------------------------------------------------------
+
+TESTS = []
+
+
+def test(*kinds):
+    """Marks a UI test. kinds: the devices it is for ("tv", "phone"); none means both."""
+    def mark(fn):
+        TESTS.append((fn, kinds or ("tv", "phone")))
+        return fn
+    return mark
+
+
+def run(device, mock, only=None):
+    failed, ran = [], 0
+    for fn, kinds in TESTS:
+        if device.kind not in kinds or (only and not any(o in fn.__name__ for o in only)):
+            continue
+        ran += 1
+        device.clear_log()
+        t0 = time.time()
+        try:
+            fn(device, mock)
+            died = device.crashes()
+            if died:
+                raise Failed("the app crashed during it: " + died[0][:300])
+            print("ok    %s  (%d s)" % (fn.__name__, time.time() - t0), flush=True)
+        except Failed as e:
+            device.shot("FAILED-%s-%s" % (device.kind, fn.__name__))
+            failed.append(fn.__name__)
+            print("FAIL  %s  (%d s)\n      %s" % (fn.__name__, time.time() - t0, e), flush=True)
+    return ran, failed
