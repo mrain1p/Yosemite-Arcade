@@ -264,7 +264,7 @@ final class LibraryTiles {
 
     /** A cover's console badge (LibraryUi.consoleBadge): the stand-in under it leaves its own console line out. */
     View consoleTag(Library.Game g) {
-        return ui.consoleBadge(g);
+        return CoverMarks.consoleBadge(ui, g);
     }
 
     FrameLayout.LayoutParams at(int gravity, float m) {
@@ -314,7 +314,7 @@ final class LibraryTiles {
         box.setBackground(ui.round(Look.RAISED, 14));
         ImageView iv = art((String) null, W, H, 14); // loaded once the tile is whole (Covers.into, below)
         box.addView(iv, new FrameLayout.LayoutParams(px(W), px(H)));
-        boolean unplayable = LibraryUi.unplayable(g);
+        boolean unplayable = CoverMarks.unplayable(g);
         LibraryUi.veil(iv, unplayable);
         if (leftTag != null && !leftTag.isEmpty()) box.addView(tag(leftTag, Look.TEXT), at(Gravity.TOP | Gravity.START, 10));
         if (UiPrefs.coverConsole(a) && !g.platform.isEmpty()) box.addView(consoleTag(g), at(Gravity.TOP | Gravity.END, 10));

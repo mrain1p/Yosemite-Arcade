@@ -144,7 +144,7 @@ The sections below are by subject and older than the file: where they differ on 
   consoles, play and stream intents, picture memory cache. `LibraryFeed` (the RomM queries behind all three
   tabs; RomM's virtual collections asked in one place, `LibraryFeed.virtual`), `LibraryTiles` (the tabs' tiles),
   `LibraryUi` (the native screens' widgets: text, buttons, chips, a cover's marks and veil, info tags, icon tiles,
-  hints bar; the values they use are `Look`'s; the library's top bar and a phone's bottom tabs are `LibraryBar`, made beside it; the tool screens' pieces are `ToolsUi`, Settings' `SettingsKit`, and
+  hints bar; the values they use are `Look`'s; the library's top bar and a phone's bottom tabs are `LibraryBar`, made beside it; which marks a game's cover gets is `CoverMarks`; the tool screens' pieces are `ToolsUi`, Settings' `SettingsKit`, and
   `Ui` only window helpers and the dp widgets over pages), `FlowRow` (children that wrap). A new collection is made by one dialog,
   `QuickActions.newCollection`. Each screen keeps its own tile shapes on purpose; what they share is the decision
   and the marks.

@@ -336,7 +336,7 @@ final class BrowseUi {
             Favorites.mark(marks, Favorites.is(g));
             if (grid) Covers.same(a, img, g, cw, ch);
             else Covers.into(a, img, g, col, cw, ch, ui.inset());
-            boolean veil = LibraryUi.unplayable(g);
+            boolean veil = CoverMarks.unplayable(g);
             LibraryUi.veil(img, veil);
             if (veil) ui.veilMarks(marks);
             if (tag != null) marks.addView(infoTag(tag), at(Gravity.TOP | Gravity.START));
@@ -350,7 +350,7 @@ final class BrowseUi {
             if (showConsole && UiPrefs.coverConsole(a) && !g.platform.isEmpty()) {
                 FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(ui.badgeH()), Gravity.TOP | Gravity.END);
                 cl.setMargins(px(10), px(10), px(10), px(10));
-                marks.addView(ui.consoleBadge(g), cl);
+                marks.addView(CoverMarks.consoleBadge(ui, g), cl);
             }
         }
 

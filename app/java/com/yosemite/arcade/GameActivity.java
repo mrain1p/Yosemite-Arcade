@@ -844,7 +844,7 @@ public class GameActivity extends TvActivity {
         box.addView(marks, ml);
         String m = g.marks;
         g.marks = ""; // shown under the cover here, as on the board
-        ui.badges(marks, g);
+        CoverMarks.badges(ui, marks, g);
         g.marks = m;
         if (tagText != null) tag(box, tagText);
         ui.clickable(box, open);

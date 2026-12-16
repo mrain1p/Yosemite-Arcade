@@ -83,7 +83,7 @@ final class TogetherUi {
         box.addView(iv, new FrameLayout.LayoutParams(ui.px(w), ui.px(h)));
         FrameLayout marks = new FrameLayout(ui.a);
         box.addView(marks, new FrameLayout.LayoutParams(ui.px(w), ui.px(h)));
-        ui.badges(marks, g);
+        CoverMarks.badges(ui, marks, g);
         if (tag != null) {
             TextView t = ui.text(tag, ui.badgeText(14), Look.GREEN_TEXT, 700);
             t.setGravity(Gravity.CENTER);

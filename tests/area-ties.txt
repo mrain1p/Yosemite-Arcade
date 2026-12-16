@@ -3,27 +3,21 @@
 # The check is tests/unit/NoAreaGrowsANewTieToAnother.java. A new tie fails it; add the line here on purpose, in
 # the same change. A tie that is gone must be taken off. This list should only get shorter.
 
-# core (12)
+# core (11)
 core -> ArcadeApp
 core -> Auth
 core -> CameraPlace
 core -> CodecChoice
+core -> Device
 core -> IdleWatch
 core -> Look
 core -> MediaStart
 core -> PadBridge
 core -> StreamPicture
 core -> TouchFace
-core -> TvActivity
-core -> Ui
 
-# ui (9)
-ui -> BrowseUi
-ui -> CoverStandIn
-ui -> How
-ui -> Library
+# ui (4)
 ui -> PadBridge
-ui -> PartyService
 ui -> PhoneNotes
 ui -> PlayingWatch
 ui -> TvActivity
@@ -104,7 +98,8 @@ auth -> StreamActivity
 auth -> TogetherData
 auth -> TvActivity
 
-# library (24)
+# library (25)
+library -> AppIcon
 library -> Auth
 library -> FirstRun
 library -> Hangout
@@ -205,10 +200,11 @@ players -> TvActivity
 players -> VideoPipe
 players -> WsRoute
 
-# together (37)
+# together (38)
 together -> Arrivals
 together -> Auth
 together -> CameraState
+together -> CoverMarks
 together -> CoverStandIn
 together -> Covers
 together -> FirstRun
@@ -244,7 +240,8 @@ together -> TvActivity
 together -> Who
 together -> WsRoute
 
-# web (27)
+# web (28)
+web -> AppIcon
 web -> Auth
 web -> BrowseUi
 web -> DeviceCheckActivity
@@ -273,7 +270,8 @@ web -> TrailerPlayer
 web -> Updates
 web -> Who
 
-# settings (28)
+# settings (29)
+settings -> AppIcon
 settings -> Auth
 settings -> ControllerTestActivity
 settings -> CoreCache

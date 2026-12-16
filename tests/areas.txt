@@ -3,22 +3,22 @@
 # Any area may use core and ui. Every other use of another area's class is listed in tests/area-ties.txt.
 
 # what every area stands on: RomM calls, storage, logging, the device. Uses no other area.
-core: BuildInfo CrashLog DebugLog Device ImageCache Listeners NetState Prefs Romm RommApi Store UiPrefs Work
+core: BuildInfo CrashLog DebugLog ImageCache Listeners NetState Prefs Romm RommApi Store UiPrefs Work
 
 # the look and the shared pieces screens are built from. Uses core only.
-ui: AppIcon Dlg FlowRow Hands Icons LibraryUi Look Motion NoteWords SettingsKit SoundHandOff Toasts ToolsUi
+ui: Device Dlg FlowRow Hands Icons LibraryUi Look Motion NoteWords SettingsKit SoundHandOff Toasts ToolsUi
     Ui UiSounds
 
 # start, first run, the app's own start-up, the screensaver, and the base every screen extends (TvActivity:
 # it is where the features that show on every screen are put together, so it is the one place that names them)
-shell: TvActivity ArcadeApp Arrivals FirstRun IdleScreen RestartActivity SetupSteps SetupTips StartActivity WelcomeActivity
+shell: AppIcon TvActivity ArcadeApp Arrivals FirstRun IdleScreen RestartActivity SetupSteps SetupTips StartActivity WelcomeActivity
     WelcomeArt WelcomeCheck WelcomePage WelcomeTour WelcomeYours
 
 # servers, sign-in, profiles, who is playing
 auth: Auth Discovery PasswordSignIn PhoneLogin Profiles ProfilesActivity ServerForm ServersActivity SignInActivity Who
 
 # Home, consoles, collections, search, a game's page, saves as the library shows them
-library: LibraryBar BrowseData BrowseUi CollectionsActivity Consoles CoverStandIn Covers Discs Favorites GameAbout GameActivity
+library: CoverMarks LibraryBar BrowseData BrowseUi CollectionsActivity Consoles CoverStandIn Covers Discs Favorites GameAbout GameActivity
     GameCounts GameData GameFacts GameHero GameMore GameSaves GameShots GameStart GamesActivity HomeBackdrop HomePage
     HomeRows How LetterGrid Library LibraryActivity LibraryCollections LibraryConsoles LibraryFeed LibraryFetch
     LibraryFocus LibraryTiles ManualActivity Marks MoreRows OneAsk PlaySessions QuickActions RommPictures SaveArchives
