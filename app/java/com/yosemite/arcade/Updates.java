@@ -225,6 +225,7 @@ final class Updates {
             java.io.File part = new java.io.File(dir, "YosemiteArcade-update.apk.part");
             URL u = new URL(url);
             for (int hop = 0; hop < 5; hop++) { // GitHub redirects to its file host
+                if (!fromGitHub(u)) return null; // (Phase 5 X18: GitHub's own hosts, https only, at every hop)
                 c = (HttpURLConnection) u.openConnection();
                 c.setInstanceFollowRedirects(false);
                 c.setConnectTimeout(10000);
@@ -325,11 +326,19 @@ final class Updates {
         return sb.toString();
     }
 
+    /** An update's file or checksum comes from GitHub only: https, github.com or its file hosts. */
+    static boolean fromGitHub(URL u) {
+        if (u == null || !"https".equalsIgnoreCase(u.getProtocol()) || u.getHost() == null) return false;
+        String h = u.getHost().toLowerCase(java.util.Locale.US);
+        return h.equals("github.com") || h.endsWith(".github.com") || h.endsWith(".githubusercontent.com");
+    }
+
     private static String fetchText(String url) {
         HttpURLConnection c = null;
         try {
             URL u = new URL(url);
             for (int hop = 0; hop < 5; hop++) {
+                if (!fromGitHub(u)) return null;
                 c = (HttpURLConnection) u.openConnection();
                 c.setInstanceFollowRedirects(false);
                 c.setConnectTimeout(8000);

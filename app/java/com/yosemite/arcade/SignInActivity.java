@@ -1104,7 +1104,7 @@ public class SignInActivity extends TvActivity {
                 expiresAt = System.currentTimeMillis() + j.optInt("expires_in", 600) * 1000L;
                 intervalMs = Math.max(3, j.optInt("interval", 5)) * 1000;
                 // the phone is best sent to the https (away) address: it works at home and away
-                String phoneBase = s.remote != null ? Romm.origin(s.remote) : base;
+                String phoneBase = s.remote != null && s.sure(s.remote) ? Romm.origin(s.remote) : base; // (never one unchecked: X7)
                 String path = j.optString("verification_path_complete", "/pair/device?user_code=" + uc);
                 qr.setImageBitmap(Ui.qr(phoneBase + path, t.px(336)));
                 String host = Romm.shortForm(phoneBase);

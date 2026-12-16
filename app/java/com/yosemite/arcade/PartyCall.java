@@ -323,7 +323,7 @@ final class PartyCall {
         w.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest r) {
                 // only our own page, and only what Android already lets Yosemite Arcade use
-                if (!r.getOrigin().toString().startsWith("https://appassets.androidplatform.net")) { r.deny(); return; }
+                if (!PartyCall.ownPage(String.valueOf(r.getOrigin()))) { r.deny(); return; } // (Phase 5 X17: the exact origin, not a prefix)
                 java.util.List<String> ok = new java.util.ArrayList<>();
                 for (String res : r.getResources()) {
                     if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res) && LocalMedia.allowed(w.getContext(), Manifest.permission.RECORD_AUDIO)) ok.add(res);
@@ -577,5 +577,10 @@ final class PartyCall {
             Activity a = on;
             if (a != null) DebugLog.add(a, DebugLog.EVENT, "Party call: " + s);
         }
+    }
+
+    /** The call page's own origin, exactly (the app's assets host over https, default port). */
+    static boolean ownPage(String origin) {
+        return "https://appassets.androidplatform.net".equals(Romm.origin(origin));
     }
 }
