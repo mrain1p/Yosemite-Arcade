@@ -238,7 +238,22 @@ final class ImageCache {
      */
     static void limitChanged(android.content.Context c) { shared(c).setMaxBytes(limit(c)); }
 
-    private static long limit(android.content.Context c) { return new Store(c).pictureCacheMb() * 1024L * 1024L; }
+    private static long limit(android.content.Context c) {
+        File dir = new File(c.getApplicationContext().getCacheDir(), "pictures");
+        long kept = shared == null ? 0 : Math.max(0, shared.used.get());
+        return room(new Store(c).pictureCacheMb() * 1024L * 1024L, dir.getParentFile().getUsableSpace(), kept);
+    }
+
+    /**
+     * How much a cache keeps: what the player chose, but never more than a third of the space left on the device with
+     * what it keeps already (review L21: 1 GB of pictures and 300 MB of cores by default, whatever the free space), and
+     * never under 32 MB unless it is Off. Plain logic, for the tests.
+     */
+    static long room(long wanted, long free, long kept) {
+        if (wanted <= 0) return 0;
+        long share = (Math.max(0, free) + Math.max(0, kept)) / 3;
+        return Math.max(Math.min(wanted, 32L << 20), Math.min(wanted, share));
+    }
 
     /** Response headers for a hit: same caching RomM gives, so the WebView's own cache agrees. */
     static Map<String, String> headers(Hit h) {

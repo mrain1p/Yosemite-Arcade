@@ -352,7 +352,9 @@ final class CoreCache {
      * thread: it reads the settings and may list and delete files (MainActivity.keepCores).
      */
     static synchronized CoreCache shared(android.content.Context c) {
-        long max = new Store(c).pictureCacheMb() <= 0 ? 0 : MAX_BYTES;
+        File dir = c.getApplicationContext().getCacheDir();
+        long max = new Store(c).pictureCacheMb() <= 0 ? 0
+                : ImageCache.room(MAX_BYTES, dir.getUsableSpace(), shared == null ? 0 : Math.max(0, shared.used.get())); // (L21)
         if (shared == null) shared = new CoreCache(new File(c.getApplicationContext().getCacheDir(), "cores"), max);
         shared.setMaxBytes(max); // Off: the copies already kept go too
         return shared;
