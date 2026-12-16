@@ -84,13 +84,14 @@ final class CoreCache {
      * address (sent with the sign-in; its home and away addresses share one copy when they share a scheme). Null: let
      * the web view load it.
      */
-    Hit get(String url, boolean ours) {
+    Hit get(String url, String server) {
+        boolean ours = server != null;
         if (maxBytes <= 0) return null;
         URL u;
         try { u = new URL(url); } catch (Exception e) { return null; }
         String path = u.getPath();
         if (!ours && CDN.equalsIgnoreCase(u.getHost()) && !"https".equalsIgnoreCase(u.getProtocol())) return null; // never kept from plain http
-        String key = key(u, ours);
+        String key = key(u, server);
         File body = new File(dir, key);
         File meta = new File(dir, key + ".meta");
         String[] m = readMeta(meta);
@@ -125,10 +126,12 @@ final class CoreCache {
     /**
      * Which stored copy an address is: its scheme always (a copy fetched over plain http, where anyone on the Wi-Fi
      * could have changed it, is never served to an https page as the emulator's code: WL-D17), the host and port for
-     * the CDN, and for the server neither (home and away share a copy), then the path and query.
+     * the CDN, and for a server its id instead (home and away share a copy; two servers never do: Phase 5 X14), then
+     * the path and query. server: the saved server's id, or null for the CDN.
      */
-    static String key(URL u, boolean ours) {
-        String where = u.getProtocol().toLowerCase(Locale.US) + "://" + (ours ? "" : u.getAuthority().toLowerCase(Locale.US));
+    static String key(URL u, String server) {
+        String where = u.getProtocol().toLowerCase(Locale.US) + "://"
+                + (server != null ? "server:" + server + "/" : u.getAuthority().toLowerCase(Locale.US));
         return ImageCache.sha1(where + u.getPath() + (u.getQuery() == null ? "" : "?" + u.getQuery()));
     }
 

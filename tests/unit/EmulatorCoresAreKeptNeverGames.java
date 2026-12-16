@@ -56,10 +56,10 @@ public final class EmulatorCoresAreKeptNeverGames {
         File dir = dir();
         try (Web web = new Web(x -> Web.send(x, 200, "application/octet-stream", CORE))) {
             CoreCache cache = new CoreCache(dir, 1 << 22);
-            CoreCache.Hit first = cache.get(web.base + VERSIONED, false);
+            CoreCache.Hit first = cache.get(web.base + VERSIONED, null);
             T.no(first.fromCopy, "the first start fetches it");
             T.eq(CORE, bytes(first), "the core as fetched");
-            CoreCache.Hit again = cache.get(web.base + VERSIONED, false);
+            CoreCache.Hit again = cache.get(web.base + VERSIONED, null);
             T.yes(again.fromCopy, "the next start uses the copy");
             T.eq((long) CORE.length, again.length, "its size is known");
             T.eq(CORE, bytes(again), "the same core");
@@ -75,8 +75,8 @@ public final class EmulatorCoresAreKeptNeverGames {
             Web.send(x, 200, "application/octet-stream", CORE);
         })) {
             CoreCache cache = new CoreCache(dir, 1 << 22);
-            bytes(cache.get(web.base + STABLE, false));
-            CoreCache.Hit again = cache.get(web.base + STABLE, false);
+            bytes(cache.get(web.base + STABLE, null));
+            CoreCache.Hit again = cache.get(web.base + STABLE, null);
             T.yes(again.fromCopy, "a 304: the copy");
             T.eq(CORE, bytes(again), "the same core");
             T.eq(2, web.asked.size(), "asked each start (a few bytes), fetched once");
@@ -90,9 +90,9 @@ public final class EmulatorCoresAreKeptNeverGames {
         try {
             try (Web web = new Web(x -> Web.send(x, 200, "application/octet-stream", CORE))) {
                 base = web.base;
-                bytes(cache.get(base + STABLE, false));
+                bytes(cache.get(base + STABLE, null));
             }
-            CoreCache.Hit h = cache.get(base + STABLE, false);
+            CoreCache.Hit h = cache.get(base + STABLE, null);
             T.yes(h != null && h.fromCopy, "no answer: the copy");
             T.eq(CORE, bytes(h), "the core");
         } finally { wipe(dir); }
@@ -102,12 +102,12 @@ public final class EmulatorCoresAreKeptNeverGames {
         File dir = dir();
         try (Web web = new Web(x -> Web.send(x, 200, "application/octet-stream", CORE))) {
             CoreCache cache = new CoreCache(dir, 1 << 22);
-            CoreCache.Hit h = cache.get(web.base + VERSIONED, false);
+            CoreCache.Hit h = cache.get(web.base + VERSIONED, null);
             h.body.read(new byte[1000]);
             h.body.close(); // the page went away mid-way
             T.eq(0, kept(dir), "nothing kept");
             T.eq(0, dir.listFiles().length, "no side file left");
-            T.no(cache.get(web.base + VERSIONED, false).fromCopy, "fetched again next time");
+            T.no(cache.get(web.base + VERSIONED, null).fromCopy, "fetched again next time");
         } finally { wipe(dir); }
     }
 
@@ -115,12 +115,12 @@ public final class EmulatorCoresAreKeptNeverGames {
         File dir = dir();
         try (Web web = new Web(x -> Web.send(x, 200, "application/octet-stream", CORE))) {
             CoreCache cache = new CoreCache(dir, CORE.length * 2 + 1000);
-            bytes(cache.get(web.base + "/4.2.3/data/cores/a-wasm.data", false));
+            bytes(cache.get(web.base + "/4.2.3/data/cores/a-wasm.data", null));
             for (File f : dir.listFiles()) f.setLastModified(System.currentTimeMillis() - 60_000);
-            bytes(cache.get(web.base + "/4.2.3/data/cores/b-wasm.data", false));
-            bytes(cache.get(web.base + "/4.2.3/data/cores/c-wasm.data", false));
+            bytes(cache.get(web.base + "/4.2.3/data/cores/b-wasm.data", null));
+            bytes(cache.get(web.base + "/4.2.3/data/cores/c-wasm.data", null));
             T.yes(cache.usedBytes() <= CORE.length * 2 + 1000, "under the limit");
-            T.no(cache.get(web.base + "/4.2.3/data/cores/a-wasm.data", false).fromCopy, "the oldest went");
+            T.no(cache.get(web.base + "/4.2.3/data/cores/a-wasm.data", null).fromCopy, "the oldest went");
         } finally { wipe(dir); }
     }
 
@@ -128,10 +128,10 @@ public final class EmulatorCoresAreKeptNeverGames {
         File dir = dir();
         try (Web web = new Web(x -> Web.send(x, 200, "application/octet-stream", CORE))) {
             CoreCache cache = new CoreCache(dir, 1 << 22);
-            bytes(cache.get(web.base + VERSIONED, false));
+            bytes(cache.get(web.base + VERSIONED, null));
             cache.setMaxBytes(0);
             T.eq(0, kept(dir), "turning it off drops what was kept");
-            T.eq(null, cache.get(web.base + VERSIONED, false), "off: the web view loads it itself");
+            T.eq(null, cache.get(web.base + VERSIONED, null), "off: the web view loads it itself");
         } finally { wipe(dir); }
     }
 

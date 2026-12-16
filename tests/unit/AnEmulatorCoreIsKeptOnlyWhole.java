@@ -78,12 +78,12 @@ public final class AnEmulatorCoreIsKeptOnlyWhole {
             x.getResponseBody().write(body);
         })) {
             CoreCache cache = new CoreCache(dir, 1 << 22);
-            CoreCache.Hit h = cache.get(web.base + VERSIONED, false);
+            CoreCache.Hit h = cache.get(web.base + VERSIONED, null);
             T.eq(-1L, h.length, "no length came with it");
             drain(h);
-            T.yes(cache.get(web.base + VERSIONED, false).fromCopy, "whole: kept");
-            drain(cache.get(web.base + "/short" + VERSIONED, false));
-            T.no(cache.get(web.base + "/short" + VERSIONED, false).fromCopy, "ended early: not kept, fetched again");
+            T.yes(cache.get(web.base + VERSIONED, null).fromCopy, "whole: kept");
+            drain(cache.get(web.base + "/short" + VERSIONED, null));
+            T.no(cache.get(web.base + "/short" + VERSIONED, null).fromCopy, "ended early: not kept, fetched again");
         } finally { wipe(dir); }
     }
 
@@ -91,18 +91,18 @@ public final class AnEmulatorCoreIsKeptOnlyWhole {
         File dir = Files.createTempDirectory("cores").toFile();
         try {
             CoreCache cache = new CoreCache(dir, 1 << 22);
-            T.eq(null, cache.get("http://cdn.emulatorjs.org" + VERSIONED, false), "plain http: the web view loads it itself");
+            T.eq(null, cache.get("http://cdn.emulatorjs.org" + VERSIONED, null), "plain http: the web view loads it itself");
         } finally { wipe(dir); }
     }
 
     public static void testACopyIsNeverServedAcrossSchemes() throws Exception {
-        T.no(CoreCache.key(new URL("http://cdn.emulatorjs.org" + VERSIONED), false)
-                .equals(CoreCache.key(new URL("https://cdn.emulatorjs.org" + VERSIONED), false)), "the CDN over http and https");
-        T.no(CoreCache.key(new URL("http://192.168.0.10:7777/assets/emulatorjs" + VERSIONED), true)
-                .equals(CoreCache.key(new URL("https://romm.example.com/assets/emulatorjs" + VERSIONED), true)), "home over http, away over https");
-        T.eq(CoreCache.key(new URL("https://192.168.0.10:8443/assets/emulatorjs" + VERSIONED), true),
-                CoreCache.key(new URL("https://romm.example.com/assets/emulatorjs" + VERSIONED), true), "home and away over https share one copy");
-        T.no(CoreCache.key(new URL("https://a.example.com" + VERSIONED), false)
-                .equals(CoreCache.key(new URL("https://b.example.com" + VERSIONED), false)), "two other hosts don't");
+        T.no(CoreCache.key(new URL("http://cdn.emulatorjs.org" + VERSIONED), null)
+                .equals(CoreCache.key(new URL("https://cdn.emulatorjs.org" + VERSIONED), null)), "the CDN over http and https");
+        T.no(CoreCache.key(new URL("http://192.168.0.10:7777/assets/emulatorjs" + VERSIONED), "s1")
+                .equals(CoreCache.key(new URL("https://romm.example.com/assets/emulatorjs" + VERSIONED), "s1")), "home over http, away over https");
+        T.eq(CoreCache.key(new URL("https://192.168.0.10:8443/assets/emulatorjs" + VERSIONED), "s1"),
+                CoreCache.key(new URL("https://romm.example.com/assets/emulatorjs" + VERSIONED), "s1"), "home and away over https share one copy");
+        T.no(CoreCache.key(new URL("https://a.example.com" + VERSIONED), null)
+                .equals(CoreCache.key(new URL("https://b.example.com" + VERSIONED), null)), "two other hosts don't");
     }
 }

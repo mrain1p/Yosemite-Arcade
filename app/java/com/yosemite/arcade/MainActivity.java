@@ -683,7 +683,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     /** An emulator core from the app's copy, when the page asking is on this server (null: the web view loads it). */
     private WebResourceResponse core(WebResourceRequest req, boolean toServer, PageSite at) {
         if (cores == null || !at.ours(currentUrl)) return null;
-        CoreCache.Hit h = cores.get(req.getUrl().toString(), toServer);
+        CoreCache.Hit h = cores.get(req.getUrl().toString(), toServer ? (at.server == null ? "" : at.server.id) : null);
         if (h == null) return null;
         Map<String, String> rh = req.getRequestHeaders();
         String origin = rh == null ? null : rh.get("Origin") != null ? rh.get("Origin") : rh.get("origin");
