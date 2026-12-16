@@ -39,6 +39,23 @@ final class Reach {
     }
 
     static String heading(Context c) { return heading(offline(c), Device.hereCap(c)); }
-    static String message(Context c) { return message(offline(c), Device.here(c), Device.hereCap(c)); }
+    static String message(Context c) {
+        boolean off = offline(c);
+        String m = message(off, Device.here(c), Device.hereCap(c));
+        // why, when the last call that got no answer says (review L6: a certificate, a name, a timeout read the same)
+        boolean recent = android.os.SystemClock.elapsedRealtime() - RommApi.lastNoAnswerAt < 60_000;
+        String why = off || !recent ? null : cause(RommApi.lastNoAnswer);
+        return why == null ? m : m + " " + why;
+    }
+
+    /** One sentence for the kind of "no answer" (an exception's simple name), or null when it says nothing more. */
+    static String cause(String kind) {
+        if (kind == null) return null;
+        if (kind.startsWith("SSL") || kind.startsWith("Certificate")) return "Its certificate wasn't accepted: it may have expired, or not be for this address.";
+        if (kind.equals("UnknownHostException")) return "Its address couldn't be found from this network.";
+        if (kind.equals("SocketTimeoutException")) return "It took too long to answer.";
+        if (kind.equals("ConnectException")) return "Nothing answered at its address.";
+        return null;
+    }
     static String line(Context c) { return line(offline(c), Device.hereCap(c)); }
 }

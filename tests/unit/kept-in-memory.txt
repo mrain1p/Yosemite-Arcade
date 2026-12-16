@@ -291,6 +291,8 @@ QrScanner.HINTS | kept: a fixed table
 QuickActions.kept | forgotten: QuickActions.forget
 QuickActions.opening | kept: the screen in front (a menu being opened)
 RommApi.NO_ANSWER_KINDS | kept: what the event log said once this run
+RommApi.lastNoAnswer | kept: the kind of the last call with no answer, about no one
+RommApi.lastNoAnswerAt | kept: when that was, about no one
 RoomLink.kept | kept: the numbers of the game in front's phones, set at every game start
 SaveArchives.BLANK | kept: keyed by server address and the save's content
 SaveArchives.CARDS | kept: keyed by server address and save id

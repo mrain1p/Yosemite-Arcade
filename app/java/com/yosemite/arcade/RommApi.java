@@ -106,8 +106,16 @@ final class RommApi {
      * A call that got no answer becomes code 0 whatever went wrong (a certificate refused, a bad address, a timeout, a
      * network call on the main thread): the event log names the kind, the first time each comes. CL-C5
      */
+    /** The kind of the latest "no answer" and when (elapsedRealtime), for the words a player reads (Reach.cause). */
+    static volatile String lastNoAnswer = "";
+    static volatile long lastNoAnswerAt;
+
     private static void noAnswer(String method, String url, Exception e) {
         String kind = e.getClass().getSimpleName();
+        Throwable why = e.getCause();
+        lastNoAnswer = why instanceof java.security.cert.CertificateException || why instanceof java.security.cert.CertPathValidatorException
+                ? "CertificateException" : kind;
+        lastNoAnswerAt = android.os.SystemClock.elapsedRealtime();
         if (NO_ANSWER_KINDS.add(kind)) Auth.note(DebugLog.EVENT, "RomM call with no answer, first " + kind + " this run ("
                 + method + " " + path(url) + "): " + e.getMessage());
     }
