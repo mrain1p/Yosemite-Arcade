@@ -63,7 +63,7 @@ if [ -z "$PRE" ]; then
   adb -s $S shell input keyevent KEYCODE_WAKEUP
   adb -s $S shell am force-stop $P; sleep 2
   adb -s $S logcat -c
-  adb -s $S shell am start -n $P/.StartActivity --ei rom "$rom" >/dev/null 2>&1
+  adb -s $S shell am start -n $P/.DebugStart --ei rom "$rom" >/dev/null 2>&1
   sleep 9
   go sr_page 8 DPAD_CENTER >/dev/null 2>&1
   go sr_play "${WAIT:-35}" ${PICK_KEYS-DPAD_CENTER} >/dev/null

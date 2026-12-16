@@ -63,8 +63,8 @@
              sideways. A TV is kept sideways in code (Device.turn). See-through screens declare none (Android 8.0
              refuses it). tests/unit/EachScreenOpensTheWayItEnds.java checks this list. -->
 
-        <!-- Where Yosemite Arcade starts. The launcher opens it through one of the entries below; exported so adb's
-             debug hooks reach it whichever entry is on. -->
+        <!-- Where Yosemite Arcade starts. The launcher opens it through one of the entries below (exported for them).
+             The debug hooks come in by DebugStart, not here. -->
         <activity
             android:name=".StartActivity"
             android:exported="true"
@@ -293,6 +293,13 @@
 
         <activity android:name=".PopupsActivity" android:exported="false"
             android:theme="@style/AppTheme" android:screenOrientation="fullUser"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+
+        <!-- The debug test hooks' door (adb shell am start, naming .DebugStart and the extras): DUMP is held by
+             adb's shell and by no app installed from outside the system, so no other app can reach the hooks. -->
+        <activity android:name=".DebugStart" android:exported="true" android:permission="android.permission.DUMP"
+            android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:noHistory="true"
+            android:screenOrientation="fullUser"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
 
         <activity android:name=".DebugActivity" android:exported="false"

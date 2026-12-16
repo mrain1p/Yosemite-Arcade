@@ -132,6 +132,11 @@ class Screen:
         return f.words() if f else ""
 
 
+def door(extras):
+    """The debug test hooks (extras) come in by DebugStart, the door only adb can open; a plain start by StartActivity."""
+    return ".DebugStart" if extras else ".StartActivity"
+
+
 class Device:
     """One emulator or device. kind: "tv" (remote keys) or "phone" (taps)."""
 
@@ -168,7 +173,7 @@ class Device:
         for attempt in range(3):
             # --display 0: on some boots GitHub's phone emulator has a second display and Android starts the app
             # there; the launcher then keeps the main display and its focus, and every test fails on "not in front"
-            self.sh("am start --display 0 -a android.intent.action.MAIN -n %s/.StartActivity %s" % (PKG, " ".join(extras)))
+            self.sh("am start --display 0 -a android.intent.action.MAIN -n %s/%s %s" % (PKG, door(extras), " ".join(extras)))
             # (a slow emulator, GitHub's, takes longer than a PC's to draw the first screen: a start cut short and
             # made again never gets there)
             end, pid = time.time() + 30, ""
@@ -197,7 +202,7 @@ class Device:
         if PKG not in self.sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity'"):
             return False
         facts = " | ".join(l.strip() for l in self.sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").split("\n") if l.strip())
-        start = "am start --display 0 -a android.intent.action.MAIN -n %s/.StartActivity %s" % (PKG, " ".join(extras))
+        start = "am start --display 0 -a android.intent.action.MAIN -n %s/%s %s" % (PKG, door(extras), " ".join(extras))
         shows = self.sh("dumpsys display | grep -oE 'DisplayDeviceInfo\\{\"[^\"]*\"' | sort -u").replace("\n", ", ")
         facts += " | displays: " + shows
         ways = (("starting it once more", [start]),

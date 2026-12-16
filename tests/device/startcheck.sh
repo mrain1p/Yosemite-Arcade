@@ -64,7 +64,7 @@ fail() { echo "FAIL  $1"; since "$2" | tail -n 6 | cut -c1-220 | sed 's/^/      
 # the game's page, with its main button (Play or Resume) focused
 page() {
   adb -s "$S" shell am force-stop $PKG; sleep 1
-  adb -s "$S" shell am start -n $PKG/.StartActivity --ei rom "$ROM" >/dev/null
+  adb -s "$S" shell am start -n $PKG/.DebugStart --ei rom "$ROM" >/dev/null
   sleep 9
   key DPAD_LEFT
 }

@@ -215,13 +215,19 @@ public class StartActivity extends TvActivity {
         super.onBackPressed();
     }
 
+    /**
+     * The debug test hooks (the extras read in go()) count only with Debug mode on and when the start came through
+     * DebugStart, the door only adb can open (Phase 5 X5). StartActivity itself is exported for the launcher.
+     */
+    private boolean hooks() { return store.debug() && DebugStart.came(getIntent()); }
+
     private void go() {
         if (discovery != null) discovery.cancel();
         scanning = false; // (a cancelled search never says it's done: Back from the sign-in searches again)
         // test hook (debug mode only): --ei firstRun 3|4|5 owes that first-run step (Check, Make it yours, the Tour) and
         // opens it, for screenshots beside the boards
         int firstRun = getIntent().getIntExtra("firstRun", 0);
-        if (store.debug() && FirstRun.known(firstRun) != FirstRun.NONE) FirstRun.reached(this, firstRun);
+        if (hooks() && FirstRun.known(firstRun) != FirstRun.NONE) FirstRun.reached(this, firstRun);
         // the first run is not over: its steps after the sign-in, or (a server saved, then Back and the app opened
         // again) the first run's sign-in again, never the library's, which shows the typed code
         if (FirstRun.owed(this) != FirstRun.NONE) {
@@ -251,11 +257,11 @@ public class StartActivity extends TvActivity {
         // test hook (debug mode only): --es token <RomM device token> signs this TV in as that token's user
         // (web sign-in cookies are dropped first), to try a second player without typing a password
         String token = getIntent().getStringExtra("token");
-        if (token != null && !token.isEmpty() && store.debug() && store.active() != null && Party.in()) {
+        if (token != null && !token.isEmpty() && hooks() && store.active() != null && Party.in()) {
             // (the party question can't be asked from here: a sign-in from outside never ends a party)
             DebugLog.add(this, DebugLog.EVENT, "Debug: sign-in by a start command refused, this TV is in a party");
             Toasts.show(this, "Not signed in by the test command: " + Device.here(this) + " is in a party", Toasts.WARN);
-        } else if (token != null && !token.isEmpty() && store.debug() && store.active() != null) {
+        } else if (token != null && !token.isEmpty() && hooks() && store.active() != null) {
             DebugLog.add(this, DebugLog.EVENT, "Debug: this TV was signed in by a start command (Debug mode is on)");
             Toasts.show(this, "Signed in by a test command (Debug mode is on)", Toasts.WARN);
             // that token in place of whoever was signed in, the web sign-in dropped (rule 2: the one writer of who)
@@ -264,42 +270,42 @@ public class StartActivity extends TvActivity {
         // test hook (debug mode only): --es codec h265enc|av1enc asks the seat for that encoder in games started in
         // this run of the app ('' is H.264 again), to measure a format on this device
         String codec = getIntent().getStringExtra("codec");
-        if (codec != null && store.debug()) StreamActivity.debugEncoder = codec.isEmpty() ? null : codec;
+        if (codec != null && hooks()) StreamActivity.debugEncoder = codec.isEmpty() ? null : codec;
         // test hooks (debug mode only), for timing trials on this device in games started in this run of the app ('' clears):
         // --es settings '{"video_streaming_mode":true}' sends those SETTINGS keys to the seat over the app's own (Turbo,
         // crf, paint-over); --es probe "n=20,keys=down/up,region=x0:y0:x1:y1" is what F12's press-to-picture probe does
         String settings = getIntent().getStringExtra("settings");
-        if (settings != null && store.debug()) StreamActivity.debugSettings = settings.trim().isEmpty() ? null : settings;
+        if (settings != null && hooks()) StreamActivity.debugSettings = settings.trim().isEmpty() ? null : settings;
         String probe = getIntent().getStringExtra("probe");
-        if (probe != null && store.debug()) StreamActivity.debugProbe = probe.trim().isEmpty() ? null : probe;
+        if (probe != null && hooks()) StreamActivity.debugProbe = probe.trim().isEmpty() ? null : probe;
         // test hook (debug mode only): --es sound slowfirst opens games on the slow sound output, as when the fast one
         // is taken, so the move to the fast one can be watched; --es sound slow keeps them there (what the player is told)
         String sound = getIntent().getStringExtra("sound");
-        if (sound != null && store.debug() && NativeAudio.AVAILABLE) {
+        if (sound != null && hooks() && NativeAudio.AVAILABLE) {
             NativeAudio.debugSlowFirst(sound.startsWith("slow"));
             AudioEngine.debugStaySlow = sound.equals("slow");
         }
         String playing = getIntent().getStringExtra("playing");
-        if (playing != null && store.debug()) LibraryActivity.debugPlaying = playing;
+        if (playing != null && hooks()) LibraryActivity.debugPlaying = playing;
         int rom = getIntent().getIntExtra("rom", 0);
-        if (rom > 0 && store.debug()) Library.openPage(this, rom);
+        if (rom > 0 && hooks()) Library.openPage(this, rom);
         // test hook (debug mode, phones and tablets only): --es padlink '<a TV's controller code>' opens the controller
         // screen with it (read off the TV's screen with tests/device/QrRead.java); --ei padaway <s> shortens the wait
         // after leaving the app
         String padLink = getIntent().getStringExtra("padlink");
-        if (padLink != null && store.debug() && Device.touch(this)) {
+        if (padLink != null && hooks() && Device.touch(this)) {
             startActivity(new Intent(this, PadActivity.class).putExtra(PadActivity.EXTRA_LINK, padLink)
                     .putExtra(PadActivity.EXTRA_AWAY_S, getIntent().getIntExtra("padaway", 0)));
         }
         // test hook (debug mode only): --ez party true opens a party of this TV's own a few seconds in (the app
         // itself only starts one by inviting someone, and a test often has nobody to invite)
-        if (getIntent().getBooleanExtra("party", false) && store.debug()) debugParty(new android.os.Handler(android.os.Looper.getMainLooper()), 0);
+        if (getIntent().getBooleanExtra("party", false) && hooks()) debugParty(new android.os.Handler(android.os.Looper.getMainLooper()), 0);
         // test hook (debug mode only): --ez edges true opens Screen edges (the TV-safe line's marks) straight away
-        if (getIntent().getBooleanExtra("edges", false) && store.debug()) startActivity(new Intent(this, ScreenEdgesActivity.class));
+        if (getIntent().getBooleanExtra("edges", false) && hooks()) startActivity(new Intent(this, ScreenEdgesActivity.class));
         // test hook (debug mode only): --es popup <key> shows that sample pop-up (Popups) over the library, for a
         // screenshot; --es popup list opens the screen that lists them all
         String popup = getIntent().getStringExtra("popup");
-        if (popup != null && store.debug()) {
+        if (popup != null && hooks()) {
             if (Popups.find(popup) == null) startActivity(new Intent(this, PopupsActivity.class));
             else Popups.whenInFront(popup, new android.os.Handler(android.os.Looper.getMainLooper()), 0);
         }

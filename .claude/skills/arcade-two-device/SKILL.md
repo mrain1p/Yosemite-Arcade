@@ -39,7 +39,7 @@ One device cannot test it; this setup can. Accounts, serials and the test token'
   `dbg.mjs` (through an adb-forwarded port, for a guest device's own phone page).
 - **The app as a controller** (the phone emulator, no picture: `PadActivity`): screencap the TV's Players &
   invites, read the code with `java -cp libs/zxing-core-3.5.3.jar tests/device/QrRead.java <shot>`, then
-  `adb -s <phone> shell "am start -n com.yosemite.arcade/.StartActivity --es padlink '<code>'"` (Debug mode on;
+  `adb -s <phone> shell "am start -n com.yosemite.arcade/.DebugStart --es padlink '<code>'"` (Debug mode on;
   `--ei padaway 10` makes the wait after Home 10 s instead of 2 minutes). Its event log says
   `Controller only: ...` and `Touch controller: player N (<face>)`, so `fingers.mjs` works on it too.
 - **A silent witness:** `tests/device/listener.mjs` sits in the hangout and logs what it receives. Use it to

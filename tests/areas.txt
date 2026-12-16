@@ -11,7 +11,7 @@ ui: Device Dlg FlowRow Hands Icons LibraryUi Look Motion NoteWords SettingsKit S
 
 # start, first run, the app's own start-up, the screensaver, and the base every screen extends (TvActivity:
 # it is where the features that show on every screen are put together, so it is the one place that names them)
-shell: AppIcon TvActivity ArcadeApp Arrivals FirstRun IdleScreen RestartActivity SetupSteps SetupTips StartActivity WelcomeActivity
+shell: AppIcon TvActivity ArcadeApp Arrivals FirstRun IdleScreen RestartActivity SetupSteps SetupTips StartActivity DebugStart WelcomeActivity
     WelcomeArt WelcomeCheck WelcomePage WelcomeTour WelcomeYours
 
 # servers, sign-in, profiles, who is playing

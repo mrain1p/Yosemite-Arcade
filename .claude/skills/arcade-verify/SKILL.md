@@ -89,7 +89,9 @@ server that stops answering. Ten on a TV emulator, six on a phone one, about 15 
   install read the version back (`dumpsys package com.yosemite.arcade | grep versionName`); for a released version
   take the file from the release (`gh release download v<version> -p "*.apk"`). A stale build made `fingers.mjs` report
   presses on the wrong buttons: it compares with today's face files (2026-12-11).
-- **Debug-mode start hooks** (fresh start of `.StartActivity` only, so force-stop first):
+- **Debug-mode start hooks** (fresh start through `.DebugStart` only, so force-stop first: `adb shell am start -n
+  com.yosemite.arcade/.DebugStart --es ...`; sent straight to `.StartActivity` they are ignored, so no other app on
+  the device can use them):
   `--ei rom <id>` opens that game's page; `--es token <token>` signs in with a bearer token;
   `--es playing 'Name|Game|romId|platform|container'` fakes a "playing now" entry.
   `--ez party true` opens a party of the device's own about 8 s in (the app itself only starts one by

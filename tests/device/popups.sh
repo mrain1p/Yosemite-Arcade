@@ -35,7 +35,7 @@ for k in $keys; do
     adb -s $S shell screenrecord --time-limit 7 --bit-rate 6000000 /sdcard/pop.mp4 >/dev/null 2>&1 &
     sleep 1
   fi
-  adb -s $S shell am start -n com.yosemite.arcade/.StartActivity --es popup "$k" >/dev/null
+  adb -s $S shell am start -n com.yosemite.arcade/.DebugStart --es popup "$k" >/dev/null
   if [ $film = 1 ]; then
     wait
     adb -s $S pull /sdcard/pop.mp4 "$out/$k.mp4" >/dev/null 2>&1
