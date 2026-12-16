@@ -1,0 +1,28 @@
+[
+ {
+  "channel_id": "",
+  "content_hash": "",
+  "created_at": "",
+  "device_syncs": [],
+  "download_path": "",
+  "emulator": "",
+  "file_extension": "",
+  "file_name": "",
+  "file_name_no_ext": "",
+  "file_name_no_tags": "",
+  "file_path": "",
+  "file_size_bytes": 0,
+  "full_path": "",
+  "id": 0,
+  "is_favorite": false,
+  "is_public": false,
+  "labels": [],
+  "missing_from_fs": false,
+  "origin_device_id": null,
+  "rom_id": 0,
+  "screenshot": null,
+  "slot": "",
+  "updated_at": "",
+  "user_id": 0
+ }
+]

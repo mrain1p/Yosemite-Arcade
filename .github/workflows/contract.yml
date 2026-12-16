@@ -1,0 +1,36 @@
+# The contract tests: what the app needs from RomM, asked of real RomM servers in Docker (tests/ui/contract.py).
+# Each run makes a new, empty RomM per version, puts three made-up game files in it and throws it away.
+# Not part of the check a release waits on: it runs each Monday, when its files change, and on request.
+name: contract
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 9 * * 1"
+  push:
+    branches: [main]
+    paths: ["tests/ui/contract.py", "tests/ui/contract/**", "tests/ui/shapes/**", "tests/ui/shapes.py", ".github/workflows/contract.yml"]
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        romm: ["5.4.1", "5.5"]        # 5.5 = the newest 5.5.x
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start RomM ${{ matrix.romm }}
+        env:
+          ROMM_TAG: ${{ matrix.romm }}
+        run: |
+          python3 tests/ui/contract/setup.py files
+          docker compose -f tests/ui/contract/compose.yml up -d
+      - name: First account, made-up games, one scan
+        run: python3 tests/ui/contract/setup.py http://localhost:8080 contract contract-test-pw
+      - name: Contract
+        run: python3 tests/ui/contract.py http://localhost:8080 contract contract-test-pw --games
+      - name: RomM's log, if it failed
+        if: failure()
+        run: docker compose -f tests/ui/contract/compose.yml logs --tail 150 romm

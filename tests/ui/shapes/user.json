@@ -1,0 +1,20 @@
+{
+ "avatar_path": "",
+ "created_at": "",
+ "current_device_id": null,
+ "email": null,
+ "email_managed_by_oidc": false,
+ "enabled": false,
+ "has_password": false,
+ "id": 0,
+ "last_active": "",
+ "last_login": "",
+ "oauth_scopes": [],
+ "permission_group_id": null,
+ "ra_progression": {},
+ "ra_username": "",
+ "role": "",
+ "ui_settings": {},
+ "updated_at": "",
+ "username": ""
+}

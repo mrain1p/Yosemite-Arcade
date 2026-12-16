@@ -1,0 +1,40 @@
+# A new, empty RomM for the contract tests: made for one run, thrown away after it. Nobody's own server.
+#   ROMM_TAG=5.4.1 docker compose -f tests/ui/contract/compose.yml up -d
+# The passwords below protect nothing: the server holds two made-up game files and lives for a few minutes.
+services:
+  romm:
+    image: rommapp/romm:${ROMM_TAG:-latest}
+    environment:
+      DB_HOST: db
+      DB_NAME: romm
+      DB_USER: romm
+      DB_PASSWD: contract-test
+      ROMM_AUTH_SECRET_KEY: 0000000000000000000000000000000000000000000000000000000000000000
+    volumes:
+      - ./library:/romm/library
+      - resources:/romm/resources
+      - assets:/romm/assets
+      - config:/romm/config
+      - redis:/redis-data
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: contract-test
+      MARIADB_DATABASE: romm
+      MARIADB_USER: romm
+      MARIADB_PASSWORD: contract-test
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+volumes:
+  resources:
+  assets:
+  config:
+  redis:

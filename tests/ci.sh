@@ -87,6 +87,18 @@ else
   echo "RELEASE RULES skipped: no pwsh here"
 fi
 
+# ---- the pretend RomM the UI tests use still keeps the contract (tests/ui/contract.py) ------------------
+# Seconds, no device: the same checks that run against real RomM in Docker (.github/workflows/contract.yml).
+PY=""; for c in python3 python; do if "$c" -c "" >/dev/null 2>&1; then PY="$c"; break; fi; done   # (Windows has a python3 that is only a shop link)
+if [ -n "$PY" ]; then
+  "$PY" "$root/tests/ui/contract.py" | tail -1 | grep -q "^CONTRACT OK" || fail CONTRACT "the pretend RomM breaks the contract: run python tests/ui/contract.py"
+  echo "CONTRACT OK: the pretend RomM answers as the app needs"
+elif [ -n "${CI:-}" ]; then
+  fail CONTRACT "no python on CI to run tests/ui/contract.py"
+else
+  echo "CONTRACT skipped: no python here"
+fi
+
 # ---- the whole build, unsigned: d8, the native sound library for all four ABIs, packaging ------------
 bash "$root/build.sh" --unsigned || fail BUILD "build.sh --unsigned"
 apk="$root/YosemiteArcade-unsigned.apk"

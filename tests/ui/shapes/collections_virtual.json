@@ -1,0 +1,20 @@
+[
+ {
+  "created_at": "",
+  "description": "",
+  "id": "",
+  "is_favorite": false,
+  "is_public": false,
+  "is_smart": false,
+  "is_virtual": false,
+  "name": "",
+  "path_cover_large": null,
+  "path_cover_small": null,
+  "path_covers_large": [],
+  "path_covers_small": [],
+  "rom_count": 0,
+  "rom_ids": [],
+  "type": "",
+  "updated_at": ""
+ }
+]

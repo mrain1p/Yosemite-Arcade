@@ -1,0 +1,24 @@
+{
+ "containers": [
+  {
+   "capabilities": {
+    "autosave_slot": 0,
+    "has_autosave": false,
+    "has_manual_disc_swap": false,
+    "has_memory_card": false,
+    "max_slots": 0,
+    "supports_disc_swap": false
+   },
+   "emulator": "",
+   "host": "",
+   "import_kinds": [],
+   "label": "",
+   "platform": "",
+   "supports_live_states": false,
+   "supports_memory_cards": false,
+   "supports_save_picker": false
+  }
+ ],
+ "emulator_labels": {},
+ "enabled": false
+}
