@@ -601,12 +601,19 @@ final class Library {
         if (path == null || path.isEmpty() || b == null) { failLater(v, key, failed); return; }
         final Context app = c.getApplicationContext();
         Work.PICS.execute(() -> {
-            if (!key.equals(v.getTag())) return; // scrolled away already
+            if (!key.equals(v.getTag()) || closed(v)) return; // scrolled away already, or its screen closed (review L9)
             final Bitmap bm = RommPictures.image(app, b, path, 1, h); // sized by its height alone
             if (bm == null || bm.getHeight() <= 0) { failLater(v, key, failed); return; }
             keep(g, key, bm);
             MAIN.post(() -> { if (key.equals(v.getTag())) { v.setImageBitmap(bm); seen.is(bm.getWidth() / (float) bm.getHeight()); } });
         });
+    }
+
+    /** The screen the view is on has closed: its pictures queued behind the next screen's are not fetched (review L9). */
+    private static boolean closed(android.view.View v) {
+        Context c = v.getContext();
+        while (c instanceof android.content.ContextWrapper && !(c instanceof android.app.Activity)) c = ((android.content.ContextWrapper) c).getBaseContext();
+        return c instanceof android.app.Activity && (((android.app.Activity) c).isFinishing() || ((android.app.Activity) c).isDestroyed());
     }
 
     private static void picture(final Context c, final ImageView v, final String path, final int w, final int h, final boolean whole) {
@@ -634,7 +641,7 @@ final class Library {
         if (path == null || path.isEmpty() || b == null) { failLater(v, key, failed); return; }
         final Context app = c.getApplicationContext();
         Work.PICS.execute(() -> {
-            if (!key.equals(v.getTag())) return; // scrolled away already
+            if (!key.equals(v.getTag()) || closed(v)) return; // scrolled away already, or its screen closed (review L9)
             Bitmap got = RommPictures.image(app, b, path, w, h);
             if (got == null) { failLater(v, key, failed); return; }
             final Bitmap bm = whole ? whole(got, w, h) : got;
