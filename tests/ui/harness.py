@@ -171,7 +171,8 @@ class Device:
                 time.sleep(0.5)
                 pid = self.sh("pidof " + PKG).strip()
             time.sleep(1.5)
-            if pid and self.sh("pidof " + PKG).strip() == pid:
+            # up, and in front: a TV's home screen sometimes puts a card of its own over an app just started
+            if pid and self.sh("pidof " + PKG).strip() == pid and PKG in self.front():
                 return
             self.sh("am force-stop " + PKG)
             time.sleep(2)

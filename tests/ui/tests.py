@@ -316,7 +316,9 @@ def the_app_opens_where_its_setting_says(d, mock):
     d.start()
     try:
         d.wait_front("SettingsActivity", 30)
-    finally:
+    finally:                                   # back to the library, wherever it opened
+        if "SettingsActivity" not in d.front():
+            settings(d, "Server & sign-in", "When Yosemite Arcade starts")
         d.wait("When Yosemite Arcade starts", 30)
         d.focus("Your library", exact=True)
         d.key("DPAD_CENTER")
