@@ -51,7 +51,19 @@ final class PlayingWatch {
     private static final long TOGETHER_MS = 10_000; // the Play together screen is where you wait for someone
     private static final long FRESH_MS = 15_000;
 
-    private static long every() { return front instanceof TogetherActivity ? TOGETHER_MS : EVERY_MS; }
+    private static long every() { return (front instanceof TogetherActivity ? TOGETHER_MS : EVERY_MS) << Math.min(slowRounds, 3); }
+
+    /**
+     * Review S10: a round still on its way is never joined by another (it shared the 3-thread pool every screen uses),
+     * and a slow server is asked less often: each round slower than SLOW_MS doubles the wait, up to 8 times, and a
+     * quick one puts it back. Main thread.
+     */
+    private static boolean asking;
+    private static int slowRounds;
+    static final long SLOW_MS = 5000;
+
+    /** How many slow rounds in a row after this one took tookMs (plain logic, for the tests). */
+    static int slowAfter(int slowBefore, long tookMs) { return tookMs > SLOW_MS ? Math.min(slowBefore + 1, 3) : 0; }
 
     /** Look now (a press on something about playing together): at most once every 3 s. */
     static void now() {
@@ -301,10 +313,22 @@ final class PlayingWatch {
         Hangout.hold(a, PlayingWatch.class, base); // (the address may not have been known when the screen came up)
         // (the answer goes into what is kept now: after a switch it lands in the last person's, which nobody reads)
         final Kept k = kept;
+        if (asking) return; // the last round is still on its way
+        asking = true;
         k.askedAt = System.currentTimeMillis();
         Work.NET.execute(() -> {
-            final List<LibraryActivity.Playing> now = Presence.everyone(base);
-            final org.json.JSONArray notes = Presence.notifications(base); // messages and invites (RomM 5.5+), else null
+            long t0 = android.os.SystemClock.elapsedRealtime();
+            List<LibraryActivity.Playing> got = java.util.Collections.emptyList();
+            org.json.JSONArray gotNotes = null;
+            try {
+                got = Presence.everyone(base);
+                gotNotes = Presence.notifications(base); // messages and invites (RomM 5.5+), else null
+            } finally {
+                final long took = android.os.SystemClock.elapsedRealtime() - t0;
+                MAIN.post(() -> { asking = false; slowRounds = slowAfter(slowRounds, took); });
+            }
+            final List<LibraryActivity.Playing> now = got;
+            final org.json.JSONArray notes = gotNotes;
             MAIN.post(() -> {
                 if (front != a || !Ui.alive(a)) return;
                 // another server or person since this was asked: its list and its cards are the last one's (the next tick asks again)

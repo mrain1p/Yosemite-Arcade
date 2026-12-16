@@ -260,6 +260,7 @@ PlayMenu.bigQrOpen | kept: a dialog up now
 PlayingWatch.ACTION_OF | kept: the screen in front and the cards on it
 PlayingWatch.GAME_OF | kept: the screen in front and the cards on it
 PlayingWatch.arrivals | kept: the room's, not the person's; cleared when the room is left (PlayingWatch.room(false) from Hangout.stop, which Hangout.server and a real Hangout.whoChanged run)
+PlayingWatch.asking | kept: whether a poll round is on its way, about no one
 PlayingWatch.cameOn | kept: the room's, cleared with arrivals when the room is left (PlayingWatch.room(false)); tellCameOn checks each name again
 PlayingWatch.cardAction | kept: the screen in front and the cards on it
 PlayingWatch.cardView | kept: the screen in front and the cards on it
@@ -270,6 +271,7 @@ PlayingWatch.listener | kept: the screen in front and the cards on it
 PlayingWatch.newsWaited | kept: the screen in front and the cards on it
 PlayingWatch.older | kept: the screen in front and the cards on it
 PlayingWatch.partyCardUp | kept: the screen in front and the cards on it
+PlayingWatch.slowRounds | kept: how slow the server answered lately, about no one
 PlayingWatch.toldParties | kept: keyed by person (firstTold: "me|pid"), and a party's id is its own on any server
 PlayingWatch.waiting | kept: cards waiting behind a dialog, each for its own screen; shown when the dialog closes, gone with the screen
 Presence.feed | kept: RomM's live feed, opened per address; Presence.quiet closes it on a person change (Who.person)
