@@ -177,12 +177,40 @@ class Device:
             # up, and in front: a TV's home screen sometimes puts a card of its own over an app just started
             if pid and self.sh("pidof " + PKG).strip() == pid and PKG in self.front():
                 return
+            if pid and self.sh("pidof " + PKG).strip() == pid and self.unstick(extras):
+                return
             saw = "in front: %s; the app %s; %s" % (self.front() or "nothing",
                                                    "runs" if self.sh("pidof " + PKG).strip() else "does not run", self.stuck())
             self.sh("am force-stop " + PKG)
             time.sleep(2)
         died = [l for l in self.crashes() if "has died" not in l]
         raise Failed("the app would not stay up after three starts (%s)%s" % (saw, "\n      " + died[0][:300] if died else ""))
+
+    def unstick(self, extras=()):
+        """The app is up and shown (Android logs "Displayed" for it) but another window kept the input focus: on
+        some boots GitHub's phone emulator leaves it with the launcher, for every start of that boot. That is the
+        emulator's, not the app's, so the focus is asked back, gentlest way first, and the run says which way
+        worked. False: nothing did (or the app's screen is not the resumed one, which is another matter)."""
+        if PKG not in self.sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity'"):
+            return False
+        facts = " | ".join(l.strip() for l in self.sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").split("\n") if l.strip())
+        start = "am start -a android.intent.action.MAIN -n %s/.StartActivity %s" % (PKG, " ".join(extras))
+        ways = (("starting it once more", [start]),
+                ("waking the screen", ["input keyevent KEYCODE_WAKEUP", "wm dismiss-keyguard", start]),
+                ("going Home and starting it again", ["input keyevent KEYCODE_HOME", "sleep 2", start]),
+                ("restarting the launcher", ["am force-stop " + self.front().split("/")[0], "sleep 4", start]))
+        for name, cmds in ways:
+            for c in cmds:
+                if PKG not in c.split(" ")[-1] or c == start:   # (never stop the app itself here)
+                    self.sh(c)
+            end = time.time() + 10
+            while time.time() < end:
+                if PKG in self.front():
+                    print("      (note: the app was shown but the focus stayed elsewhere; %s gave it the focus. %s)" % (name, facts[:400]), flush=True)
+                    return True
+                time.sleep(0.5)
+        print("      (note: the app was shown but never got the focus, whatever was tried. %s)" % facts[:400], flush=True)
+        return False
 
     def stuck(self):
         """Why a started app is not in front: is its screen the resumed one, and where is its main thread? (The
