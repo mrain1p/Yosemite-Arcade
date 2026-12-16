@@ -53,7 +53,7 @@ jobs:
       matrix:
         include:
           - device: tv
-            target: google_atv
+            target: android-tv
             arch: x86
             api: 34
             profile: tv_1080p

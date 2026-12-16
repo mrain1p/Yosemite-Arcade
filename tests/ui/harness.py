@@ -56,6 +56,7 @@ class Node:
         self.text = a.get("text", "") or a.get("content-desc", "")
         self.focused = a.get("focused") == "true"
         self.checked = a.get("checked") == "true"
+        self.clickable = a.get("clickable") == "true"
         self.cls = a.get("class", "")
         m = re.match(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", a.get("bounds", ""))
         self.box = tuple(int(x) for x in m.groups()) if m else (0, 0, 0, 0)
@@ -73,6 +74,15 @@ class Node:
 
     def words(self):
         return " | ".join(n.text for n in self.all() if n.text)
+
+    def tappable(self):
+        """It, or what it sits in, takes a tap (a button's words are a child of the button)."""
+        n = self
+        while n is not None:
+            if n.clickable:
+                return True
+            n = n.parent
+        return False
 
     def inside(self, other):
         return self.box[0] >= other.box[0] and self.box[1] >= other.box[1] and self.box[2] <= other.box[2] and self.box[3] <= other.box[3]
@@ -101,11 +111,16 @@ class Screen:
     def has(self, text):
         return any(text.lower() in t.lower() for t in self.texts)
 
-    def find(self, text, exact=False):
+    def find(self, text, exact=False, tap=False):
         t = text.lower()
         hits = [n for n in self.nodes if n.text and (n.text.lower() == t if exact else t in n.text.lower())]
-        # the shortest text that holds it: "Search" the tab, not "Search again" the link
-        return min(hits, key=lambda n: len(n.text)) if hits else None
+        if not hits:
+            return None
+        # the shortest text that holds it: "Search" the tab, not "Search again" the link. For a tap, of those the
+        # one that takes taps, and the lowest: "Sign in" the button, not "Sign in" the heading above the form
+        if tap:
+            return min(hits, key=lambda n: (len(n.text), not n.tappable(), -n.box[1]))
+        return min(hits, key=lambda n: len(n.text))
 
     @property
     def focus(self):
@@ -228,6 +243,15 @@ class Device:
         self.sh("input text '%s'" % text.replace(" ", "%s").replace("'", ""))
         time.sleep(0.4)
 
+    def fields(self):
+        """The boxes to type in, top to bottom."""
+        return sorted((n for n in self.screen().nodes if "EditText" in n.cls), key=lambda n: n.box[1])
+
+    def clear_field(self):
+        """Empties the box the cursor is in."""
+        self.sh("input keyevent KEYCODE_MOVE_END; input keyevent " + " ".join(["KEYCODE_DEL"] * 24))
+        time.sleep(0.3)
+
     def tap(self, node):
         x, y = node.mid
         self.sh("input tap %d %d" % (x, y))
@@ -272,7 +296,7 @@ class Device:
             self.key("DPAD_CENTER")
         else:
             s = self.screen()
-            n = pick(s) if pick else s.find(text, exact)
+            n = pick(s) if pick else s.find(text, exact, tap=True)
             if n is None:
                 raise Failed("%r is not on the screen to tap. The screen says: %s" % (text, " | ".join(s.texts)[:600]))
             self.tap(n)

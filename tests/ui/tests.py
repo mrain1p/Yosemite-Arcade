@@ -38,22 +38,38 @@ def pick_server(d, mock):
 
 
 def type_sign_in(d, name, password):
-    d.wait("Sign in to RomM")
-    d.choose("Username")                       # OK on a field brings the keyboard up
-    d.type(name)
-    d.wait(name)
-    d.back()
-    d.choose("Password")
-    d.type(password)
-    d.back()
+    """Fills the sign-in form and sends it. A TV opens the form from its QR step; a phone shows it at once."""
+    if d.kind == "tv":
+        d.choose("Type on this")
+        d.wait("Sign in to RomM")
+        d.choose("Username")                   # OK on a field brings the keyboard up
+        d.type(name)
+        d.wait(name)
+        d.back()
+        d.choose("Password")
+        d.type(password)
+        d.back()
+    else:
+        d.wait("Your name")
+        for i, words in enumerate((name, password)):
+            d.tap(d.fields()[i])
+            d.clear_field()
+            d.type(words)
+            d.back()                           # the keyboard down
     d.choose("Sign in", exact=True)
 
 
-def first_run(d, mock, name="sam"):
+def to_sign_in(d, mock):
     pick_server(d, mock)
-    d.choose("4 consoles")
+    if d.kind == "tv":
+        d.choose("4 consoles")                 # OK on the server's card goes on
+    else:
+        d.choose("Next", exact=True)
     d.wait_front("SignInActivity")
-    d.choose("Type on this" if d.kind == "tv" else "Type")
+
+
+def first_run(d, mock, name="sam"):
+    to_sign_in(d, mock)
     type_sign_in(d, name, "arcade")
     d.wait("Continue", 60)                     # the Check step
     d.choose("Continue", exact=True)
@@ -93,28 +109,37 @@ def tab(d, name, shows, secs=30):
     return d.wait(shows, secs)
 
 
+def search(d, words):
+    """On the Search tab: the words typed, by the on-screen letters with a remote and the keyboard by finger."""
+    if d.kind == "tv":
+        d.choose("Clear", exact=True)
+        for letter in words.upper():
+            d.choose(letter, exact=True)
+    else:
+        d.tap(d.fields()[0])
+        d.clear_field()
+        d.type(words)
+        d.back()
+
+
 # ---- first run and signing in -----------------------------------------------------------------------------------
 
-@test("tv")
+@test()
 def a_wrong_password_is_refused_and_can_be_typed_again(d, mock):
-    pick_server(d, mock)
-    d.choose("4 consoles")
-    d.wait_front("SignInActivity")
-    d.choose("Type on this")
+    to_sign_in(d, mock)
     type_sign_in(d, "sam", "wrong")
     d.until("RomM refused the wrong password", lambda: mock.seen("/api/login", "POST"), 20)
     s = d.wait("Wrong username or password", 20)
     expect("SignInActivity" in d.front(), "a wrong password left the sign-in screen (%s)" % d.front())
-    expect(s.has("Type on this TV instead"), "after a refused password there is no way offered to type again")
+    expect(s.has("Type on this TV instead") if d.kind == "tv" else len(d.fields()) == 2, "after a refused password there is no way offered to type again")
     expect(not mock.seen("/api/auth/device/token"), "a device token was asked for after a refused password")
     # and typed right the second time, it signs in
-    d.choose("Type on this")
     type_sign_in(d, "sam", "arcade")
     d.wait("HI, SAM", 60)
     d.stop()
 
 
-@test("tv")
+@test()
 def a_fresh_install_signs_in_and_lands_in_the_library(d, mock):
     first_run(d, mock)
     expect(mock.seen("/api/login", "POST"), "the password never went to RomM's sign-in")
@@ -122,13 +147,13 @@ def a_fresh_install_signs_in_and_lands_in_the_library(d, mock):
     s = d.screen()
     expect(s.has("sam"), "the library doesn't show who is signed in")
     expect(s.has("CONTINUE PLAYING"), "Home has no Continue playing, though sam has played two games")
-    for console in ("SNES", "NES", "GBA", "PlayStation"):
+    for console in ("SNES", "NES") + (("GBA", "PlayStation") if d.kind == "tv" else ()):   # (a phone's row shows two at a time)
         expect(s.has(console), "Home's consoles row is missing " + console)
 
 
 # ---- the library ----------------------------------------------------------------------------------------------
 
-@test("tv")
+@test()
 def every_tab_shows_its_part_of_the_library(d, mock):
     library(d, mock)
     s = tab(d, "Consoles", "4 consoles · 42 games")
@@ -136,7 +161,7 @@ def every_tab_shows_its_part_of_the_library(d, mock):
         expect(s.has(name) and s.has("%d games" % n), "Consoles doesn't show %s with its %d games" % (name, n))
     s = tab(d, "Collections", "Your collections")
     expect(s.has("Favorites") and s.has("1 game"), "Collections doesn't show Favorites with its one game")
-    tab(d, "Search", "SEARCH YOUR LIBRARY")
+    tab(d, "Search", "Type to search")
     d.wait_front("SearchActivity")
     d.back()
     d.wait_front("LibraryActivity")
@@ -155,32 +180,33 @@ def a_console_opens_its_games(d, mock):
     expect(not s.has("9 | played"), "the console says all its games were played; sam played none of them")
 
 
-@test("tv")
+@test()
 def typing_a_search_finds_games_as_you_type(d, mock):
     library(d, mock)
-    tab(d, "Search", "SEARCH YOUR LIBRARY")
-    for letter in "QUE":
-        d.choose(letter, exact=True)
+    tab(d, "Search", "Type to search")
+    search(d, "que")
     s = d.wait("Games matching", 30)
     for game in ("Amber Quest", "Nimbus Quest", "Umber Quest"):
         expect(s.has(game), "searching “que” didn't find " + game)
     expect(not s.has("Hollow Tactics"), "searching “que” shows a game that doesn't match")
     expect([r for r in mock.seen("/api/roms?") if "search_term=que" in r["path"]], "RomM was never asked for “que”")
     # a search that matches nothing says so, and says nothing else
-    d.choose("Clear", exact=True)
-    d.wait("Type to search", 15)
-    d.type("zzz")                              # a real keyboard types straight in
+    if d.kind == "tv":
+        d.choose("Clear", exact=True)
+        d.wait("Type to search", 15)
+        d.type("zzz")                          # a real keyboard types straight in
+    else:
+        search(d, "zzz")
     d.until("RomM was asked for “zzz”", lambda: [r for r in mock.seen("/api/roms?") if "search_term=zzz" in r["path"]], 20)
     s = d.wait("zzz", 20)
     expect(not s.has("Quest"), "the last search's games are still shown for a search that matches nothing")
 
 
-@test("tv")
+@test()
 def a_game_page_shows_the_game_and_a_heart_saves(d, mock):
     library(d, mock)
-    tab(d, "Search", "SEARCH YOUR LIBRARY")
-    for letter in "QUE":
-        d.choose(letter, exact=True)
+    tab(d, "Search", "Type to search")
+    search(d, "que")
     d.wait("Amber Quest", 30)
     d.choose("Amber Quest")
     d.wait_front("GameActivity")
@@ -257,9 +283,8 @@ def beside(words, anchor):
 
 def region_line(d, shown):
     """Searches “que” and says whether the covers' region and language line is as wanted."""
-    tab(d, "Search", "SEARCH YOUR LIBRARY")
-    d.choose("Clear", exact=True)
-    d.type("que")
+    tab(d, "Search", "Type to search")
+    search(d, "que")
     s = d.wait("Amber Quest", 30)
     expect(any("EN ·" in t for t in s.texts) == shown, "covers %s the region and language line" % ("don't show" if shown else "still show"))
     d.back()
@@ -302,7 +327,7 @@ def the_app_opens_where_its_setting_says(d, mock):
 
 # ---- when the server isn't there ---------------------------------------------------------------------------------
 
-@test("tv")
+@test()
 def a_server_that_stops_answering_is_said_and_comes_back(d, mock):
     library(d, mock)
     d.stop()
