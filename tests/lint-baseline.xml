@@ -1,0 +1,844 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 8.2.0 [11076708] " type="baseline" client="" dependencies="true" name="" variant="all" version="8.2.0 [11076708] ">
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="            r.rec = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate, AudioFormat.CHANNEL_IN_MONO,"
+        errorLine2="                    ^">
+        <location
+            file="../app/java/com/yosemite/arcade/MicSend.java"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="        if (d.getBondState() != BluetoothDevice.BOND_NONE) return false;"
+        errorLine2="            ~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Pairing.java"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="        String n = d.getName();"
+        errorLine2="                   ~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Pairing.java"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="        BluetoothClass c = d.getBluetoothClass();"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Pairing.java"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="        try { BluetoothAdapter.getDefaultAdapter().cancelDiscovery(); } catch (Exception ignored) { }"
+        errorLine2="              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Pairing.java"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="            if (ad != null &amp;&amp; ls != null &amp;&amp; ad.getBluetoothLeScanner() != null) ad.getBluetoothLeScanner().stopScan(ls);"
+        errorLine2="                                                                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Pairing.java"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="            if (ad != null) ad.cancelDiscovery();"
+        errorLine2="                            ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Pairing.java"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="            if (ad != null &amp;&amp; ls != null &amp;&amp; ad.getBluetoothLeScanner() != null) ad.getBluetoothLeScanner().stopScan(ls);"
+        errorLine2="                                                                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Pairing.java"/>
+    </issue>
+
+    <issue
+        id="WebViewApiAvailability"
+        message="Consider using `WebViewCompat.getCurrentWebViewPackage` instead which will support more devices."
+        errorLine1="                android.content.pm.PackageInfo p = android.webkit.WebView.getCurrentWebViewPackage();"
+        errorLine2="                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/SettingsAbout.java"/>
+    </issue>
+
+    <issue
+        id="ApplySharedPref"
+        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
+        errorLine1="            if (w != wiped) prefs(c).edit().remove(who).commit(); // (Reset came meanwhile: what it emptied stays empty)"
+        errorLine2="                                                        ~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Outbox.java"/>
+    </issue>
+
+    <issue
+        id="ApplySharedPref"
+        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
+        errorLine1="        synchronized (LOCK) { wiped++; kept.clear(); prefs(c).edit().clear().commit(); }"
+        errorLine2="                                                                             ~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Outbox.java"/>
+    </issue>
+
+    <issue
+        id="ApplySharedPref"
+        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
+        errorLine1="        e.commit();"
+        errorLine2="          ~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Prefs.java"/>
+    </issue>
+
+    <issue
+        id="ApplySharedPref"
+        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
+        errorLine1="            ed.commit();"
+        errorLine2="               ~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Prefs.java"/>
+    </issue>
+
+    <issue
+        id="ApplySharedPref"
+        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
+        errorLine1="        for (String f : FILES) file(app, f).edit().clear().commit();"
+        errorLine2="                                                           ~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Prefs.java"/>
+    </issue>
+
+    <issue
+        id="ApplySharedPref"
+        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
+        errorLine1="            p(c).edit().remove(key(serverId)).commit();"
+        errorLine2="                                              ~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Profiles.java"/>
+    </issue>
+
+    <issue
+        id="ApplySharedPref"
+        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
+        errorLine1="        p.edit().putString(claimKey(server, who), note.toString()).commit();"
+        errorLine2="                                                                   ~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Store.java"/>
+    </issue>
+
+    <issue
+        id="ApplySharedPref"
+        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
+        errorLine1="        if (n != null &amp;&amp; claimedAt != null &amp;&amp; claimedAt.equals(n.optString(&quot;claimedAt&quot;))) p.edit().remove(claimKey(server, who)).commit();"
+        errorLine2="                                                                                                                                 ~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Store.java"/>
+    </issue>
+
+    <issue
+        id="ApplySharedPref"
+        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
+        errorLine1="        if (token == null) p.edit().remove(&quot;token_&quot; + serverId).commit(); else p.edit().putString(&quot;token_&quot; + serverId, token).commit();"
+        errorLine2="                                                                ~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Store.java"/>
+    </issue>
+
+    <issue
+        id="ApplySharedPref"
+        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
+        errorLine1="        if (token == null) p.edit().remove(&quot;token_&quot; + serverId).commit(); else p.edit().putString(&quot;token_&quot; + serverId, token).commit();"
+        errorLine2="                                                                                                                              ~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Store.java"/>
+    </issue>
+
+    <issue
+        id="ApplySharedPref"
+        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
+        errorLine1="    void setFirstRunOwed(int step) { p.edit().putInt(&quot;firstRunOwed&quot;, step).commit(); }"
+        errorLine2="                                                                           ~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Store.java"/>
+    </issue>
+
+    <issue
+        id="ApplySharedPref"
+        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
+        errorLine1="    void setFirstRunDone() { p.edit().putBoolean(&quot;firstRunDone&quot;, true).commit(); }"
+        errorLine2="                                                                       ~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Store.java"/>
+    </issue>
+
+    <issue
+        id="DefaultLocale"
+        message="Implicitly using the default locale is a common source of bugs: Use `toLowerCase(Locale)` instead. For strings meant to be internal use `Locale.ROOT`, otherwise `Locale.getDefault()`."
+        errorLine1="            if (t.toLowerCase().contains(&quot;sha-256&quot;)) continue;"
+        errorLine2="                  ~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Updates.java"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 30 (current min is 24): `android.app.ActivityManager#getHistoricalProcessExitReasons`"
+        errorLine1="                List&lt;android.app.ApplicationExitInfo> ends = am.getHistoricalProcessExitReasons(c.getPackageName(), 0, 10);"
+        errorLine2="                                                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/CrashLog.java"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 30 (current min is 24): `android.app.ApplicationExitInfo#getTimestamp`"
+        errorLine1="                    if (x.getTimestamp() &lt;= seen) continue;"
+        errorLine2="                          ~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/CrashLog.java"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 30 (current min is 24): `android.app.ApplicationExitInfo#getTimestamp`"
+        errorLine1="                    newest = Math.max(newest, x.getTimestamp());"
+        errorLine2="                                                ~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/CrashLog.java"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 30 (current min is 24): `android.app.ApplicationExitInfo#getTimestamp`"
+        errorLine1="                    String at = new java.text.SimpleDateFormat(&quot;MMM d HH:mm:ss&quot;, java.util.Locale.US).format(new java.util.Date(x.getTimestamp()));"
+        errorLine2="                                                                                                                                  ~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/CrashLog.java"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 30 (current min is 24): `android.app.ApplicationExitInfo#getDescription`"
+        errorLine1="            String d = x.getDescription() == null ? &quot;&quot; : &quot; (&quot; + x.getDescription() + &quot;)&quot;;"
+        errorLine2="                         ~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/CrashLog.java"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 30 (current min is 24): `android.app.ApplicationExitInfo#getDescription`"
+        errorLine1="            String d = x.getDescription() == null ? &quot;&quot; : &quot; (&quot; + x.getDescription() + &quot;)&quot;;"
+        errorLine2="                                                                  ~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/CrashLog.java"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 30 (current min is 24): `android.app.ApplicationExitInfo#getReason`"
+        errorLine1="            switch (x.getReason()) {"
+        errorLine2="                      ~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/CrashLog.java"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 30 (current min is 24): `android.app.ApplicationExitInfo#getTraceInputStream`"
+        errorLine1="            try (InputStream in = x.getTraceInputStream()) {"
+        errorLine2="                                    ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/CrashLog.java"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Class requires API level 33 (current min is 24): `android.view.Choreographer.VsyncCallback`"
+        errorLine1="    private static final class Timeline implements Choreographer.VsyncCallback {"
+        errorLine2="                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/FrameShow.java"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 26 (current min is 24): `android.webkit.RenderProcessGoneDetail#didCrash`"
+        errorLine1="                        DebugLog.add(MainActivity.this, DebugLog.CRASH, &quot;The page crashed&quot; + (detail.didCrash() ? &quot;&quot; : &quot; (closed for memory)&quot;)"
+        errorLine2="                                                                                                     ~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/MainActivity.java"/>
+    </issue>
+
+    <issue
+        id="UnusedAttribute"
+        message="Attribute `usesPermissionFlags` is only used in API level 31 and higher (current min is 24)"
+        errorLine1="    &lt;uses-permission android:name=&quot;android.permission.BLUETOOTH_SCAN&quot; android:usesPermissionFlags=&quot;neverForLocation&quot; />"
+        errorLine2="                                                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/AndroidManifest.xml"/>
+    </issue>
+
+    <issue
+        id="LeanbackUsesWifi"
+        message="Requiring Wifi permissions limits app availability on TVs that support only Ethernet"
+        errorLine1="    &lt;uses-permission android:name=&quot;android.permission.ACCESS_WIFI_STATE&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/AndroidManifest.xml"/>
+    </issue>
+
+    <issue
+        id="HardwareIds"
+        message="Using `getString` to get device identifiers is not recommended"
+        errorLine1="        String id = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ANDROID_ID);"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/PasswordSignIn.java"/>
+    </issue>
+
+    <issue
+        id="SetJavaScriptEnabled"
+        message="Using `setJavaScriptEnabled` can introduce XSS vulnerabilities into your application, review carefully"
+        errorLine1="        w.getSettings().setJavaScriptEnabled(true);"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/DeviceCheckActivity.java"/>
+    </issue>
+
+    <issue
+        id="SetJavaScriptEnabled"
+        message="Using `setJavaScriptEnabled` can introduce XSS vulnerabilities into your application, review carefully"
+        errorLine1="        s.setJavaScriptEnabled(true);"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/MainActivity.java"/>
+    </issue>
+
+    <issue
+        id="SetJavaScriptEnabled"
+        message="Using `setJavaScriptEnabled` can introduce XSS vulnerabilities into your application, review carefully"
+        errorLine1="        s.setJavaScriptEnabled(true);"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/TrailerPlayer.java"/>
+    </issue>
+
+    <issue
+        id="AcceptsUserCertificates"
+        message="The Network Security Configuration allows the use of user certificates in the release version of your app"
+        errorLine1="            &lt;certificates src=&quot;user&quot; />"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/res/xml/network_security_config.xml"/>
+    </issue>
+
+    <issue
+        id="InsecureBaseConfiguration"
+        message="Insecure Base Configuration"
+        errorLine1="    &lt;base-config cleartextTrafficPermitted=&quot;true&quot;>"
+        errorLine2="                                            ~~~~">
+        <location
+            file="../app/res/xml/network_security_config.xml"/>
+    </issue>
+
+    <issue
+        id="DataExtractionRules"
+        message="The attribute `android:allowBackup` is deprecated from Android 12 and higher and may be removed in future versions. Consider adding the attribute `android:dataExtractionRules` specifying an `@xml` resource which configures cloud backups and device transfers on Android 12 and higher."
+        errorLine1="        android:allowBackup=&quot;false&quot;"
+        errorLine2="                             ~~~~~">
+        <location
+            file="../app/AndroidManifest.xml"/>
+    </issue>
+
+    <issue
+        id="DrawAllocation"
+        message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)"
+        errorLine1="        java.util.ArrayList&lt;View> line = new java.util.ArrayList&lt;>();"
+        errorLine2="                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/FlowRow.java"/>
+    </issue>
+
+    <issue
+        id="DrawAllocation"
+        message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)"
+        errorLine1="        java.util.ArrayList&lt;Integer> xs = new java.util.ArrayList&lt;>();"
+        errorLine2="                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/FlowRow.java"/>
+    </issue>
+
+    <issue
+        id="DrawAllocation"
+        message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)"
+        errorLine1="            if (scene != null) cv.drawBitmap(scene, null, new android.graphics.RectF(0, 0, w, getHeight()), paint);"
+        errorLine2="                                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/SettingsPlayers.java"/>
+    </issue>
+
+    <issue
+        id="DrawAllocation"
+        message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)"
+        errorLine1="                    paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{2.6f * u, 2.2f * u}, 0));"
+        errorLine2="                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/SettingsPlayers.java"/>
+    </issue>
+
+    <issue
+        id="DrawAllocation"
+        message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)"
+        errorLine1="                    paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{2.6f * u, 2.2f * u}, 0));"
+        errorLine2="                                                                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/SettingsPlayers.java"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; SDK_INT is never &lt; 24"
+        errorLine1="        if (Build.VERSION.SDK_INT &lt; 23) return null;"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Lan.java"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; SDK_INT is always >= 24"
+        errorLine1="        int pf = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Notify.java"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; SDK_INT is always >= 24"
+        errorLine1="        int pf = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Notify.java"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; SDK_INT is always >= 24"
+        errorLine1="    private static int pendingFlags() { return Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0; }"
+        errorLine2="                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/PartyService.java"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; SDK_INT is always >= 24"
+        errorLine1="            if (Build.VERSION.SDK_INT >= 24) b.setChronometerCountDown(true);"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/PartyService.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static Context app;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/AppIcon.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static volatile Context app;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Auth.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static Context app;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Hangout.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static Activity host;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/IdleScreen.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static FrameLayout shown;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/IdleScreen.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static Context app;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Notify.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static Context app;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Outbox.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static Activity owner;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Pairing.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields (static reference to `Dlg` which has field `root` pointing to `FrameLayout`); this is a memory leak"
+        errorLine1="    private static Dlg dlg;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Pairing.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static Context app;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Party.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static WebView web;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/PartyCall.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static MutableContextWrapper wrap;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/PartyCall.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static volatile Activity on;      // our screen showing the tiles (read on the page&apos;s thread too: Bridge)"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/PartyCall.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static Activity cardsFor;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/PartyCall.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static Context app;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Phones.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static Activity front;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/PlayingWatch.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static View cardView;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/PlayingWatch.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static View view;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Toasts.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static Context keptFor; // not null: a toast is waiting for a screen"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Toasts.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static Activity on;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/Toasts.java"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static Activity upOn;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/TrailerPlayer.java"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.drawable.logo_lockup` appears to be unused">
+        <location
+            file="../app/res/drawable-nodpi/logo_lockup.png"/>
+    </issue>
+
+    <issue
+        id="IconDensities"
+        message="Missing the following drawables in `drawable-hdpi`: banner.png, banner_blue.webp, banner_green.webp, banner_orange.webp, banner_pink.webp">
+        <location
+            file="../app/res/drawable-hdpi"/>
+    </issue>
+
+    <issue
+        id="IconDensities"
+        message="Missing the following drawables in `drawable-mdpi`: banner.png, banner_blue.webp, banner_green.webp, banner_orange.webp, banner_pink.webp">
+        <location
+            file="../app/res/drawable-mdpi"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="Custom view `Slider` overrides `onTouchEvent` but not `performClick`"
+        errorLine1="        @Override public boolean onTouchEvent(android.view.MotionEvent e) {"
+        errorLine2="                                 ~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/BrowseUi.java"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="Custom view ``FrameLayout`` has `setOnTouchListener` called on it but does not override `performClick`"
+        errorLine1="            box.setOnTouchListener((v, e) -> {"
+        errorLine2="            ^">
+        <location
+            file="../app/java/com/yosemite/arcade/GameShots.java"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="`onTouch` lambda should call `View#performClick` when a click is detected"
+        errorLine1="            box.setOnTouchListener((v, e) -> {"
+        errorLine2="                                   ^">
+        <location
+            file="../app/java/com/yosemite/arcade/GameShots.java"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="`onTouch` lambda should call `View#performClick` when a click is detected"
+        errorLine1="        v.setOnTouchListener((x, e) -> {"
+        errorLine2="                             ^">
+        <location
+            file="../app/java/com/yosemite/arcade/Hands.java"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="Custom view ``ImageView`` has `setOnTouchListener` called on it but does not override `performClick`"
+        errorLine1="        page.setOnTouchListener((v, e) -> {"
+        errorLine2="        ^">
+        <location
+            file="../app/java/com/yosemite/arcade/ManualActivity.java"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="`onTouch` lambda should call `View#performClick` when a click is detected"
+        errorLine1="        page.setOnTouchListener((v, e) -> {"
+        errorLine2="                                ^">
+        <location
+            file="../app/java/com/yosemite/arcade/ManualActivity.java"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="Custom view `PlayMenu` overrides `onTouchEvent` but not `performClick`"
+        errorLine1="    public boolean onTouchEvent(android.view.MotionEvent e) {"
+        errorLine2="                   ~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/PlayMenu.java"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="Custom view ``LinearLayout`` has `setOnTouchListener` called on it but does not override `performClick`"
+        errorLine1="            if (Device.touch(a)) r.view.setOnTouchListener(new SliderTouch(r, v, step));"
+        errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/PlayMenu.java"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="`SliderTouch#onTouch` should call `View#performClick` when a click is detected"
+        errorLine1="        @Override public boolean onTouch(View row, android.view.MotionEvent e) {"
+        errorLine2="                                 ~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/PlayMenu.java"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="Custom view ``FrameLayout`` has `setOnTouchListener` called on it but does not override `performClick`"
+        errorLine1="            root.setOnTouchListener(new View.OnTouchListener() {"
+        errorLine2="            ^">
+        <location
+            file="../app/java/com/yosemite/arcade/StreamActivity.java"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="`onTouch` should call `View#performClick` when a click is detected"
+        errorLine1="                @Override public boolean onTouch(View v, MotionEvent e) {"
+        errorLine2="                                         ~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/StreamActivity.java"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="Custom view ``WebView`` has `setOnTouchListener` called on it but does not override `performClick`"
+        errorLine1="        web.setOnTouchListener((v, e) -> { taps.onTouchEvent(e); return true; });"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/TrailerPlayer.java"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="`onTouch` lambda should call `View#performClick` when a click is detected"
+        errorLine1="        web.setOnTouchListener((v, e) -> { taps.onTouchEvent(e); return true; });"
+        errorLine2="                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/TrailerPlayer.java"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="Custom view ``FrameLayout`` has `setOnTouchListener` called on it but does not override `performClick`"
+        errorLine1="        track.setOnTouchListener((v, e) -> {"
+        errorLine2="        ^">
+        <location
+            file="../app/java/com/yosemite/arcade/WelcomeTour.java"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="`onTouch` lambda should call `View#performClick` when a click is detected"
+        errorLine1="        track.setOnTouchListener((v, e) -> {"
+        errorLine2="                                 ^">
+        <location
+            file="../app/java/com/yosemite/arcade/WelcomeTour.java"/>
+    </issue>
+
+    <issue
+        id="RtlHardcoded"
+        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
+        errorLine1="            content.addView(corner, new android.widget.FrameLayout.LayoutParams(Look.px(this, 96), Look.px(this, 96), android.view.Gravity.TOP | android.view.Gravity.LEFT));"
+        errorLine2="                                                                                                                                                                      ~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/TvActivity.java"/>
+    </issue>
+
+    <issue
+        id="RtlHardcoded"
+        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
+        errorLine1="            android.widget.FrameLayout.LayoutParams bl = new android.widget.FrameLayout.LayoutParams(tap, tap, android.view.Gravity.BOTTOM | android.view.Gravity.LEFT);"
+        errorLine2="                                                                                                                                                                  ~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/TvActivity.java"/>
+    </issue>
+
+    <issue
+        id="RtlHardcoded"
+        message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales"
+        errorLine1="                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, eh, android.view.Gravity.BOTTOM | android.view.Gravity.RIGHT);"
+        errorLine2="                                                                                                                                 ~~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/TvActivity.java"/>
+    </issue>
+
+    <issue
+        id="RtlHardcoded"
+        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
+        errorLine1="                    floats ? left + tap : android.view.ViewGroup.LayoutParams.MATCH_PARENT, h + backCut, android.view.Gravity.TOP | android.view.Gravity.LEFT);"
+        errorLine2="                                                                                                                                                         ~~~~">
+        <location
+            file="../app/java/com/yosemite/arcade/TvActivity.java"/>
+    </issue>
+
+</issues>

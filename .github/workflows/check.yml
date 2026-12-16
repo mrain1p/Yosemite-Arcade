@@ -24,7 +24,7 @@ jobs:
       - name: Android SDK parts
         run: |
           v() { awk -v k="$1" '$1 == k { print $2 }' tools/versions.txt; }
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$(v build-tools)" "platforms;$(v platform)" "platforms;android-24" "ndk;$(v ndk)" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$(v build-tools)" "platforms;$(v platform)" "platforms;android-24" "ndk;$(v ndk)" "cmdline-tools;$(v cmdline-tools)" > /dev/null
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/$(v ndk)" >> "$GITHUB_ENV"
           echo "BUILD_TOOLS=$ANDROID_HOME/build-tools/$(v build-tools)" >> "$GITHUB_ENV"
       # The libraries in libs.txt, kept between runs: their download host answers "too many requests" (429) now and

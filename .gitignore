@@ -27,3 +27,5 @@ tools/pads/project/
 tools/pads/tall/out/
 tools/pads/tall/board.html
 tools/pads/tall/sheet.html
+# what tests/lint.sh writes while it runs
+.lint/

@@ -2,7 +2,7 @@
 # Every check in one script, for CI (.github/workflows/check.yml) and a Linux checkout: what tests\precommit.ps1
 # runs on Windows, plus a whole unsigned build. No device, no server, no keystore.
 #
-#   tests/ci.sh                 # compile, old Android (API 24), unit tests, then the build (d8, native library for
+#   tests/ci.sh                 # compile, old Android (API 24), unit tests, the controllers, Lint, then the build (d8, native library for
 #                               # all four ABIs, packaging) as build.sh --unsigned
 #   tests/ci.sh --update-api24  # accept the current list of guarded newer-API uses as known
 #
@@ -109,6 +109,10 @@ elif [ -n "${CI:-}" ]; then
 else
   echo "PADS skipped: no python here"
 fi
+
+# ---- Android Lint (tests/lint.sh): no new error beyond the known list. About a minute ------------------
+bash "$root/tests/lint.sh" | tail -45 | tee "$out/lint.txt"
+tail -1 "$out/lint.txt" | grep -qE "^LINT (OK|skipped)" || exit 1
 
 # ---- the whole build, unsigned: d8, the native sound library for all four ABIs, packaging ------------
 bash "$root/build.sh" --unsigned || fail BUILD "build.sh --unsigned"

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Lint checks that cannot apply to this app, switched off with the reason. Everything else is on; what it finds
+     today is the known list (tests/lint-baseline.xml), and a new error fails tests/lint.sh. -->
+<lint>
+    <!-- The app is English only and builds every screen in code: there are no string resources to translate. -->
+    <issue id="SetTextI18n" severity="ignore" />
+    <issue id="HardcodedText" severity="ignore" />
+    <!-- No screen is an XML layout, so no view needs the constructors the layout tools call. -->
+    <issue id="ViewConstructor" severity="ignore" />
+    <!-- Lint's own advice to move to newer versions of itself and of libraries: tools/versions.txt and libs.txt
+         are moved on purpose, not by a warning. -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="OldTargetApi" severity="ignore" />
+    <issue id="LintBaseline" severity="ignore" />
+</lint>

@@ -8,3 +8,4 @@ build-tools    35.0.0            # sdkmanager "build-tools;35.0.0"   (34's d8 cr
 platform       android-34        # sdkmanager "platforms;android-34" (compiled against; android-24 is the old-Android check)
 ndk            30.0.16248370     # sdkmanager "ndk;30.0.16248370"    (optional on a PC: without it the app uses Java audio)
 jdk            17                # the major version: any 17.x (Eclipse Temurin on the PC and in CI)
+cmdline-tools  12.0              # sdkmanager "cmdline-tools;12.0"   (only for Android Lint, tests/lint.sh: lint 8.2.0)
