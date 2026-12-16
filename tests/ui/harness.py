@@ -314,6 +314,12 @@ class Device:
         os.makedirs(OUT, exist_ok=True)
         with open(os.path.join(OUT, name + ".png"), "wb") as f:
             f.write(self.adb("exec-out", "screencap", "-p", binary=True))
+        # and what the device logged during the test (cleared at its start): the app's own lines and Android's about it
+        try:
+            with open(os.path.join(OUT, name + ".log"), "w", encoding="utf-8", errors="replace") as f:
+                f.write(self.sh("logcat -d -v time", timeout=60)[-400000:])
+        except Exception:
+            pass
 
 
 # ---- running tests -------------------------------------------------------------------------------------------
