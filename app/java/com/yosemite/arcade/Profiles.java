@@ -495,7 +495,12 @@ final class Profiles {
         // everything is erased on a worker (thousands of cached pictures on a slow TV used to freeze the screen
         // here, CL-D1)
         Work.SOON.execute(() -> {
-            Prefs.wipeAll(a);
+            final Context app = a.getApplicationContext();
+            Prefs.wipeAll(a, () -> {
+                ChatStore.forgetAll(app);       // (a phone's chat history; nothing on a TV)
+                Outbox.forgetAll(app);          // (and its messages that wait)
+                CoreCache.shared(app).clear();  // (the in-browser games' cores)
+            });
             a.runOnUiThread(() -> restart(a));
         });
     }

@@ -55,7 +55,7 @@ public final class NoAreaGrowsANewTieToAnother {
     private static TreeSet<String> tiesNow(Map<String, String> of, List<String> unfiled) throws Exception {
         TreeSet<String> ties = new TreeSet<>();
         File[] files = new File(T.repo(), "app/java/com/yosemite/arcade").listFiles();
-        Pattern word = Pattern.compile("\\b[A-Z][A-Za-z0-9_]*\\b");
+        Pattern word = Pattern.compile("(?<![.\\w])[A-Z][A-Za-z0-9_]*\\b"); // (after a dot it is another class's inner name, as in CodecChoice.Device)
         for (File f : files) {
             if (!f.getName().endsWith(".java")) continue;
             String me = f.getName().substring(0, f.getName().length() - 5);

@@ -138,7 +138,7 @@ final class LibraryFeed {
     static Extra extraOf(JSONObject o, Library.Game shown) {
         Extra x = extra(o);
         if (o == null || shown == null || shown.id == o.optInt("id")) return x;
-        x.region = Versions.region == null ? "" : Versions.region;
+        x.region = UiPrefs.region == null ? "" : UiPrefs.region;
         x.lang = "";
         x.langs = "";
         x.completion = -1;

@@ -256,12 +256,12 @@ final class Library {
          */
         static Game listed(JSONObject o, String url) {
             Game g = from(o);
-            JSONObject v = Versions.swaps(url) ? Versions.pick(o, Versions.region) : null;
+            JSONObject v = Versions.swaps(url) ? Versions.pick(o, UiPrefs.region) : null;
             if (v == null) return g;
             for (int i = 0; i < g.others.length; i++) if (g.others[i] == v.optInt("id")) g.others[i] = g.id;
             g.id = v.optInt("id");
             if (!RommApi.str(v, "name").isEmpty()) g.name = RommApi.str(v, "name");
-            g.marks = marks(new JSONArray().put(Versions.region), null); // (its languages aren't in the list: the flag alone)
+            g.marks = marks(new JSONArray().put(UiPrefs.region), null); // (its languages aren't in the list: the flag alone)
             return g;
         }
 

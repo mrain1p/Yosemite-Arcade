@@ -327,6 +327,27 @@ def the_app_opens_where_its_setting_says(d, mock):
     d.wait_front("LibraryActivity", 30)
 
 
+# ---- Reset ------------------------------------------------------------------------------------------------------
+
+@test("tv")
+def reset_forgets_everything_and_starts_as_if_just_installed(d, mock):
+    library(d, mock)
+    settings(d, "Server & sign-in", "Reset Yosemite Arcade")
+    d.choose("Reset…", exact=True)
+    d.wait("Reset Yosemite Arcade?")                     # it opens on Cancel: a stray OK must not wipe the TV
+    d.choose("Reset", exact=True)
+    d.wait("Type an address", 60)                        # the first screen of a new install, by itself
+    real = [l for l in d.crashes() if "has died" not in l]
+    if real:
+        raise Failed("the app crashed during the Reset: " + real[0][:300])
+    d.clear_log()                                        # (a Reset ends the app's processes on purpose: not a crash)
+    d.stop()
+    d.start()
+    d.wait("Type an address", 60)                        # and it stays forgotten
+    if d.screen().has(mock.address):
+        raise Failed("the server's address is still offered after a Reset")
+
+
 # ---- when the server isn't there ---------------------------------------------------------------------------------
 
 @test()

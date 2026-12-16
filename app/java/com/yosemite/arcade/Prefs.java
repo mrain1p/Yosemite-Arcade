@@ -119,13 +119,11 @@ final class Prefs {
      * memory card) and the event log gone. The web view's cookies and storage go at the next start, before anything
      * opens one (wipeWebIfAsked): clearing them now would start the whole web engine on this thread. A worker thread.
      */
-    static void wipeAll(Context c) {
+    static void wipeAll(Context c, Runnable theirs) {
         Context app = c.getApplicationContext();
         for (String f : FILES) file(app, f).edit().clear().commit();
-        ChatStore.forgetAll(app); // (a phone's chat history; nothing on a TV)
-        Outbox.forgetAll(app);    // (and its messages that wait)
+        theirs.run(); // (what the features keep outside these files: the caller names them, storage doesn't know them)
         ImageCache.shared(app).clear();
-        CoreCache.shared(app).clear();
         deleteIn(app.getCacheDir());
         try { new java.io.File(app.getFilesDir(), WIPE_WEB).createNewFile(); } catch (Exception ignored) { }
         DebugLog.clear(app);

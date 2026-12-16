@@ -321,6 +321,7 @@ TvActivity.place | kept: the screen in front
 Ui.ownH | kept: about the device and its window
 Ui.ownMode | kept: about the device and its window
 Ui.ownW | kept: about the device and its window
+UiPrefs.region | kept: the Preferred version setting, the device's (set at start and by the setting)
 UiSounds.HAND | kept: the device's menu sounds
 UiSounds.lastMove | kept: the device's menu sounds
 UiSounds.lastPopup | kept: the device's menu sounds
@@ -336,7 +337,6 @@ UpdateFlow.screen | kept: the app's own update on this device
 UpdateFlow.status | kept: the app's own update on this device
 Updates.downloading | kept: the app's own update on this device
 Updates.own | kept: the app's own update on this device
-Versions.region | kept: the Preferred version setting, the device's (set at start and by the setting)
 VideoPipe.vsyncThread | kept: a thread
 WelcomeCheck.kept | kept: carries its server id, compared before it is shown
 WelcomeYours.keepScroll | kept: the screen in front

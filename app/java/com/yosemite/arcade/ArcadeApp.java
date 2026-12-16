@@ -24,7 +24,7 @@ public final class ArcadeApp extends Application {
         try { Look.loadEdges(this); } catch (Exception ignored) { } // a TV's safe line (Screen edges), before any screen is built
         handHeld();
         try { AppIcon.watch(this); } catch (Exception ignored) { } // the launcher's icon follows the accent once the app is left
-        Versions.region = UiPrefs.preferredRegionName(this);
+        UiPrefs.region = UiPrefs.preferredRegionName(this);
     }
 
     /** A phone or tablet: notifications follow which of our screens is up, none are left for someone else (a profile

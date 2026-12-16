@@ -6,11 +6,12 @@
 core: BuildInfo CrashLog DebugLog Device ImageCache Listeners NetState Prefs Romm RommApi Store UiPrefs Work
 
 # the look and the shared pieces screens are built from. Uses core only.
-ui: AppIcon Dlg FlowRow Hands Icons LibraryUi Look Motion NoteWords SettingsKit SoundHandOff Toasts ToolsUi TvActivity
+ui: AppIcon Dlg FlowRow Hands Icons LibraryUi Look Motion NoteWords SettingsKit SoundHandOff Toasts ToolsUi
     Ui UiSounds
 
-# start, first run, the app's own start-up, the screensaver
-shell: ArcadeApp Arrivals FirstRun IdleScreen RestartActivity SetupSteps SetupTips StartActivity WelcomeActivity
+# start, first run, the app's own start-up, the screensaver, and the base every screen extends (TvActivity:
+# it is where the features that show on every screen are put together, so it is the one place that names them)
+shell: TvActivity ArcadeApp Arrivals FirstRun IdleScreen RestartActivity SetupSteps SetupTips StartActivity WelcomeActivity
     WelcomeArt WelcomeCheck WelcomePage WelcomeTour WelcomeYours
 
 # servers, sign-in, profiles, who is playing

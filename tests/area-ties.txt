@@ -3,49 +3,38 @@
 # The check is tests/unit/NoAreaGrowsANewTieToAnother.java. A new tie fails it; add the line here on purpose, in
 # the same change. A tie that is gone must be taken off. This list should only get shorter.
 
-# core (16)
+# core (12)
 core -> ArcadeApp
 core -> Auth
 core -> CameraPlace
-core -> ChatStore
 core -> CodecChoice
-core -> CoreCache
 core -> IdleWatch
 core -> Look
 core -> MediaStart
-core -> Outbox
 core -> PadBridge
 core -> StreamPicture
 core -> TouchFace
 core -> TvActivity
 core -> Ui
-core -> Versions
 
-# ui (22)
-ui -> Auth
+# ui (15)
 ui -> BrowseUi
 ui -> CoverStandIn
 ui -> How
-ui -> IdleScreen
 ui -> Library
 ui -> LibraryActivity
 ui -> PadBridge
-ui -> PadNotice
 ui -> Party
-ui -> PartyActivity
-ui -> PartyCall
 ui -> PartyService
 ui -> PhoneNotes
 ui -> PlayingWatch
 ui -> Profiles
 ui -> ProfilesActivity
-ui -> SearchActivity
 ui -> SettingsActivity
-ui -> SetupTips
-ui -> StartActivity
 ui -> TogetherActivity
+ui -> TvActivity
 
-# shell (40)
+# shell (43)
 shell -> AudioEngine
 shell -> Auth
 shell -> ConnectionTestActivity
@@ -64,8 +53,11 @@ shell -> Notify
 shell -> Outbox
 shell -> PadActivity
 shell -> PadBridge
+shell -> PadNotice
 shell -> Party
+shell -> PartyActivity
 shell -> PartyCall
+shell -> PartyService
 shell -> PlayingWatch
 shell -> Popups
 shell -> PopupsActivity
@@ -74,6 +66,7 @@ shell -> ProfilesActivity
 shell -> Reach
 shell -> RommPictures
 shell -> ScreenEdgesActivity
+shell -> SearchActivity
 shell -> Seats
 shell -> ServerCheck
 shell -> ServerForm
@@ -84,11 +77,11 @@ shell -> StreamActivity
 shell -> StreamScreens
 shell -> TrailerPlayer
 shell -> Updates
-shell -> Versions
 shell -> Who
 
-# auth (26)
+# auth (28)
 auth -> ChatStore
+auth -> CoreCache
 auth -> Covers
 auth -> FirstRun
 auth -> Hangout
@@ -114,8 +107,9 @@ auth -> SettingsActivity
 auth -> SetupSteps
 auth -> StreamActivity
 auth -> TogetherData
+auth -> TvActivity
 
-# library (21)
+# library (22)
 library -> Auth
 library -> FirstRun
 library -> Hangout
@@ -136,9 +130,10 @@ library -> StartActivity
 library -> StreamActivity
 library -> StreamScreens
 library -> StreamSession
+library -> TvActivity
 library -> Updates
 
-# stream (40)
+# stream (41)
 stream -> Auth
 stream -> BrowseUi
 stream -> ChatActivity
@@ -178,9 +173,10 @@ stream -> SignInActivity
 stream -> StartActivity
 stream -> StreamTouchPad
 stream -> TouchFace
+stream -> TvActivity
 stream -> Who
 
-# players (29)
+# players (30)
 players -> CameraPlace
 players -> Hangout
 players -> InviteLinks
@@ -208,10 +204,11 @@ players -> StreamParty
 players -> StreamSession
 players -> TogetherUi
 players -> TouchDelay
+players -> TvActivity
 players -> VideoPipe
 players -> WsRoute
 
-# together (35)
+# together (36)
 together -> Arrivals
 together -> Auth
 together -> CameraState
@@ -245,6 +242,7 @@ together -> StreamActivity
 together -> StreamParty
 together -> StreamScreens
 together -> TrailerPlayer
+together -> TvActivity
 together -> Who
 together -> WsRoute
 
@@ -277,7 +275,7 @@ web -> TrailerPlayer
 web -> Updates
 web -> Who
 
-# settings (27)
+# settings (28)
 settings -> Auth
 settings -> ControllerTestActivity
 settings -> CoreCache
@@ -304,4 +302,5 @@ settings -> Seats
 settings -> ServersActivity
 settings -> SignInActivity
 settings -> TogetherActivity
+settings -> TvActivity
 settings -> Who

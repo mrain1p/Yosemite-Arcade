@@ -15,8 +15,6 @@ import org.json.JSONObject;
 final class Versions {
     private Versions() { }
 
-    /** The preferred region word ("USA", "Europe", "Japan", "World"), or null for RomM's own pick. Set at start and by the setting. */
-    static volatile String region;
 
     /** The copy to open for this entry of a grouped list: its sibling as RomM lists it, or null to keep the head. */
     static JSONObject pick(JSONObject head, String region) {
