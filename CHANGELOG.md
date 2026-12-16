@@ -5,6 +5,17 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+- **Clearer messages when something goes wrong.** A game page or console page that can't load now says whether
+  your device is offline or your server isn't answering, with Try again. "Your server isn't answering" adds why
+  when it knows (a certificate refused, an address not found, too slow). A game that doesn't start says why, and
+  one RomM refuses ends at once instead of after 2 minutes. "Connection lost" no longer promises your game is safe
+  unless RomM answered lately. Signing in with a code says why no code came.
+- **A RomM older than 5.4 is turned away when added**, with the version it found and what the app needs.
+- **Caches leave room on the device:** pictures and in-browser cores keep at most a third of the free space.
+- **Settings:** the website's quick settings use the same names as Settings (Page size, Lighter effects); the
+  game menu's Controller choice only shows on consoles with a controller of their own; a change to "Are you
+  still playing?" counts in the game already running.
+
 **A sign-in that stops working is said, wherever you are.** If your server stops accepting this device's sign-in, a search, a console's page or a game's page now take you to sign in again, instead of saying the server can't be reached or showing an empty page. In a game, you're told at once that it can't be saved from here and is still running on the server, so you can sign in and Resume it.
 
 **Mic and camera are yours.** Turning the camera or mic on is now kept for each person, so the next person on the same TV or phone doesn't start with yours on.
