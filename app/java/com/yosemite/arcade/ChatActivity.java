@@ -37,6 +37,8 @@ import java.util.Locale;
  * Hand-held only: a TV keeps the message dialogs (Messages) and never opens this screen (architecture rule 16).
  */
 public class ChatActivity extends TvActivity {
+    @Override protected boolean showsLibrary() { return true; } // (a refused sign-in takes it to Home: TvActivity.signInRefused)
+
 
     /** The conversation to open (ChatLog.personKey / partyKey), or none: the list. */
     static final String EXTRA_KEY = "key";

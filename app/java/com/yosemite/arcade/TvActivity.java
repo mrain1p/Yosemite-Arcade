@@ -138,6 +138,22 @@ public class TvActivity extends Activity implements Device.Turning {
     /** The room the tabs kept along the bottom take from the page's height, in px (0: none). */
     int tabRoom() { return tabsWanted() ? Math.round(LibraryUi.TABS_N * builtK) : 0; }
 
+    /**
+     * RomM no longer accepts this device's sign-in (Auth.REFUSED, review S5). A screen of the library (shows Library:
+     * true) says so and goes to Home, whose next load asks the player to sign in again; the others (Settings, sign-in,
+     * servers, tools) are where it is put right, and stay. Home reloads itself (LibraryActivity).
+     */
+    protected void signInRefused() {
+        if (!showsLibrary() || !alive()) return;
+        Toasts.show(getApplicationContext(), "RomM no longer accepts your sign-in  ·  Sign in again to carry on", Toasts.WARN, 5000);
+        LibraryActivity.askAgain = true;
+        toTab(Math.max(0, LibraryActivity.wantTab));
+    }
+    private final Runnable refused = this::signInRefused;
+
+    /** A screen that shows the library's games or people (its own content needs the sign-in). */
+    protected boolean showsLibrary() { return false; }
+
     /** To a tab of the library, every screen above it closed. */
     void toTab(int tab) {
         LibraryActivity.wantTab = tab;
@@ -528,6 +544,7 @@ public class TvActivity extends Activity implements Device.Turning {
         IdleScreen.resume(this); // (the accent colour setting: Ui.applyDisplayMode below, once)
         UiSounds.warm(this);
         Auth.load(this); // this TV's own sign-in token for the active server
+        Auth.REFUSED.add(refused);
         Ui.applyDisplayMode(this); // same picture mode on every Yosemite Arcade screen: no switching between them
         Toasts.reattach(this); // a toast shown just before the screen changed stays up here
         SetupTips.show(this);  // a setup tip picked when the last stream ended (2.4 GHz Wi-Fi, surround sound, game mode)
@@ -548,6 +565,7 @@ public class TvActivity extends Activity implements Device.Turning {
     @Override
     protected void onPause() {
         if (front.get() == this) front = new java.lang.ref.WeakReference<>(null);
+        Auth.REFUSED.remove(refused);
         PlayingWatch.pause(this);
         IdleScreen.pause(this);
         if (padNotice != null) {

@@ -47,6 +47,8 @@ import java.util.Set;
  * quick menu.
  */
 public class SearchActivity extends TvActivity {
+    @Override protected boolean showsLibrary() { return true; } // (a refused sign-in takes it to Home: TvActivity.signInRefused)
+
     @Override protected boolean ofOneLibrary() { return true; }
 
     private static final int REQ_VOICE = 7;

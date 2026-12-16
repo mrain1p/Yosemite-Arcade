@@ -39,6 +39,8 @@ import java.io.InputStream;
  * as wide as the screen; a turn keeps the page you were on and never fetches the manual again.
  */
 public class ManualActivity extends TvActivity {
+    @Override protected boolean showsLibrary() { return true; } // (a refused sign-in takes it to Home: TvActivity.signInRefused)
+
     @Override protected boolean ofOneLibrary() { return true; }
 
     static final String EXTRA_URL = "url", EXTRA_TITLE = "title";

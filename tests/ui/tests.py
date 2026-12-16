@@ -389,6 +389,27 @@ def signing_out_ends_the_sign_in_at_romm(d, mock):
     expect("mock-token-sam" in mockromm.STATE["revoked"], "the token is still good at RomM")
 
 
+@test("tv")
+def a_sign_in_romm_stops_accepting_is_noticed_on_any_screen(d, mock):
+    """Review S5: a console page whose calls RomM refuses goes to signing in again, not a blank page."""
+    library(d, mock)
+    tab(d, "Consoles", "4 consoles · 42 games")
+    d.choose("Game Boy Advance")
+    d.wait_front("GamesActivity")
+    d.wait("All games", 30)
+    mock.set(expired=True)
+    d.back()                                   # Home again, then the console once more: its calls are refused now
+    try:
+        d.wait_front("LibraryActivity", 15)
+        d.choose("Game Boy Advance")           # (Home's own reload may already have found it: then it signs in)
+    except Failed:
+        pass
+    d.until("the app went to signing in again",
+            lambda: any(n in d.front() for n in ("SignInActivity", "ProfilesActivity")), 40)
+    expect(mock.seen("/api/users/me"), "RomM's who-am-I was never asked to check the refusal")
+    mock.set(expired=False)
+
+
 @test()
 def a_server_that_stops_answering_is_said_and_comes_back(d, mock):
     library(d, mock)

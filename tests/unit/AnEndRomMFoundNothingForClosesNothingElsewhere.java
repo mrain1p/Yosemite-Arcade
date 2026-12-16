@@ -42,6 +42,6 @@ public class AnEndRomMFoundNothingForClosesNothingElsewhere {
         T.yes(StreamSession.heldAfter(0, Lockout.NO_ANSWER), "no answer, as before");
         T.yes(StreamSession.heldAfter(503, Lockout.NO_ANSWER), "the server in trouble, as before");
         T.no(StreamSession.heldAfter(200, Lockout.NO_ANSWER), "answered");
-        T.no(StreamSession.heldAfter(403, Lockout.NO_ANSWER), "refused, as before: not held");
+        T.yes(StreamSession.heldAfter(403, Lockout.NO_ANSWER), "refused (review S4): RomM still holds it, the note stays for Resume");
     }
 }

@@ -5,6 +5,16 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+**A sign-in that stops working is said, wherever you are.** If your server stops accepting this device's sign-in, a search, a console's page or a game's page now take you to sign in again, instead of saying the server can't be reached or showing an empty page. In a game, you're told at once that it can't be saved from here and is still running on the server, so you can sign in and Resume it.
+
+**Mic and camera are yours.** Turning the camera or mic on is now kept for each person, so the next person on the same TV or phone doesn't start with yours on.
+
+**Vibration: Off means off.** On a phone, turning Vibration off on the controller now stops the game's rumble too.
+
+**Settings say what Controllers in the website carries.** With it off, Game sound through Yosemite Arcade shows Off and says why, instead of showing On while doing nothing.
+
+**Phones sleep when no game is playing.** The controller's camera page, its "game ended" page and a game's problem page no longer keep the screen on.
+
 **Signing out also signs you out at your server.** Sign out, and removing a server, now tell RomM too, so the sign-in this device held stops working there as well.
 
 **A phone controller stays out of Settings.** Between games a phone still works the menus and takes its seat on Players & controllers, but elsewhere in Settings it can only go Back. The code to scan changes after 30 minutes with no phone connected (it was 3 hours).

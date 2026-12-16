@@ -330,6 +330,7 @@ final class StreamSession {
         return ok ? "The emulator didn't confirm the save."
                 : again(code) ? "The server didn't answer the save."
                 : unconfirmed ? "The server didn't confirm the save."
+                : refused(code) ? "RomM no longer accepts your sign-in, so the game wasn't saved. It is still on the server: sign in again, then Resume it."
                 : "RomM couldn't save the game (" + code + ").";
     }
 
@@ -338,8 +339,14 @@ final class StreamSession {
 
     /** The game may still run after the end: no answer, or a 404 whose status still calls it yours or says nothing. */
     static boolean heldAfter(int lastCode, int ownState) {
-        return again(lastCode) || lastCode == 404 && ownState != Lockout.ENDED;
+        return again(lastCode) || refused(lastCode) || lastCode == 404 && ownState != Lockout.ENDED;
     }
+
+    /**
+     * RomM refused this device's sign-in (401 / 403): it still holds the game, nothing was saved or ended, so the note
+     * about the game stays and the next start asks RomM about it (review S4: it was cleared, as if the game were over).
+     */
+    static boolean refused(int code) { return code == 401 || code == 403; }
 
     /** No answer, or the server (or the proxy in front of it) is in trouble: not a "no". Worth asking again. */
     static boolean again(int code) { return code == 0 || code >= 500; }

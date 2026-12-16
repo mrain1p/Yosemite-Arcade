@@ -246,6 +246,7 @@ final class RommApi {
         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
         Reply r = new Reply(code, in == null ? "" : Romm.read(in));
         r.csrfKept = kept;
+        Auth.answered(url, code); // (a refused sign-in is noticed wherever it shows: review S4 / S5)
         return r;
     }
 

@@ -35,6 +35,8 @@ import java.util.WeakHashMap;
  * GameSaves, GameShots, GameAbout, GameMore.
  */
 public class GameActivity extends TvActivity {
+    @Override protected boolean showsLibrary() { return true; } // (a refused sign-in takes it to Home: TvActivity.signInRefused)
+
     @Override protected boolean ofOneLibrary() { return true; }
 
     static final String EXTRA_ROM = "rom";

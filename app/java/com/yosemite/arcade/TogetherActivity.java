@@ -33,6 +33,8 @@ import java.util.Map;
  * parties, and Host a game (Recent / Good with friends: OK starts a streamed game open to others).
  */
 public class TogetherActivity extends TvActivity implements PlayingWatch.Listener {
+    @Override protected boolean showsLibrary() { return true; } // (a refused sign-in takes it to Home: TvActivity.signInRefused)
+
 
     private static final int RIGHT_W = 1728; // 1920 minus the 96 px sides
 

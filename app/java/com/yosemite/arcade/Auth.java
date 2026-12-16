@@ -128,6 +128,47 @@ final class Auth {
     /** True when url is one of the active server's own addresses (where its sign-in may go). */
     static boolean ours(String url) { return active.ours(url); }
 
+    // ---- a sign-in RomM stopped accepting (review S4 / S5) -------------------------------------------------------
+
+    /**
+     * Told, on the main thread, once RomM is known to refuse this device's sign-in: a call to one of the active
+     * server's addresses got 401 and RomM's "who am I" then refused too. Before this only Home's next load
+     * noticed: Search said "Can't reach your server", a console page went blank, a game page said "try again".
+     * The screens in front (TvActivity.signInRefused) take the player to signing in again.
+     */
+    static final Listeners<Runnable> REFUSED = new Listeners<>();
+    private static volatile long refusedCheckAt;
+    private static final android.os.Handler MAIN_THREAD = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** A call RomM answered with code: when it is a refusal from the active server, checks once (at most every 30 s). Any thread. */
+    static void answered(String url, int code) {
+        // (401 only: RomM answers 403 to a change its CSRF check refused, which RommApi mends and asks again; the check
+        // below takes either)
+        if (code != 401 || url == null || !ours(url) || !refusalMeansSignIn(url)) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - refusedCheckAt < 30_000) return;
+        refusedCheckAt = now;
+        final String base = url.substring(0, url.indexOf("/api/"));
+        Work.SLOW.execute(() -> {
+            int me = RommApi.call("GET", base + "/api/users/me", null).code;
+            if (me == 401 || me == 403) MAIN_THREAD.post(() -> REFUSED.each(Runnable::run));
+        });
+    }
+
+    /**
+     * Whether a refusal of this call can mean the sign-in itself stopped working. Not a sign-in being made or ended (a
+     * wrong password is a 401), not "who am I" (that is the check itself, and Home asks it on its own), not the
+     * sign-out's own calls. Plain logic, for the tests.
+     */
+    static boolean refusalMeansSignIn(String url) {
+        int i = url == null ? -1 : url.indexOf("/api/");
+        if (i < 0) return false;
+        String path = url.substring(i);
+        for (String p : new String[]{"/api/login", "/api/logout", "/api/token", "/api/auth/", "/api/users/me", "/api/devices",
+                "/api/client-tokens", "/api/heartbeat", "/api/users/register"}) if (path.startsWith(p)) return false;
+        return true;
+    }
+
     /** The token to send to url, or null (none, or not this server's address). */
     private static String bearer(String url) {
         Active w = active; // (read once: the token and the addresses it is checked against are one server's)

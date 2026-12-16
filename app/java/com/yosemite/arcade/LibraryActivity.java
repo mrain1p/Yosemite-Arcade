@@ -247,6 +247,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     protected void onResume() {
         super.onResume();
         if (ui == null) return;
+        if (askAgain) { askAgain = false; loadedAt = 0; if (data != null && !loading) load(); } // (TvActivity.signInRefused)
         Profiles.finishAdding(this); // (an "Add someone" left with Back on RomM's website: back to who it was)
         // another server was chosen in Settings, or someone else signed in (or nobody): its library and that person's
         // rows, not the last one's (CL-D3)
@@ -697,6 +698,16 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     private long loadedAt;
     private int loadedChanges; // Library.collectionChanges() when the shown answer was asked for
     private boolean firstData;
+
+    /** Another screen found the sign-in refused and came back here: the next resume asks RomM again. Main thread. */
+    static boolean askAgain;
+
+    /** Here, RomM stopped accepting the sign-in: ask now, so the sign-in page comes up (needsSignIn). */
+    @Override protected void signInRefused() {
+        if (!alive()) return;
+        loadedAt = 0;
+        if (!loading) load(); else loadAgain = true;
+    }
 
     private void load() {
         if (loading) return;

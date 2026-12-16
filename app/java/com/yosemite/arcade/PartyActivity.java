@@ -34,6 +34,8 @@ import java.util.Map;
  * picture floating in the corner would show the same people twice and cover the header buttons.
  */
 public class PartyActivity extends TvActivity {
+    @Override protected boolean showsLibrary() { return true; } // (a refused sign-in takes it to Home: TvActivity.signInRefused)
+
 
     private static final float LEFT_X = 96, TILE_W = 302, TILE_H = 262, STAGE_H = 178, GAP = 16, TOP_Y = 200;
     private static final float RIGHT_X = 752, RIGHT_W = 1072;

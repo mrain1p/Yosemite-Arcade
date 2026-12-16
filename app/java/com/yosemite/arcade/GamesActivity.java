@@ -42,6 +42,8 @@ import java.util.WeakHashMap;
  * letter slider down the right edge. OK opens a game, hold OK (or X) the quick menu, Y makes it a favorite.
  */
 public class GamesActivity extends TvActivity {
+    @Override protected boolean showsLibrary() { return true; } // (a refused sign-in takes it to Home: TvActivity.signInRefused)
+
     @Override protected boolean ofOneLibrary() { return true; }
 
     private static final String X_TITLE = "title", X_SUB = "sub", X_FILTER = "filter", X_SORT = "sort", X_SLUG = "slug",

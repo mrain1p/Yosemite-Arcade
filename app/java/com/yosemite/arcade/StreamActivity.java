@@ -1361,6 +1361,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             // the missed heartbeat, at once (a 404 too: it may be another server at an address left behind)
             if (StreamSession.elsewhereMayAnswer(beat.code) && !game.ending() && apiElsewhere()) beat = session.beat();
             apiSilent = StreamSession.silent(beat.code);
+            // RomM stopped accepting the sign-in (review S4): said now, while the game still runs on the server, rather
+            // than "Connection lost" when RomM drops it later. Nothing is released (refused: the note stays, Resume finds it)
+            if (StreamSession.refused(beat.code) && !game.ending() && signInRefused()) {
+                main.post(() -> fail("Your sign-in stopped working", "RomM no longer accepts " + Device.here(StreamActivity.this)
+                        + "'s sign-in, so the game can't be saved from here. It is still running on the server: sign in again, then Resume it from its page."));
+                return;
+            }
             String dropped = session.containerDropped;
             if (dropped != null && !dropped.equals(droppedLogged)) {
                 droppedLogged = dropped;
@@ -2458,6 +2465,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         else if (!r.ok()) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (save ? "save and quit" : "release")
                 + " failed (" + r.code + " " + shortBody(r.body) + ")");
         return e;
+    }
+
+    /** RomM's "who am I" refuses this device's sign-in too (a heartbeat's 401 / 403 alone could be the game's). Work thread. */
+    private boolean signInRefused() {
+        String base = session.api;
+        return base != null && StreamSession.refused(RommApi.call("GET", base + "/api/users/me", null).code);
     }
 
     void saveAndQuit() {
