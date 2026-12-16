@@ -513,7 +513,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         super.onDestroy();
     }
 
-    private void teardown() {
+    private void teardown() { teardown(true); }
+
+    /**
+     * The decoders' release waits on locks held across a decoder's opening: about 0.1-0.5 s, seconds on a slow box
+     * (review S9). A game that is over lets them go on RELEASE, one after another, so ending never freezes the screen;
+     * a game that starts again in this screen (the restart to open or close it, mainly: later) waits for them here.
+     */
+    private void teardown(boolean behind) {
         pads.setDirect(null);
         pads.stopRumble(); // the game is gone: no controller buzzes on into the library
         // runs twice (ending the session, then onDestroy): everything here must be safe to repeat
@@ -530,10 +537,19 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         // the phones stay on the app's phone page, waiting for the next game with their number
         if (party.hub != null) { Phones.onNewCode.remove(party.newCode); Phones.detach(party.phoneHost); party.hub = null; }
         if (touchPad != null) touchPad.hide(); // its seat goes with the game
-        video.stop();
-        audio.stop();
+        final VideoPipe v = video;
+        final AudioEngine au = audio;
+        if (behind) RELEASE.execute(() -> { v.stop(); au.stop(); });
+        else { v.stop(); au.stop(); }
         updateWifiLock(false);
     }
+
+    /** One thread for letting a finished game's decoders go, in order (teardown runs twice: ending, then onDestroy). */
+    private static final java.util.concurrent.ExecutorService RELEASE = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "arcade-release");
+        t.setDaemon(true);
+        return t;
+    });
 
     // ---- screen ----------------------------------------------------------------------------------
 
@@ -1293,7 +1309,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             // a guest TV in the room hears it is a restart, not the end (no "<host> ended the game" card)
             try { party.room.sayEnding(gameOver.word().put("restart", true)); } catch (Exception ignored) { }
         }
-        teardown();
+        teardown(false); // (the game starts again in this screen: its decoders are let go first)
         // said on the screen until the game is back (the save can take a while: a toast went and left a dead screen)
         Overlays.notice(this, root, open ? "Saving, then opening your game to others. It starts again by itself…"
                 : "Saving, then closing your game to others. It starts again by itself…", 180_000);
