@@ -2530,6 +2530,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      */
     private void problemPage(String heading, String message, boolean test) {
         if (!Ui.alive(this)) return;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); // (S13: no game plays on a problem page)
         DebugLog.add(this, DebugLog.ERROR, "Native stream: " + heading + ": " + message);
         // a game still running here is saved first, unless RomM ended it (rule 8: a problem never throws progress
         // away; endSession knows a game RomM ended has nothing to save)

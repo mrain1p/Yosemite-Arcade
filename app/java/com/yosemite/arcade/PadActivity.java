@@ -192,6 +192,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
 
     /** A code to play with: the seat is taken, the face and the header follow it. Main thread. */
     private void begin(PadLink l) {
+        awake(true); // a game to play: the screen stays on
         link = l;
         ended = false;
         idx = -1;
@@ -254,11 +255,18 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     // ---- the scanner ---------------------------------------------------------------------------------------
 
     private void scan() {
+        awake(false); // (S13: the camera page sleeps as the phone does; no game plays here)
         if (scanner != null) return;
         scanner = new QrScanner(this, this);
         root.addView(scanner, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (resumed) scanner.resume();
         arrange();
+    }
+
+    /** The screen kept on only while a game is being played from here (review S13). */
+    private void awake(boolean on) {
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     private void hideScanner() {
@@ -652,6 +660,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     /** The seat is over: why, and Scan again / Done. Main thread. */
     private void end(String why) {
         if (ended) return;
+        awake(false); // (S13: the game is over: the phone may sleep)
         DebugLog.add(this, DebugLog.EVENT, "Controller only: ended (" + why + ")");
         stopSeat();
         ended = true;
