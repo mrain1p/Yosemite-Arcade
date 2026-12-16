@@ -23,5 +23,12 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-34" "platforms;android-24" > /dev/null
           echo "ANDROID_NDK=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      # The libraries in libs.txt, kept between runs: their download host answers "too many requests" (429) now and
+      # then, and a release waits on this job. tests/libs.sh keeps a file whose SHA-256 is the one listed and
+      # refuses any other, so a kept file is checked exactly as a downloaded one is.
+      - uses: actions/cache@v4
+        with:
+          path: libs
+          key: libs-${{ hashFiles('libs.txt') }}
       - name: Checks and an unsigned build
         run: bash tests/ci.sh
