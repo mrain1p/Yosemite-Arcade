@@ -2481,7 +2481,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         final StreamSession s = session;
         final String at = s.claimedAt;
         if (at == null) return;
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: the console came after Back: given back unsaved");
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: the console came when it was no longer wanted (Back, or the waiting stopped): given back unsaved");
         Lockout.ending(at, s.platform);
         endOnServer(s, false);
     }

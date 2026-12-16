@@ -79,8 +79,8 @@ final class StreamSpotWait {
 
     boolean came() {
         if (stopped) { // nobody asked for the spot any more
-            a.session.release();
             DebugLog.add(a, DebugLog.EVENT, "Native stream: a spot came free after the waiting was stopped, given back");
+            a.endLateClaim(); // (the one way a claim is given back: asked again until answered, review L17)
             return false;
         }
         if (a.game.waitingForSpot()) {
