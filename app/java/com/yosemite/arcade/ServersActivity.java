@@ -642,6 +642,7 @@ public class ServersActivity extends TvActivity {
         // an address that didn't answer as this RomM now gets no sign-in until it does (Store.Server.unsure, rule 2)
         s.readdress(local, remote, ServerForm.answered(h), ServerForm.answered(a));
         if (any != null) s.fingerprint = any.fingerprint;
+        if (any != null && any.probe != null && !any.probe.consoles.isEmpty()) { s.consoles.clear(); s.consoles.addAll(any.probe.consoles); }
         store.save(s);
         ServerCheck.forget();
         if (target != null) Library.forgetBase(); // (its old address isn't asked any more, with or without the token)

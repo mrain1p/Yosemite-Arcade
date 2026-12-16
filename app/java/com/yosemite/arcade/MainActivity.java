@@ -367,10 +367,22 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             }
             if (pick == null) pick = s.remote != null ? s.remote : s.local;
             if (p == null || !pick.equals(p.base)) p = Romm.probe(pick, 6000);
+            // Only an address that answers as this server gets the page (and so the phone sign-in beside it): rule 2.
+            // Nobody answered as it (it is down, or another RomM is there): the card that says so, not that address.
+            final boolean answers = s.answersAs(pick, p);
+            if (answers) Auth.answeredAt(s, pick, p); // (an unsure one that answered with this server's mark: its own now)
             final String chosen = pick;
             final Romm.Probe result = p;
             runOnUiThread(() -> {
                 if (!Ui.alive(this)) return; // (Android may destroy a screen without finishing it)
+                if (!answers) {
+                    DebugLog.add(this, DebugLog.NETWORK, "Website: " + Romm.shortForm(chosen) + (result != null && result.isRomm
+                            ? " answers as another RomM, not opened" : " doesn't answer, not opened"));
+                    banner.hideStatus();
+                    banner.show(new PageSite(s, chosen, result), "Can't reach " + s.name, result != null && result.isRomm
+                            ? "A different RomM answers at this address." : result != null && result.error != null ? result.error : "");
+                    return;
+                }
                 PageSite now = new PageSite(s, chosen, result);
                 site = now;
                 // signed in only on the other address (say, last time was away): bring that sign-in along

@@ -6,6 +6,7 @@ that left (and sign in again themselves if a test before them failed half way).
 import time
 
 from harness import test, Failed
+import mockromm
 
 ADDRESS_HINT = "192.168.1.20:8080"
 
@@ -349,6 +350,29 @@ def reset_forgets_everything_and_starts_as_if_just_installed(d, mock):
 
 
 # ---- when the server isn't there ---------------------------------------------------------------------------------
+
+@test()
+def another_romm_at_the_home_address_is_sent_no_sign_in(d, mock):
+    """Phase 5 X2: the same private address on another network can be anyone's RomM. One that answers with other
+    consoles is not this server: nothing signed goes to it. Back to its own consoles (or a RomM update), it is again."""
+    library(d, mock)
+    d.stop()
+    mock.set(stranger=True)
+    mock.clear()
+    d.start()
+    d.until("the app asked who answers at the home address", lambda: mock.seen("/api/heartbeat"), 30)
+    time.sleep(12)
+    signed = [r for r in mock.seen("/api/") if r.get("user")]
+    expect(not signed, "a signed request went to another RomM at the home address: %s" % signed[:3])
+    expect("com.yosemite.arcade" in d.front(), "the app left the screen when another RomM answered")
+    mock.set(stranger=False, version="9.9.9")
+    d.stop()
+    d.start()
+    d.wait_front("LibraryActivity", 30)
+    d.wait("Your consoles", 40)
+    expect([r for r in mock.seen("/api/") if r.get("user")], "this server after a RomM update got no signed request")
+    mock.set(version=mockromm.VERSION)
+
 
 @test()
 def a_server_that_stops_answering_is_said_and_comes_back(d, mock):

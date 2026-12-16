@@ -25,8 +25,12 @@ final class PageSite {
         this.server = server;
         this.base = base;
         this.probe = probe;
+        // Only what its sign-in trusts (Auth.origins: an address saved without having answered as this RomM is not
+        // there), and the address in use when it answered as this server just now, with where its check was sent on
+        // to. Phase 5 X3 (2026-12-16): the home and away addresses were added back whatever they were, and an address
+        // that never answered as this server got the page, its phone sign-in, and so the typed password.
         List<String> o = new ArrayList<>(server == null ? Collections.<String>emptyList() : Auth.origins(server));
-        if (server != null) add(o, server.local, server.remote, base, probe == null ? null : probe.base);
+        if (server != null && base != null && server.answersAs(base, probe)) add(o, base, probe.base);
         origins = Collections.unmodifiableList(o);
     }
 

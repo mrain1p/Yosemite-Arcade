@@ -24,6 +24,7 @@ final class Romm {
         boolean isRomm;         // ...and it was RomM
         String version = "";
         String fingerprint = ""; // version + platform list: recognises the same server at another address
+        final java.util.Set<String> consoles = new java.util.TreeSet<>(); // its console folders (FS_PLATFORMS), lower case
         boolean passwordLogin = true;
         boolean oidc;
         String error;           // plain-language reason when not usable
@@ -196,6 +197,10 @@ final class Romm {
                 JSONObject fs = hb.optJSONObject("FILESYSTEM");
                 JSONArray plats = fs == null ? null : fs.optJSONArray("FS_PLATFORMS");
                 p.fingerprint = p.version + "|" + (plats == null ? "" : Integer.toHexString(plats.toString().hashCode()));
+                for (int i = 0; plats != null && i < plats.length(); i++) {
+                    String folder = plats.optString(i, "").trim().toLowerCase(Locale.US);
+                    if (!folder.isEmpty()) p.consoles.add(folder);
+                }
                 return p;
             }
             p.error = "That address keeps redirecting.";

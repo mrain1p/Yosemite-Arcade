@@ -17,6 +17,7 @@ For the tests (never part of RomM):
                                   "expired": true     the sign-in stops working (401), as an expired one does
                                   "version": "5.4.1"  what the heartbeat says
                                   "slow_ms": 1500     every API answer waits this long
+                                  "stranger": true    the heartbeat names other consoles: another RomM at this address
     POST /__mock/reset          behaviour and log as at the start
 """
 import base64, copy, hashlib, json, os, re, struct, sys, threading, time, zlib
@@ -44,7 +45,7 @@ LOG, LOCK = [], threading.Lock()
 
 def reset():
     STATE.clear()
-    STATE.update({"down": False, "expired": False, "version": VERSION, "slow_ms": 0, "favorites": {}, "codes": {}})
+    STATE.update({"down": False, "expired": False, "version": VERSION, "slow_ms": 0, "stranger": False, "favorites": {}, "codes": {}})
     with LOCK:
         del LOG[:]
 
@@ -182,7 +183,8 @@ def collections(name):
 def heartbeat():
     h = shape("heartbeat")
     h["SYSTEM"].update({"VERSION": STATE["version"], "SHOW_SETUP_WIZARD": False})
-    h["FILESYSTEM"].update({"FS_PLATFORMS": list(CONSOLES), "FS_PLATFORM_SLUGS": {s: s for s in CONSOLES}})
+    plats = ["amiga", "atari2600", "colecovision", "msx"] if STATE.get("stranger") else list(CONSOLES)
+    h["FILESYSTEM"].update({"FS_PLATFORMS": plats, "FS_PLATFORM_SLUGS": {s: s for s in plats}})
     h["EMULATION"].update({"DISABLE_EMULATOR_JS": True, "DISABLE_RUFFLE_RS": True})
     h["FRONTEND"].update({"DISABLE_USERPASS_LOGIN": False})
     h["OIDC"].update({"ENABLED": False})
@@ -239,8 +241,8 @@ class H(BaseHTTPRequestHandler):
             reset()
             return self.reply(200, {})
         if p == "/__mock/set":
-            STATE.update({k: v for k, v in body.items() if k in ("down", "expired", "version", "slow_ms")})
-            return self.reply(200, {k: STATE[k] for k in ("down", "expired", "version", "slow_ms")})
+            STATE.update({k: v for k, v in body.items() if k in ("down", "expired", "version", "slow_ms", "stranger")})
+            return self.reply(200, {k: STATE[k] for k in ("down", "expired", "version", "slow_ms", "stranger")})
 
         name = self.who()
         with LOCK:

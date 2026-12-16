@@ -30,7 +30,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
    `AGameListAsksOnlyForWhatItsScreenReads`.
 3. **One address decision.** `Library.choose(server)` is the home-or-away ladder; `Library.streamIntent` is the
    one place a stream route is worked out, and `WsRoute` the one place a websocket's. Don't work either out a
-   second time. Check: `AWebsocketAddressIsWorkedOutOnce`.
+   second time. An address is taken (and its sign-in sent) only when RomM there answers as this server
+   (`Store.Server.answersAs`): by its mark for one saved without having answered, by most of its consoles
+   (`Store.Server.consoles`, learnt at each answer) for one on a local network or plain http, where the same
+   address can be anyone's on another Wi-Fi. The website view opens only such an address too (`PageSite`). Checks:
+   `AWebsocketAddressIsWorkedOutOnce`, `AHomeAddressIsThisServerOnlyWithItsConsoles`,
+   `TheWebsiteViewKnowsItsServerByOrigin`, `OnlyMyOwnDevicesTeachTheAwayAddress`.
 4. **Old Android is real.** `minSdk` is 24 (Android 7.0) and a Fire TV on Android 7.1 (API 25) is in use. Anything
    newer than API 24 sits behind an `SDK_INT` check. `tests/api24.ps1` enforces this on commit.
 5. **The version lives in two places** that move together: `app/AndroidManifest.xml` (`versionCode`,
@@ -88,7 +93,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 15. **Internal names stay.** Package `com.yosemite.arcade`, the page bridge object `ArcadeTV`, the logcat tag
     `ArcadeTV`, the `arcade_tv` invite key, prefs names and the keystore alias are not user-visible and are
     not renamed. Nor is `.HomeActivity`, the launcher entry (purple's, the default; `AppIcon`): a TV's pinned app tile
-    names it. The start screen behind it is `StartActivity`, which the debug hooks name, so they work in any accent.
+    names it. The start screen behind it is `StartActivity`; the debug hooks come in by `DebugStart` (only adb can open it:
+    it needs android.permission.DUMP), which hands them on with a key of this process, so they work in any accent.
     Class names are otherwise free, and mean one thing: `Home*` (`HomePage`, `HomeRows`, `HomeBackdrop`) is the
     library's Home tab only; what serves all its tabs is `Library*` (`LibraryFeed`, `LibraryTiles`).
 16. **One check for TV or hand-held.** `Device.tv()` / `Device.touch()`, nowhere else. Every hand-held
@@ -120,7 +126,8 @@ The sections below are by subject and older than the file: where they differ on 
 ### Start and shell
 - `StartActivity`: where the app starts; the launcher opens it through one entry per accent colour (`AppIcon`; purple's
   is named `.HomeActivity`, rule 15). First-run setup (adding a server through `ServerForm`), then the start screen (library
-  by default). Hosts the debug-mode start hooks (`--ei firstRun 3|4|5` opens a first-run step).
+  by default). Reads the debug-mode start hooks (`--ei firstRun 3|4|5` opens a first-run step) when they came in by
+  `DebugStart`, the door only adb can open (Phase 5 X5).
 - The first run after the sign-in: `FirstRun` (plain rules in one place: the step a device still owes, one `Store` key,
   owed and never done, so an updated install never sees it; owed by the first-run screen and by an invite on a device
   with no server, never by Add someone; a sign-in started while it is owed carries `FirstRun.EXTRA` and never shows the

@@ -93,8 +93,14 @@ final class Auth {
      * so, its token goes there (load), and the web sign-in follows: from its other address (shareBoth), else the one
      * kept with the person in use (both addresses were edited while neither answered). Any thread.
      */
-    static void answeredAt(Store.Server s, String address) {
+    static void answeredAt(Store.Server s, String address, Romm.Probe p) {
         Context c = app;
+        // its consoles as it answered now (Store.Server.knowsConsoles: what tells it from another RomM at that address)
+        if (c != null && s != null && p != null && !p.consoles.isEmpty() && !s.consoles.equals(p.consoles)) {
+            s.consoles.clear();
+            s.consoles.addAll(p.consoles);
+            new Store(c).learnConsoles(s.id, p.consoles);
+        }
         String o = Romm.origin(address);
         if (c == null || s == null || o == null || !s.unsure.remove(o)) return;
         if (!new Store(c).nowSure(s.id, o)) return; // (edited meanwhile: that edit decided)

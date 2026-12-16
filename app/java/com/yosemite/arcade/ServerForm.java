@@ -108,6 +108,7 @@ final class ServerForm {
         Store.Server server;          // KNOWN, SAME: the saved one
         String local, remote;         // what is saved: an address that answered as RomM reported it, the other as typed
         String fingerprint = "";
+        final java.util.Set<String> consoles = new java.util.TreeSet<>(); // what it answered with (Store.Server.consoles)
         Result home, away;
     }
 
@@ -139,6 +140,7 @@ final class ServerForm {
         boolean hOk = home != null && home.ok(), aOk = away != null && away.ok();
         Result any = hOk ? home : aOk ? away : null;
         if (any != null) d.fingerprint = any.fingerprint;
+        if (any != null && any.probe != null) d.consoles.addAll(any.probe.consoles);
         if (clash(home, away)) {
             d.kind = CLASH;
             return d;
@@ -172,6 +174,7 @@ final class ServerForm {
         Store.Server s = store.newServer(name == null || name.trim().isEmpty() ? "RomM" : name.trim());
         s.readdress(d.local, d.remote, answered(d.home), answered(d.away));
         s.fingerprint = d.fingerprint;
+        s.consoles.addAll(d.consoles);
         store.save(s);
         return s;
     }

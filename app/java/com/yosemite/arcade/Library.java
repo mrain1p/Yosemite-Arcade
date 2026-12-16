@@ -84,12 +84,12 @@ final class Library {
             Romm.Probe p = Romm.probe(s.local, 1500);
             if (!p.isRomm) p = Romm.probe(s.local, 3000);
             k.probe = p;
-            if (s.answersAs(s.local, p)) { Auth.answeredAt(s, s.local); k.address = s.local; k.home = true; return k; }
+            if (s.answersAs(s.local, p)) { Auth.answeredAt(s, s.local, p); k.address = s.local; k.home = true; return k; }
         }
         if (s.remote != null) {
             Romm.Probe p = Romm.probe(s.remote, 6000);
             k.probe = p;
-            if (s.answersAs(s.remote, p)) { Auth.answeredAt(s, s.remote); k.address = s.remote; }
+            if (s.answersAs(s.remote, p)) { Auth.answeredAt(s, s.remote, p); k.address = s.remote; }
         }
         return k;
     }

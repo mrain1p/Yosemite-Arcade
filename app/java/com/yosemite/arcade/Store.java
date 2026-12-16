@@ -43,6 +43,11 @@ final class Store {
         String local;       // home-network address, preferred when reachable
         String remote;      // internet address, used away from home
         String fingerprint; // recognises this server at a newly found address
+        /**
+         * Its console folders as it last answered with them (Romm.Probe.consoles), lower case. What tells this server
+         * from another RomM at the same home address on someone else's network (knowsConsoles). Empty: not known yet.
+         */
+        final Set<String> consoles = new TreeSet<>();
         long lastUsed;
         /**
          * Its addresses saved without having answered as this RomM (typed, "Save anyway"), in one spelling
@@ -66,8 +71,30 @@ final class Store {
         boolean answersAs(String address, Romm.Probe p) {
             if (p == null || !p.isRomm) return false;
             String o = Romm.origin(address);
-            if (o == null || !unsure.contains(o)) return true;
+            if (o == null || !unsure.contains(o)) return !checkedByConsoles(o == null ? address : o) || knowsConsoles(p);
             return fingerprint != null && !fingerprint.isEmpty() && fingerprint.equals(p.fingerprint);
+        }
+
+        /**
+         * An address whose answer is checked against this server's consoles before its sign-in goes there: one on a
+         * local network (the same private address and port can be anyone's on another Wi-Fi, a cafe's or a friend's)
+         * or plain http (anyone on the way can answer). An https address on the internet has its certificate.
+         * Phase 5 X2 (2026-12-16): any RomM at a sure home address got the sign-in, on whatever network.
+         */
+        static boolean checkedByConsoles(String address) {
+            return address != null && (!address.startsWith("https://") || Romm.isLocalUrl(address));
+        }
+
+        /**
+         * RomM answered (p) with this server's consoles: most of the ones it last had (7 in 10; adding or removing a
+         * console, or a RomM update, still passes, and each answer that passes teaches the new list: Auth.answeredAt).
+         * None known yet (saved before this check): it passes, and teaches them.
+         */
+        boolean knowsConsoles(Romm.Probe p) {
+            if (consoles.isEmpty()) return true;
+            int kept = 0;
+            for (String c : consoles) if (p.consoles.contains(c)) kept++;
+            return kept * 10 >= consoles.size() * 7;
         }
 
         /**
@@ -122,6 +149,8 @@ final class Store {
                 s.local = o.isNull("local") ? null : o.optString("local", null);
                 s.remote = o.isNull("remote") ? null : o.optString("remote", null);
                 s.fingerprint = o.optString("fp", "");
+                JSONArray cs = o.optJSONArray("consoles");
+                for (int j = 0; cs != null && j < cs.length(); j++) s.consoles.add(cs.optString(j));
                 s.lastUsed = o.optLong("used", 0);
                 JSONArray u = o.optJSONArray("unsure");
                 for (int j = 0; u != null && j < u.length(); j++) s.unsure.add(u.optString(j));
@@ -198,6 +227,19 @@ final class Store {
         }
     }
 
+    /** The consoles server id answered with (Store.Server.consoles), kept. false: the same already, or no such server. */
+    boolean learnConsoles(String id, java.util.Set<String> now) {
+        if (now == null || now.isEmpty()) return false;
+        synchronized (SERVERS) {
+            Server s = server(id);
+            if (s == null || s.consoles.equals(now)) return false;
+            s.consoles.clear();
+            s.consoles.addAll(now);
+            save(s);
+            return true;
+        }
+    }
+
     /** The saved server a newly found address belongs to, if any. */
     Server byFingerprint(String fp) { return byFingerprint(servers(), fp); }
 
@@ -230,6 +272,7 @@ final class Store {
                 JSONArray u = new JSONArray();
                 for (String x : s.unsure) if (x.equals(Romm.origin(s.local)) || x.equals(Romm.origin(s.remote))) u.put(x); // (only its addresses now)
                 if (u.length() > 0) o.put("unsure", u);
+                if (!s.consoles.isEmpty()) o.put("consoles", new JSONArray(s.consoles));
                 a.put(o);
             }
         } catch (Exception ignored) { }

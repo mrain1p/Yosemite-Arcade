@@ -29,13 +29,39 @@ public final class TheWebsiteViewKnowsItsServerByOrigin {
 
     public static void testWhereItsCheckWasSentOn() {
         Romm.Probe p = new Romm.Probe();
+        p.isRomm = true;
         p.base = "https://romm.example.com";
         PageSite site = new PageSite(server(null, "http://romm.example.com"), "http://romm.example.com", p);
         T.yes(site.ours("https://romm.example.com/rom/3"), "the https the http address went on to");
     }
 
+    /**
+     * Phase 5 X3 (2026-12-16): an address saved without having answered as this RomM is not the server's until it
+     * does, so the page there gets no trust (no phone sign-in, no bridge kinds, no pictures): PageSite added the home
+     * and away addresses back after Auth.origins had left the unsure one out.
+     */
+    public static void testAnAddressThatNeverAnsweredAsThisServerIsNotIt() {
+        Store.Server s = server("http://192.168.0.10:7777", "https://romm-typo.example.com");
+        s.fingerprint = "4.5.0|abc";
+        s.unsure.add("https://romm-typo.example.com");
+        Romm.Probe nobody = new Romm.Probe();
+        nobody.base = "https://romm-typo.example.com";
+        PageSite site = new PageSite(s, s.remote, nobody);
+        T.no(site.ours("https://romm-typo.example.com/login"), "the unsure away address, which didn't answer");
+        T.yes(site.ours("http://192.168.0.10:7777/"), "the home address it is sure of");
+        Romm.Probe another = new Romm.Probe();
+        another.isRomm = true; another.fingerprint = "4.5.0|zzz"; another.base = "https://romm-typo.example.com";
+        T.no(new PageSite(s, s.remote, another).ours("https://romm-typo.example.com/login"), "another RomM answering there");
+        Romm.Probe it = new Romm.Probe();
+        it.isRomm = true; it.fingerprint = "4.5.0|abc"; it.base = "https://romm-typo.example.com";
+        T.yes(new PageSite(s, s.remote, it).ours("https://romm-typo.example.com/login"), "this server's own mark there");
+    }
+
     public static void testAnAddressSavedWithoutItsScheme() {
-        PageSite site = new PageSite(server("192.168.0.10:7777", null), "http://192.168.0.10:7777", null);
+        Romm.Probe p = new Romm.Probe(); // (the website view opens an address only after it answered: X3)
+        p.isRomm = true;
+        p.base = "http://192.168.0.10:7777";
+        PageSite site = new PageSite(server("192.168.0.10:7777", null), "http://192.168.0.10:7777", p);
         T.yes(site.ours("http://192.168.0.10:7777/"), "read as http");
         T.eq(null, site.other("http://192.168.0.10:7777"), "no away address to go to");
     }
