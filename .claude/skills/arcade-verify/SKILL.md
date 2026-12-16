@@ -29,6 +29,18 @@ Device addresses, adb serials and which account each device is signed in as are 
 
 Which tool answers which question: `tests/device/README.md`.
 
+## The UI tests (emulators, no server needed)
+
+`python tests/ui/run.py emulator-<port>` runs the app against a pretend RomM with a made-up library
+(`tests/ui/README.md`): first run and sign-in, the tabs, search, a game's page, settings that change behaviour, a
+server that stops answering. Ten on a TV emulator, six on a phone one, about 15 minutes for a TV.
+
+- Run them after a change to the first run, sign-in, the library, Search, a game's page or Settings, and add one
+  when you fix a bug a player could hit there.
+- **Emulators only, and only a throwaway one**: they wipe the app's data. `arcade_shots` (TV) and `arcade_ui_phone`
+  are for this; never `arcade_gtv` or `pickwick_phone`, which hold the test accounts' sign-ins.
+- They do not start a game or a party. For those, the device tools below still apply.
+
 ## Before pressing anything
 
 - **Check what is in front.** `adb shell dumpsys window | grep mCurrentFocus | tail -1` (the TV prints two
