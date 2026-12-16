@@ -26,14 +26,18 @@ final class SettingsWeb extends SettingsPage {
         // the sub-line names the stream only when one is set (the board has none)
         View musicRow = kit.switchLink(null, "Background music", music.isEmpty() ? null : Romm.shortForm(music), !music.isEmpty(), 80,
                 this::editMusic);
-        View gameSound = PageAudio.supported() ? key("gamesound", kit.tog("Game sound through Yosemite Arcade", Device.tv(a) ? "Lower delay on the TV, no crackle" : "Lower delay, no crackle",
-                store.nativeGameSound(), 80, store::setNativeGameSound)) : null;
+        // (review S16: it rides on the bridge; with Controllers in the website off it is off too, and says so)
+        boolean bridge = store.bridge();
+        View gameSound = PageAudio.supported() ? key("gamesound", kit.tog("Game sound through Yosemite Arcade",
+                !bridge ? "Off while Controllers in the website is off" : Device.tv(a) ? "Lower delay on the TV, no crackle" : "Lower delay, no crackle",
+                bridge && store.nativeGameSound(), 80, on -> { store.setNativeGameSound(on); if (!store.bridge()) a.renderBody("gamesound", false); })) : null;
         kit.add(col, kit.grid(12, 3,
                 key("effects", kit.tog("Lighter effects", "Fewer blurs and animations", store.perf(), 80, store::setPerf)),
                 key("sounds", kit.tog("Menu sounds", "Moving, pressing and pop-ups, on every screen", store.sounds(), 80, store::setSounds)),
                 key("music", musicRow),
                 gameSound,
-                key("pads", kit.tog("Controllers in the website", "Yosemite Arcade's bridge: in-browser games and RomM's player", store.bridge(), 80, store::setBridge))), true);
+                key("pads", kit.tog("Controllers in the website", "Also carries game sound, rumble and save warnings there", store.bridge(), 80,
+                        on -> { store.setBridge(on); a.renderBody("pads", false); }))), true);
         return "open";
     }
 
