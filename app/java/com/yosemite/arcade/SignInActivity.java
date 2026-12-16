@@ -1090,9 +1090,7 @@ public class SignInActivity extends TvActivity {
                 boolean say = announce;
                 announce = false;
                 if (got == null || !got.ok()) {
-                    setStatus(base == null ? "Can't reach your server right now. Press New code to try again."
-                            : "Your server didn't give a code (" + (got == null ? "no answer" : got.code)
-                            + "). It needs RomM 5.4 or newer.", Look.RED);
+                    setStatus(codeRefusedWords(base != null, got == null ? 0 : got.code), Look.RED);
                     return;
                 }
                 JSONObject j = got.json();
@@ -1157,6 +1155,17 @@ public class SignInActivity extends TvActivity {
 
     // ---- signed in --------------------------------------------------------------------------------------
 
+
+    /**
+     * Why there is no sign-in code, in the player's words (review L4: every failure blamed the RomM version, also no
+     * answer and a server error). Only a 404 or 405 means RomM has no code sign-in: older than 5.4.
+     */
+    static String codeRefusedWords(boolean reached, int code) {
+        if (!reached || code == 0) return "Can't reach your server right now. Press New code to try again.";
+        if (code == 404 || code == 405) return "Your server has no code sign-in: it needs RomM 5.4 or newer. Sign in with your password instead.";
+        if (code >= 500) return "Your server had a problem making a code (" + code + "). Press New code to try again.";
+        return "Your server didn't give a code (" + code + "). Press New code to try again, or sign in with your password.";
+    }
     /** What comes after "Signed in": the library, or in the first run the check of this device (step 3). */
     private String next() { return first ? "checking " + Device.here(this) : "opening your library"; }
 
