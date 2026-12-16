@@ -153,7 +153,7 @@ final class ImageCache {
             f.mime = type.split(";")[0].trim();
             f.bytes = out.toByteArray();
             return f;
-        } catch (Exception e) {
+        } catch (Exception | OutOfMemoryError e) { // (S11: a picture of several MB on a 32-bit TV: skipped, never a crash)
             android.util.Log.w("ArcadeTV", "picture: " + e + " for " + url);
             return null;
         } finally {

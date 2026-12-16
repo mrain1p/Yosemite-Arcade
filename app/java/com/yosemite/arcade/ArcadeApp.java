@@ -27,6 +27,17 @@ public final class ArcadeApp extends Application {
         UiPrefs.region = UiPrefs.preferredRegionName(this);
     }
 
+    /**
+     * Android says memory is short (S12): the covers kept in memory go first; they come back from the disk copy
+     * as screens need them. Also when the app is in the background, so it is the last to be closed.
+     */
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // (not at UI_HIDDEN: going to another app for a moment shouldn't make every cover load again)
+        if (level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_BACKGROUND) Library.trimMemory();
+    }
+
     /** A phone or tablet: notifications follow which of our screens is up, none are left for someone else (a profile
      *  switch starts this process again), and messages kept for someone away go when they are on. Nothing on a TV. */
     private void handHeld() {
