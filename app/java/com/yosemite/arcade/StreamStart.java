@@ -317,6 +317,7 @@ final class StreamStart {
         // Its answer is not read here (it may not say "active" yet); the status below decides.
         long nextBeat = clock.now() + 15_000;
         boolean beatFailLogged = false;
+        int lastCode = -1, refusedInARow = 0; // (review L2: a refused or unanswered status waited the full 2 minutes)
         while (!a.game.ending() && clock.now() < until) {
             if (clock.now() >= nextBeat) {
                 nextBeat += 15_000;
@@ -327,6 +328,12 @@ final class StreamStart {
                 if (a.game.ending()) break;
             }
             RommApi.Reply sr = a.session.statusReply();
+            lastCode = sr.code;
+            refusedInARow = StreamSession.refused(sr.code) ? refusedInARow + 1 : 0;
+            if (refusedInARow >= 4) { // refused for 2 s: the sign-in, not a slow start (the console is given back unsaved)
+                a.main.post(() -> a.giveUp("The game didn't start", "RomM no longer accepts " + Device.here(a) + "'s sign-in. Sign in again, then start the game."));
+                return;
+            }
             JSONObject s = sr.ok() ? sr.json() : null; // no answer or a server error: keep waiting
             String host = s == null ? "" : StreamActivity.str(s, "host"); // JSON null while the room is still starting
             String t = StreamSession.token(host);
@@ -349,7 +356,8 @@ final class StreamStart {
         if (a.game.ending()) return;
         // the console is given back too (no game ran: nothing to save): left claimed, nobody could use it while this
         // page stayed open, and Try again only met "your game is still starting"
-        if (a.token == null) { a.main.post(() -> a.giveUp("The game didn't start", "The game didn't start in time.")); return; }
+        final String late = notInTimeWords(lastCode);
+        if (a.token == null) { a.main.post(() -> a.giveUp("The game didn't start", late)); return; }
         a.work.postDelayed(a.heartbeat, 15_000);
         a.work.post(a.party::loadRoomContext);
         a.step(2, null);
@@ -359,6 +367,13 @@ final class StreamStart {
         a.main.post(a::connect);
     }
 
+
+    /** Why a claimed game didn't start in 2 minutes, by RomM's last answer to its status (review L2). Plain logic. */
+    static String notInTimeWords(int lastCode) {
+        if (lastCode == 0) return "Your server stopped answering while the game was starting. Try again once it answers.";
+        if (lastCode >= 500) return "Your server had a problem while the game was starting (" + lastCode + "). Try again in a moment.";
+        return "The game didn't start in time.";
+    }
     /** This screen has waited for the console's last game to close (once per screen). Work thread. */
     private boolean settled;
 
