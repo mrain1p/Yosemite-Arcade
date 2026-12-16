@@ -31,7 +31,9 @@ final class StreamIdle {
     void tick() {
         if (!a.game.ran()) return;
         long now = android.os.SystemClock.elapsedRealtime();
-        if (idle == null) idle = new IdleWatch(a.store.stillPlayingMinutes() * 60_000L, now);
+        // read anew when the setting changed during the game (review L22: it was read once per game)
+        long limit = a.store.stillPlayingMinutes() * 60_000L;
+        if (idle == null || idle.limitMs() != limit) idle = new IdleWatch(limit, now);
         StreamInput in = a.input;
         idle.used(Math.max(usedAt, in == null ? 0 : in.usedAt));
         boolean counts = a.inFront && !a.away() && !a.guest() && !a.party.roomHasOthers() && !a.lostShowing()

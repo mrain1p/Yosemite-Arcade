@@ -33,6 +33,9 @@ final class StreamTouchPad implements TouchFace.Sink {
     private final StreamActivity a;
     private final TouchFace face;
     private final String consoleFam; // the console's own face (its touch screen choice and keys go by it)
+
+    /** The console has a face of its own (not only the default pad): the game menu's Controller choice means something. */
+    boolean ownFace() { return !"Default".equals(consoleFam); }
     private String fam; // the face shown: the console's, or the default pad (Store.padPlain)
     /** The console's touch screen inside the game's picture (touchScreen), or null: no Touch. */
     private final float[] screen;

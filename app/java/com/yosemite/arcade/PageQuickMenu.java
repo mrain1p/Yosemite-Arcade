@@ -85,11 +85,11 @@ final class PageQuickMenu {
     /** The few settings you change while browsing, in a panel beside the menu. Everything else is in Settings. */
     private void quickSettings(final PlayMenu m, final PlayMenu.Row quick) {
         if (menu != m) return;
-        PlayMenu.Panel p = m.panel("Quick settings", "Layout and performance apply when this menu closes"
+        PlayMenu.Panel p = m.panel("Quick settings", "Page size and lighter effects apply when this menu closes"
                 + (host.inGame() ? " and the game ends." : "."));
         final String[] names = Store.layoutNames(a);
         final int[] at = {Store.indexOf(Store.LAYOUTS, store.layoutWidth(), 2)};
-        final PlayMenu.Row size = p.row(Icons.I.GRID, "Layout", names[at[0]], false, LibraryUi.ROW_PLAIN, null);
+        final PlayMenu.Row size = p.row(Icons.I.GRID, "Page size", names[at[0]], false, LibraryUi.ROW_PLAIN, null);
         size.view.setOnClickListener(v -> { // OK goes to the next size
             at[0] = (at[0] + 1) % names.length;
             store.setLayoutWidth(Store.LAYOUTS[at[0]]);
@@ -98,7 +98,7 @@ final class PageQuickMenu {
             host.settingChanged();
         });
         final PlayMenu.Row[] perf = new PlayMenu.Row[1];
-        perf[0] = p.switchRow(Icons.I.GAUGE, "Performance mode", "On", "Off", store.perf(), () -> {
+        perf[0] = p.switchRow(Icons.I.GAUGE, "Lighter effects", "On", "Off", store.perf(), () -> {
             boolean on = !store.perf();
             store.setPerf(on);
             if (perf[0].sw != null) perf[0].sw.show(on, true);

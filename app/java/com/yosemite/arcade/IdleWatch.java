@@ -26,6 +26,9 @@ final class IdleWatch {
     private long usedAt, tickedAt, askedAt; // askedAt 0: the question isn't up
 
     /** limitMs: how long nobody may press anything before the question (0 or less: never asked). */
+    /** The time without a press it asks after (the setting it was made with). */
+    long limitMs() { return limitMs; }
+
     IdleWatch(long limitMs, long now) {
         this.limitMs = limitMs;
         usedAt = tickedAt = now;

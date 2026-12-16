@@ -185,11 +185,14 @@ final class StreamMenuPanels {
         // phone page's (pad_touch.js PadTouch.WORDS); each change shows on the controller once the menu closes
         p.head("Settings");
         final boolean plain = store.padPlain();
-        final PlayMenu.Row look = p.row(Icons.I.PAD, "Controller", plain ? "Default pad" : "The console's own", false, LibraryUi.ROW_PLAIN, null);
-        look.view.setOnClickListener(v -> {
-            tp.pref("look", store.padPlain() ? 0 : 1);
-            look.value.setText(store.padPlain() ? "Default pad" : "The console's own");
-        });
+        // (only on a console with a face of its own: elsewhere both choices are the same pad, review L22)
+        if (tp.ownFace()) {
+            final PlayMenu.Row look = p.row(Icons.I.PAD, "Controller", plain ? "Default pad" : "The console's own", false, LibraryUi.ROW_PLAIN, null);
+            look.view.setOnClickListener(v -> {
+                tp.pref("look", store.padPlain() ? 0 : 1);
+                look.value.setText(store.padPlain() ? "Default pad" : "The console's own");
+            });
+        }
         comfortRow(p, tp, Icons.I.PAD, "Size", "size", TouchFace.SIZE_NAMES, null, store.padSize());
         comfortRow(p, tp, Icons.I.PAD, "Spread", "spread", TouchFace.SPREAD_NAMES, TouchFace.SPREAD_ORDER, store.padSpread());
         p.note("Where the buttons sit across the screen: wide at the edges, medium a little in, close nearer the middle, auto a thumb's reach in.");
