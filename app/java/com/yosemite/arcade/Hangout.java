@@ -966,7 +966,11 @@ final class Hangout {
             m.put("from", from);
             if (kind.hostIsSender) m.put("host", from); // (an invite's host is who sent it, never a name written in it)
         } catch (Exception e) { return; }
-        MAIN.post(() -> deliver(type, from, m));
+        // still this server and person when it is handed on (review L8: after a switch, a message on its way could land
+        // in the next person's chat), as hereFrom checks
+        final Kept kp = kept;
+        final String b = base;
+        MAIN.post(() -> { if (kp == kept && b != null && Auth.ours(b)) deliver(type, from, m); });
     }
 
     /** "here" beacons from connections RomM doesn't list yet (key -> the beacon): counted once it does. */
