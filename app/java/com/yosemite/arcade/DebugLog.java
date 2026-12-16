@@ -46,8 +46,8 @@ final class DebugLog {
 
     static synchronized void add(Context c, String kind, String message) {
         message = scrub(message);
-        android.util.Log.i("ArcadeTV", kind + ": " + message); // also in logcat (adb logcat -s ArcadeTV)
-        load(c);
+        load(c); // (first: it reads whether Debug mode is on)
+        if (shared != null) android.util.Log.i("ArcadeTV", kind + ": " + message); // in logcat too while Debug mode is on (Phase 5 X15)
         String time = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
         String line = time + "  " + kind.toUpperCase(Locale.US) + "  " + message.replace('\n', ' ');
         if (line.length() > LINE_MAX) line = line.substring(0, LINE_MAX) + "…";

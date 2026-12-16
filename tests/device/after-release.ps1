@@ -47,7 +47,7 @@ Write-Host "`n-- 2. the app's event log: errors"
 $log = @(Adb shell cat "/sdcard/Android/data/$pkg/files/debug-log.txt")
 if (-not $log) { $log = @(Adb shell run-as $pkg cat files/debug-log.txt) }
 $bad = @($log | Where-Object { $_ -match '^\d\d:\d\d:\d\d\s+(ERROR|CRASH|NETWORK)\s' })
-if (-not $log) { Write-Host '  (no event log file: it exists only while Debug mode is on. Settings, Updates & about shows the log; logcat -s ArcadeTV has the live lines)' }
+if (-not $log) { Write-Host '  (no event log file: it exists only while Debug mode is on. Settings, Updates & about shows the log; logcat -s ArcadeTV has the live lines, also only while Debug mode is on)' }
 elseif ($bad) { $bad | Select-Object -Last 40 | ForEach-Object { Write-Host "  $_" }; Write-Host "  ($($bad.Count) of $($log.Count) lines; the log holds times, not dates)" }
 else { Write-Host "  none in $($log.Count) lines" }
 

@@ -23,7 +23,7 @@ Device addresses, adb serials and which account each device is signed in as are 
 5. Read the app's own event log (works on release builds; the file is there only while Debug mode is on, and
    switching it on writes the kept history):
    `adb shell cat /sdcard/Android/data/com.yosemite.arcade/files/debug-log.txt`; errors only:
-   `grep -E '  (ERROR|CRASH|NETWORK)  '`. Live: `adb logcat -s ArcadeTV chromium:* AndroidRuntime:*`.
+   `grep -E '  (ERROR|CRASH|NETWORK)  '`. Live (Debug mode on only: off, the app writes no `ArcadeTV` lines to logcat): `adb logcat -s ArcadeTV chromium:* AndroidRuntime:*`.
    Each stream leaves one line: `Native stream ended (...)` with frames, sound delay and dropouts.
 6. Compare a redesigned screen with its render in `design/redesign/renders/` (trust the boards for colour).
 

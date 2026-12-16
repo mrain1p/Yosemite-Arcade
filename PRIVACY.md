@@ -28,7 +28,8 @@ developer.
   a message to someone who is not on waits there until it can go.
 - **An error and event log** for troubleshooting stays on the device (Settings › Updates & about ›
   Recent errors & events). It is never sent anywhere. While Debug mode is on, a copy sits in the app's
-  own folder where a computer connected to the device can read it.
+  own folder and its lines also go to Android's system log, where a computer connected to the device can read
+  them. With Debug mode off, neither happens.
 
 ## Who the app talks to
 
