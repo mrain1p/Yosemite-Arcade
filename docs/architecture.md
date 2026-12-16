@@ -97,6 +97,23 @@ These are the invariants. A change that breaks one is wrong even when it works.
 
 ## Map by area
 
+**The areas have borders, kept by a check.** The app is one Java package, so the compiler lets any class use any
+other. `tests/areas.txt` files every class under one of ten areas: `core` (what everything stands on: RomM calls,
+storage, logging, the device) and `ui` (the look and shared pieces) at the bottom, then `shell`, `auth`, `library`,
+`stream`, `players`, `together`, `web`, `settings`. Any area may use `core` and `ui`. Every other use of another
+area's class is a tie, and the ties that exist are listed in `tests/area-ties.txt`.
+`NoAreaGrowsANewTieToAnother` (a commit check) fails when a change adds one. So:
+
+- **A new class goes on a line of `tests/areas.txt`** in the same change.
+- **A new tie is a decision, not an accident**: if a feature really needs another area's class, add the line to
+  `tests/area-ties.txt` in the same change. Prefer what the other area already offers to others.
+- **`core` and `ui` use nothing above them.** The lines that start `core ->` and `ui ->` are debts from before the
+  check; don't add to them. A shared piece that needs something from a feature takes it as a value or a callback.
+- A tie that is gone comes off the list. The list should only get shorter.
+
+The sections below are by subject and older than the file: where they differ on which area a class is in,
+`tests/areas.txt` is right.
+
 ### Start and shell
 - `StartActivity`: where the app starts; the launcher opens it through one entry per accent colour (`AppIcon`; purple's
   is named `.HomeActivity`, rule 15). First-run setup (adding a server through `ServerForm`), then the start screen (library

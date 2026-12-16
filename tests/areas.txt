@@ -1,0 +1,54 @@
+# Which area each class belongs to. Every class in app/java is on exactly one line (a new class is added here).
+# The check is tests/unit/NoAreaGrowsANewTieToAnother.java; what the areas are for: docs/architecture.md.
+# Any area may use core and ui. Every other use of another area's class is listed in tests/area-ties.txt.
+
+# what every area stands on: RomM calls, storage, logging, the device. Uses no other area.
+core: BuildInfo CrashLog DebugLog Device ImageCache Listeners NetState Prefs Romm RommApi Store UiPrefs Work
+
+# the look and the shared pieces screens are built from. Uses core only.
+ui: AppIcon Dlg FlowRow Hands Icons LibraryUi Look Motion NoteWords SettingsKit SoundHandOff Toasts ToolsUi TvActivity
+    Ui UiSounds
+
+# start, first run, the app's own start-up, the screensaver
+shell: ArcadeApp Arrivals FirstRun IdleScreen RestartActivity SetupSteps SetupTips StartActivity WelcomeActivity
+    WelcomeArt WelcomeCheck WelcomePage WelcomeTour WelcomeYours
+
+# servers, sign-in, profiles, who is playing
+auth: Auth Discovery PasswordSignIn PhoneLogin Profiles ProfilesActivity ServerForm ServersActivity SignInActivity Who
+
+# Home, consoles, collections, search, a game's page, saves as the library shows them
+library: BrowseData BrowseUi CollectionsActivity Consoles CoverStandIn Covers Discs Favorites GameAbout GameActivity
+    GameCounts GameData GameFacts GameHero GameMore GameSaves GameShots GameStart GamesActivity HomeBackdrop HomePage
+    HomeRows How LetterGrid Library LibraryActivity LibraryCollections LibraryConsoles LibraryFeed LibraryFetch
+    LibraryFocus LibraryTiles ManualActivity Marks MoreRows OneAsk PlaySessions QuickActions RommPictures SaveArchives
+    SaveStates SaveVersions SearchActivity SearchFilters TrailerPlayer Versions
+
+# the native player: picture, sound, input, a game's seats and menu, voice and camera in a game
+stream: AudioEngine CameraFrame CameraPlace CameraSend CameraState CameraTurn ClaimAnswer CodecChoice DecodeGate
+    DecodePace DecoderHold Decoders DelayProbe EmulatorStop FrameAck FrameFeed FrameGrab FrameHold FrameRate FrameShow
+    GameChat GameEnd GamePhase GameShows GuestSeats HostCheck IdleWatch KeyAsk KeyAsks LocalMedia Lockout LowBattery
+    MediaStart MicSend MicWatch MineControl NativeAudio NetDelay NetSwitch OwnSlots PictureWait PlayMenu PlayedWith
+    PlayersKit PressToPicture QueueWait Reach RoomLink RoomMedia SavePicture SavePictureUpload SeatLink SelfHold
+    SelfView SelkiesSocket StartRate StationApi StatsVerdict StreamActivity StreamAway StreamEndCard StreamGameOver
+    StreamIdle StreamInput StreamMenuPanels StreamNet StreamOutage StreamParty StreamPhase StreamPicture StreamRole
+    StreamRunning StreamSavePicture StreamScreens StreamSession StreamSpotWait StreamStart StreamStats TileAsks
+    TileDecode TouchDelay VideoDecoder VideoPipe VideoStats VoiceFeed WsRoute WsSlot
+
+# controllers, phones as controllers, on-screen pads, seats on this device
+players: Buttons ControllerTestActivity GameLayout Hinge Lan LanWords NoteQueue PadActivity PadBridge PadConn PadLan
+    PadLink PadNotice PadRoute PadScreen PadSeat PagePhones Pairing PhoneHub PhoneNotes Phones QrScanner RumbleGate
+    SeatPointer Seats StreamTouchPad TouchFace
+
+# people, parties, messages, invites, notifications
+together: ChatActivity ChatLog ChatStore Hangout InviteActivity InviteLinks JoinActivity KeeperOwner Kinds
+    LinkActivity Messages Notify NotifyOpen NotifyReceiver Outbox OutboxQueue Party PartyActivity PartyCall
+    PartyService PlayingWatch Presence ServerInvite TogetherActivity TogetherData TogetherUi
+
+# RomM in a web view: in-browser games and the website
+web: BackgroundMusic CoreCache MainActivity Overlays PageAudio PageBanner PageBridge PageChange PageGameMenu PageKeys
+    PageLife PageNotes PagePhoneSignIn PageQuickMenu PageRoutes PageSite
+
+# Settings, updates, the test and check screens
+settings: ConnectionTestActivity DebugActivity DeviceCheckActivity LicencesActivity Popups PopupsActivity
+    ScreenEdgesActivity ServerCheck SettingsAbout SettingsActivity SettingsHome SettingsPage SettingsPlayers
+    SettingsServer SettingsStreaming SettingsWeb UpdateFlow Updates
