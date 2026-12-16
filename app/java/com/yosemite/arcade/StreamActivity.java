@@ -2143,11 +2143,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         String stopped = gone > 0 ? "The picture stopped " + gone + " s ago. " : "The picture stopped. ";
         // a guest has nothing to save: the game and its saves are the host's, so its way out is Leave
         boolean guest = guest();
+        // only said as known: the last heartbeat reached RomM (review L3: "still running, nothing is lost" was said
+        // whether or not RomM had answered lately)
+        String held = apiSilent ? "RomM keeps your game for a few minutes while it can't be reached."
+                : "Your game is still running on the server, so nothing is lost yet.";
         Dlg.Builder b = Ui.dialog(this, "Connection lost")
                 .setMessage(attempt < 0 ? stopped + Device.hereCap(this) + " has no network right now. It reconnects by itself when the network is back"
-                        + (guest ? "." : ": your game is still running on the server, so nothing is lost yet.")
-                        : attempt > 0 ? (guest ? stopped.trim() : stopped + "Your game is still running on the server, so nothing is lost yet.")
-                        : stopped + "The connection to your server keeps dropping. Check "
+                        + (guest ? "." : ". " + held)
+                        : attempt > 0 ? (guest ? stopped.trim() : stopped + held)
+                        : stopped + (apiSilent ? "Your server isn't answering. Check " : "The game's connection keeps dropping. Check ")
                         + (Device.tv(this) ? "the TV" : Device.here(this)) + "'s network, then reconnect."
                         + (guest() || small ? "" : metered // (only ever on a phone or tablet)
                                 ? " On mobile data, 720p (On mobile data in Settings › Streaming & picture) needs about half the data."
