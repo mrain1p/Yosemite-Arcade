@@ -68,14 +68,15 @@ final class Phones {
         idleSoon();
     }
 
-    // The controller code doesn't live for ever: after 3 hours with no phone connected the page gets a new one
-    // (someone who scanned it once can't come back with it another day). Screens showing the QR draw it again.
-    private static final long IDLE_MS = 3 * 60 * 60_000L;
+    // The controller code doesn't live for ever: after 30 minutes with no phone connected the page gets a new one
+    // (someone who scanned it once can't come back with it later; Phase 5 X11, was 3 hours). Screens showing the QR
+    // draw it again; a game in progress keeps its code until it ends.
+    static final long IDLE_MS = 30 * 60_000L;
     private static final Runnable IDLE = () -> {
         Context c = app;
         if (c == null || !running() || !players().isEmpty()) return;
         if (game != null) { idleSoon(); return; } // a game is on: its menu and invite show this code, it stays till the game ends
-        DebugLog.add(c, DebugLog.EVENT, "Phone page: no phone for 3 hours, new controller code");
+        DebugLog.add(c, DebugLog.EVENT, "Phone page: no phone for 30 minutes, new controller code");
         restart(c);
         Listeners.run(onChange);
     };
@@ -379,6 +380,7 @@ final class Phones {
         MAIN.post(() -> {
             android.app.Activity f = screen();
             if (f == null) return;
+            if (f instanceof SettingsActivity && !mayPressInSettings(((SettingsActivity) f).section == SettingsActivity.PLAYERS, code)) return;
             int k = code;
             if (k == android.view.KeyEvent.KEYCODE_BUTTON_A) {
                 // a pop-up that is open gets the A (its buttons), not the seat under it
@@ -387,6 +389,15 @@ final class Phones {
             }
             send(f, k, down);
         });
+    }
+
+    /**
+     * What a phone may press in Settings (Phase 5 X11): everything on Players & controllers, where a phone takes its
+     * seat; elsewhere only Back, to leave. Sign-out, servers, reset, updates and the rest stay with the remote and the
+     * device's own screen: a phone on the Wi-Fi holds only a controller code.
+     */
+    static boolean mayPressInSettings(boolean playersSection, int code) {
+        return playersSection || code == android.view.KeyEvent.KEYCODE_BACK;
     }
 
     /** Main thread. Through Android's input (focus moves exactly as with the remote), else into the screen itself. */

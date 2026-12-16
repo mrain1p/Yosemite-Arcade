@@ -5,6 +5,10 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+**Signing out also signs you out at your server.** Sign out, and removing a server, now tell RomM too, so the sign-in this device held stops working there as well.
+
+**A phone controller stays out of Settings.** Between games a phone still works the menus and takes its seat on Players & controllers, but elsewhere in Settings it can only go Back. The code to scan changes after 30 minutes with no phone connected (it was 3 hours).
+
 **Your sign-in goes only to your own server.** On someone else's Wi-Fi, another RomM can sit at the same home address as yours. The app now checks the server there is yours (by its consoles) before sending your sign-in, and otherwise uses your away address. The RomM website view does the same: it says it can't reach your server instead of opening a page from another one.
 
 **Move the game's picture on your phone.** Held upright, the picture can sit at the top, in the middle or down by the controller: tap the controller button on the bar and choose Picture. It is also in the game menu under Controller.

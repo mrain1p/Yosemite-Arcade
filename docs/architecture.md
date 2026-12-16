@@ -285,7 +285,9 @@ How these work together, with the measurements behind them: `docs/streaming.md`.
 - `Phones` (one phone page for the whole app; lobby between games), `PhoneHub` (LAN http + websocket; its words
   both ways are `LanWords`, plain Java, which `PadLan` speaks as a phone; seating, freeing and moving a phone take one
   lock, a move between games asks the host first, `Host.seatsMovable`), `Ui.callAndWait`, `PagePhones` (phones in
-  in-browser games), `Lan` (shared LAN-page pieces).
+  in-browser games), `Lan` (shared LAN-page pieces). Between games a phone works the menus like the remote, but in
+  Settings only Players & controllers (its seat) and Back (`Phones.mayPressInSettings`); its code is replaced after
+  30 minutes with no phone (`Phones.IDLE_MS`). Check: `APhoneCodeWorksSeatsNotSettings`.
 - `assets/phone.html` and `pad_<Family>.html/json`, `pad_index.json` (touch pads per console; generated; on its
   https copy the camera tiles stay where no touch reaches, `placeCams`, `PadTouch.at`, and so do its toasts,
   `placeToast`, `placeNote`). `assets/pad_touch.js`: the touch rules for a face, one copy for `phone.html` and
