@@ -102,6 +102,13 @@ final class Auth {
             new Store(c).learnConsoles(s.id, p.consoles);
         }
         String o = Romm.origin(address);
+        // its mark as now, from an address it is sure of (S6: an unchecked address is matched against it)
+        String mark = s == null ? null : s.markToLearn(address, p);
+        if (c != null && mark != null) {
+            s.fingerprint = mark;
+            new Store(c).learnMark(s.id, mark);
+            note(DebugLog.EVENT, "Servers: this server's mark changed (a RomM update or a console added); kept from its own address");
+        }
         if (c == null || s == null || o == null || !s.unsure.remove(o)) return;
         if (!new Store(c).nowSure(s.id, o)) return; // (edited meanwhile: that edit decided)
         note(DebugLog.EVENT, "Servers: " + Romm.shortForm(o) + " answered as the same RomM; its sign-in goes there now");

@@ -76,6 +76,16 @@ final class Store {
         }
 
         /**
+         * The mark to keep from this answer (review S6), or null: a new one, from an address this server is sure of.
+         * An unsure address is never the source of the mark it is checked against.
+         */
+        String markToLearn(String address, Romm.Probe p) {
+            String o = Romm.origin(address);
+            if (p == null || !p.isRomm || o == null || unsure.contains(o) || !sure(address)) return null;
+            return p.fingerprint == null || p.fingerprint.isEmpty() || p.fingerprint.equals(fingerprint) ? null : p.fingerprint;
+        }
+
+        /**
          * An address whose answer is checked against this server's consoles before its sign-in goes there: one on a
          * local network (the same private address and port can be anyone's on another Wi-Fi, a cafe's or a friend's)
          * or plain http (anyone on the way can answer). An https address on the internet has its certificate.
@@ -235,6 +245,22 @@ final class Store {
             if (s == null || s.consoles.equals(now)) return false;
             s.consoles.clear();
             s.consoles.addAll(now);
+            save(s);
+            return true;
+        }
+    }
+
+    /**
+     * The server's mark as one of its own addresses answered now (review S6: written only when the server was saved, so
+     * after a RomM update or a new console an address saved unchecked was refused for good). Only from an answer it
+     * trusts (Auth.answeredAt). True when it changed.
+     */
+    boolean learnMark(String id, String fp) {
+        if (fp == null || fp.isEmpty()) return false;
+        synchronized (SERVERS) {
+            Server s = server(id);
+            if (s == null || fp.equals(s.fingerprint)) return false;
+            s.fingerprint = fp;
             save(s);
             return true;
         }
