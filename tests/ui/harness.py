@@ -164,9 +164,12 @@ class Device:
         """Starts the app and sees that it stayed up. After a wipe, Android removes the app's old task a moment
         late ("Destroy timeout of remove-task") and kills whatever of the app runs then, the new start included:
         the screen stays black. That is Android's, not the app's, so a start that died is made once more."""
+        saw = ""
         for attempt in range(3):
             self.sh("am start -a android.intent.action.MAIN -n %s/.StartActivity %s" % (PKG, " ".join(extras)))
-            end, pid = time.time() + 10, ""
+            # (a slow emulator, GitHub's, takes longer than a PC's to draw the first screen: a start cut short and
+            # made again never gets there)
+            end, pid = time.time() + 30, ""
             while time.time() < end and not (pid and PKG in self.front()):
                 time.sleep(0.5)
                 pid = self.sh("pidof " + PKG).strip()
@@ -174,9 +177,11 @@ class Device:
             # up, and in front: a TV's home screen sometimes puts a card of its own over an app just started
             if pid and self.sh("pidof " + PKG).strip() == pid and PKG in self.front():
                 return
+            saw = "in front: %s; the app %s" % (self.front() or "nothing", "runs" if self.sh("pidof " + PKG).strip() else "does not run")
             self.sh("am force-stop " + PKG)
             time.sleep(2)
-        raise Failed("the app would not stay up after three starts")
+        died = [l for l in self.crashes() if "has died" not in l]
+        raise Failed("the app would not stay up after three starts (%s)%s" % (saw, "\n      " + died[0][:300] if died else ""))
 
     def stop(self):
         self.sh("am force-stop " + PKG)
