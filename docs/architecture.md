@@ -3,7 +3,10 @@
 Yosemite Arcade is an Android TV / Google TV / Fire TV client for a [RomM](https://github.com/rommapp/romm)
 server. Native 10-foot screens on RomM's API, its own low-latency stream player, and a WebView kept only for
 in-browser (EmulatorJS) games and RomM's full website. Gradle-free Java: `build.ps1` / `build.sh` run
-aapt2, javac, d8, zipalign and apksigner directly.
+aapt2, javac, d8, zipalign and apksigner directly. The tools are exactly the versions `tools/versions.txt` names (a build stops on
+any other; why there is no Gradle build: `docs/gradle-assessment.md`). `tests/ci.sh` is every check: compile, old
+Android, unit tests, the controllers against their generators (`tests/pads/regen.py`), Android Lint
+(`tests/lint.sh`, known findings in `tests/lint-baseline.xml`) and an unsigned build.
 
 Sources: `app/java/com/yosemite/arcade/` (one flat package), page layers in `app/assets/`, native sound in
 `app/jni/arcadeaudio.c`. This page holds the rules that cut across classes and a map of where things are. How an

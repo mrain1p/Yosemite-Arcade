@@ -542,7 +542,7 @@ Central's repositories into `libs/`, and refuses a file whose checksum doesn't m
 you provide (`arcadetv-test.keystore` + `.keystore-pass`, both git-ignored); a build signed with another key
 can't install over a published copy. `./build.sh --unsigned` builds without a key.
 
-Checks: `tests/ci.sh` runs every check (compile, old-Android API use, unit tests, an unsigned build); GitHub
+Checks: `tests/ci.sh` runs every check (compile, old-Android API use, unit tests, the generated controllers, Android Lint, an unsigned build); GitHub
 runs it on every push. On Windows, `tests\precommit.ps1` runs the same checks before each commit.
 
 The on-screen controllers (`app/assets/pad_*.html` and `.json`) are generated, not hand-written: their
