@@ -36,6 +36,8 @@ final class ServerForm {
             r.probe = p;
             r.typed = p.base;
             if (!p.isRomm) { r.error = p.error == null ? "nothing answered" : p.error; return r; }
+            String old = Romm.tooOld(p.version);
+            if (old != null) { r.version = p.version; r.error = old; return r; } // (L5: refused here, said plainly)
             r.base = p.base;
             r.version = p.version;
             r.fingerprint = p.fingerprint;

@@ -375,6 +375,34 @@ def another_romm_at_the_home_address_is_sent_no_sign_in(d, mock):
 
 
 @test()
+def a_romm_too_old_is_refused_and_says_why(d, mock):
+    """Review L5: nothing checked RomM's version, and an old one met unexplained failures. Adding it now says which
+    RomM answered and what the app needs; nothing is saved."""
+    d.fresh()
+    mock.reset()
+    mock.set(version="4.8.1")
+    try:
+        d.start()
+        d.wait("Type an address", 60)
+        d.choose("Type an address")
+        d.wait("Home-network address")
+        if d.kind == "tv":
+            d.focus(ADDRESS_HINT)
+            d.key("DPAD_CENTER")
+        else:
+            d.choose(ADDRESS_HINT)
+        d.type(mock.address)
+        d.wait(mock.address)
+        d.back()
+        d.choose("Check", exact=True)
+        d.wait("needs RomM 5.4 or newer", 40)
+        expect(d.screen().has("RomM 4.8"), "the refusal doesn't say which RomM answered")
+        expect(not [r for r in mock.seen("/api/") if r.get("user")], "a signed request went to the too-old RomM")
+    finally:
+        mock.set(version=mockromm.VERSION)
+
+
+@test()
 def signing_out_ends_the_sign_in_at_romm(d, mock):
     """Phase 5 X10: Sign out ended the sign-in on the device only; a copied token stayed good at RomM. Now the app
     revokes this device's token at RomM (and ends the website session) before it forgets them."""

@@ -322,6 +322,22 @@ final class Romm {
     }
 
     /** RomM's version as the server cards show it: "4.2" of "4.2.1" (as it is when it doesn't start that way; "" for none). */
+    /** The oldest RomM the app is built for (README: tested 5.4.1 to 5.5.x; code sign-in needs 5.4). */
+    static final String MIN_VERSION = "5.4.0";
+
+    /**
+     * Why this RomM is too old for the app, or null when it isn't (review L5: nothing checked, and an old server met
+     * unexplained failures). A version that isn't a release number (a development build, "0.0.0") is let through.
+     */
+    static String tooOld(String v) {
+        if (v == null || !v.matches("^[1-9]\\d*\\..*")) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d+)\\.(\\d+)").matcher(v);
+        if (!m.find()) return null;
+        int major = Integer.parseInt(m.group(1)), minor = Integer.parseInt(m.group(2)); // (MIN_VERSION: 5.4)
+        if (major > 5 || major == 5 && minor >= 4) return null;
+        return "It runs RomM " + shortVersion(v) + ". Yosemite Arcade needs RomM " + shortVersion(MIN_VERSION) + " or newer: update RomM, then try again.";
+    }
+
     static String shortVersion(String v) {
         if (v == null || v.isEmpty()) return "";
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d+\\.\\d+)").matcher(v);

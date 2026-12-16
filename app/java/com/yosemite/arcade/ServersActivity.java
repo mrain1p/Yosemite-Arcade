@@ -543,6 +543,7 @@ public class ServersActivity extends TvActivity {
         if (!set) { line(MARK_NONE, "No " + which.toLowerCase(java.util.Locale.ROOT) + " address"); return; }
         if (running || r == null) { line(MARK_WAIT, "Asking the " + which.toLowerCase(java.util.Locale.ROOT) + " address…"); return; }
         if (r.ok()) line(MARK_OK, which + " address answers" + (r.ms > 0 ? " · " + r.ms + " ms" : ""));
+        else if (r.probe != null && r.probe.isRomm) line(MARK_WARN, which + " address: " + r.error); // (RomM, but too old)
         else line(MARK_WARN, which + " address doesn’t answer: " + lower(r.error));
     }
 
