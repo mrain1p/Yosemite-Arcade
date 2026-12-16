@@ -41,7 +41,7 @@ final class Prefs {
 
     // ---- a person's own settings ---------------------------------------------------------------------------------
 
-    enum Type { BOOL, STRING, LONG }
+    enum Type { BOOL, STRING, LONG, INT }
 
     static final class Key {
         final String name;
@@ -59,6 +59,13 @@ final class Prefs {
             new Key("recentSearches", Type.STRING),
             new Key("togetherInbox", Type.STRING),   // Play together's inbox (TogetherData)
             new Key("togetherSeen", Type.LONG),      // when the inbox was last looked at (TogetherData)
+            // mic and camera: one person turning the camera on never starts the next person's game with it on
+            // (review S15; Store.sendMedia / setMediaChoice)
+            new Key("sendMic", Type.BOOL),
+            new Key("sendCam", Type.BOOL),
+            new Key("micChoice", Type.INT),
+            new Key("camChoice", Type.INT),
+            new Key("micTvChoice", Type.INT),
     };
 
     /** The per-person settings in place now, as a profile keeps them. */
@@ -70,6 +77,7 @@ final class Prefs {
                 switch (k.type) {
                     case BOOL: j.put(k.name, sp.getBoolean(k.name, false)); break;
                     case LONG: j.put(k.name, sp.getLong(k.name, 0)); break;
+                    case INT: j.put(k.name, sp.getInt(k.name, 0)); break;
                     default: j.put(k.name, sp.getString(k.name, "")); break;
                 }
             } catch (Exception ignored) { } // (one of another type: left out, the rest still kept)
@@ -84,6 +92,7 @@ final class Prefs {
             switch (k.type) {
                 case BOOL: e.putBoolean(k.name, j.optBoolean(k.name)); break;
                 case LONG: e.putLong(k.name, j.optLong(k.name)); break;
+                case INT: e.putInt(k.name, j.optInt(k.name)); break;
                 default: e.putString(k.name, j.optString(k.name)); break;
             }
         }
