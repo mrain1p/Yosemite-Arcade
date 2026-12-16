@@ -51,9 +51,17 @@ final class Who {
      * out, Reset): with a game held it says so and answers true, and nothing is changed under the game.
      */
     static boolean stillInGame(android.app.Activity a, String then) {
-        if (!gameHere()) return false;
-        Toasts.show(a, "You're still in a game. Leave it first, then " + then + ".", Toasts.WARN, 5000);
-        return true;
+        if (gameHere()) {
+            Toasts.show(a, "You're still in a game. Leave it first, then " + then + ".", Toasts.WARN, 5000);
+            return true;
+        }
+        // the game's screen is gone but its save is still on its way (Save and quit that got no answer yet and is
+        // tried again): a new sign-in, or the restart that follows, would end those tries and lose the save
+        if (Lockout.anyEnding()) {
+            Toasts.show(a, "Your game is still being saved. Wait a moment, then " + then + ".", Toasts.WARN, 5000);
+            return true;
+        }
+        return false;
     }
 
     static void serverAsked(android.app.Activity a, Store store, final Store.Server s, final Runnable switched, Runnable stayed) {

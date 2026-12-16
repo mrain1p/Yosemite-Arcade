@@ -309,12 +309,23 @@ final class GameSaves {
         return !spare.isEmpty();
     }
 
+    /**
+     * The slot a save state's file name gives ("... slot 2.state", "game.st3": the last number so marked), or -1:
+     * none, or a number no slot has (a date or an id run together, longer than an int: that closed the saves page).
+     */
+    static int slotOf(String fileName) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)(?:slot|state|\\.st)[ _-]?(\\d+)").matcher(fileName == null ? "" : fileName);
+        int slot = -1;
+        while (m.find()) {
+            try { slot = Integer.parseInt(m.group(1)); } catch (NumberFormatException tooLong) { slot = -1; }
+        }
+        return slot;
+    }
+
     /** "Quick save · RomM keeps this one", "Slot 2" or "Save state", from the state's file name. */
     private String slotName(JSONObject st) {
         String f = RommApi.str(st, "file_name");
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)(?:slot|state|\\.st)[ _-]?(\\d+)").matcher(f);
-        int slot = -1;
-        while (m.find()) slot = Integer.parseInt(m.group(1));
+        int slot = slotOf(f);
         if (slot < 0) return "Save state";
         if (a.data != null && slot == a.data.autosaveSlot) return "Quick save · RomM keeps this one";
         return "Slot " + slot;

@@ -2029,7 +2029,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 connect();
                 return;
             }
-            if (openedAt == 0 && websiteAnswered(why)) { // RomM's own port: the stream isn't there; retrying can't help (#1)
+            // RomM's own port: the stream isn't there; retrying can't help (#1). Only before the game ran: a running
+            // game whose stream server restarts gets the same answer for a moment, and giving up there freed the
+            // console without saving. It goes on as any drop does (asked about, tried again, saved when it ends).
+            if (openedAt == 0 && !game.ran() && websiteAnswered(why)) {
                 DebugLog.add(this, DebugLog.NETWORK, "Native stream: " + streamOrigin + " answered with RomM's website, not the stream (" + why + ")");
                 Store.Server sv = store.active();
                 giveUp("Streaming needs the away address", "Games stream from " + Store.Server.inSentence(sv)

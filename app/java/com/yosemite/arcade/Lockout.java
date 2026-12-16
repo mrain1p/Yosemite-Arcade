@@ -96,6 +96,9 @@ final class Lockout {
         if (claimedAt != null && ending.remove(claimedAt) != null) Lockout.class.notifyAll();
     }
 
+    /** A game of this device is still being ended (saved, then released): who or where the device is must not change under it. */
+    static synchronized boolean anyEnding() { return !ending.isEmpty(); }
+
     static synchronized boolean isEnding(String claimedAt) { return claimedAt != null && ending.containsKey(claimedAt); }
 
     /** Blocks until no end on that console is under way, at most ms. True when one still is. Not on the main thread. */
