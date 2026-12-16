@@ -122,16 +122,25 @@ final class AudioEngine {
     AudioEngine() { this(AAUDIO); }
     AudioEngine(Outputs aaudio) { this.aaudio = aaudio; }
 
-    void start() {
+    /**
+     * Starts the sound thread, once: a second start while one runs does nothing (review S7: a connection being
+     * replaced could start a second thread on the same decoder, crackling until the next reconnect, and leave the
+     * first fast output open for good). Any thread.
+     */
+    synchronized void start() {
+        Thread t = thread;
+        if (running && t != null && t.isAlive()) return;
         running = true;
         thread = new Thread(this::run, "arcade-audio");
         thread.start();
     }
 
-    void stop() {
+    synchronized void stop() {
         running = false;
-        if (thread != null) thread.interrupt();
-        try { if (thread != null) thread.join(500); } catch (InterruptedException ignored) { }
+        Thread t = thread;
+        if (t != null) t.interrupt();
+        try { if (t != null) t.join(500); } catch (InterruptedException ignored) { }
+        thread = null;
         releaseAll();
     }
 
