@@ -148,17 +148,23 @@ final class RommApi {
         try {
             c = open(url, 5000, readMs);
             if (c.getResponseCode() != 200) return false;
+            long want = c.getContentLengthLong(), got = 0;
             try (InputStream in = c.getInputStream(); OutputStream o = new java.io.FileOutputStream(to)) {
                 byte[] buf = new byte[64 * 1024];
-                for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
+                for (int n; (n = in.read(buf)) > 0; ) { o.write(buf, 0, n); got += n; }
             }
-            return true;
+            // a body cut short (the server said how long it is) is no file: a save put back from it would be broken
+            // (review L24; Android usually throws on its own, but not always behind a proxy)
+            return wholeBody(want, got);
         } catch (Exception e) {
             return false;
         } finally {
             if (c != null) c.disconnect();
         }
     }
+
+    /** Whether a download got its whole body: the length the server named, or any length when it named none. */
+    static boolean wholeBody(long named, long got) { return named < 0 || named == got; }
 
     /**
      * A part of a download: range "bytes=-65536" (the last 64 KB) or "bytes=100-199". Returns
