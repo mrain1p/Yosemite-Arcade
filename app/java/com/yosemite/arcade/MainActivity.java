@@ -585,7 +585,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 switch (life.processGone()) {
                     case PARKED: // we ended it ourselves: a native stream is playing (parkPage)
                         destroyWebView();
-                        DebugLog.add(MainActivity.this, DebugLog.EVENT, "RomM page unloaded while the stream plays");
+                        DebugLog.add(MainActivity.this, DebugLog.EVENT, "RomM page unloaded behind the other screens");
                         // back in front already (the stream closed in the moment between): onResume found a view and
                         // nothing parked yet, so the page is brought back here, as it does
                         if (inFront && Ui.alive(MainActivity.this)) {
@@ -1323,6 +1323,21 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         life.processGone(); // (parked: the view alone goes)
         destroyWebView();
         DebugLog.add(this, DebugLog.EVENT, "RomM page unloaded while the stream plays (view only)");
+    }
+
+    /**
+     * Android says memory is short while RomM's page sits behind other screens (review S12: 90-160 MB kept behind
+     * the library's own screens, or a stream started from a native game page): parked as for a native stream, and
+     * rebuilt where it was when it comes back. Not while it is in front.
+     */
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (inFront || web == null || life.isParked()) return; // (told more than once: parked already)
+        if (level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_BACKGROUND) {
+            DebugLog.add(this, DebugLog.EVENT, "RomM page: memory is short (" + level + "), unloading it behind the other screens");
+            parkPage();
+        }
     }
 
     private void unparkPage() {
