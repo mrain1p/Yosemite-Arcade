@@ -288,6 +288,7 @@ public class JoinActivity extends TvActivity {
             if (!started.compareAndSet(false, true)) return null;
             final String code = raw.trim();
             main.post(() -> {
+                if (!alive()) return; // (the TV left "Join with a link" meanwhile: review L12)
                 DebugLog.add(this, DebugLog.EVENT, "Join with a link: a TV's controller code, to the controller screen");
                 startActivity(new Intent(this, PadActivity.class).putExtra(PadActivity.EXTRA_LINK, code));
                 finish();
@@ -308,6 +309,7 @@ public class JoinActivity extends TvActivity {
         if (!started.compareAndSet(false, true)) return null; // (two phones' links at once start one game, TG-D11)
         final String link = s;
         main.post(() -> {
+            if (!alive()) return; // (the TV left "Join with a link" meanwhile: no game screen opens over what is there now, L12)
             status.setTextColor(Look.GREEN);
             status.setText("Joining…");
             DebugLog.add(this, DebugLog.EVENT, "Join a friend's game: invite from " + Uri.parse(link).getHost());
