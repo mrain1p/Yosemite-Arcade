@@ -11,7 +11,7 @@
 # "<Family> <set>  N problem(s)" and the problem lines, and the run exits 1. Warnings never fail. -v adds the
 # numbers per face. An unknown argument stops the run with exit 2.
 # --map F prints what each control of family F sends (gamepad and RetroPad names), which control is OK and
-# Back in the TV's menus, and the generator's own notes for F (design/pads/gen_pads.py, local only; skipped
+# Back in the TV's menus, and the generator's own notes for F (tools/pads/gen_pads.py; skipped
 # when absent). It checks nothing and exits 0.
 #
 # What it checks, per family and face:
@@ -20,7 +20,7 @@
 #              same shell colour. So two buttons swapping what they send on one face fail.
 #   stage      every drawing stays inside the stage: upright 6 units inside 390 x h; sideways the generator's
 #              safe area x 18..826, y 46..362 (below the top bar, clear of the rounded edges).
-#   size       upright: the thumb minimums of design/pads/tall/check_tall.py (MIN below); sideways: the
+#   size       upright: the thumb minimums of tools/pads/tall/check_tall.py (MIN below); sideways: the
 #              generator's own rules (button 44, key 44 x 36, pill 56 x 28). Other sideways sizes are only
 #              shown with -v.
 #   gap        upright: no two drawings closer than 4 units; sideways: no two drawn boxes overlapping by more
@@ -51,7 +51,7 @@ import json, os, sys, math, re, glob, time, collections
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 JAVA = os.path.join(ROOT, 'app', 'java', 'com', 'yosemite', 'arcade', 'StreamInput.java')
-GEN = os.path.join(ROOT, 'design', 'pads', 'gen_pads.py')
+GEN = os.path.join(ROOT, 'tools', 'pads', 'gen_pads.py')
 
 WIDE_W, WIDE_H = 844, 390
 TALL_W = 390                                              # StreamTouchPad.java scales the upright face by 390
@@ -490,7 +490,7 @@ def show_map(assets, fam, kind):
     print('  RetroPad names hold for RetroArch cores; other emulators (Dolphin, Azahar, Cemu, PCSX2 ...) map the Xbox-style pad their own way.')
     notes = gen_notes(fam)
     if notes:
-        print('  generator notes (design/pads/gen_pads.py):')
+        print('  generator notes (tools/pads/gen_pads.py):')
         for ln in notes: print('    ' + ln)
     return 0
 

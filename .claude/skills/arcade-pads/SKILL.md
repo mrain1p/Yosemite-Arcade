@@ -18,17 +18,22 @@ send the same thing.
 
 ## Where they come from: generated, never edited by hand
 
-- **Sideways:** `design/pads/gen_pads.py` (git-ignored, on this PC only). It writes `app/assets/pad_<F>.*` and
+- **The generators are in the repo: `tools/pads/`** (`gen_pads.py`, the part kit `kit.py`, `tall/gen_tall.py` and its
+  helpers). Older copies under `design/pads/` are not the source any more: change the ones in `tools/pads/`.
+- **After any change: `python tests/pads/regen.py --write`** runs both generators in a throwaway copy and writes
+  the faces into `app/assets`. Without `--write` it only compares and ends `PADS OK` or `PADS FAILED`; CI runs that
+  (`tests/ci.sh`), so a face edited by hand, or a generator changed without writing the faces again, fails the check.
+- **Sideways:** `tools/pads/gen_pads.py`. Run by itself it writes `app/assets/pad_<F>.*` and
   `pad_index.json` **straight into app/assets, whatever argument you give**; the argument only moves the design
-  boards (with no argument into `./project` under the current folder) and rewrites `design/pads/pads.json` beside
-  itself. A healthy run prints `51 boards`, three known lines (`SNES: None overlaps None` twice, `GameCube: A
-  overlaps kidney Y` once: a box corner, the drawings keep a gap), then the board list. It always exits 0. To compare without overwriting: copy it to
-  `<scratch>/design/pads/gen_pads.py`, make `<scratch>/app/assets/`, run it there, `cmp` against the real files.
-- **Upright:** `design/pads/tall/gen_tall.py` runs `gen_pads.py`'s families in memory (it splits that file on the
-  lines `BOARDS = []` and `# 32 How touch works`: never rename them) and writes `design/pads/tall/out/` plus the
-  boards. It takes no argument; any argument regenerates. **Copying into the app is by hand:**
-  `cp design/pads/tall/out/pad_*_tall.* app/assets/`. Layout rules and the board's history: `design/pads/tall/NOTES.md`.
-- A change to a family in `gen_pads.py` changes both faces: regenerate both, copy the upright files, run the checks.
+  boards (with no argument into `./project` under the current folder) and rewrites `pads.json` beside
+  itself (both git-ignored). A healthy run prints the number of boards, three known lines (`SNES: Y overlaps B`,
+  `SNES: X overlaps A`, `GameCube: A overlaps kidney Y`: box corners, the drawings keep a gap), then the board list.
+  It always exits 0 unless a label or drawing rule is broken.
+- **Upright:** `tools/pads/tall/gen_tall.py` runs `gen_pads.py`'s families in memory (it splits that file on the
+  lines `BOARDS = []` and `# 32 How touch works`: never rename them) and writes `tools/pads/tall/out/` plus the
+  boards (`board.html`, `sheet.html`, git-ignored). `regen.py --write` copies its faces into the app; by hand it is
+  `cp tools/pads/tall/out/pad_*_tall.* app/assets/`. Layout rules and the board's history: `tools/pads/tall/NOTES.md`.
+- A change to a family in `gen_pads.py` changes both faces: `regen.py --write` does both, then run the checks.
 - A console's slugs are the `systems` list of its `board(...)`. The first board that claims a slug wins; a second
   claim is silently ignored. Faces stay flat in `app/assets`: a subfolder broke on Windows (aapt2 stored a backslash).
 
@@ -213,9 +218,9 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    showing up is a warning. It reads positions from the json only: a button moved in the html alone passes here
    and is caught in step 2. `-v` prints numbers per face. It checks that an idx is well formed, not that it is the
    right button for the console: that is step 4.
-   Also `python -B design/pads/tall/check_tall.py` (checks `out/`, the upright source; all 49 families, no options,
-   about a minute) and `for f in design/pads/tall/out/pad_*_tall.*; do cmp -s "$f" app/assets/${f##*/} || echo
-   "differs: $f"; done`: the copy is by hand and nothing else catches drift.
+   Also `python -B tools/pads/tall/check_tall.py` (checks `out/`, the upright source; all 49 families, no options,
+   about a minute) and `python tests/pads/regen.py`: every face in `app/assets` is what the generators write
+   (CI runs it too, so drift between a generator and its faces fails the check).
 2. **Browser check, every control pressed** (about 5 minutes for everything, seconds per family, needs Chrome):
    `node tests/device/faces.mjs app/assets <scratch>/faces [--family F] [--set wide|app|tall|solid|both|all] [--shots]`.
    `wide` is the phone page (`phone.html` with a pretend hub), `app` the app held sideways (`touchpad.html` at
@@ -235,8 +240,8 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    `fits 0 out`, `0 script errors` and `0 families with problems` (then the run time) and exits 0. It tests the working copy:
    say so when `app/assets` holds uncommitted edits.
 3. **Look at them.** `reach.mjs` first (where things land, in mm), then the pad lab for the families it flags, then
-   the pictures from step 2, and for the upright set the boards: `design/pads/tall/render.mjs`
-   always overwrites `design/pads/tall/shots/`; for a review that must not write there, copy `render.mjs`,
+   the pictures from step 2, and for the upright set the boards: `tools/pads/tall/render.mjs`
+   always overwrites `tools/pads/tall/shots/`; for a review that must not write there, copy `render.mjs`,
    `board.html` and `sheet.html` to scratch and run the copy (the pages are self-contained). Board pictures older
    than `sheet.html` are stale. A family's sheet: search the `data-shot` blocks in `sheet.html`. For a full review
    of all families, a team of reviewers, each with one sheet of faces, the sideways originals and the touch maps,
@@ -324,7 +329,7 @@ argument starts with `/`). A review of a few families runs each tool once per fa
 - **`check_tall.py` must follow `pad_touch.js`.** It and `check_faces.py` carry a copy of the touch rules; change
   the rules and change both copies, or their "pass" means nothing. (`check_faces.py` copies only `score()` / `hit()`;
   `check_tall.py` runs `pad_touch.js`'s own `place()`, so `room()`'s gaps need no copy.)
-- **Every part is drawn by the part kit** (`design/pads/kit.py`, "Tactile", matte; Michael 2026-12-13). Its shared CSS
+- **Every part is drawn by the part kit** (`tools/pads/kit.py`, "Tactile", matte; Michael 2026-12-13). Its shared CSS
   is `app/assets/pad_kit.css`, written by `gen_pads.py`, loaded once by `touchpad.html` and `phone.html` (and the
   pad lab, the gallery, the upright board); a face's html carries only each part's colours as CSS variables. A face
   opened without it draws as bare boxes. A press is one class, `on`, on the control's root (`pad_touch.js visual`);

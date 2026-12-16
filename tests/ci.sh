@@ -99,6 +99,17 @@ else
   echo "CONTRACT skipped: no python here"
 fi
 
+# ---- the on-screen controllers are what their generators write (tests/pads/regen.py) -------------------
+# A face edited by hand, or a generator changed without writing the faces again, fails here. About 20 seconds.
+if [ -n "$PY" ]; then
+  "$PY" "$root/tests/pads/regen.py" | tail -4 | tee "$out/pads.txt" | grep -q "^PADS OK" || { cat "$out/pads.txt"; fail PADS "app/assets and tools/pads disagree"; }
+  tail -1 "$out/pads.txt"
+elif [ -n "${CI:-}" ]; then
+  fail PADS "no python on CI to run tests/pads/regen.py"
+else
+  echo "PADS skipped: no python here"
+fi
+
 # ---- the whole build, unsigned: d8, the native sound library for all four ABIs, packaging ------------
 bash "$root/build.sh" --unsigned || fail BUILD "build.sh --unsigned"
 apk="$root/YosemiteArcade-unsigned.apk"

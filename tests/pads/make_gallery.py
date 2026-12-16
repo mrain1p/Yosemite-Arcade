@@ -4,7 +4,7 @@ Run from the project root after the faces change:  python tests/pads/make_galler
 It copies app/assets/pad_*.html / .json, pad_kit.css and pad_index.json's families into docs/controllers/faces/ and
 writes docs/controllers/index.html (served by GitHub Pages with the rest of docs/) from gallery_template.html. The
 page draws every tile from those copied files, so it cannot drift from the app. Titles come from
-design/pads/pads.json when it is there (this PC only); otherwise the face's own short name is used.
+tools/pads/pads.json when it is there (gen_pads.py writes it; git-ignored); otherwise the face's own short name is used.
 
 GROUPS below says which heading a family sits under and in what order (by release era). A family that is in
 app/assets but in no group is still shown, at the end of the last group, and named in this script's output.
@@ -28,7 +28,7 @@ GROUPS = [   # heading id, heading, families in release order
 
 index = json.load(open(os.path.join(A, 'pad_index.json'), encoding='utf8'))
 titles = {}
-pj = os.path.join(ROOT, 'design', 'pads', 'pads.json')
+pj = os.path.join(ROOT, 'tools', 'pads', 'pads.json')
 if os.path.exists(pj):
     for k, v in json.load(open(pj, encoding='utf8')).items():
         titles[k] = re.sub(r'^Pad · ', '', v.get('title', ''))

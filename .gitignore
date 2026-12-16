@@ -20,3 +20,10 @@ design/
 .claude/worktrees/
 # Python caches from the test scripts
 __pycache__/
+
+# what the controller generators write beside themselves (the faces go to app/assets)
+tools/pads/pads.json
+tools/pads/project/
+tools/pads/tall/out/
+tools/pads/tall/board.html
+tools/pads/tall/sheet.html
