@@ -384,6 +384,16 @@ final class Hangout {
 
     /** Whether a "here" makes its connection one whose private word alone counts from now on: a private one from
      *  an app (v, the version it names) that says everything about itself privately too. */
+    /**
+     * Whose word teaches this device its server's away address: only my own devices' (the same RomM account), in
+     * private. Phase 5 X1 (2026-12-16): anyone's was taken, and the only check after it is a mark read from the
+     * server's public status, so another account on the server could plant an address and have this device send
+     * its sign-in there.
+     */
+    static boolean learnsAwayFrom(boolean direct, String from, String me) {
+        return direct && from != null && me != null && !me.isEmpty() && from.equalsIgnoreCase(me);
+    }
+
     static boolean vouches(boolean direct, String v) { return direct && v != null && !v.isEmpty() && !older(v, WORD_SINCE); }
 
     /**
@@ -1009,9 +1019,9 @@ final class Hangout {
             }
         }
         if (vouches(direct, m.optString("v"))) vouched.add(k);
-        if (direct && m.has("away")) Library.learnAway(app, m.optString("away"), from);
         // one of my own devices says which game it runs (only its private word, under my name as RomM lists it)
         boolean mine = from.equalsIgnoreCase(me);
+        if (learnsAwayFrom(direct, from, me) && m.has("away")) Library.learnAway(app, m.optString("away"), from);
         if (direct && mine && m.has("game")) gameAt.put(k, m.optInt("game"));
         // answered privately once per connection: to a newcomer's question, and to anyone's first private word
         // (so both sides know each other after one round)
