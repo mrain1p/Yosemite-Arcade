@@ -152,39 +152,49 @@ final class Updates {
             int code = c.getResponseCode();
             if (code == 404) { r.error = "No releases published yet."; return r; }
             if (code != 200) { r.error = "GitHub answered " + code + "."; return r; }
-            JSONArray all = new JSONArray(Romm.read(c.getInputStream()));
-            JSONObject o = null;
-            StringBuilder notes = new StringBuilder(); // every version the user skipped, newest first
-            for (int i = 0; i < all.length(); i++) {
-                JSONObject rel = all.getJSONObject(i);
-                if (rel.optBoolean("draft") || rel.optBoolean("prerelease")) continue;
-                if (o == null) o = rel;
-                String v = RommApi.str(rel, "tag_name").replaceFirst("^[vV]", "");
-                if (compare(v, BuildInfo.VERSION) <= 0) break;
-                String body = plain(RommApi.str(rel, "body"));
-                if (body.isEmpty() || notes.length() > 6000) continue;
-                if (notes.length() > 0) notes.append("\n\n");
-                notes.append("Version ").append(v).append('\n').append(body);
-            }
-            if (o == null) { r.error = "No releases published yet."; return r; }
-            r.notes = notes.toString();
-            r.latest = RommApi.str(o, "tag_name").replaceFirst("^[vV]", "");
-            r.pageUrl = RommApi.str(o, "html_url");
-            JSONArray assets = o.optJSONArray("assets");
-            if (assets != null) {
-                for (int i = 0; i < assets.length(); i++) {
-                    JSONObject a = assets.getJSONObject(i);
-                    String n = RommApi.str(a, "name").toLowerCase(java.util.Locale.ROOT);
-                    if (n.endsWith(".apk") && r.apkUrl == null) r.apkUrl = RommApi.str(a, "browser_download_url");
-                    else if (n.endsWith(".apk.sha256") && r.sumUrl == null) r.sumUrl = RommApi.str(a, "browser_download_url");
-                }
-            }
-            r.newer = compare(r.latest, BuildInfo.VERSION) > 0;
+            return pick(new JSONArray(Romm.read(c.getInputStream())), BuildInfo.VERSION);
         } catch (Exception e) {
             r.error = "Couldn't reach GitHub.";
         } finally {
             if (c != null) c.disconnect();
         }
+        return r;
+    }
+
+    /**
+     * Which release to offer, from GitHub's list (newest first), to a copy at version installed. The newest one
+     * that is neither a draft nor a pre-release; newer: it is above installed. The notes are those of every version
+     * the user skipped, newest first. No network: the tests read it (WhichReleaseIsOffered).
+     */
+    static Result pick(JSONArray all, String installed) throws org.json.JSONException {
+        Result r = new Result();
+        JSONObject o = null;
+        StringBuilder notes = new StringBuilder(); // every version the user skipped, newest first
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject rel = all.getJSONObject(i);
+            if (rel.optBoolean("draft") || rel.optBoolean("prerelease")) continue;
+            if (o == null) o = rel;
+            String v = RommApi.str(rel, "tag_name").replaceFirst("^[vV]", "");
+            if (compare(v, installed) <= 0) break;
+            String body = plain(RommApi.str(rel, "body"));
+            if (body.isEmpty() || notes.length() > 6000) continue;
+            if (notes.length() > 0) notes.append("\n\n");
+            notes.append("Version ").append(v).append('\n').append(body);
+        }
+        if (o == null) { r.error = "No releases published yet."; return r; }
+        r.notes = notes.toString();
+        r.latest = RommApi.str(o, "tag_name").replaceFirst("^[vV]", "");
+        r.pageUrl = RommApi.str(o, "html_url");
+        JSONArray assets = o.optJSONArray("assets");
+        if (assets != null) {
+            for (int i = 0; i < assets.length(); i++) {
+                JSONObject a = assets.getJSONObject(i);
+                String n = RommApi.str(a, "name").toLowerCase(java.util.Locale.ROOT);
+                if (n.endsWith(".apk") && r.apkUrl == null) r.apkUrl = RommApi.str(a, "browser_download_url");
+                else if (n.endsWith(".apk.sha256") && r.sumUrl == null) r.sumUrl = RommApi.str(a, "browser_download_url");
+            }
+        }
+        r.newer = compare(r.latest, installed) > 0;
         return r;
     }
 
