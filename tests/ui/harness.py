@@ -177,11 +177,37 @@ class Device:
             # up, and in front: a TV's home screen sometimes puts a card of its own over an app just started
             if pid and self.sh("pidof " + PKG).strip() == pid and PKG in self.front():
                 return
-            saw = "in front: %s; the app %s" % (self.front() or "nothing", "runs" if self.sh("pidof " + PKG).strip() else "does not run")
+            saw = "in front: %s; the app %s; %s" % (self.front() or "nothing",
+                                                   "runs" if self.sh("pidof " + PKG).strip() else "does not run", self.stuck())
             self.sh("am force-stop " + PKG)
             time.sleep(2)
         died = [l for l in self.crashes() if "has died" not in l]
         raise Failed("the app would not stay up after three starts (%s)%s" % (saw, "\n      " + died[0][:300] if died else ""))
+
+    def stuck(self):
+        """Why a started app is not in front: is its screen the resumed one, and where is its main thread? (The
+        thread's place needs root, which an emulator without Google Play gives; a phone emulator on a busy machine
+        sometimes never draws a first frame, its main thread waiting on the emulator's graphics.)"""
+        resumed = PKG in self.sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity'")
+        where = ""
+        try:
+            pid = self.sh("pidof " + PKG).strip()
+            if pid:
+                self.adb("root", timeout=20)
+                time.sleep(2)
+                self.sh("rm -f /data/anr/*; kill -3 %s" % pid)
+                time.sleep(3)
+                dump = self.sh("cat /data/anr/* 2>/dev/null", timeout=30)
+                at = dump.find('"main" prio')
+                block = dump[at:].split("\n\n")[0] if at >= 0 else ""   # (the main thread's own lines: a blank line ends them)
+                frames = [l.strip() for l in block.split("\n") if l.strip().startswith(("at ", "native: #"))]
+                app = [f for f in frames if PKG in f]
+                idle = bool(frames) and "epoll" in frames[0] and not app
+                where = "; its main thread is " + ("idle, waiting for work" if idle else "at: " + " < ".join(
+                    (app[:3] or frames[:1]) + [f for f in frames if "HardwareRenderer" in f][:1]))
+        except Exception as e:
+            where = "; (its main thread could not be read: %s)" % e
+        return ("its screen is the resumed one, but has drawn nothing" if resumed else "its screen is not the resumed one") + where
 
     def stop(self):
         self.sh("am force-stop " + PKG)
