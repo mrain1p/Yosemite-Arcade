@@ -19,10 +19,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # Exactly the tools tools/versions.txt names, the ones a release is built with: not whatever is newest on
+      # the runner (which once meant CI checked with build-tools 37 what ships built with 35).
       - name: Android SDK parts
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-34" "platforms;android-24" > /dev/null
-          echo "ANDROID_NDK=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          v() { awk -v k="$1" '$1 == k { print $2 }' tools/versions.txt; }
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$(v build-tools)" "platforms;$(v platform)" "platforms;android-24" "ndk;$(v ndk)" > /dev/null
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/$(v ndk)" >> "$GITHUB_ENV"
+          echo "BUILD_TOOLS=$ANDROID_HOME/build-tools/$(v build-tools)" >> "$GITHUB_ENV"
       # The libraries in libs.txt, kept between runs: their download host answers "too many requests" (429) now and
       # then, and a release waits on this job. tests/libs.sh keeps a file whose SHA-256 is the one listed and
       # refuses any other, so a kept file is checked exactly as a downloaded one is.

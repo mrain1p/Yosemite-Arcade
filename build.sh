@@ -3,12 +3,12 @@
 #   aapt2 compile -> aapt2 link -> javac -> d8 -> zipalign -> apksigner
 #
 # Needs (found by tests/_env.sh, which says what is missing):
-#   - JDK 17+          (JAVA_HOME, or javac on the PATH)
+#   - JDK 17           (JAVA_HOME, or javac on the PATH)
 #   - Android SDK      (ANDROID_HOME / ANDROID_SDK_ROOT / ~/Android/Sdk / ~/Library/Android/sdk)
-#       build-tools 35+   (34's d8 crashes on androidx.webkit 1.18:  sdkmanager "build-tools;35.0.0")
+#       build-tools 35.0.0 and the rest exactly as tools/versions.txt names them
 #       platforms;android-34
 #   - Internet on first run: the libraries in libs.txt are downloaded into ./libs and checked (tests/libs.sh).
-#   - Optional: an NDK (ANDROID_NDK, else the newest in the SDK) for the native sound library, app/jni/arcadeaudio.c
+#   - Optional: an NDK (ANDROID_NDK, else the pinned one in the SDK) for the native sound library, app/jni/arcadeaudio.c
 #     (AAudio low-latency output for streams). Without one it's skipped and the app uses Java's AudioTrack instead.
 #
 # Signing: ./arcadetv-test.keystore with the password from ARCADETV_KEYSTORE_PASS, else ./.keystore-pass.
@@ -55,6 +55,7 @@ need_bundle="$bundle"
 echo "JDK:        $(dirname "$(dirname "$JAVAC")")"
 echo "SDK:        $SDK"
 echo "BuildTools: $BT"
+echo "Versions:   JDK $JDK_VERSION, build-tools $PIN_BT, $PIN_PLATFORM, NDK $([ -n "$NDK" ] && echo "$PIN_NDK" || echo none) (tools/versions.txt)"
 
 # ---- signing password ----------------------------------------------------------------------------------
 ks_pass=""

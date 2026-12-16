@@ -1,0 +1,10 @@
+# The build tools this app is built with, exactly. build.ps1, build.sh and every check read this file
+# (tests/_env.ps1, tests/_env.sh) and stop when a tool they find is another version, so the PC that makes the
+# releases and CI build with the same tools. The workflows install these; a unit test keeps them saying the same.
+# To move to a newer tool: install it, change the line here and in the workflows, build, and run the checks.
+#
+# name         version           how to get it
+build-tools    35.0.0            # sdkmanager "build-tools;35.0.0"   (34's d8 crashes on androidx.webkit 1.18)
+platform       android-34        # sdkmanager "platforms;android-34" (compiled against; android-24 is the old-Android check)
+ndk            30.0.16248370     # sdkmanager "ndk;30.0.16248370"    (optional on a PC: without it the app uses Java audio)
+jdk            17                # the major version: any 17.x (Eclipse Temurin on the PC and in CI)

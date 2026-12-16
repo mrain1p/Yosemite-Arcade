@@ -534,7 +534,8 @@ No Gradle: Java and the Android SDK command-line tools.
 ./build.sh           # Linux
 ```
 
-Needs JDK 17, Android SDK build-tools 35+ and `platforms;android-34` (and an NDK for the native sound
+Needs exactly the tools [tools/versions.txt](tools/versions.txt) names (the build stops on any other version):
+JDK 17, Android SDK build-tools 35.0.0 and `platforms;android-34` (and NDK 30.0.16248370 for the native sound
 library; without one the app uses Java's audio). On the first run the build downloads its few libraries
 (androidx webkit/core, zxing; listed with their SHA-256 in [libs.txt](libs.txt)) from Google's and Maven
 Central's repositories into `libs/`, and refuses a file whose checksum doesn't match. Signing uses a keystore

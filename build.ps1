@@ -2,12 +2,12 @@
 #   aapt2 compile -> aapt2 link -> javac -> d8 -> zipalign -> apksigner
 #
 # Needs (found by tests\_env.ps1, which says what is missing):
-#   - JDK 17+          (JAVA_HOME, or Eclipse Adoptium under C:\Program Files\Eclipse Adoptium)
+#   - JDK 17           (JAVA_HOME, or Eclipse Adoptium under C:\Program Files\Eclipse Adoptium)
 #   - Android SDK      (ANDROID_HOME / ANDROID_SDK_ROOT / %LOCALAPPDATA%\Android\Sdk / C:\Android)
-#       build-tools 35+   (34's d8 crashes on androidx.webkit 1.18:  sdkmanager "build-tools;35.0.0")
+#       build-tools 35.0.0 and the rest exactly as tools/versions.txt names them
 #       platforms;android-34
 #   - Internet on first run: the libraries in libs.txt are downloaded into .\libs and checked (tests\_libs.ps1).
-#   - Optional: an NDK (ANDROID_NDK, else the newest in the SDK) for the native sound library, app\jni\arcadeaudio.c
+#   - Optional: an NDK (ANDROID_NDK, else the pinned one in the SDK) for the native sound library, app\jni\arcadeaudio.c
 #     (AAudio low-latency output for streams). Without one it's skipped and the app uses Java's AudioTrack instead.
 #
 # Signing: .\arcadetv-test.keystore with the password from ARCADETV_KEYSTORE_PASS, else .\.keystore-pass.
@@ -52,6 +52,7 @@ $aapt2 = "$bt\aapt2.exe"; $zipalign = "$bt\zipalign.exe"; $apksigner = "$bt\apks
 Write-Host "JDK:        $jdk"
 Write-Host "SDK:        $sdk"
 Write-Host "BuildTools: $bt"
+Write-Host "Versions:   JDK $JdkVersion, build-tools $($Pin['build-tools']), $($Pin['platform']), NDK $(if ($ndk) { $Pin['ndk'] } else { 'none' }) (tools\versions.txt)"
 
 # downloaded once into .\libs, and every file checked against its SHA-256 in libs.txt
 $l = Get-ArcadeLibs -Repo $root -Dir $libs -Fetch -Bundle:$Bundle
@@ -125,7 +126,7 @@ if ($LASTEXITCODE) { throw 'd8 failed' }
 Write-Host '[4b] native sound library (NDK)'
 # app\jni\arcadeaudio.c: AAudio low-latency output for streams. Built for API 26 (AAudio's first
 # release); on older Android the app can't load it and uses Java's AudioTrack instead. No NDK: skipped
-# with a warning, and the app works the same way without it. ($ndk: tests\_env.ps1, ANDROID_NDK or the SDK's newest)
+# with a warning, and the app works the same way without it. ($ndk: tests\_env.ps1, ANDROID_NDK or the pinned one in the SDK)
 $nativeLibs = @()
 if ($ndk) {
     $cc = "$ndk\toolchains\llvm\prebuilt\windows-x86_64\bin"
