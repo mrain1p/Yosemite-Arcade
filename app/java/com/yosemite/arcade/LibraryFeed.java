@@ -170,6 +170,9 @@ final class LibraryFeed {
 
     private static volatile Kept kept = new Kept();
 
+    /** The most games whose details are kept at once (each holds its saves and states). */
+    static final int DETAIL_MAX = 200;
+
     /** Another server or another person (Who): what is kept by game id here was theirs. */
     static void forgetAll() { gen++; kept = new Kept(); }
 
@@ -216,7 +219,12 @@ final class LibraryFeed {
         d.extra.detailed = true;
         d.saves = o.optJSONArray("user_saves");
         d.states = o.optJSONArray("user_states");
-        if (asked == gen) k.DETAIL.put(id, d);
+        if (asked == gen) {
+            // at most DETAIL_MAX games' details (review L20: it grew with every game looked at, until a switch). Each is
+            // read again when needed: dropping some is only a re-read
+            if (k.DETAIL.size() >= DETAIL_MAX && !k.DETAIL.containsKey(id)) k.DETAIL.clear();
+            k.DETAIL.put(id, d);
+        }
         return d;
     }
 
