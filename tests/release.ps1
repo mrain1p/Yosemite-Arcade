@@ -1,0 +1,54 @@
+# Tests for what release.ps1 decides from GitHub's answers (tests\_release.ps1): no network, no gh, made-up answers.
+#   powershell -ExecutionPolicy Bypass -File tests\release.ps1      (also runs under pwsh, on CI)
+# Last line is "RELEASE RULES OK (N checks)" (exit 0) or "RELEASE RULES FAILED: ..." (exit 1).
+param([string]$Repo = '')
+$ErrorActionPreference = 'Stop'
+$root = if ($Repo) { $Repo } else { Split-Path $PSScriptRoot -Parent }
+. (Join-Path $root 'tests/_release.ps1')
+
+$script:n = 0; $script:bad = @()
+function Same($want, $got, $why) {
+    $script:n++
+    if ("$want" -ne "$got") { $script:bad += "${why}: expected <$want> but was <$got>" }
+}
+function Rel($tag, $kind = '', $files = @('YosemiteArcade.apk', 'YosemiteArcade.apk.sha256')) {
+    [pscustomobject]@{ tag_name = $tag; draft = ($kind -eq 'draft'); prerelease = ($kind -eq 'early')
+                       assets = @($files | ForEach-Object { [pscustomobject]@{ name = $_ } }) }
+}
+function Run($name, $status, $conclusion) { [pscustomobject]@{ name = $name; status = $status; conclusion = $conclusion } }
+
+# ---- how many pre-releases sit above the newest full release ---------------------------------------------------
+Same 0 (Get-EarlyAhead @((Rel 'v3'), (Rel 'v2'))) 'none above a full release'
+Same 2 (Get-EarlyAhead @((Rel 'v5' 'early'), (Rel 'v4' 'early'), (Rel 'v3'), (Rel 'v2' 'early'))) 'only those above the newest full one'
+Same 1 (Get-EarlyAhead @((Rel 'v6' 'draft'), (Rel 'v5' 'early'), (Rel 'v3'))) 'a draft is not counted: installed copies never see it'
+Same 2 (Get-EarlyAhead @((Rel 'v5' 'early'), (Rel 'v4' 'early'))) 'no full release in the list: all of them'
+Same 0 (Get-EarlyAhead @()) 'an empty list'
+# the limit itself: copies up to 0.27.89 read 8 releases, so the full one must be among the newest 8 after one more
+Same $true ($MaxEarly + 1 -le 8) 'after one more pre-release the full release is still among the 8 an old copy reads'
+
+# ---- what CI says about a commit ------------------------------------------------------------------------------
+Same 'passed' (Get-CiVerdict @((Run 'check' 'completed' 'success'))) 'one run, passed'
+Same 'passed' (Get-CiVerdict @((Run 'check' 'completed' 'success'), (Run 'check' 'completed' 'success'), (Run 'deploy' 'completed' 'failure'))) 'other jobs say nothing about the app'
+Same 'running' (Get-CiVerdict @((Run 'check' 'completed' 'success'), (Run 'check' 'in_progress' $null))) 'one still going'
+Same 'running' (Get-CiVerdict @((Run 'check' 'queued' $null))) 'queued is not passed'
+Same 'none' (Get-CiVerdict @((Run 'deploy' 'completed' 'success'))) 'no run of the check: never taken as passed'
+Same 'none' (Get-CiVerdict @()) 'no runs at all'
+Same "failed: the check ended as 'failure'" (Get-CiVerdict @((Run 'check' 'completed' 'success'), (Run 'check' 'completed' 'failure'))) 'one failed run refuses'
+Same "failed: the check ended as 'cancelled'" (Get-CiVerdict @((Run 'check' 'completed' 'cancelled'))) 'a cancelled run is not a pass'
+Same "failed: the check ended as 'skipped'" (Get-CiVerdict @((Run 'check' 'completed' 'skipped'))) 'nor a skipped one'
+
+# ---- promoting -------------------------------------------------------------------------------------------------
+$list = @((Rel 'v5' 'early'), (Rel 'v4' 'early'), (Rel 'v3'), (Rel 'v2' 'early'))
+Same 'v5' (Get-PromoteDefault $list) 'the newest, when it is a pre-release'
+Same '' (Get-PromoteDefault @((Rel 'v3'), (Rel 'v2' 'early'))) 'nothing to promote when the newest is the full release'
+Same 'v5' (Get-PromoteDefault @((Rel 'v6' 'draft'), (Rel 'v5' 'early'))) 'a draft is passed over'
+Same '' (Get-PromoteProblem $list 'v5') 'the newest pre-release can be promoted'
+Same '' (Get-PromoteProblem $list 'v4') 'so can one under it, above the full release'
+Same 'v3 is not an early version: it is already a full release.' (Get-PromoteProblem $list 'v3') 'a full release is not promoted again'
+Same 'v3 is a newer full release: promoting v2 would send new installs back to an older version.' (Get-PromoteProblem $list 'v2') 'never back under the full release'
+Same "there is no release v9 among GitHub's newest." (Get-PromoteProblem $list 'v9') 'an unknown tag'
+Same 'v5 has no YosemiteArcade.apk.sha256 attached: installed copies couldn''t take it.' (Get-PromoteProblem @((Rel 'v5' 'early' @('YosemiteArcade.apk'))) 'v5') 'a release without its checksum'
+
+if ($script:bad.Count) { Write-Host ("RELEASE RULES FAILED:`n  " + ($script:bad -join "`n  ")); exit 1 }
+Write-Host "RELEASE RULES OK ($($script:n) checks)"
+exit 0

@@ -78,6 +78,15 @@ names="$(find "$root/tests/unit" -maxdepth 1 -name '*.java' -exec basename {} .j
 "$JAVA" -cp "$(np "$out/tests")$SEP$(np "$out/app")$SEP$libs$SEP$(np "$ANDROID_JAR")" "-Darcade.repo=$(np "$root")" \
   "-Djava.io.tmpdir=$(np "$out/tmp")" com.yosemite.arcade.T $names || exit 1
 
+# ---- the release script's rules (tests/release.ps1): PowerShell, which GitHub's runners have ----------
+if command -v pwsh >/dev/null 2>&1; then
+  pwsh -NoProfile -File "$root/tests/release.ps1" || exit 1
+elif [ -n "${CI:-}" ]; then
+  fail "RELEASE RULES" "no pwsh on CI to run tests/release.ps1"
+else
+  echo "RELEASE RULES skipped: no pwsh here"
+fi
+
 # ---- the whole build, unsigned: d8, the native sound library for all four ABIs, packaging ------------
 bash "$root/build.sh" --unsigned || fail BUILD "build.sh --unsigned"
 apk="$root/YosemiteArcade-unsigned.apk"
@@ -87,6 +96,9 @@ if [ -n "$NDK" ] && [ -d "$NDK/toolchains/llvm/prebuilt" ]; then
     grep -q "lib/$abi/libarcadeaudio.so" <<<"$listing" || fail NATIVE "the APK has no sound library for $abi"
   done
   echo "NATIVE OK: the sound library builds for armeabi-v7a, arm64-v8a, x86, x86_64"
+elif [ -n "${CI:-}" ]; then
+  # on CI a build without the sound library is not a build that passed: release.ps1 trusts this result
+  fail NATIVE "no Android NDK on CI (the workflow sets ANDROID_NDK)"
 else
   echo "NATIVE skipped: no Android NDK (set ANDROID_NDK)"
 fi

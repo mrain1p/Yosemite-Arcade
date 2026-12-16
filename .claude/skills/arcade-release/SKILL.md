@@ -9,6 +9,12 @@ The in-app updater reads GitHub releases of `mrain1p/Yosemite-Arcade` and instal
 when the package, a newer `versionCode`, the same signing certificate and the published SHA-256 all check out.
 So a release is the APK, its `.sha256`, and notes people will read on their TV.
 
+**A release goes out in two steps** (since 2026-12-15; the checklist is `RELEASING.md`, read it each time):
+`.\release.ps1` publishes an **early version** (a GitHub pre-release), which only copies with Settings › Updates &
+about › Early versions on are offered; `.\release.ps1 -Promote` later makes it the full release everyone gets.
+"Release it" from the owner means step 1 unless he says promote; say in the report that it is an early version and
+what promoting it waits for. The owner's own devices need Early versions on to be offered step 1.
+
 ## Between releases: finished work goes to `main`, unreleased
 
 The owner's rule since 2026-12-11: a release is cut when he asks for one, not per fix. Work is kept safe by
@@ -46,10 +52,13 @@ When the owner asks for a release:
 5. **Commit.** Subject style: `0.26.9: players are labelled with the seat they really have in the game` —
    version, then the effect in plain words. The commit check (git's own hook, `tests\hooks`) runs the version,
    compile, old-Android and unit checks on exactly what is staged.
-6. **Push `main`**, then **`.\release.ps1`**: builds, writes the SHA-256, creates release `v<version>` with
-   both files, tagged on the commit it built. It refuses when the folder has uncommitted changes (they would be
-   built into an APK its tag doesn't contain: another session's unfinished files, say), when this commit isn't
-   GitHub's `main` yet, when the release already exists, or when a check fails.
+6. **Push `main`**, then **`.\release.ps1`** (`-DryRun` first shows what it would do): builds, writes the SHA-256,
+   creates pre-release `v<version>` with both files, tagged on the commit it built. It refuses when the folder has
+   uncommitted changes (they would be built into an APK its tag doesn't contain: another session's unfinished
+   files, say), when this commit isn't GitHub's `main` yet, when the release already exists, when a check fails,
+   when GitHub's own `check` job has not passed on exactly this commit (it waits up to 25 minutes while the job
+   runs, so push first and let it), or when 7 early versions already sit above the full release (promote one).
+   The rules it applies to GitHub's answers are in `tests\_release.ps1`, tested by `tests\release.ps1`.
 7. `git fetch --tags`: the tag was made on GitHub.
 8. **Write it down:** a new section at the top of `design/history.md` (what changed, how it was verified,
    what was not), and every "not tested" item into `design/untested.md`.
@@ -116,9 +125,11 @@ stop if the keystore is missing.
 
 ## After publishing
 
-- `gh release view v<version>` shows both files.
-- On a device with the previous version: Settings → Updates & about → Check for updates offers it and shows
-  the notes.
+- `gh release view v<version>` shows both files, and "Pre-release" until it is promoted.
+- On a device with the previous version and Early versions on: Settings → Updates & about → Check for updates
+  offers it ("Early version ready") and shows the notes. With Early versions off it must NOT be offered.
+- **Promote** (`.\release.ps1 -Promote`) only when the owner says so, after step 2 of `RELEASING.md`: tested by
+  hand on one TV and one phone, updated from inside the app. Then a copy with Early versions off is offered it.
 - Error sweep on the devices you can reach: `tests\device\after-release.ps1` (errors and crashes from the
   event log, memory and frame numbers).
 

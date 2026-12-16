@@ -2,16 +2,71 @@
 # Builds, writes YosemiteArcade.apk.sha256 (checked by the app before installing), and creates
 # release v<versionName> with both files. Needs the GitHub CLI (gh) signed in.
 #
-#   .\release.ps1                      # notes from this version's section in CHANGELOG.md
-#   .\release.ps1 -Notes "What's new"  # your own notes
+# A release goes out in two steps (RELEASING.md has the whole list):
+#
+#   .\release.ps1                      # 1. publish as an EARLY version (a GitHub pre-release): only copies with
+#                                      #    Settings > Updates & about > Early versions on are offered it
+#   .\release.ps1 -Promote             # 2. once it has proven itself: make the newest early version the full
+#                                      #    release, the one every copy is offered and new installs get
+#   .\release.ps1 -Promote -Version 0.27.90   # ... or a named one
+#
+#   .\release.ps1 -Notes "What's new"  # your own notes (default: this version's section in CHANGELOG.md)
+#   .\release.ps1 -Full                # publish straight as the full release (an urgent fix): no early step
+#   .\release.ps1 -DryRun              # every check and the build, then say what would be published; publishes nothing
 #
 # Before building it refuses when: the version was already released or its versionCode is not above every
 # released one (tests\version.ps1 -Release), the app doesn't compile (tests\check.ps1), it uses an Android
 # API newer than 7.0 without a guard (tests\api24.ps1), a plain logic test fails (tests\unit\run.ps1), or
 # CHANGELOG.md has no section for this version. After building it refuses when the APK is not signed with the
-# key every released copy carries, or has no native sound library.
-param([string]$Notes = "")
+# key every released copy carries, or has no native sound library. It also refuses when GitHub's own check (CI,
+# .github\workflows\check.yml) has not passed on exactly this commit (it waits while that check runs), and when
+# too many early versions already sit above the full release (tests\_release.ps1 says why and how many).
+param([string]$Notes = "", [switch]$Promote, [string]$Version = "", [switch]$Full, [switch]$DryRun)
 Set-Location $PSScriptRoot
+. "$PSScriptRoot\tests\_release.ps1"
+
+# GitHub's answer to an API path as objects, or $null when gh failed ({owner}/{repo} are filled in by gh).
+function Get-GitHub($path) {
+    $raw = & gh api $path 2>$null
+    if ($LASTEXITCODE -or -not $raw) { return $null }
+    try { return ($raw -join "`n") | ConvertFrom-Json } catch { return $null }
+}
+
+# GitHub's newest releases, newest first (30: what the app itself reads), or $null.
+function Get-Releases { $r = Get-GitHub 'repos/{owner}/{repo}/releases?per_page=30'; if ($null -eq $r) { return $null }; return ,@($r) }
+
+# Waits for GitHub's check on $sha and returns its verdict ('passed', 'none', 'running' after the wait ran out,
+# or 'failed: ...'). A check that hasn't shown up yet gets two minutes to appear; a running one, 25 to finish.
+function Wait-Ci($sha) {
+    $start = Get-Date; $said = $false
+    while ($true) {
+        $got = Get-GitHub "repos/{owner}/{repo}/commits/$sha/check-runs?per_page=100"
+        if ($null -eq $got) { return "failed: couldn't ask GitHub for the check's result" }
+        $verdict = Get-CiVerdict @($got.check_runs)
+        $waited = ((Get-Date) - $start).TotalSeconds
+        if ($verdict -eq 'running' -and $waited -lt 25 * 60) {
+            if (-not $said) { Write-Host "GitHub's check is still running on $($sha.Substring(0,7)); waiting for it (up to 25 minutes)..."; $said = $true }
+            Start-Sleep 20; continue
+        }
+        if ($verdict -eq 'none' -and $waited -lt 2 * 60) { Start-Sleep 10; continue }
+        return $verdict
+    }
+}
+
+# ---- step 2: promote an early version to the full release --------------------------------------------------
+if ($Promote) {
+    $all = Get-Releases
+    if ($null -eq $all) { Write-Error "Not promoted: can't read the releases from GitHub (is gh signed in?)."; exit 1 }
+    $tag = if ($Version) { 'v' + ($Version -replace '^[vV]', '') } else { Get-PromoteDefault $all }
+    if (-not $tag) { Write-Error "Nothing to promote: the newest release is already the full release."; exit 1 }
+    $problem = Get-PromoteProblem $all $tag
+    if ($problem) { Write-Error "Not promoted: $problem"; exit 1 }
+    if ($DryRun) { Write-Host "Dry run: would make $tag the full release (nothing changed)."; exit 0 }
+    & gh release edit $tag --prerelease=false --latest
+    if ($LASTEXITCODE) { Write-Error "gh release edit failed"; exit 1 }
+    Write-Host "Promoted ${tag}: it is the full release now. Every copy on an older version sees it under Updates & about."
+    exit 0
+}
 
 # SHA-256 of the certificate every released copy is signed with (apksigner verify --print-certs on any release).
 # A build signed with another key can't install over a copy already on a TV or phone.
@@ -58,7 +113,18 @@ if ($head -ne $main) {
     exit 1
 }
 
+# An early version is only published while few enough sit above the full release for older copies to still find it.
+$all = Get-Releases
+if ($null -eq $all) { Write-Error "Not released: can't read the releases from GitHub (is gh signed in?)."; exit 1 }
+$ahead = Get-EarlyAhead $all
+if (-not $Full -and $ahead -ge $MaxEarly) {
+    Write-Error ("Not released: $ahead early versions already sit above the full release. One more and copies up to 0.27.89 " +
+                 "would find no release at all. Promote one first (.\release.ps1 -Promote), or publish this one with -Full.")
+    exit 1
+}
+
 $checks = @(
+    @('tests\release.ps1'),
     @('tests\version.ps1', '-Release'),
     @('tests\check.ps1'),
     @('tests\api24.ps1'),
@@ -85,6 +151,20 @@ if (Select-String -Path CHANGELOG.md -Pattern '^## Next\s*$' -Quiet) {
     Write-Error "Not released: CHANGELOG.md still has a '## Next' section. Give it this release's heading ('## $version (date)') and commit that first."
     exit 1
 }
+
+# GitHub's own check must have passed on exactly this commit: the same checks on a clean machine, plus the whole
+# build with the sound library for all four ABIs. (The checks above ran here; this is the second pair of eyes.)
+$ci = Wait-Ci $head
+if ($ci -ne 'passed') {
+    $why = switch -Wildcard ($ci) {
+        'none'    { "GitHub has run no check on this commit ($($head.Substring(0,7))). Is it pushed, and is the 'check' workflow on?" }
+        'running' { "GitHub's check on this commit was still running after 25 minutes. Look at the Actions page, then run this again." }
+        default   { "GitHub's check on this commit ($($head.Substring(0,7))) $($ci -replace '^failed: ', 'did not pass: '). Fix it, push, and release that commit." }
+    }
+    Write-Error "Not released: $why"
+    exit 1
+}
+Write-Host "GitHub's check passed on $($head.Substring(0,7))."
 
 Remove-Item YosemiteArcade.apk -ErrorAction SilentlyContinue
 & .\build.ps1
@@ -114,9 +194,21 @@ $Notes += "`n`nSHA-256 of YosemiteArcade.apk: ``$hash``"
 # passes to programs, which broke notes like: pick "Use RomM's stream player".
 $notesFile = Join-Path $env:TEMP "arcadetv-release-notes.md"
 [IO.File]::WriteAllText($notesFile, $Notes, (New-Object Text.UTF8Encoding $false))
+$kind = if ($Full) { 'the full release' } else { 'an early version (a pre-release)' }
+if ($DryRun) {
+    Remove-Item $notesFile -ErrorAction SilentlyContinue
+    Write-Host "Dry run: would publish $tag as $kind from $($head.Substring(0,7)), with YosemiteArcade.apk and its checksum (nothing published)."
+    exit 0
+}
 # --target: the tag goes on the commit that was built, not wherever GitHub's main is by then
-gh release create $tag YosemiteArcade.apk YosemiteArcade.apk.sha256 --target $head --title "Yosemite Arcade $version" --notes-file $notesFile
+# --prerelease: GitHub's "latest" (the README's download link, the Tour's code) stays on the full release
+$how = if ($Full) { @('--latest') } else { @('--prerelease') }
+gh release create $tag YosemiteArcade.apk YosemiteArcade.apk.sha256 --target $head --title "Yosemite Arcade $version" --notes-file $notesFile @how
 $code = $LASTEXITCODE
 Remove-Item $notesFile -ErrorAction SilentlyContinue
 if ($code -ne 0) { Write-Error "gh release create failed"; exit 1 }
-Write-Host "Published $tag. TVs on an older version see it under Updates & about."
+if ($Full) { Write-Host "Published $tag as the full release. Every copy on an older version sees it under Updates & about." }
+else {
+    Write-Host "Published $tag as an early version. Only copies with Early versions on (Settings, Updates & about) are offered it."
+    Write-Host "When it has proven itself on a TV and a phone (RELEASING.md):  .\release.ps1 -Promote"
+}

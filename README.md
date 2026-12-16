@@ -548,8 +548,10 @@ The on-screen controllers (`app/assets/pad_*.html` and `.json`) are generated, n
 generator isn't in this repository, so a change to a controller is best raised as an issue rather than an edit
 to those files.
 
-Releasing: `.\release.ps1` builds, writes `YosemiteArcade.apk.sha256`, and publishes a GitHub release for
-the version in `app/AndroidManifest.xml` (needs the GitHub CLI, `gh`).
+Releasing: `.\release.ps1` builds, writes `YosemiteArcade.apk.sha256`, and publishes the version in
+`app/AndroidManifest.xml` as an early version (a GitHub pre-release, offered only to copies with Early versions
+on); `.\release.ps1 -Promote` later makes it the release everyone gets. It refuses unless CI passed on that
+exact commit. The checklist: [RELEASING.md](RELEASING.md) (needs the GitHub CLI, `gh`).
 
 How the code is put together: [docs/architecture.md](docs/architecture.md). What the app learned about
 RomM's API and its stream server: [docs/romm-api.md](docs/romm-api.md),
