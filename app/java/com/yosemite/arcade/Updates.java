@@ -63,7 +63,7 @@ final class Updates {
         // (the time of the next try, not of a check: "last checked" only ever names a check that got an answer)
         store.setUpdateRetryAt(now + 2 * 60 * 60 * 1000L); // also keeps two screens from both asking
         Work.NET.execute(() -> {
-            Result r = check();
+            Result r = check(store.earlyUpdates());
             if (r.error != null) return; // offline or GitHub unreachable: no message, ask again in two hours
             store.setLastUpdateCheck(System.currentTimeMillis());
             String was = store.updateFound();
@@ -88,6 +88,7 @@ final class Updates {
         String pageUrl;     // release page
         String apkUrl;      // direct APK download, if attached
         String sumUrl;      // its SHA-256 file (YosemiteArcade.apk.sha256), if attached
+        boolean early;      // the one offered is a pre-release (only ever with Early versions on)
         String notes;       // what's new since the installed version, plain text ("" when the releases say nothing)
         String error;       // plain words, when the check couldn't complete
     }
@@ -141,18 +142,26 @@ final class Updates {
 
     private Updates() { }
 
-    static Result check() {
+    /**
+     * How many releases one check reads. Copies up to 0.27.89 read 8 and offer no pre-release, so more than 7
+     * pre-releases in a row above the newest full release hid it from them ("No releases published yet");
+     * release.ps1 refuses to publish that many (its $MaxEarly), and this copy reads further all the same.
+     */
+    private static final int LIST = 30;
+
+    /** early: pre-releases count too (Settings, Updates & about, Early versions). */
+    static Result check(boolean early) {
         Result r = new Result();
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL("https://api.github.com/repos/" + REPO + "/releases?per_page=8").openConnection();
+            c = (HttpURLConnection) new URL("https://api.github.com/repos/" + REPO + "/releases?per_page=" + LIST + "").openConnection();
             c.setConnectTimeout(6000);
             c.setReadTimeout(6000);
             c.setRequestProperty("Accept", "application/vnd.github+json");
             int code = c.getResponseCode();
             if (code == 404) { r.error = "No releases published yet."; return r; }
             if (code != 200) { r.error = "GitHub answered " + code + "."; return r; }
-            return pick(new JSONArray(Romm.read(c.getInputStream())), BuildInfo.VERSION);
+            return pick(new JSONArray(Romm.read(c.getInputStream())), BuildInfo.VERSION, early);
         } catch (Exception e) {
             r.error = "Couldn't reach GitHub.";
         } finally {
@@ -163,17 +172,22 @@ final class Updates {
 
     /**
      * Which release to offer, from GitHub's list (newest first), to a copy at version installed. The newest one
-     * that is neither a draft nor a pre-release; newer: it is above installed. The notes are those of every version
-     * the user skipped, newest first. No network: the tests read it (WhichReleaseIsOffered).
+     * that is no draft and, unless early, no pre-release; newer: it is above installed. The notes are those of every
+     * version the user skipped, newest first: from the one offered down, pre-releases too (a release is published as
+     * a pre-release first and the one promoted holds all that the ones before it brought). No network: the tests
+     * read it (WhichReleaseIsOffered).
      */
-    static Result pick(JSONArray all, String installed) throws org.json.JSONException {
+    static Result pick(JSONArray all, String installed, boolean early) throws org.json.JSONException {
         Result r = new Result();
         JSONObject o = null;
         StringBuilder notes = new StringBuilder(); // every version the user skipped, newest first
         for (int i = 0; i < all.length(); i++) {
             JSONObject rel = all.getJSONObject(i);
-            if (rel.optBoolean("draft") || rel.optBoolean("prerelease")) continue;
-            if (o == null) o = rel;
+            if (rel.optBoolean("draft")) continue;
+            if (o == null) {
+                if (rel.optBoolean("prerelease") && !early) continue;
+                o = rel;
+            }
             String v = RommApi.str(rel, "tag_name").replaceFirst("^[vV]", "");
             if (compare(v, installed) <= 0) break;
             String body = plain(RommApi.str(rel, "body"));
@@ -183,6 +197,7 @@ final class Updates {
         }
         if (o == null) { r.error = "No releases published yet."; return r; }
         r.notes = notes.toString();
+        r.early = o.optBoolean("prerelease");
         r.latest = RommApi.str(o, "tag_name").replaceFirst("^[vV]", "");
         r.pageUrl = RommApi.str(o, "html_url");
         JSONArray assets = o.optJSONArray("assets");

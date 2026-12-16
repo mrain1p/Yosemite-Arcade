@@ -13,6 +13,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **A party no longer closes the app when Android reclaims memory.** On a TV short of memory, Android can stop the part of the app that draws web pages. During a party, or while a trailer played, that closed the whole app, sometimes in the middle of a game. Now the party's call starts again by itself, and a trailer closes with a note.
 
+**Early versions, if you want them.** New versions now come out in two steps: first as an early version, then, once it has proven itself, for everyone. To get each one as soon as it is out, turn on Early versions in Settings, Updates & about. Left off, you only get the proven ones.
+
 ## 0.27.89 (2026-12-14)
 
 **Every on-screen controller redrawn.** All 58 controllers, on the phone page and in the app, are drawn from one set of parts: smooth bodies in each console's colour, the same lighting on every button, stick and D-pad, plain matte shoulder buttons, and softer light-coloured consoles that no longer glare. A held button now sinks and glows, a D-pad lights the side you push and a stick lights its ring. Nothing was remapped: every button does what it did before.

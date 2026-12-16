@@ -82,7 +82,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
             c.setPadding(px(36), px(28), px(30), px(28));
             boolean n = Look.narrow(a); // upright: the button (or code) under the notes
             LinearLayout left = kit.vcol();
-            TextView eye = ui.eyebrow("Update ready · " + latest);
+            TextView eye = ui.eyebrow((upd != null && upd.early ? "Early version ready · " : "Update ready · ") + latest);
             eye.setTextColor(Look.GREEN);
             left.addView(eye);
             String[] notes = splitNotes(upd != null ? upd.notes : null);
@@ -205,9 +205,19 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
             DebugLog.shareCopy(a, on); // the adb-readable copy of the event log follows Debug mode
             a.renderBody("debug", false);
         }));
+        // off: only full releases. On: each new version as soon as it is published, before it is promoted
+        View early = !own ? null : key("early", kit.tog("Early versions", "Get each new version first, before it is fully tested", store.earlyUpdates(), 84, on -> {
+            store.setEarlyUpdates(on);
+            // what was found under the other choice may not be for this one: forget it and ask again
+            store.setUpdateFound("");
+            upd = null;
+            updError = null;
+            updStatus = "";
+            a.renderBody("early", false); // (builds the page, which asks GitHub again: nothing is known now)
+        }));
         View licences = key("licences", kit.link("Third-party licenses", "The libraries inside the app", null, 84,
                 () -> a.startActivity(new Intent(a, LicencesActivity.class))));
-        kit.add(col, own ? kit.grid(16, 2, check, thisTv, errorsLink, debug, licences)
+        kit.add(col, own ? kit.grid(16, 2, check, early, thisTv, errorsLink, debug, licences)
                 : kit.grid(16, 2, thisTv, errorsLink, debug, licences), true);
 
         if (store.debug()) kit.add(col, debugHelp(), false);
@@ -341,7 +351,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
         quiet = auto;
         say("Checking…");
         Work.SOON.execute(() -> { // (a press, or opening the screen)
-            Updates.Result r = Updates.check();
+            Updates.Result r = Updates.check(store.earlyUpdates());
             if (r.error == null) store.setLastUpdateCheck(System.currentTimeMillis()); // (a check that failed is not a check)
             a.runOnUiThread(() -> {
                 checking = false;

@@ -664,6 +664,9 @@ final class Store {
         } catch (Exception ignored) { }
     }
 
+    /** Early versions: this device is also offered pre-releases (off unless switched on; the device's, not a person's). */
+    boolean earlyUpdates() { return p.getBoolean("earlyUpdates", false); }
+    void setEarlyUpdates(boolean on) { p.edit().putBoolean("earlyUpdates", on).apply(); }
     long lastUpdateCheck() { return p.getLong("updCheck", 0); }
     void setLastUpdateCheck(long t) { p.edit().putLong("updCheck", t).apply(); }
     /** Not before this time does the app look for an update by itself again (a look that got no answer). */
