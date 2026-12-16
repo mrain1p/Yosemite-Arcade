@@ -545,9 +545,11 @@ can't install over a published copy. `./build.sh --unsigned` builds without a ke
 Checks: `tests/ci.sh` runs every check (compile, old-Android API use, unit tests, the generated controllers, Android Lint, an unsigned build); GitHub
 runs it on every push. On Windows, `tests\precommit.ps1` runs the same checks before each commit.
 
-The on-screen controllers (`app/assets/pad_*.html` and `.json`) are generated, not hand-written: their
-generator isn't in this repository, so a change to a controller is best raised as an issue rather than an edit
-to those files.
+The on-screen controllers (`app/assets/pad_*.html` and `.json`) are generated, not hand-written: change their
+generator in `tools/pads/` and run it (`tests/pads/regen.py` checks the files are what it writes).
+
+Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) says how to build, check and send a change, and the rules every
+change keeps.
 
 Releasing: `.\release.ps1` builds, writes `YosemiteArcade.apk.sha256`, and publishes the version in
 `app/AndroidManifest.xml` as an early version (a GitHub pre-release, offered only to copies with Early versions
