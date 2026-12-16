@@ -166,7 +166,9 @@ class Device:
         the screen stays black. That is Android's, not the app's, so a start that died is made once more."""
         saw = ""
         for attempt in range(3):
-            self.sh("am start -a android.intent.action.MAIN -n %s/.StartActivity %s" % (PKG, " ".join(extras)))
+            # --display 0: on some boots GitHub's phone emulator has a second display and Android starts the app
+            # there; the launcher then keeps the main display and its focus, and every test fails on "not in front"
+            self.sh("am start --display 0 -a android.intent.action.MAIN -n %s/.StartActivity %s" % (PKG, " ".join(extras)))
             # (a slow emulator, GitHub's, takes longer than a PC's to draw the first screen: a start cut short and
             # made again never gets there)
             end, pid = time.time() + 30, ""
@@ -187,14 +189,17 @@ class Device:
         raise Failed("the app would not stay up after three starts (%s)%s" % (saw, "\n      " + died[0][:300] if died else ""))
 
     def unstick(self, extras=()):
-        """The app is up and shown (Android logs "Displayed" for it) but another window kept the input focus: on
-        some boots GitHub's phone emulator leaves it with the launcher, for every start of that boot. That is the
-        emulator's, not the app's, so the focus is asked back, gentlest way first, and the run says which way
-        worked. False: nothing did (or the app's screen is not the resumed one, which is another matter)."""
+        """The app is up and shown (Android logs "Displayed" for it) but another window has the main display's
+        focus. Seen on GitHub's phone emulator when a boot has a second display and the app landed there (start()
+        now names display 0). That is the emulator's, not the app's, so the focus is asked back, gentlest way first,
+        and the run says which way worked, with the focus and display facts. False: nothing did (or the app's screen
+        is not the resumed one, which is another matter)."""
         if PKG not in self.sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity'"):
             return False
         facts = " | ".join(l.strip() for l in self.sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").split("\n") if l.strip())
-        start = "am start -a android.intent.action.MAIN -n %s/.StartActivity %s" % (PKG, " ".join(extras))
+        start = "am start --display 0 -a android.intent.action.MAIN -n %s/.StartActivity %s" % (PKG, " ".join(extras))
+        shows = self.sh("dumpsys display | grep -oE 'DisplayDeviceInfo\\{\"[^\"]*\"' | sort -u").replace("\n", ", ")
+        facts += " | displays: " + shows
         ways = (("starting it once more", [start]),
                 ("waking the screen", ["input keyevent KEYCODE_WAKEUP", "wm dismiss-keyguard", start]),
                 ("going Home and starting it again", ["input keyevent KEYCODE_HOME", "sleep 2", start]),
