@@ -57,8 +57,9 @@ public class SearchActivity extends TvActivity {
 
     private Store store;
     private LibraryUi ui;
+    private LibraryBar bars; // the top bar\'s maker
     private View topBar;
-    private LibraryUi.TopBar bar; // the top bar, and on a phone its upright row and bottom tabs
+    private LibraryBar.TopBar bar; // the top bar, and on a phone its upright row and bottom tabs
     // by finger (a phone or tablet, either way up): the phone's own keyboard types into a real field
     private android.widget.EditText edit;
     private boolean settingText;  // the field is being set from here (not typed): no search follows
@@ -113,6 +114,7 @@ public class SearchActivity extends TvActivity {
         super.onCreate(b);
         store = new Store(this);
         ui = new LibraryUi(this);
+        bars = new LibraryBar(ui);
         ui.showConsole = UiPrefs.coverConsole(this);
         build();
         // RomM's genres / regions / player counts and the console ids, ready before they're needed
@@ -180,25 +182,25 @@ public class SearchActivity extends TvActivity {
 
         // the library's own top bar, with Search as the open tab: Home / Consoles / Collections go back there
         String found = store.updateFound();
-        ui.updateLabel = Updates.newer(found) ? "Update " + found : null;
-        ui.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about").putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
+        bars.updateLabel = Updates.newer(found) ? "Update " + found : null;
+        bars.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about").putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
         LibraryActivity.Data lib = LibraryActivity.lastData();
-        ui.togetherCount = lib == null ? 0 : lib.playing.size();
+        bars.togetherCount = lib == null ? 0 : lib.playing.size();
         TextView[] tabs = new TextView[LibraryActivity.TABS.length];
-        LibraryUi.Bar bar = new LibraryUi.Bar();
+        LibraryBar.Bar bar = new LibraryBar.Bar();
         bar.tabs = LibraryActivity.TABS;
         bar.open = 3;
         boolean touch = Device.touch(this);
         // (Search can sit on a page other than the library, Play together or one that kept the tabs: a tab
         // closes that page too, so the library is what shows)
         bar.pick = this::toTab;
-        if (touch) bar.together = () -> { LibraryUi.toTogether(this); finish(); }; // tab to tab: this one closes
+        if (touch) bar.together = () -> { LibraryBar.toTogether(this); finish(); }; // tab to tab: this one closes
         bar.search = touch ? this::typeNow : () -> { }; // (by finger the open Search tab puts the keyboard up)
         bar.settings = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
         if (touch) { // a phone or tablet: the upright row along the top, the tabs along the bottom (shown upright)
-            this.bar = ui.bar(bar, tabs);
+            this.bar = bars.bar(bar, tabs);
             topBar = this.bar.wide;
-        } else topBar = ui.topBar(bar, tabs);
+        } else topBar = bars.topBar(bar, tabs);
         content.addView(topBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150), Gravity.TOP));
         if (touch) {
             content.addView(this.bar.compact, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(LibraryUi.TOP_N), Gravity.TOP));

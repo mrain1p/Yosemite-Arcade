@@ -48,10 +48,11 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
 
     Store store;
     LibraryUi ui;
+    LibraryBar bars;        // the top bar\'s maker: its counts and the update chip
     LibraryTiles tiles;
     FrameLayout root, body;
     View topBar, hintsBar;
-    LibraryUi.TopBar bar;   // the top bar, and on a phone its upright row and bottom tabs
+    LibraryBar.TopBar bar;   // the top bar, and on a phone its upright row and bottom tabs
     final TextView[] tabViews = new TextView[3];
     int tab = -1;
     Data data;
@@ -183,6 +184,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         store = new Store(this);
         if (store.active() == null) { startActivity(new Intent(this, StartActivity.class)); finish(); return; }
         ui = new LibraryUi(this);
+        bars = new LibraryBar(ui);
         tiles = new LibraryTiles(this, ui, store);
         tiles.changed = this::refreshSoon;
         Icons.check(this); // debug mode: logs any icon path that doesn't parse
@@ -257,7 +259,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             loadedAt = 0;
             render(false);
         }
-        ui.setTogether(ui.togetherCount); // (a party may have started or ended meanwhile)
+        bars.setTogether(bars.togetherCount); // (a party may have started or ended meanwhile)
         Updates.autoCheck(this, this::rebuildLater); // a TV left on the library for days still hears of a new version
         place = lastTab();
         if (wantTab >= 0 && wantTab < TABS.length && tabViews[0] != null) {
@@ -348,16 +350,16 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.contentHeight(), Gravity.TOP));
         // a newer Yosemite Arcade was found (the once-a-day check): say so here until it's installed
         String found = store.updateFound();
-        ui.updateLabel = Updates.newer(found) ? "Update " + found : null;
-        ui.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about").putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
-        ui.togetherCount = data == null ? 0 : data.playing.size();
-        LibraryUi.Bar b = new LibraryUi.Bar();
+        bars.updateLabel = Updates.newer(found) ? "Update " + found : null;
+        bars.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about").putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
+        bars.togetherCount = data == null ? 0 : data.playing.size();
+        LibraryBar.Bar b = new LibraryBar.Bar();
         b.tabs = TABS;
         b.open = -1; // showTab() marks the open one
         b.pick = i -> { showTab(i); enterTab(); };
         b.search = () -> startActivity(new Intent(this, SearchActivity.class));
         b.settings = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
-        bar = ui.bar(b, tabViews);
+        bar = bars.bar(b, tabViews);
         topBar = bar.wide;
         content.addView(topBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150), Gravity.TOP));
         if (bar.compact != null) { // a phone or tablet: the upright row along the top, the tabs along the bottom
@@ -607,7 +609,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         }
         d.playing.clear();
         d.playing.addAll(now);
-        ui.setTogether(now.size());
+        bars.setTogether(now.size());
         if (!was.equals(is) && tab == 0 && !loading) renderLater();
         if (!missing.isEmpty()) people(d, missing);
     }
@@ -774,7 +776,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 // the top bar is built once: the first profile (or someone new signed in) puts their face on it
                 if (!face().equals(faceShown)) rebuildLater();
                 last = d;
-                ui.setTogether(d.playing.size());
+                bars.setTogether(d.playing.size());
                 if (had) renderLater(); else render(false);
                 firstData = false;
                 side(d);

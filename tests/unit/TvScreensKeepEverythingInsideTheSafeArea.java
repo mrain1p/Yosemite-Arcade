@@ -186,7 +186,7 @@ public final class TvScreensKeepEverythingInsideTheSafeArea {
         String hints = src("LibraryUi.java");
         T.yes(hints.contains("bar.setPadding(px(Look.safeX(a, 96)), Math.max(1, px(1)), px(Look.safeX(a, 96)), 0);"),
                 "the hints bar's keys centred, from its design margin");
-        T.yes(hints.contains("px(2 * Math.max(0, Look.SAFE_Y - 45))"), "the top bar comes down to the safe line on a TV if it must");
+        T.yes(src("LibraryBar.java").contains("ui.px(2 * Math.max(0, Look.SAFE_Y - 45))"), "the top bar comes down to the safe line on a TV if it must");
         T.yes(src("PlayingWatch.java").contains("Look.safeX(a, 48)"), "a corner card (PLAYING NOW, an invite, a message)");
         String ov = src("Overlays.java");
         T.yes(ov.contains("Look.px(a, Look.safeX(a, 48))"), "the scan card in a game");

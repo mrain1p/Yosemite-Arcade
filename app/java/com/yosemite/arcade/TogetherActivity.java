@@ -38,7 +38,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
 
     private Store store;
     private LibraryUi ui;
-    private LibraryUi.TopBar topBar;           // the top bar, and on a phone its upright row and bottom tabs
+    private LibraryBar bars;                   // the top bar\'s maker
+    private LibraryBar.TopBar topBar;           // the top bar, and on a phone its upright row and bottom tabs
     private int in;
     private ScrollView sc;
     private LinearLayout col;
@@ -56,6 +57,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         super.onCreate(b);
         store = new Store(this);
         ui = new LibraryUi(this);
+        bars = new LibraryBar(ui);
         in = ui.inset();
         if (Device.tv(this)) Ui.immersive(this); else Device.edges(getWindow()); // (in the hand the navigation bar stays)
 
@@ -68,8 +70,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         content.setOrientation(LinearLayout.VERTICAL);
         content.setClipChildren(false);
 
-        ui.togetherCount = playing.size();
-        LibraryUi.Bar bar = new LibraryUi.Bar();
+        bars.togetherCount = playing.size();
+        LibraryBar.Bar bar = new LibraryBar.Bar();
         bar.tabs = LibraryActivity.TABS;
         bar.open = 4; // (upright on a phone it is a tab along the bottom; the bar above has no tab for it)
         bar.pick = this::toLibrary;
@@ -83,7 +85,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         };
         bar.settings = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
         TextView[] tabs = new TextView[LibraryActivity.TABS.length];
-        topBar = ui.bar(bar, tabs);
+        topBar = bars.bar(bar, tabs);
         content.addView(topBar.wide, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150)));
         if (topBar.compact != null) // a phone or tablet: upright, the short row along the top (and the tabs along the bottom)
             content.addView(topBar.compact, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(LibraryUi.TOP_N)));
@@ -340,7 +342,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         firstPerson = null;
         timeLines.clear();
         col.removeAllViews();
-        ui.setTogether(playing.size());
+        bars.setTogether(playing.size());
 
         if (Look.narrow(this)) {
             // upright on a phone: what waits for you and who is playing come first, the three cards as short rows,
@@ -518,14 +520,14 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
                     store.setHidden(!on);
                     Hangout.visibilityChanged();
                     showStatus();
-                    ui.setTogether(playing.size());
+                    bars.setTogether(playing.size());
                 }), toggleLp(18));
         p.addView(toggle("join", Icons.I.PEOPLE, "Others can join",
                 "Open: people on your server get a Join button when you start a streamed game.",
                 "Open", "Closed", store.playWithOthers(), on -> {
                     store.setPlayWithOthers(on);
                     showStatus();
-                    ui.setTogether(playing.size());
+                    bars.setTogether(playing.size());
                 }), toggleLp(14));
         return p;
     }

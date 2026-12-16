@@ -163,7 +163,7 @@ public class TvActivity extends Activity implements Device.Turning {
         if (tabBar != null && tabBar.getParent() != content) tabBar = null;
         if (backBar != null && backBar.getParent() != content) backBar = null;
         if (foot > 0 && tabBar == null) {
-            tabBar = new LibraryUi(this).tabsBelow(underTab(), this::toTab,
+            tabBar = new LibraryBar(new LibraryUi(this)).tabsBelow(underTab(), this::toTab,
                     () -> startActivity(new android.content.Intent(this, SearchActivity.class)
                             .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)));
             content.setClipToPadding(false);

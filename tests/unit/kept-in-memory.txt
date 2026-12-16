@@ -120,10 +120,10 @@ LibraryActivity.dumpedAt | kept: when the event log last took a thread dump
 LibraryActivity.last | forgotten: LibraryActivity.forgetLast
 LibraryActivity.shownTab | kept: the screen in front (which tab)
 LibraryActivity.wantTab | kept: the screen in front (which tab)
+LibraryBar.liveSeen | kept: what the Play together tab drew last; every Library and Play together screen sets it again (setTogether)
 LibraryFeed.gen | forgotten: LibraryFeed.forgetAll
 LibraryFeed.kept | forgotten: LibraryFeed.forgetAll
 LibraryFetch.ROWS | kept: a fixed list
-LibraryUi.liveSeen | kept: what the Play together tab drew last; every Library and Play together screen sets it again (setTogether)
 Listeners.NONE | kept: an empty array
 LocalMedia.askedThisRun | kept: the Android permissions asked this run
 Lockout.ending | kept: by claim, while an end is under way or a minute old; left on purpose (Who's class comment)

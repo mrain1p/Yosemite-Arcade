@@ -94,7 +94,7 @@ on the keyboard (`Device.keyboardHeight`). Words that say how to do something co
   and one more frame once Android has brought the window in (`onEnterAnimationComplete`). Getting around upright is
   the base's job: Android's navigation bar stays (`Device.keepsBack`, `Ui.browsing`), a Back bar carries the arrow
   and the screen's name (`backTitle()`, `backFloats()`), and five tabs stay along the bottom of lists and game pages
-  (`underTab()`, `LibraryUi.tabsFor`, `LibraryUi.tabsBelow`; `backBar()` takes their room, `backRoom`, `tabRoom`).
+  (`underTab()`, `LibraryBar.tabsFor`, `LibraryBar.tabsBelow`; `backBar()` takes their room, `backRoom`, `tabRoom`).
   Together's tab carries how many play or are in your party (`TopBar.live`, `setTogether`); a page keeps the tab it
   came from lit (`TvActivity.place`). Sideways a Back arrow sits in the top left (`sideBackWanted`); a TV has none
   of this.

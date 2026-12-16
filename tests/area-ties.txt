@@ -17,24 +17,18 @@ core -> TouchFace
 core -> TvActivity
 core -> Ui
 
-# ui (15)
+# ui (9)
 ui -> BrowseUi
 ui -> CoverStandIn
 ui -> How
 ui -> Library
-ui -> LibraryActivity
 ui -> PadBridge
-ui -> Party
 ui -> PartyService
 ui -> PhoneNotes
 ui -> PlayingWatch
-ui -> Profiles
-ui -> ProfilesActivity
-ui -> SettingsActivity
-ui -> TogetherActivity
 ui -> TvActivity
 
-# shell (43)
+# shell (44)
 shell -> AudioEngine
 shell -> Auth
 shell -> ConnectionTestActivity
@@ -46,6 +40,7 @@ shell -> How
 shell -> InviteActivity
 shell -> Library
 shell -> LibraryActivity
+shell -> LibraryBar
 shell -> LinkActivity
 shell -> MainActivity
 shell -> NativeAudio
@@ -109,13 +104,14 @@ auth -> StreamActivity
 auth -> TogetherData
 auth -> TvActivity
 
-# library (22)
+# library (24)
 library -> Auth
 library -> FirstRun
 library -> Hangout
 library -> Lockout
 library -> MainActivity
 library -> Messages
+library -> PadBridge
 library -> Party
 library -> PartyCall
 library -> PlayingWatch
@@ -130,6 +126,7 @@ library -> StartActivity
 library -> StreamActivity
 library -> StreamScreens
 library -> StreamSession
+library -> TogetherActivity
 library -> TvActivity
 library -> Updates
 
@@ -208,7 +205,7 @@ players -> TvActivity
 players -> VideoPipe
 players -> WsRoute
 
-# together (36)
+# together (37)
 together -> Arrivals
 together -> Auth
 together -> CameraState
@@ -218,6 +215,7 @@ together -> FirstRun
 together -> Lan
 together -> Library
 together -> LibraryActivity
+together -> LibraryBar
 together -> LocalMedia
 together -> MainActivity
 together -> MediaStart
