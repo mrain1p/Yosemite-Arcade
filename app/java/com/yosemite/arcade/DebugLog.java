@@ -37,11 +37,20 @@ final class DebugLog {
 
     /** A secret in an address (a stream page's room token, a sign-in code): its value never reaches the log. */
     private static final java.util.regex.Pattern SECRET =
-            java.util.regex.Pattern.compile("(?i)\\b((?:access_|refresh_)?token|code|ticket|invite|state|password|secret)=[^&\\s#\"']+");
+            java.util.regex.Pattern.compile("(?i)(?<![a-z0-9])((?:[a-z]+_)?(?:token|code|ticket|invite|state|password|secret|session|csrftoken))=[^&;\\s#\"']+");
+    /** The same in JSON ("token":"…") and a bearer header (Bearer …). Review S20: user_code=, device_code=,
+     *  romm_session= and these two forms passed uncut. */
+    private static final java.util.regex.Pattern SECRET_JSON =
+            java.util.regex.Pattern.compile("(?i)(\"(?:[a-z]+_)?(?:token|code|password|secret|session)\"\\s*:\\s*\")[^\"]*\"");
+    private static final java.util.regex.Pattern BEARER =
+            java.util.regex.Pattern.compile("(?i)\\b(bearer\\s+)[A-Za-z0-9._~+/=-]+");
 
     /** The line with every token=, code=, ticket=, invite=, state=, password= and secret= value cut to "…" (logcat, the stored log and its shared copy). */
     static String scrub(String s) {
-        return s == null ? "" : SECRET.matcher(s).replaceAll("$1=…");
+        if (s == null) return "";
+        s = SECRET.matcher(s).replaceAll("$1=…");
+        s = SECRET_JSON.matcher(s).replaceAll("$1…\"");
+        return BEARER.matcher(s).replaceAll("$1…");
     }
 
     static synchronized void add(Context c, String kind, String message) {
