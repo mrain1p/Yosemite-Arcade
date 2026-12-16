@@ -64,9 +64,29 @@ final class SettingsKit {
         boolean lastRing;
     }
 
+    /** A Col's view, so a screen can tell which column a focused control stands in (ownColumn). */
+    static final class ColView extends LinearLayout {
+        ColView(Context c) { super(c); }
+    }
+
+    /**
+     * Up or Down from f, kept in f's own column: the nearest control that way inside the innermost column that has
+     * one, or null when f's columns end there. Android's own search weighs how far a control is and whether it lines
+     * up, so from a row of choices it could jump to the column beside it and pass over the row straight above (the
+     * choices there are narrower): that row was then reachable only from the one choice that happened to line up.
+     */
+    static View ownColumn(View f, int dir) {
+        for (View p = f; p != null; p = p.getParent() instanceof View ? (View) p.getParent() : null) {
+            if (!(p instanceof ColView)) continue;
+            View next = android.view.FocusFinder.getInstance().findNextFocus((ViewGroup) p, f, dir);
+            if (next != null && next != f) return next;
+        }
+        return null;
+    }
+
     Col column(float gap) {
         Col c = new Col();
-        c.v = new LinearLayout(a);
+        c.v = new ColView(a);
         c.v.setOrientation(LinearLayout.VERTICAL);
         c.v.setClipChildren(false);
         c.v.setClipToPadding(false);

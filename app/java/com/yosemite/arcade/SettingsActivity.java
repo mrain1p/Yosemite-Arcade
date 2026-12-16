@@ -509,6 +509,10 @@ public class SettingsActivity extends TvActivity {
             } else if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) {
                 int dir = k == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT : k == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : View.FOCUS_DOWN;
                 View next = f.focusSearch(dir);
+                if (k != KeyEvent.KEYCODE_DPAD_LEFT) { // up / down go by rows of the column you are in
+                    View own = SettingsKit.ownColumn(f, dir);
+                    if (own != null && own != next) { own.requestFocus(dir); return true; }
+                }
                 boolean toRail = next == null || SettingsKit.inside(next, rail);
                 if (k == KeyEvent.KEYCODE_DPAD_LEFT && toRail) { railItems[section].requestFocus(); return true; }
                 if (k != KeyEvent.KEYCODE_DPAD_LEFT && next != null && SettingsKit.inside(next, rail)) return true; // up / down stay in the section

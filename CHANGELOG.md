@@ -17,6 +17,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Saves, three fixes.** Switching person, signing out or resetting now waits while a game is still being saved, instead of cutting the save short. A game that was running is no longer ended without saving when its stream server restarts on a home address. And a save state with a very long number in its file name no longer closes the saves page.
 
+**Settings: Up and Down stay in their column.** In Home & library, pressing Up from Preferred version could jump across to the rows on the left, so the choice above it (Region and language on covers) was hard to get back to with the remote. Up and Down now move through the column you are in.
+
 ## 0.27.89 (2026-12-14)
 
 **Every on-screen controller redrawn.** All 58 controllers, on the phone page and in the app, are drawn from one set of parts: smooth bodies in each console's colour, the same lighting on every button, stick and D-pad, plain matte shoulder buttons, and softer light-coloured consoles that no longer glare. A held button now sinks and glows, a D-pad lights the side you push and a stick lights its ring. Nothing was remapped: every button does what it did before.
