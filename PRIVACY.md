@@ -1,10 +1,11 @@
 # Yosemite Arcade — Privacy Policy
 
-*Effective 28 November 2026*
+*Effective 15 December 2026*
 
-Yosemite Arcade is an unofficial television player for RomM, a self-hosted game library that people run
-on their own hardware. This policy covers the Yosemite Arcade application itself (`com.yosemite.arcade`).
-It does not cover any RomM server you connect it to, which is operated by you or somebody else.
+Yosemite Arcade is an unofficial app for RomM, a self-hosted game library that people run on their own
+hardware. It runs on TVs, phones and tablets. This policy covers the Yosemite Arcade application itself
+(`com.yosemite.arcade`). It does not cover any RomM server you connect it to, which is operated by you or
+somebody else.
 
 ## What we collect
 
@@ -15,33 +16,58 @@ developer.
 ## What stays on your device
 
 - **Your servers** (names and addresses) and **settings** (layout, players, sounds...) are stored
-  in the app's private storage on the TV. Platform backup is off, so Android doesn't copy them off
-  the device. Uninstalling the app deletes them.
-- **Your RomM sign-in** is kept the way a browser keeps it: RomM's own session cookie, in the app's
-  private web storage. Yosemite Arcade copies it only between the home and away addresses of the same
-  server. Sign out at any time in Account › Sign out.
-- **Covers and screenshots** from your library are cached on the TV so they appear quickly
-  (Display › Picture cache; clearable there).
-- **An error and event log** for troubleshooting stays on the TV (Updates & about › Recent errors
-  & events). It is never sent anywhere.
+  in the app's private storage. Platform backup is off, so Android doesn't copy them off the device.
+  Uninstalling the app deletes them.
+- **Your RomM sign-in**: RomM's own session cookie, in the app's private web storage, and a sign-in token
+  RomM gives this device. Both go only to the home and away addresses of that same server. Sign out at
+  any time in Settings › Server & sign-in › Sign out.
+- **Covers and screenshots** from your library are cached on the device so they appear quickly
+  (Settings › Updates & about › Picture cache; clearable there). So are the emulator programs an
+  in-browser game needs. Never a game.
+- **On a phone or tablet, your chats** with people on your server are kept on the device for 30 days, and
+  a message to someone who is not on waits there until it can go.
+- **An error and event log** for troubleshooting stays on the device (Settings › Updates & about ›
+  Recent errors & events). It is never sent anywhere. While Debug mode is on, a copy sits in the app's
+  own folder where a computer connected to the device can read it.
 
 ## Who the app talks to
 
-- **Your RomM server**, at the addresses you entered: its pages, its pictures, its games and its
-  stream player. That traffic carries what any browser visit carries (your IP address, standard
-  headers) and goes only to your server.
-- **GitHub**, to check this project's releases for a newer version (once a day at most, or when you
-  ask) and to download an update you choose to install.
-- **Phone sign-in:** if you use it, your phone connects to the TV directly on your home network for
-  a few minutes; your password goes from the phone to the TV and on to your RomM server only.
+- **Your RomM server**, at the addresses you entered: its pages, its pictures, its games and their
+  streams. That traffic carries what any browser visit carries (your IP address, standard headers) and
+  goes only to your server.
+- **Other people on your server, through your server.** Who is playing, invitations, parties and messages
+  go through your RomM server to the people it lets in. In a game you play together, voices and cameras
+  go through your server's stream service.
+- **Other people's devices, directly, in a party's call.** Voice and camera between games go from device
+  to device where the network allows it, so those devices see each other's IP address. To find each
+  other they use the connection helpers your server names; when it names none, Google's public STUN
+  servers. A helper of that kind sees your IP address and never your voice or picture.
+- **YouTube**, only when you play a game's trailer: the video plays in YouTube's own player
+  (`youtube-nocookie.com`), so YouTube sees your IP address and which video you watch.
+- **The EmulatorJS project's download server** (`cdn.emulatorjs.org`), when you start an in-browser game:
+  RomM's page loads the emulator program from there, as it does in any browser.
+- **GitHub**, to check this project's releases for a newer version (every few hours at most, or when you
+  ask) and to download an update you choose to install. A copy installed from an app store never does this;
+  the store updates it.
+- **Your own phone, on your home network:** phone sign-in and a phone used as a controller connect to
+  the TV directly on your Wi-Fi. A password typed on the phone goes to the TV and on to your RomM server
+  only.
 
 If you add a server by `http://`, that traffic (including a password typed into RomM's sign-in) is
 not encrypted in transit. Use `https://` for any address reached across the internet.
 
+## Microphone, camera and Bluetooth
+
+- **Microphone and camera** are used only while you have them switched on in a party or a game, and go
+  only to the people in that party or game. Yosemite Arcade never records or stores them. A phone's camera
+  is also used to scan a TV's code.
+- **Bluetooth** is used only to pair a game controller from inside the app.
+
 ## Children
 
-Yosemite Arcade is a general-audience utility. It has no accounts, social features or advertising of its
-own and collects no data from anyone, including children.
+Yosemite Arcade is a general-audience app. It has no accounts or advertising of its own and collects no
+data from anyone, including children. Parties, messages, voice and camera reach only people who have an
+account on the same RomM server, and whoever runs that server decides who that is.
 
 ## Changes
 

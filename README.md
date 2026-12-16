@@ -495,7 +495,8 @@ More, with what to try: [docs/troubleshooting.md](docs/troubleshooting.md).
   **signed with the same key** as the installed app, and matches the SHA-256 checksum published with the
   release. Android's own installer then checks the signature again and asks you to confirm.
 - **Yosemite Arcade collects nothing and sends nothing to its developer.** Voice, cameras and messages go
-  between your own devices, through your server and the connection helpers it is set up with. See [PRIVACY.md](PRIVACY.md).
+  between your own devices, through your server and the connection helpers it is set up with (public ones when
+  it names none). A game's trailer plays from YouTube. Who the app talks to, in full: [PRIVACY.md](PRIVACY.md).
 
 ## Content and rights
 
