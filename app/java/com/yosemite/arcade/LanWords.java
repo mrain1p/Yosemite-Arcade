@@ -150,7 +150,7 @@ final class LanWords {
     static String rumble(int ms) { return "rumble," + ms; }
 
     /** A name as the line carries it: no commas, one line. */
-    static String clean(String s) { return s == null ? "" : s.replace(",", " ").replace('\n', ' ').trim(); }
+    static String clean(String s) { return Romm.plainName(s == null ? "" : s.replace(",", " ")); }
 
     /** One message from the TV, read by a phone. */
     static final class Heard {

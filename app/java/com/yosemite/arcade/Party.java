@@ -438,13 +438,13 @@ final class Party {
 
     /** A name as the party's chat shows it: one line, at most 24 characters. */
     private static String clip(String name) {
-        String n = name.replace('\n', ' ').replace('\r', ' ').trim();
+        String n = Romm.plainName(name);
         return n.length() > 24 ? n.substring(0, 24) : n;
     }
 
     /** How a phone player is named in the party's chat. */
     static String phoneName(String name) {
-        String n = name.replace('\n', ' ').replace('\r', ' ').trim();
+        String n = Romm.plainName(name);
         return (n.length() > 24 ? n.substring(0, 24) : n) + " (phone)";
     }
 

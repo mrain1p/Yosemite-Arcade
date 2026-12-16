@@ -297,6 +297,24 @@ final class Romm {
         try { return Integer.parseInt(a.substring(colon + 1)); } catch (NumberFormatException e) { return -1; }
     }
 
+    /**
+     * A name someone picked, as it is shown: no invisible formatting (direction changes, zero-width characters) and
+     * no control characters, one line. Phase 5 X13: such characters could make a name read as
+     * another person's or reorder the words around it.
+     */
+    static String plainName(String s) {
+        if (s == null) return "";
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); ) {
+            int c = s.codePointAt(i);
+            i += Character.charCount(c);
+            int t = Character.getType(c);
+            if (t == Character.FORMAT || t == Character.CONTROL) { if (c == '\n' || c == '\r' || c == '\t') b.append(' '); continue; }
+            b.appendCodePoint(c);
+        }
+        return b.toString().trim();
+    }
+
     /** Short display form: host[:port][/path]. */
     static String shortForm(String base) {
         if (base == null) return "";
