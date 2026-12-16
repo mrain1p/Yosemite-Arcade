@@ -140,7 +140,20 @@ final class Lockout {
 
     /** An end on that console is under way, or RomM answered one within ms: its new save state may not be listed yet. */
     static synchronized boolean justEnded(String platform, long now, long ms) {
-        return ending.containsValue(platform == null ? "" : platform) || recent(platform, now, ms) != null;
+        String p = platform == null ? "" : platform, claim = ALIAS.get(p);
+        return ending.containsValue(p) || recent(p, now, ms) != null
+                || claim != null && (ending.containsValue(claim) || recent(claim, now, ms) != null);
+    }
+
+    /**
+     * A game's console (its platform_slug, what a game page knows) whose claim RomM filed under another name (the
+     * stream config's, StreamSession.claim): ends are filed under the claim's, so justEnded looks there too. Review
+     * S23: "Resume right after Save and quit" would otherwise not wait for the new state on such a console.
+     */
+    private static final Map<String, String> ALIAS = new HashMap<>();
+    static synchronized void alias(String gameSlug, String claimPlatform) {
+        if (gameSlug == null || gameSlug.isEmpty() || claimPlatform == null || claimPlatform.isEmpty() || gameSlug.equals(claimPlatform)) return;
+        ALIAS.put(gameSlug, claimPlatform);
     }
 
     /** The newest end this run made on that console within ms before now, or null. */

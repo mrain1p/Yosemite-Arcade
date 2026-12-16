@@ -120,7 +120,9 @@ final class StreamSession {
             RommApi.Reply r = call("POST", "/api/streaming/sessions", b.toString());
             if (r.ok()) {
                 JSONObject o = r.json();
+                String asked = platform; // (the game's own console; the claim's may be the stream config's name for it)
                 platform = RommApi.str(o, "platform");
+                Lockout.alias(asked, platform);
                 container = RommApi.str(o, "container");
                 claimedAt = RommApi.str(o, "claimed_at");
                 startSave = saveId == null ? 0 : saveId;

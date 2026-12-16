@@ -130,6 +130,7 @@ LibraryFeed.kept | forgotten: LibraryFeed.forgetAll
 LibraryFetch.ROWS | kept: a fixed list
 Listeners.NONE | kept: an empty array
 LocalMedia.askedThisRun | kept: the Android permissions asked this run
+Lockout.ALIAS | kept: which console name RomM files a console's claims under, the server's, about no one
 Lockout.ending | kept: by claim, while an end is under way or a minute old; left on purpose (Who's class comment)
 Lockout.over | kept: by claim, while an end is under way or a minute old; left on purpose (Who's class comment)
 Look.ACCENT | kept: the accent colour, a setting of the device's (set at start and by the setting)
