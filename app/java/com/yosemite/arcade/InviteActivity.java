@@ -118,7 +118,7 @@ public class InviteActivity extends TvActivity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClipChildren(false);
         col.setClipToPadding(false);
-        centre.addView(col, new FrameLayout.LayoutParams(Math.min(ui.px(Device.tv(this) ? 1300 : 900), getResources().getDisplayMetrics().widthPixels),
+        centre.addView(col, new FrameLayout.LayoutParams(Math.min(ui.px(Device.tv(this) ? 1300 : 900), Device.width(this)) /* (the width this screen lays out in: rule 13, review L23) */,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
         sv.addView(centre, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         ui.mountHints(root, sv, "OK", "Choose", "Back", "Cancel");
