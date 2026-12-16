@@ -58,7 +58,11 @@ final class PhoneLogin {
     private ServerSocket server;
     private Thread thread;
     private volatile boolean running;
-    private int attempts, pastes;
+    private int attempts, pastes; // (their own lock, countLock: never the sign-in's, which is held across RomM's answer)
+    private final Object countLock = new Object();
+
+    /** One more try; the number of tries so far. */
+    private int tried() { synchronized (countLock) { return ++attempts; } }
     private volatile long startedAt;
     private volatile String serverName;
     private volatile int stage = SIGNIN;
@@ -88,7 +92,7 @@ final class PhoneLogin {
 
     /** The page starts over (the device shows its code again): a fresh lifetime and fresh tries. */
     void renew() {
-        synchronized (signInLock) { attempts = 0; pastes = 0; }
+        synchronized (countLock) { attempts = 0; pastes = 0; } // (review S21: not signInLock, which a sign-in holds for seconds)
         startedAt = System.currentTimeMillis();
     }
 
@@ -221,10 +225,10 @@ final class PhoneLogin {
         synchronized (signInLock) { // one sign-in at a time
             if (!running) { respond(out, 404, page("Not found", "<p>This sign-in link has expired. Scan the code on the " + kind() + " again.</p>")); return; }
             if (stage != SIGNIN && stage != MAKE) { respond(out, 200, current(false)); return; } // (moved while waiting)
-            attempts++;
+            int tries = tried();
             result = handler.signIn(user, pass);
             pass = null; // drop our reference as soon as RomM has it
-            tooMany = !"ok".equals(result) && attempts >= MAX_ATTEMPTS;
+            tooMany = !"ok".equals(result) && tries >= MAX_ATTEMPTS;
         }
         if ("ok".equals(result)) {
             // (the sign-in is done whether or not the phone is still there to read the answer)
@@ -250,7 +254,9 @@ final class PhoneLogin {
         synchronized (signInLock) {
             if (!running) { respond(out, 404, page("Not found", "<p>This link has expired. Scan the code on the " + kind() + " again.</p>")); return; }
             if (stage != PASTE) { respond(out, 200, current(false)); return; }
-            if (++pastes > MAX_PASTES) {
+            int pasteCount;
+            synchronized (countLock) { pasteCount = ++pastes; }
+            if (pasteCount > MAX_PASTES) {
                 respond(out, 200, page("Too many tries", "<p>Too many tries. Use the code on the " + kind() + " to start again.</p>"));
                 expire(false);
                 return;
@@ -270,10 +276,10 @@ final class PhoneLogin {
         synchronized (signInLock) {
             if (!running) { respond(out, 404, page("Not found", "<p>This link has expired. Scan the code on the " + kind() + " again.</p>")); return; }
             if (stage != MAKE) { respond(out, 200, current(false)); return; }
-            attempts++;
+            int tries = tried();
             result = handler.register(user, pass, email);
             pass = null;
-            tooMany = !"ok".equals(result) && attempts >= MAX_ATTEMPTS;
+            tooMany = !"ok".equals(result) && tries >= MAX_ATTEMPTS;
             // (only if the device didn't move the page meanwhile: a TV that stepped back keeps its step)
             if (("used".equals(result) || result.startsWith("made:")) && stage == MAKE) stage(SIGNIN, ServerInvite.words(result));
         }
