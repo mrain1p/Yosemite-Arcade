@@ -29,11 +29,16 @@ final class PasswordSignIn {
             "roms.user.write", "collections.read", "collections.write", "devices.read",
             "assets.write"}; // in-game saves: give a save state its own memory card back, tidy old copies
 
+    /** How RomM knows this device among a person's devices (its client_device_identifier). */
+    static String deviceIdentifier(Context c) {
+        String id = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ANDROID_ID);
+        return "yosemite-arcade-" + (id == null ? "tv" : id);
+    }
+
     /** The device pairing request this TV sends (also for "Approve with a code"). */
     static JSONObject deviceRequest(Context c) throws Exception {
         JSONObject o = new JSONObject();
-        String id = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ANDROID_ID);
-        o.put("client_device_identifier", "yosemite-arcade-" + (id == null ? "tv" : id));
+        o.put("client_device_identifier", deviceIdentifier(c));
         o.put("name", "Yosemite Arcade (" + Build.MODEL + ")");
         o.put("client", "yosemite-arcade");
         o.put("platform", "android-tv");

@@ -45,7 +45,7 @@ LOG, LOCK = [], threading.Lock()
 
 def reset():
     STATE.clear()
-    STATE.update({"down": False, "expired": False, "version": VERSION, "slow_ms": 0, "stranger": False, "favorites": {}, "codes": {}})
+    STATE.update({"down": False, "expired": False, "version": VERSION, "slow_ms": 0, "stranger": False, "favorites": {}, "codes": {}, "revoked": set(), "devices": {}})
     with LOCK:
         del LOG[:]
 
@@ -203,7 +203,7 @@ class H(BaseHTTPRequestHandler):
             return None
         a = self.headers.get("Authorization", "")
         if a.startswith("Bearer mock-token-"):
-            return a[len("Bearer mock-token-"):]
+            return None if a[len("Bearer "):] in STATE.get("revoked", ()) else a[len("Bearer mock-token-"):]
         m = re.search(r"romm_session=mock-session-([^;]+)", self.headers.get("Cookie", ""))
         return m.group(1) if m else None
 
@@ -288,6 +288,8 @@ class H(BaseHTTPRequestHandler):
                 return self.reply(404, {"detail": "Unknown device code"})
             # approved by the person who typed a password; a code nobody approved is taken as "sam" at once
             who = code["approved"] or "sam"
+            STATE["revoked"].discard("mock-token-" + who)  # a new sign-in's token is good again
+            STATE["devices"][code["ask"].get("client_device_identifier", "")] = who
             return self.reply(200, {"access_token": "mock-token-" + who, "token_type": "bearer", "device_id": "mock-device", "expires_in": 31536000,
                                     "scopes": user(who)["oauth_scopes"]})
         if p == "/api/logout":
@@ -311,6 +313,19 @@ class H(BaseHTTPRequestHandler):
                 return self.reply(404, {"detail": "Unknown code"})
             code["approved"] = name
             return self.reply(200, {"device_id": "mock-device", "device_name": body.get("device_name", "")})
+
+        # ---- this person's devices and tokens (signing out revokes them) --------------------------------------
+        if p == "/api/devices" and m == "GET":
+            return self.reply(200, [{"id": "mock-device-" + name, "user_id": user(name)["id"], "name": "Yosemite Arcade", "client_device_identifier": ident}
+                                    for ident, who in STATE["devices"].items() if who == name])
+        if p == "/api/client-tokens" and m == "GET":
+            return self.reply(200, [{"id": 1, "name": "Yosemite Arcade", "scopes": [], "expires_at": None, "last_used_at": NOW, "created_at": NOW,
+                                     "user_id": user(name)["id"], "device_id": "mock-device-" + name}])
+        if re.match(r"/api/client-tokens/\d+$", p) and m == "DELETE":
+            a = self.headers.get("Authorization", "")
+            if a.startswith("Bearer "):
+                STATE["revoked"].add(a[len("Bearer "):])
+            return self.reply(204, b"")
 
         # ---- the library ----------------------------------------------------------------------------------
         if p == "/api/users/me":

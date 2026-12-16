@@ -383,8 +383,39 @@ final class Auth {
     /** Signs this device out of the active server completely: RomM's web sign-in there and its own token. */
     static void signOut(Context c) {
         Store.Server s = new Store(c).active();
-        if (s != null) replace(c, s, SignIn.nobody());
+        if (s != null) { endAtServer(c, s, false); replace(c, s, SignIn.nobody()); }
         else load(c);
+    }
+
+    /**
+     * Tells RomM the sign-ins this device is about to forget for s are over (Phase 5 X10: signing out or removing a
+     * server was local only, so a copied token stayed good at RomM). Called just before they are forgotten: what is
+     * kept now is read here, the calls go on a worker, to s's own sure addresses only (rule 2), the first that answers.
+     * everyone: the sign-ins kept for each person on this device too (removing the server), not only the one in use.
+     */
+    static void endAtServer(Context c, Store.Server s, boolean everyone) {
+        if (s == null) return;
+        final List<String> at = origins(s);
+        final List<String> tokens = new ArrayList<>();
+        String t = new Store(c).token(s.id);
+        if (t != null) tokens.add(t);
+        if (everyone) for (Profiles.Profile f : Profiles.list(c, s.id)) if (f.token != null && !tokens.contains(f.token)) tokens.add(f.token);
+        final java.util.Map<String, String> cookies = new java.util.HashMap<>();
+        try { for (String o : at) cookies.put(o, android.webkit.CookieManager.getInstance().getCookie(o)); } catch (Exception ignored) { }
+        final String device = PasswordSignIn.deviceIdentifier(c);
+        final Context app = c.getApplicationContext();
+        if (at.isEmpty()) return;
+        Work.NET.execute(() -> {
+            int ended = 0;
+            for (String o : at) {
+                if (!Romm.probe(o, 3000).isRomm) continue;
+                for (int i = 0; i < Math.max(1, tokens.size()); i++) {
+                    if (RommApi.endAtServer(o, tokens.isEmpty() ? null : tokens.get(i), i == 0 ? cookies.get(o) : null, device)) ended++;
+                }
+                break;
+            }
+            DebugLog.add(app, DebugLog.EVENT, "Sign-out told RomM: " + ended + " of " + tokens.size() + " of this device's sign-ins ended there");
+        });
     }
 
     /** Web sign-ins this run already looked at (server id | session hash): approved or checked once each. */

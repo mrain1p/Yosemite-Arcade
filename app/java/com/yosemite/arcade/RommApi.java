@@ -344,6 +344,66 @@ final class RommApi {
         }
     }
 
+    /**
+     * Ends a sign-in at RomM itself (Phase 5 X10), best effort, worker thread: the website session (POST /api/logout
+     * with its cookies) and every token RomM bound to this device (device), revoked with that token itself (RomM lets
+     * a token revoke itself, and me.write the rest of its own). Sign-out on the device never waits on this; a server
+     * that doesn't answer keeps the sign-in until it runs out. True when RomM took the token's revocation.
+     */
+    static boolean endAtServer(String base, String token, String cookies, String device) {
+        if (base == null) return false;
+        if (cookies != null && cookies.indexOf('\r') < 0 && cookies.indexOf('\n') < 0 && cookie(cookies, "romm_session") != null) {
+            String csrf = cookie(cookies, "romm_csrftoken");
+            plain("POST", base + "/api/logout", "Cookie", cookies, csrf);
+        }
+        if (token == null || device == null) return false;
+        Reply devices = plain("GET", base + "/api/devices", "Authorization", "Bearer " + token, null);
+        String mine = null;
+        try {
+            org.json.JSONArray a = devices.code == 200 ? new org.json.JSONArray(devices.body) : null;
+            for (int i = 0; a != null && i < a.length(); i++) {
+                JSONObject d = a.optJSONObject(i);
+                if (d != null && device.equals(d.optString("client_device_identifier"))) { mine = str(d, "id"); break; }
+            }
+        } catch (Exception ignored) { }
+        if (mine == null || mine.isEmpty()) return false;
+        Reply tokens = plain("GET", base + "/api/client-tokens", "Authorization", "Bearer " + token, null);
+        boolean any = false;
+        try {
+            org.json.JSONArray a = tokens.code == 200 ? new org.json.JSONArray(tokens.body) : null;
+            for (int i = 0; a != null && i < a.length(); i++) {
+                JSONObject t = a.optJSONObject(i);
+                if (t == null || !mine.equals(t.optString("device_id"))) continue;
+                int code = plain("DELETE", base + "/api/client-tokens/" + t.optLong("id"), "Authorization", "Bearer " + token, null).code;
+                any |= code == 200 || code == 204;
+            }
+        } catch (Exception ignored) { }
+        return any;
+    }
+
+    /** One call with only this sign-in header (and the CSRF one for a cookie), no redirects followed. */
+    private static Reply plain(String method, String url, String header, String value, String csrf) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(4000);
+            c.setReadTimeout(8000);
+            c.setRequestMethod(method);
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty(header, value);
+            if (csrf != null) c.setRequestProperty("x-csrftoken", csrf);
+            if (method.equals("POST")) { c.setDoOutput(true); c.getOutputStream().close(); }
+            int code = c.getResponseCode();
+            String body = code == 200 ? Romm.read(c.getInputStream()) : "";
+            return new Reply(code, body);
+        } catch (Exception e) {
+            return new Reply(-1, "");
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     /** The body of a 200 answer, else null. */
     static String text(String url) {
         Reply r = get(url);

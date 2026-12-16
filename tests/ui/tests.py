@@ -375,6 +375,21 @@ def another_romm_at_the_home_address_is_sent_no_sign_in(d, mock):
 
 
 @test()
+def signing_out_ends_the_sign_in_at_romm(d, mock):
+    """Phase 5 X10: Sign out ended the sign-in on the device only; a copied token stayed good at RomM. Now the app
+    revokes this device's token at RomM (and ends the website session) before it forgets them."""
+    library(d, mock)
+    mock.clear()
+    settings(d, "Server & sign-in", "Sign out")
+    d.focus("Sign out", exact=True)
+    d.key("DPAD_CENTER") if d.kind == "tv" else d.choose("Sign out", exact=True)
+    d.wait("Sign out of RomM?")
+    d.choose("Sign out", exact=True)
+    d.until("RomM was told the token ends", lambda: mock.seen("/api/client-tokens/", "DELETE"), 30)
+    expect("mock-token-sam" in mockromm.STATE["revoked"], "the token is still good at RomM")
+
+
+@test()
 def a_server_that_stops_answering_is_said_and_comes_back(d, mock):
     library(d, mock)
     d.stop()
