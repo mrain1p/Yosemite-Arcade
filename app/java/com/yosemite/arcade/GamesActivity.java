@@ -636,6 +636,12 @@ public class GamesActivity extends TvActivity {
 
             BrowseData.Page top = BrowseData.page(r + "&order_by=" + SORT_RATING + "&order_dir=desc&limit=7");
             final boolean rated = top.ok;
+            // nothing came (review L1: every row hid itself and the page said nothing): why, in the shared words; a
+            // refused sign-in goes to signing in again (Auth.REFUSED)
+            if (plat == null && !top.ok) {
+                page(() -> descV.setText(Reach.heading(GamesActivity.this) + ". Go Back and open this console again to try once more."));
+                return;
+            }
             page(() -> coverRow(slotTop, Icons.I.STAR, Look.AMBER, "Top rated", "best score first", top.hits, "score", top.total,
                     () -> openGrid("top rated", "", SORT_RATING, -1)));
             if (!alive()) return;

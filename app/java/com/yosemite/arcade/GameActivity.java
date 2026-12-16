@@ -348,7 +348,32 @@ public class GameActivity extends TvActivity {
         });
     }
 
-    private void fail() { notice("Couldn't load this game from your server."); }
+    /**
+     * The first load got no answer: why, in the words every screen uses (Reach: this device offline, or the server
+     * not answering), and Try again (review L7: one sentence for every failure, no way to try again but leaving).
+     * A refused sign-in is not this: Auth.REFUSED takes the player to signing in again.
+     */
+    private void fail() {
+        dropTrailer();
+        root.removeAllViews();
+        scroll = null;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.addView(ui.text(Reach.heading(this), 34, Look.TEXT, 700));
+        TextView t = ui.text(Reach.message(this), 21, Look.MUTED, 400);
+        t.setGravity(Gravity.CENTER);
+        t.setMaxWidth(ui.px(1000));
+        LinearLayout.LayoutParams tl = LibraryUi.wrap();
+        tl.topMargin = ui.px(14);
+        box.addView(t, tl);
+        TextView again = ui.button(LibraryUi.PRIMARY, "Try again", null, LibraryUi.S_64, () -> { notice("Loading…"); load(true); });
+        LinearLayout.LayoutParams al = LibraryUi.wrap();
+        al.topMargin = ui.px(30);
+        box.addView(again, al);
+        root.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        again.requestFocus();
+    }
 
     /** RomM has no such game any more (deleted while its page was open, or before): the page goes, Play with it. */
     private void removed() {
