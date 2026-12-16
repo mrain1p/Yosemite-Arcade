@@ -2393,7 +2393,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     void endSession(boolean saveAsked, String why) {
         if (!game.end(phase())) return;
         stepAway.gameEnds(); // (whether its player was away is kept: stepAway.endedAway())
-        if (Device.touch(this)) PartyService.dropGame(this); // the game keeper has nothing left to hold
+        // On a phone the game keeper (the foreground service) is let go only once the end reached RomM, and a wake lock
+        // holds the phone awake meanwhile (review S8: both went before the save was even asked, and Android could freeze
+        // the app in that gap)
+        final boolean hand = Device.touch(this);
+        final Runnable after = afterEnd;
+        afterEnd = null;
         final boolean over = game.endedByRomm(); // RomM ended it: a save-and-exit or release would find nothing to end
         // a game gone back into holds progress before its picture shows: ending it never throws that away
         final boolean save = !over && (saveAsked || reattached && !game.ran());
@@ -2409,20 +2414,46 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         final StreamSavePicture.Shot shot = savePicture.shot(); // (the game's last picture, for the in-game save this end files)
         teardown();
         final StreamSession s = session;
-        if (s.claimedAt == null) return; // never claimed
+        if (s.claimedAt == null) { endedHere(hand, after); return; } // never claimed
         if (tell && !guest()) { // the people who joined leave at once (else they retry a while)
             // with the room's word (its party), so a guest who missed the room's frame still knows it
             try { Hangout.sendEach("game-over", new JSONObject().put("rom_id", romId).put("word", gameOver.word())); } catch (Exception ignored) { }
         }
-        if (over) return; // (the heartbeat cleared the note)
+        if (over) { endedHere(hand, after); return; } // (the heartbeat cleared the note)
         final String at = s.claimedAt;
         Lockout.ending(at, s.platform);
+        final android.os.PowerManager.WakeLock awake = hand ? endLock() : null;
         new Thread(() -> {
-            final StreamSession.End e = endOnServer(s, save);
-            final String what = StreamSession.notSaved(save, e); // whatever the reason, the player hears it
-            if (what != null) main.post(() -> Toasts.show(getApplicationContext(), what + " Your latest progress may not be stored.", Toasts.WARN, 5000));
-            savePicture.afterEnd(shot, s, e, StreamSession.checkFiled(save, e) ? notFiled(gameName) : null);
+            try {
+                final StreamSession.End e = endOnServer(s, save);
+                final String what = StreamSession.notSaved(save, e); // whatever the reason, the player hears it
+                if (what != null) main.post(() -> Toasts.show(getApplicationContext(), what + " Your latest progress may not be stored.", Toasts.WARN, 5000));
+                savePicture.afterEnd(shot, s, e, StreamSession.checkFiled(save, e) ? notFiled(gameName) : null);
+            } finally {
+                main.post(() -> endedHere(hand, after));
+                if (awake != null && awake.isHeld()) awake.release();
+            }
         }, "arcade-stream-end").start();
+    }
+
+    /** Said once the end reached RomM (StreamAway: the notification that the game was saved and quit). Main thread. */
+    Runnable afterEnd;
+
+    /** The end is done: a phone's game keeper lets go, and what waited for the end is said. Main thread. */
+    private void endedHere(boolean hand, Runnable after) {
+        if (hand) PartyService.dropGame(this); // the game keeper has nothing left to hold
+        if (after != null) after.run();
+    }
+
+    /** Keeps a phone awake while its game's end reaches RomM (at most the end's own longest wait, about 4 minutes). */
+    private android.os.PowerManager.WakeLock endLock() {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            android.os.PowerManager.WakeLock w = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "arcade:ending");
+            w.setReferenceCounted(false);
+            w.acquire(4 * 60_000L);
+            return w;
+        } catch (Exception e) { return null; }
     }
 
     /**

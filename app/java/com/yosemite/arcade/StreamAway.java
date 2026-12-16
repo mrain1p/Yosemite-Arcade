@@ -153,11 +153,12 @@ final class StreamAway {
             if (at == 0 || a.game.ending()) return;
             boolean guest = a.guest();
             String host = a.getIntent().getStringExtra(StreamActivity.EXTRA_JOIN_HOST);
-            a.endSession(a.game.ran(), "Away " + PartyService.AWAY_SAYS);
-            releaseLock();
-            a.finish();
-            PartyService.gameEnded(a, !guest ? "Saved and quit " + a.gameName + " after " + PartyService.AWAY_SAYS + " away"
+            // (said once RomM answered the end, not before: review S8)
+            a.afterEnd = () -> PartyService.gameEnded(a, !guest ? "Saved and quit " + a.gameName + " after " + PartyService.AWAY_SAYS + " away"
                     : host == null || host.isEmpty() ? "Left the game after " + PartyService.AWAY_SAYS + " away" : "Left " + host + "'s game after " + PartyService.AWAY_SAYS + " away");
+            a.endSession(a.game.ran(), "Away " + PartyService.AWAY_SAYS);
+            releaseLock(); // (the end holds its own: StreamActivity.endLock)
+            a.finish();
         }
     };
 
