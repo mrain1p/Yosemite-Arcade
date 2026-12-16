@@ -46,6 +46,19 @@ final class ChatStore {
 
     // ---- what is kept -------------------------------------------------------------------------------------
 
+    /**
+     * Reads the person's chat history now, on a background thread, so the first message that comes in (main thread)
+     * finds it in memory (review L11: the whole file was read and parsed on the main thread then). Phones only.
+     */
+    static void warm(Context c) {
+        if (c == null || Device.tv(c)) return;
+        final Context app = c.getApplicationContext();
+        Work.SLOW.execute(() -> {
+            String who = who(app);
+            if (who != null) synchronized (LOCK) { load(app, who); }
+        });
+    }
+
     /** A message someone sent us. wid: its id (the same message twice is kept once); at: when it was written. */
     static void heard(Context c, String from, String text, String wid, long at) {
         if (c == null || Device.tv(c) || from == null || from.isEmpty() || text == null || text.isEmpty()) return;

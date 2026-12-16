@@ -49,6 +49,7 @@ final class Outbox {
     static void init(Context c) {
         if (c == null || Device.tv(c)) return;
         app = c.getApplicationContext();
+        ChatStore.warm(app); // (the chat history read off the main thread, before the first message: review L11)
         String who = ChatStore.who(app);
         boolean any;
         synchronized (LOCK) { any = who != null && !load(app, who).isEmpty(); }
