@@ -754,6 +754,7 @@ final class StreamTouchPad implements TouchFace.Sink {
                 v.cancel();
                 return;
             }
+            if (a.store.padBuzz() == 0) return; // (review S17: the controller strip's Vibration: Off stops the game's rumble too)
             ms = Math.min(400, ms);
             face.rumbleUntil = android.os.SystemClock.uptimeMillis() + ms; // (the face's press buzzes wait meanwhile)
             if (Build.VERSION.SDK_INT >= 26) {

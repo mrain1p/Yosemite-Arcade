@@ -1281,7 +1281,7 @@
   $('chatForm').onsubmit = function (e) { e.preventDefault(); sendChat($('chatIn')); };
   $('talkForm').onsubmit = function (e) { e.preventDefault(); sendChat($('talkIn')); };
 
-  function rumble(ms) { try { navigator.vibrate(Math.min(400, ms)); } catch (e) { } }
+  function rumble(ms) { if (!prefs.buzz) return; try { navigator.vibrate(Math.min(400, ms)); } catch (e) { } } // Vibration: Off stops the game's rumble too
 
   // =====================================================================================================
   // Controller pads: pad_<Family>.html (the face) + pad_<Family>.json (touch map), chosen by console.

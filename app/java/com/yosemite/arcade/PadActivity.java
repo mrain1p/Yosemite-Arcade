@@ -593,7 +593,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     }
 
     @Override public void rumble(int ms) {
-        if (!store.rumble() || ms <= 0) return;
+        if (!store.rumble() || store.padBuzz() == 0 || ms <= 0) return; // (S17: Vibration: Off on the strip stops it too)
         int d = Math.min(400, ms);
         face.rumbleUntil = SystemClock.uptimeMillis() + d; // (the face's own press buzzes wait meanwhile)
         TouchFace.vibrate(this, d);
