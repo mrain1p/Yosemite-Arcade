@@ -332,7 +332,17 @@ public class DeviceCheckActivity extends TvActivity {
         w.setFocusable(false);
         // on screen (1 px) so the page draws and animates like RomM does
         content.addView(w, new FrameLayout.LayoutParams(1, 1));
-        w.setWebViewClient(new WebViewClient());
+        w.setWebViewClient(new WebViewClient() {
+            // the test page's process ended under it: without an answer Android closes the whole app
+            @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail d) {
+                view.post(() -> {
+                    if (view.getParent() != null) ((ViewGroup) view.getParent()).removeView(view);
+                    try { view.destroy(); } catch (Exception ignored) { }
+                    if (Ui.alive(DeviceCheckActivity.this)) t.set(speed, "Unknown", "The test didn't finish", ToolsUi.PLAIN);
+                });
+                return true;
+            }
+        });
         w.setWebChromeClient(new android.webkit.WebChromeClient() {
             @Override public void onReceivedTitle(WebView view, String title) {
                 if (title == null || !title.startsWith("{")) return;

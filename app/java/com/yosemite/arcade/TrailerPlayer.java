@@ -216,6 +216,12 @@ final class TrailerPlayer {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return r.isForMainFrame(); // stay on the player: no YouTube pages inside, and nothing opens YouTube outside
             }
+            // the player's process ended under it (memory on a small TV): without an answer Android closes the whole
+            // app (every web view shares that process). The trailer closes and says so.
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                a.runOnUiThread(() -> playerGone(v));
+                return true;
+            }
         });
         if (video != null) {
             try {
@@ -226,6 +232,18 @@ final class TrailerPlayer {
             }
         }
         return w;
+    }
+
+    /** The player's page went with its process: the dead view is let go, and a trailer still up closes with a word. */
+    private void playerGone(WebView dead) {
+        boolean ours = dead == web;
+        if (ours) web = null; // (close() must not load a page into it)
+        if (dead.getParent() instanceof ViewGroup) ((ViewGroup) dead.getParent()).removeView(dead);
+        try { dead.destroy(); } catch (Exception ignored) { }
+        if (!ours || layer == null) return;
+        DebugLog.add(a, DebugLog.CRASH, "Trailer: its page stopped; closed");
+        close();
+        Toasts.show(a, "The trailer stopped working. Open it again to watch it.", Toasts.WARN, 5000);
     }
 
     /** YouTube's own picture of a video (a checked id): hqdefault (480 x 360, 4:3 with bars), else mqdefault (320 x 180). */

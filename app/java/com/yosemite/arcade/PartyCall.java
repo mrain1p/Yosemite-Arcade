@@ -204,6 +204,36 @@ final class PartyCall {
         Hangout.unwatch(PEOPLE);
     }
 
+    /**
+     * The call's page went with its process (onRenderProcessGone): the dead view is let go, the others hear the call
+     * is off here, and the screen the call follows gets a new page, which starts the call again as a first one does.
+     * With no screen (a game is on) the next attach makes it. Main thread.
+     */
+    private static void pageGone(WebView dead) {
+        android.content.Context c = dead.getContext().getApplicationContext();
+        if (dead.getParent() instanceof ViewGroup) ((ViewGroup) dead.getParent()).removeView(dead);
+        try { dead.destroy(); } catch (Exception ignored) { }
+        if (web != dead) return; // (one the party's end already let go)
+        web = null;
+        pageReady = false;
+        tiles = 0;
+        camSent = false;
+        camWaitSince = 0;
+        MAIN.removeCallbacks(mediaAgain);
+        if (active) {
+            active = false;
+            announced = "";
+            Party.callState(false);
+            inCall.clear();
+            people.clear();
+            Listeners.run(peopleChanged);
+        }
+        Activity a = on;
+        boolean again = Ui.alive(a) && Party.in();
+        DebugLog.add(c, DebugLog.CRASH, "Party call: its page stopped" + (again ? "; made again" : "; made again at the next screen"));
+        if (again) attach(a);
+    }
+
     /** Someone in the party switched their call on or off (party-call); ask: they just came, say we're here. */
     static void heard(String key, String name, boolean isOn) {
         if (key.isEmpty()) return;
@@ -275,6 +305,13 @@ final class PartyCall {
                 return assets.shouldInterceptRequest(r.getUrl());
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; } // stays on its page
+            // the page's process ended under it (memory on a small TV, a web view update). Every web view of the app
+            // shares that process, and one that doesn't answer this closes the whole app: this page lives as long as
+            // the party, through its games too, so that was the app gone in the middle of a game.
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                MAIN.post(() -> pageGone(w));
+                return true;
+            }
             @Override public void onPageFinished(WebView v, String url) {
                 if (web != w) return;
                 pageReady = true;

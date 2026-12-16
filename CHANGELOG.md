@@ -11,6 +11,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **The logo takes your accent color.** Pick an accent color in Settings, Home & library, and the logo follows it: the mark at the top of your library, the mountain on Players & controllers, and the app's own icon on your phone's home screen or its tile on the TV's home screen. The icon or tile changes once you leave the app. Purple stays the default.
 
+**A party no longer closes the app when Android reclaims memory.** On a TV short of memory, Android can stop the part of the app that draws web pages. During a party, or while a trailer played, that closed the whole app, sometimes in the middle of a game. Now the party's call starts again by itself, and a trailer closes with a note.
+
 ## 0.27.89 (2026-12-14)
 
 **Every on-screen controller redrawn.** All 58 controllers, on the phone page and in the app, are drawn from one set of parts: smooth bodies in each console's colour, the same lighting on every button, stick and D-pad, plain matte shoulder buttons, and softer light-coloured consoles that no longer glare. A held button now sinks and glows, a D-pad lights the side you push and a stick lights its ring. Nothing was remapped: every button does what it did before.
