@@ -9,7 +9,7 @@ with a made-up library. No real server, no real games, nothing to sign in to.
 | `tests.py` | The tests. Each is named for what a player gets. |
 | `harness.py` | What tests are written with: press, wait until the screen says something, ask what the server saw. |
 | `mockromm.py` | The pretend RomM: 4 consoles, 42 invented games, sign-in, favorites. Switches for "down", "expired", "slow". |
-| `mockroom.py` | RomM's hangout room (its netplay socket), switched on with `room`: one other person, **Alex**, who is online, answers "here" and joins a party he is invited to. `heard()` is what the app sent; `say()` has Alex send something. |
+| `mockroom.py` | RomM's hangout room (its netplay socket), switched on with `room`: one other person, **Alex**, who is online, answers "here" and joins a party he is invited to. `heard()` is what the app sent; `say()` has Alex send something. `room` "refuse": no room, and RomM won't let the app open one (as for a code sign-in); `room_at` sets one pretend server's room by port. |
 | `shapes/`, `shapes.py` | The fields of RomM's answers with every value blanked, recorded from a real RomM. The pretend server fills these. |
 | `contract.py` | What the app needs from RomM, as checks. Runs against the pretend server and against real RomM. |
 | `contract/` | A throwaway RomM in Docker for those checks (RomM 5.4.1 and the newest 5.5.x). |

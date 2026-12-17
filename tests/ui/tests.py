@@ -318,6 +318,45 @@ def a_party_alex_is_invited_to_he_joins_and_leaves(d, mock):
         d.stop()
 
 
+@test("tv")
+def a_servers_sign_in_mark_stays_with_that_server(d, mock):
+    """0.27.79 (regression): RomM refuses to open a room for a code sign-in, and Play together then asks for a password
+    sign-in ("Turn on messages and parties"). That mark is the server's: after a switch to another server, whose
+    hangout isn't reachable, it must not show (it did: the last server's mark came along)."""
+    import harness
+    if not TWIN:
+        TWIN.append(harness.Mock(mock.port + 1))
+    try:
+        library(d, mock)                        # (a first run resets the pretend RomM: the room is set after it)
+        mock.set(room=True)
+        mockromm.STATE["room_at"] = {mock.port: "refuse", TWIN[0].port: False}
+        library(d, mock)                        # (started again: the hangout asks this server's room from the start)
+        d.choose("Play together", exact=True)
+        d.wait("Turn on messages and parties", 60)
+        d.back()
+        settings(d, "Server & sign-in", "Add a server")
+        d.choose("Add a server")
+        d.wait("Home address", 20)
+        d.focus("192.168.1.20:8080")
+        d.key("DPAD_CENTER")
+        d.type("10.0.2.2:%d" % TWIN[0].port)
+        d.wait("10.0.2.2:%d" % TWIN[0].port)
+        d.back()
+        d.choose("Save", exact=True)
+        d.wait("Is this your server?", 40)
+        d.key("DPAD_CENTER")                   # Save as another server: the TV moves to it
+        d.wait("http://10.0.2.2:%d" % TWIN[0].port, 30)
+        leave_settings(d)
+        d.choose("Play together", exact=True)
+        d.wait("People somewhere else", 30)
+        time.sleep(8)                           # (the hangout's try on this server, which can't reach a room)
+        expect(not d.screen().has("Turn on messages and parties"), "the last server's sign-in mark came along")
+    finally:
+        mockromm.STATE.pop("room_at", None)
+        mock.set(room=False)
+        d.fresh()                               # (two servers saved: the next test starts from none)
+
+
 # ---- settings that change what the app does -------------------------------------------------------------------
 
 def settings(d, section, shows):

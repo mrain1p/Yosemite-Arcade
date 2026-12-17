@@ -209,6 +209,10 @@ class H(BaseHTTPRequestHandler):
         m = re.search(r"romm_session=mock-session-([^;]+)", self.headers.get("Cookie", ""))
         return m.group(1) if m else None
 
+    def room(self):
+        """The hangout room on this pretend server: off, on, or "refuse"; "room_at" (port -> mode) sets one server's."""
+        return STATE.get("room_at", {}).get(self.server.server_address[1], STATE["room"])
+
     def reply(self, code, body, kind="application/json", cookie=None):
         if isinstance(body, (dict, list)):
             body = json.dumps(body).encode()
@@ -257,7 +261,7 @@ class H(BaseHTTPRequestHandler):
                 PICS[p] = png(p, 320 if wide else 240, 240 if wide else 320)
             return self.reply(200, PICS[p], "image/png")
         if not p.startswith("/api/"):
-            if STATE["room"] and p.startswith("/netplay/socket.io"):
+            if self.room() and p.startswith("/netplay/socket.io"):
                 return mockroom.serve(self)   # the hangout room, with Sam in it (mockroom.py)
             if "socket.io" in p or p.startswith("/ws") or p.startswith("/netplay"):
                 return self.reply(404, {"detail": "Not Found"})
@@ -408,7 +412,7 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/recommendations":
             return self.reply(200, [])
         if p.startswith("/api/netplay/list"):
-            return self.reply(200, mockroom.listing() if STATE["room"] else {})
+            return self.reply(200, mockroom.listing(self.room()) if self.room() else {})
         if m == "GET" and re.match(r"/api/(saves|states|notifications|activity|play-sessions|streaming/sessions|firmware|screenshots)", p):
             return self.reply(200, [])
         if m == "GET":

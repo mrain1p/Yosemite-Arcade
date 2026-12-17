@@ -34,8 +34,11 @@ def reset():
         del CONNS[:]
 
 
-def listing():
-    """RomM's /api/netplay/list: the one room."""
+def listing(mode=True):
+    """RomM's /api/netplay/list: the one room. mode "refuse": none, and RomM won't let this sign-in open one (it opens
+    rooms only for its website sign-in): Play together then asks for that sign-in."""
+    if mode == "refuse":
+        return {}
     return {ROOM: {"room_name": NAME + PASSWORD, "game_id": "0", "current": len(CONNS) + 1, "max": 200}}
 
 
@@ -148,8 +151,8 @@ class Conn:
             self.send("43" + ack + json.dumps([None, users()]))
             self.from_alex("here", here(True))
             return
-        if ack:   # anything else that waits for an answer (open-room: the room is already there)
-            self.send("43" + ack + json.dumps(["Room already exists"]))
+        if ack:   # anything else that waits for an answer: open-room (refused, as RomM does for a token sign-in)
+            self.send("43" + ack + json.dumps(["Not allowed to open a room"]))
             return
         if ev == "data-message" and isinstance(data, dict):
             self.heard("*", data)
