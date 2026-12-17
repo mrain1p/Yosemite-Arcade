@@ -2485,7 +2485,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         final StreamSession s = session;
         final String at = s.claimedAt;
         if (at == null) return;
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: the console came when it was no longer wanted (Back, or the waiting stopped): given back unsaved");
+        // (review L13: after Back during the claim, the end Back started may already have asked RomM to release it: this
+        // second ask is harmless, and the line says so rather than claiming it is the only release)
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: the console came when it was no longer wanted (Back, or the waiting stopped): given back unsaved"
+                + (game.ending() ? " (the end Back started may have released it already)" : ""));
         Lockout.ending(at, s.platform);
         endOnServer(s, false);
     }
