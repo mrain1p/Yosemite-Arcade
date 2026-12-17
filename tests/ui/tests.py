@@ -248,7 +248,7 @@ def open_streamed_game(d, mock, answer):
     d.choose(name)
     d.wait_front("GameActivity")
     d.wait("A made-up game for the tests: " + name, 30)
-    d.choose("streams from your server")
+    d.choose("streams from")                   # (a TV: "streams from your server"; a phone names the server)
     d.until("the game was claimed on RomM", lambda: mock.seen("/api/streaming/sessions", "POST"), 40)
     return name
 
@@ -363,6 +363,16 @@ def settings(d, section, shows):
     if "SettingsActivity" not in d.front():
         d.choose("Settings", exact=True)
         d.wait_front("SettingsActivity")
+    if d.kind != "tv":                         # a phone: the sections are a list, each its own page
+        if not d.screen().has(shows):
+            d.choose(section, exact=True)
+        for _ in range(6):                     # (and the item may be further down the page)
+            if d.screen().find(shows, exact=True) or d.screen().has(shows):
+                return
+            d.sh("input swipe 540 1700 540 700 300")
+            time.sleep(0.6)
+        d.wait(shows, 10)
+        return
     for _ in range(7):
         if d.screen().has(shows):
             return
@@ -569,8 +579,11 @@ def signing_out_ends_the_sign_in_at_romm(d, mock):
     library(d, mock)
     mock.clear()
     settings(d, "Server & sign-in", "Sign out")
-    d.focus("Sign out", exact=True)
-    d.key("DPAD_CENTER") if d.kind == "tv" else d.choose("Sign out", exact=True)
+    if d.kind == "tv":
+        d.focus("Sign out", exact=True)
+        d.key("DPAD_CENTER")
+    else:
+        d.choose("Sign out", exact=True)
     d.wait("Sign out of RomM?")
     d.choose("Sign out", exact=True)
     d.until("RomM was told the token ends", lambda: mock.seen("/api/client-tokens/", "DELETE"), 30)
