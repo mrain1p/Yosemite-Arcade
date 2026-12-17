@@ -64,13 +64,24 @@
              refuses it). tests/unit/EachScreenOpensTheWayItEnds.java checks this list. -->
 
         <!-- Where Yosemite Arcade starts. The launcher opens it through one of the entries below (exported for them).
-             The debug hooks come in by DebugStart, not here. -->
+             The debug hooks come in by DebugStart, not here.
+             yosemitearcade://open (BROWSABLE, so a web page in Chrome may open it, e.g. as
+             intent://open#Intent;scheme=yosemitearcade;package=com.yosemite.arcade;S.browser_fallback_url=...;end)
+             starts the app as the launcher does: the link's data is not read, and its extras count for nothing
+             without DebugStart's key. Here, not on the entries below: those are turned off by the accent colour. -->
         <activity
             android:name=".StartActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:screenOrientation="fullUser"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="yosemitearcade" android:host="open" />
+            </intent-filter>
+        </activity>
 
         <!-- The app on the device's launcher and a TV's home screen: one entry per accent colour (UiPrefs.ACCENT_IDS,
              same order), each with that colour's icon and banner, only the chosen one on (AppIcon). Purple's keeps

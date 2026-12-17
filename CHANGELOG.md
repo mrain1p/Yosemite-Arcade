@@ -9,6 +9,11 @@ A section called "Next", when there is one, is what the coming release will brin
   points and how many players have each; OK on one says what it asks for. If you set your RetroAchievements username
   in RomM, the ones you earned come first, in colour, with the day you got them.
 
+- **A web page can open the app on Android phones.** A link to `yosemitearcade://open` (or Chrome's
+  `intent://open#Intent;scheme=yosemitearcade;package=com.yosemite.arcade;S.browser_fallback_url=...;end`, which
+  goes to the website when the app isn't installed) starts Yosemite Arcade just as its icon does, so a home page's
+  button can open the app first.
+
 - **Adding a server that looks like one you already have now asks "Is this your server?"** It names the address,
   says the app can't check it is the same server, and keeps it apart unless you say it's yours, so your sign-in only
   goes where you sent it.
