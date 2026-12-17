@@ -49,6 +49,13 @@ Same 'v3 is a newer full release: promoting v2 would send new installs back to a
 Same "there is no release v9 among GitHub's newest." (Get-PromoteProblem $list 'v9') 'an unknown tag'
 Same 'v5 has no YosemiteArcade.apk.sha256 attached: installed copies couldn''t take it.' (Get-PromoteProblem @((Rel 'v5' 'early' @('YosemiteArcade.apk'))) 'v5') 'a release without its checksum'
 
+# gh is handed its flags as a list: one built by an if must be wrapped in @(...), or a one-item list arrives as text
+# and splatting text passes one character per argument (0.27.90's first try: gh looked for an asset called "-")
+$src = Get-Content (Join-Path $PSScriptRoot '..\release.ps1') -Raw
+Same $true ($src -match '\$how = @\(if') 'the release flags for gh are a list, not text'
+$how = @(if ($false) { '--latest' } else { '--prerelease' })
+Same 1 $how.Count 'an @(if ...) gives one flag, whole'
+
 if ($script:bad.Count) { Write-Host ("RELEASE RULES FAILED:`n  " + ($script:bad -join "`n  ")); exit 1 }
 Write-Host "RELEASE RULES OK ($($script:n) checks)"
 exit 0

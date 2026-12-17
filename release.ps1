@@ -202,7 +202,9 @@ if ($DryRun) {
 }
 # --target: the tag goes on the commit that was built, not wherever GitHub's main is by then
 # --prerelease: GitHub's "latest" (the README's download link, the Tour's code) stays on the full release
-$how = if ($Full) { @('--latest') } else { @('--prerelease') }
+# (@(...) around the if: an if returns a one-item list as plain text, and splatting text hands gh one character
+# at a time: gh then looked for an asset called "-". Found at the first early release, 0.27.90.)
+$how = @(if ($Full) { '--latest' } else { '--prerelease' })
 gh release create $tag YosemiteArcade.apk YosemiteArcade.apk.sha256 --target $head --title "Yosemite Arcade $version" --notes-file $notesFile @how
 $code = $LASTEXITCODE
 Remove-Item $notesFile -ErrorAction SilentlyContinue
