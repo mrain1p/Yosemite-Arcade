@@ -45,7 +45,7 @@ LOG, LOCK = [], threading.Lock()
 
 def reset():
     STATE.clear()
-    STATE.update({"down": False, "expired": False, "version": VERSION, "slow_ms": 0, "stranger": False, "favorites": {}, "codes": {}, "revoked": set(), "devices": {}})
+    STATE.update({"down": False, "expired": False, "version": VERSION, "slow_ms": 0, "stranger": False, "stream": "", "favorites": {}, "codes": {}, "revoked": set(), "devices": {}})
     with LOCK:
         del LOG[:]
 
@@ -241,8 +241,8 @@ class H(BaseHTTPRequestHandler):
             reset()
             return self.reply(200, {})
         if p == "/__mock/set":
-            STATE.update({k: v for k, v in body.items() if k in ("down", "expired", "version", "slow_ms", "stranger")})
-            return self.reply(200, {k: STATE[k] for k in ("down", "expired", "version", "slow_ms", "stranger")})
+            STATE.update({k: v for k, v in body.items() if k in ("down", "expired", "version", "slow_ms", "stranger", "stream")})
+            return self.reply(200, {k: STATE[k] for k in ("down", "expired", "version", "slow_ms", "stranger", "stream")})
 
         name = self.who()
         with LOCK:
@@ -382,7 +382,25 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/streaming/config":
             s = shape("streaming_config")
             s.update({"enabled": False, "containers": [], "emulator_labels": {}})
+            if STATE["stream"]:  # one stream seat for the PlayStation (no pictures: a game starts and never gets past it)
+                s.update({"enabled": True, "containers": [{"platform": "psx", "label": "psx-1", "emulator": "duckstation",
+                                                           "container": "psx-1", "capabilities": {}}], "emulator_labels": {"psx": "DuckStation"}})
             return self.reply(200, s)
+        # ---- streaming (STATE stream: "" none; "starting" the game starts for ever; "refused" RomM stops accepting
+        # this device after the claim) ----
+        if STATE["stream"] and p.startswith("/api/streaming/states/"):
+            return self.reply(200, {"native": [], "pickable": []})
+        if STATE["stream"] and m == "POST" and p == "/api/streaming/sessions":
+            return self.reply(202, {"claimed_at": "2026-12-16T12:00:00Z", "container": "psx-1", "label": "psx-1",
+                                    "platform": "psx", "rom_name": "game"})
+        if STATE["stream"] and m == "GET" and re.match(r"/api/streaming/sessions/[^/]+/status", p):
+            if STATE["stream"] == "refused":
+                return self.reply(401, {"detail": "Not authenticated"})
+            return self.reply(200, {"status": "starting", "host": None, "extraction_phase": "extracting", "termination": None})
+        if STATE["stream"] and m == "GET" and p == "/api/streaming/sessions":
+            return self.reply(200, {"sessions": []})
+        if STATE["stream"] and m == "DELETE" and p.startswith("/api/streaming/sessions"):
+            return self.reply(200, {})
         if p == "/api/recommendations":
             return self.reply(200, [])
         if p.startswith("/api/netplay/list"):

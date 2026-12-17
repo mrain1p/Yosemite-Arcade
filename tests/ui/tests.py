@@ -225,6 +225,60 @@ def a_game_page_shows_the_game_and_a_heart_saves(d, mock):
     d.wait_front("SearchActivity")
 
 
+# ---- starting a streamed game (the pretend RomM has a seat; no pictures ever come) -------------------------------
+
+def streamed_game():
+    """A PlayStation game whose name no other game has (the pretend seat streams the PlayStation)."""
+    names = [g["name"] for g in mockromm.GAMES]
+    return next(g["name"] for g in mockromm.GAMES if g["platform_slug"] == "psx" and names.count(g["name"]) == 1)
+
+
+def open_streamed_game(d, mock, answer):
+    library(d, mock)
+    mock.set(stream=answer)
+    d.stop()                                   # (the app reads which consoles stream when it starts)
+    d.start()
+    d.wait_front("LibraryActivity", 30)
+    d.wait("Your consoles", 40)
+    name = streamed_game()
+    tab(d, "Search", "Type to search")
+    search(d, name.split()[0][:4].lower())
+    d.wait(name, 30)
+    d.choose(name)
+    d.wait_front("GameActivity")
+    d.wait("A made-up game for the tests: " + name, 30)
+    d.choose("streams from your server")
+    d.until("the game was claimed on RomM", lambda: mock.seen("/api/streaming/sessions", "POST"), 40)
+    return name
+
+
+@test()
+def a_game_that_is_starting_gives_its_console_back_on_back(d, mock):
+    """A streamed game starts (claim, then RomM's status says it is starting). Back while it starts ends it and gives
+    the console back to RomM, unsaved, and returns to the game's page."""
+    try:
+        open_streamed_game(d, mock, "starting")
+        d.until("the app asked how the start is going", lambda: mock.seen("/status", "GET"), 30)
+        d.wait_front("StreamActivity", 20)
+        d.back()
+        d.until("the console was given back to RomM", lambda: mock.seen("/api/streaming/sessions", "DELETE"), 30)
+        d.wait_front("GameActivity", 30)
+    finally:
+        mock.set(stream="")
+
+
+@test()
+def a_start_romm_refuses_ends_at_once_and_says_why(d, mock):
+    """Review L2: after the claim, a status RomM refuses (the sign-in no longer accepted) waited the full 2 minutes,
+    then said only "didn't start in time". Now it ends within seconds, says why, and gives the console back."""
+    try:
+        open_streamed_game(d, mock, "refused")
+        d.wait("no longer accepts", 30)
+        expect(mock.seen("/api/streaming/sessions", "DELETE"), "the console wasn't given back")
+    finally:
+        mock.set(stream="")
+
+
 # ---- settings that change what the app does -------------------------------------------------------------------
 
 def settings(d, section, shows):
