@@ -334,7 +334,7 @@ function placeCards() {
 new MutationObserver(placeCards).observe(document.getElementById('tiles'), { childList: true });
 
 // ---- who is heard, seen and talking: to the app (ArcadeCall.people) when it changes, looked at every 300 ms ----
-var meMeter = null, lastPeople = '';
+var meMeter = null, lastPeople = null; // (null: nothing told yet; '': told "alone, nothing on", resting)
 setInterval(function () {
   // nothing to look at with nobody in the call and no microphone (a game, or alone): review L18, it ticked all game
   if (!Object.keys(peers).length && !audioTrack && !document.getElementById('t-me') && lastPeople === '') return;
