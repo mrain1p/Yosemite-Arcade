@@ -1,0 +1,11 @@
+#!/bin/sh
+# Never push the local-history branch: it keeps the owner's local-only brief (CLAUDE.md, git-ignored everywhere
+# else) and must stay on this PC (review X20). Git hands this hook one line per ref being pushed.
+while read -r local_ref local_sha remote_ref remote_sha; do
+    case "$local_ref $remote_ref" in
+        *refs/heads/local-history*)
+            echo "Refused: local-history stays on this PC (it holds the local-only CLAUDE.md)." >&2
+            exit 1 ;;
+    esac
+done
+exit 0
