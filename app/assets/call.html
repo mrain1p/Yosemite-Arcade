@@ -336,6 +336,8 @@ new MutationObserver(placeCards).observe(document.getElementById('tiles'), { chi
 // ---- who is heard, seen and talking: to the app (ArcadeCall.people) when it changes, looked at every 300 ms ----
 var meMeter = null, lastPeople = '';
 setInterval(function () {
+  // nothing to look at with nobody in the call and no microphone (a game, or alone): review L18, it ticked all game
+  if (!Object.keys(peers).length && !audioTrack && !document.getElementById('t-me') && lastPeople === '') return;
   var out = [];
   Object.keys(peers).forEach(function (k) {
     var o = peers[k];
@@ -350,5 +352,6 @@ setInterval(function () {
   out.push({ n: '@me', mic: !!audioTrack, cam: !!me, talk: mt });
   var s = JSON.stringify(out);
   if (s !== lastPeople) { lastPeople = s; try { ArcadeCall.people(s); } catch (e) { } }
+  if (out.length === 1 && !out[0].mic && !out[0].cam) lastPeople = ''; // (alone with nothing on: the next ticks rest)
 }, 300);
 </script></body></html>
