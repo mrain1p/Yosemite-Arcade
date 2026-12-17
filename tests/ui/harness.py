@@ -144,6 +144,11 @@ class Device:
         self.serial = serial
         feats = self.sh("pm list features")
         self.kind = kind or ("tv" if "leanback" in feats else "phone")
+        if self.kind == "phone":
+            # Android's one-time "Viewing full screen · Got it" tip covers a game the first time one fills the screen,
+            # and takes the Back meant for the game: on a fresh emulator (GitHub's) the game-start tests saw only it.
+            # A player sees it once; marking it seen keeps it out of the tests.
+            self.sh("settings put secure immersive_mode_confirmations confirmed")
 
     def adb(self, *args, timeout=60, binary=False):
         r = subprocess.run([ADB, "-s", self.serial] + list(args), capture_output=True, timeout=timeout)
