@@ -444,6 +444,34 @@ def reset_forgets_everything_and_starts_as_if_just_installed(d, mock):
 
 # ---- when the server isn't there ---------------------------------------------------------------------------------
 
+TWIN = []
+
+
+@test("tv")
+def a_lookalike_address_is_asked_about_and_kept_apart(d, mock):
+    """Phase 5 X6: an address that answers like a server already here (same version and consoles) can't be proved to
+    be it. The question says so, and the safe choice, Save as another server, is the one focused."""
+    import harness
+    if not TWIN:
+        TWIN.append(harness.Mock(mock.port + 1))   # the same pretend RomM at another address
+    library(d, mock)
+    settings(d, "Server & sign-in", "Add a server")
+    d.choose("Add a server")
+    d.wait("Home address", 20)
+    d.focus("192.168.1.20:8080")
+    d.key("DPAD_CENTER")
+    d.type("10.0.2.2:%d" % TWIN[0].port)
+    d.wait("10.0.2.2:%d" % TWIN[0].port)
+    d.back()
+    d.choose("Save", exact=True)
+    s = d.wait("Is this your server?", 40)
+    expect(s.has("can't check that it is the same server"), "the question doesn't say it can't be checked")
+    expect("Save as another server" in s.focus_words(), "the focused choice isn't Save as another server: " + s.focus_words())
+    expect(s.has("It's mine"), "there is no way to say it is yours")
+    d.back()
+    d.stop()
+
+
 @test()
 def another_romm_at_the_home_address_is_sent_no_sign_in(d, mock):
     """Phase 5 X2: the same private address on another network can be anyone's RomM. One that answers with other

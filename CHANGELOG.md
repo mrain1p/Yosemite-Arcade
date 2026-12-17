@@ -5,6 +5,10 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+- **Adding a server that looks like one you already have now asks "Is this your server?"** It names the address,
+  says the app can't check it is the same server, and keeps it apart unless you say it's yours, so your sign-in only
+  goes where you sent it.
+
 - **A party nobody else is in ends by itself after 2 hours** (with no game on), so a phone in a pocket no longer
   keeps it going for days.
 

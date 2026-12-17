@@ -209,12 +209,18 @@ final class ServerForm {
     static void askSame(Activity a, Decision d, Runnable link, Runnable another) {
         Store.Server same = d.server;
         boolean adds = adds(d);
-        Ui.dialog(a, "Same server?")
-                .setMessage("This looks like " + same.displayName() + ", already on " + Device.here(a) + ". "
-                        + (adds ? "Add " + (d.local != null && d.remote != null ? "these addresses" : "this address")
-                        + " to it? At home Yosemite Arcade then uses the faster home address by itself." : "Use it?"))
-                .setPositiveButton((adds ? "Add to " : "Use ") + same.displayName(), (dlg, w) -> link.run())
-                .setNegativeButton("Save as another server", (dlg, w) -> another.run())
+        // review X6: anything on the network can answer with a server's public version and consoles, so "looks like" is
+        // not proof, and adding it sends that server's sign-in there. Said plainly; the safe choice is the main one
+        String at = Romm.shortForm(d.local != null ? d.local : d.remote);
+        Ui.dialog(a, "Is this your server?")
+                .setMessage("Something at " + at + " answers like " + same.displayName() + ", already on " + Device.here(a)
+                        + ", but Yosemite Arcade can't check that it is the same server. "
+                        + (adds ? "Add it only if you set up this address yourself: " : "Use it only if you set up this address yourself: ")
+                        + same.displayName() + "'s sign-in will be sent there.")
+                .setDisc(Dlg.DISC_WARN)
+                .setPositiveButton("Save as another server", (dlg, w) -> another.run())
+                .setNegativeButton(adds ? "It's mine: add it" : "It's mine: use it", (dlg, w) -> link.run())
+                .setPrimaryFirst(true)
                 .show();
     }
 }
