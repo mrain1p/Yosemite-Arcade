@@ -4,8 +4,7 @@ package com.yosemite.arcade;
  * StreamScreens.isoTime: RomM's times ("2026-12-03T00:04:51.123456+00:00") are UTC whatever the TV's time zone.
  * The app pairs a save state with the in-game save filed at the same quit by these times (within -5 s..+60 s,
  * SaveArchives.pairedWith), so a zone slip of an hour would pair nothing.
- * WAITING (not compiled, see ../README.md): StreamScreens can't be loaded on the PC (its colours pull in Look,
- * whose static PathInterpolator is Android code). Move isoTime to a plain class, then move this file up one folder.
+ * (Waited in waiting\ until 2026-12-16, when the PC stand-ins let the class load.)
  */
 public final class ServerTimesAreReadAsUtc {
 

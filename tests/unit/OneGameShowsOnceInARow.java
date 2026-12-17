@@ -8,8 +8,7 @@ import java.util.List;
  * Library.oneEach: in rows RomM can't fold itself (Recently played), a second copy of the same game on the same
  * console (another disc, region or revision) is left out; the same name on another console stays.
  * The owner asked why a game showed "20 versions" (0.16.0, 2026-12-01): Amiga games are one file per disk.
- * WAITING (not compiled, see ../README.md): Library can't be loaded on the PC (its static cover cache needs
- * android.util.LruCache and Build.SUPPORTED_64_BIT_ABIS). Move oneEach to a plain class, then move this file up.
+ * (Waited in waiting\ until 2026-12-16, when the PC stand-ins let the class load.)
  */
 public final class OneGameShowsOnceInARow {
 

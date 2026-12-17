@@ -48,7 +48,8 @@ the same tests.
 **A test that fails because the app is wrong** stays in, and goes on `T.KNOWN_FAILING` with one sentence on
 what is wrong. It is shown on every run without failing it, and reported once it passes again.
 
-`waiting\` holds finished tests that can't run yet (not compiled). Each says at the top what unblocks it.
+`waiting\` is for finished tests that can't run yet (not compiled); each says at the top what unblocks it. Empty
+today: the last two run since stand-ins for `Build` and `LruCache` were added under `fakes\` (2026-12-16).
 
 ## Suspected app bugs (in `T.KNOWN_FAILING`)
 
@@ -61,8 +62,6 @@ Logic worth testing that can't be reached from the PC today.
 
 | What | Why not now | Extraction |
 |---|---|---|
-| `StreamScreens.isoTime` | `StreamScreens` loads `Look`, whose static `PathInterpolator` is Android | move to a plain class; test waits in `waiting\ServerTimesAreReadAsUtc.java` |
-| `Library.oneEach`, `Library.Game.from` | `Library`'s static cover cache needs `LruCache` and `Build` | move to a plain class; test waits in `waiting\OneGameShowsOnceInARow.java` |
 | `SaveArchives.pairedWith / restored / latest / overview / restoredBefore` | none any more: `org.json` runs on the PC now | write the tests |
 | `SaveArchives.readCard` | zip-directory reading sits behind HTTP (tested through `Web`) | split out `(tail bytes) -> card` |
 | `SearchActivity.wordByWord` | the "every word is in the name" loop is inline after a fetch | `matchesEveryWord(name, query)` |
