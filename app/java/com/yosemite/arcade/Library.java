@@ -78,6 +78,23 @@ final class Library {
      * this server's own mark; then its sign-in goes there from now on (Auth.answeredAt). Any other RomM there is
      * not this server's: never used, so never sent its sign-in (rule 2).
      */
+    /**
+     * The address to name when choose found none answering (to say "Can't reach", and to try once more): away if
+     * set, else home. Never used to send a sign-in unless that address then answers as this server (rule 2). Here so
+     * every choice of address is made in this class (review P1).
+     */
+    static String fallback(Store.Server s) {
+        return s == null ? null : s.remote != null ? s.remote : s.local;
+    }
+
+    /**
+     * The address a phone is sent to from this device's sign-in code (review P2): the away one only once it has
+     * answered as this server (X7), else the one in use here (base). Origin only.
+     */
+    static String forPhone(Store.Server s, String base) {
+        return s != null && s.remote != null && s.sure(s.remote) ? Romm.origin(s.remote) : base;
+    }
+
     static Pick choose(Store.Server s) {
         Pick k = new Pick();
         if (s.local != null) {

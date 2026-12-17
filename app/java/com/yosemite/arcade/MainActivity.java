@@ -365,7 +365,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 pick = k.address;
                 p = k.probe;
             }
-            if (pick == null) pick = s.remote != null ? s.remote : s.local;
+            if (pick == null) pick = Library.fallback(s);
             if (p == null || !pick.equals(p.base)) p = Romm.probe(pick, 6000);
             // Only an address that answers as this server gets the page (and so the phone sign-in beside it): rule 2.
             // Nobody answered as it (it is down, or another RomM is there): the card that says so, not that address.
