@@ -95,7 +95,7 @@ final class HomeRows {
     View friendsRow(LinearLayout col) {
         if (a.data.playing.isEmpty()) return null;
         LinearLayout s = a.section(col, 28);
-        LinearLayout band = a.tiles.band(0x1A3DDC97, 0x2E3DDC97);
+        LinearLayout band = a.tiles.band(Look.alpha(Look.GREEN, 0x1A), Look.alpha(Look.GREEN, 0x2E));
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bl.leftMargin = a.ui.px(a.ui.edge() - 28); // its items start at the page's edge, as every row's do (68 on a TV)
         bl.rightMargin = a.ui.px(a.ui.edge() - 28);

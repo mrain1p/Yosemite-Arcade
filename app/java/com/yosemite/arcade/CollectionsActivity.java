@@ -348,7 +348,7 @@ public class CollectionsActivity extends TvActivity {
             name.setIncludeFontPadding(false);
             name.setMaxWidth(small ? bw - ui.px(48) : ui.px(BW - 48));
             lines.addView(name, LibraryUi.wrap());
-            TextView n = ui.text("", 18, 0xFFCDC8D4, 400);
+            TextView n = ui.text("", 18, Look.QUIET_TEXT, 400);
             LinearLayout.LayoutParams cnl = LibraryUi.wrap();
             cnl.topMargin = ui.px(6);
             lines.addView(n, cnl);

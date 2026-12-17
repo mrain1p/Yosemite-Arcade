@@ -521,7 +521,7 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
             GradientDrawable f = ui.round(lit ? Look.GREEN : Look.RAISED, radius);
             if (!lit) f.setStroke(t.px(2), Look.DEEP);
             int g = glow();
-            LayerDrawable d = lit ? new LayerDrawable(new Drawable[]{ui.round(0x403DDC97, radius + 6), f})
+            LayerDrawable d = lit ? new LayerDrawable(new Drawable[]{ui.round(Look.alpha(Look.GREEN, 0x40), radius + 6), f})
                     : new LayerDrawable(new Drawable[]{new GradientDrawable(), f});
             d.setLayerInset(1, g, g, g, g);
             return d;

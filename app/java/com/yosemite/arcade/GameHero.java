@@ -514,7 +514,7 @@ final class GameHero {
     private void scoreDivider(LinearLayout p) {
         if (p.getChildCount() == 0) return;
         View d = new View(a);
-        d.setBackgroundColor(0x29FFFFFF); // rgba(255,255,255,.16)
+        d.setBackgroundColor(Look.alpha(Look.WHITE, 0x29)); // rgba(255,255,255,.16)
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(Math.max(1, a.ui.px(1)), a.ui.px(22));
         l.leftMargin = a.ui.px(14);
         l.rightMargin = a.ui.px(14);

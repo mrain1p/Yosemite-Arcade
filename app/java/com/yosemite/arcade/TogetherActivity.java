@@ -561,7 +561,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         r.setGravity(Gravity.CENTER_VERTICAL);
         int pv = Look.narrow(this) ? ui.px(18) : 0; // (upright the row is as tall as its words: some room around them)
         r.setPadding(in + ui.px(20), in + pv, in + ui.px(18), in + pv);
-        r.setBackground(Look.control(this, ui.round(0x8C0C0A10, 18), 18));
+        r.setBackground(Look.control(this, ui.round(Look.alpha(Look.VEIL, 0x8C), 18), 18));
         Look.noShadow(r);
         r.addView(ui.iconView(icon, Look.LAVENDER, 26), new LinearLayout.LayoutParams(ui.px(26), ui.px(26)));
         LinearLayout t = new LinearLayout(this);
@@ -601,7 +601,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         ic.setImageDrawable(Icons.draw(icon, Look.WHITE, ui.px(30)));
         int ip = (ui.px(60) - ui.px(30)) / 2; // icons have no size of their own: the padding sets it
         ic.setPadding(ip, ip, ip, ip);
-        ic.setBackground(ui.round(0x29FFFFFF, 18));
+        ic.setBackground(ui.round(Look.alpha(Look.WHITE, 0x29), 18));
         v.addView(ic, new LinearLayout.LayoutParams(ui.px(60), ui.px(60)));
         TextView n = ui.text(name, 26, Look.WHITE, 700);
         n.setMaxLines(2);
@@ -610,7 +610,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         LinearLayout.LayoutParams nl = LibraryUi.wrap();
         nl.topMargin = ui.px(16);
         v.addView(n, nl);
-        TextView a = ui.text(about, 17, 0xCCFFFFFF, 400);
+        TextView a = ui.text(about, 17, Look.alpha(Look.WHITE, 0xCC), 400);
         a.setMaxLines(3); // Start a party's line takes three, as drawn
         a.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams al = LibraryUi.wrap();
@@ -650,12 +650,12 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         ic.setImageDrawable(Icons.draw(icon, Look.WHITE, ui.px(30)));
         int ip = (ui.px(60) - ui.px(30)) / 2;
         ic.setPadding(ip, ip, ip, ip);
-        ic.setBackground(ui.round(0x29FFFFFF, 18));
+        ic.setBackground(ui.round(Look.alpha(Look.WHITE, 0x29), 18));
         r.addView(ic, new LinearLayout.LayoutParams(ui.px(60), ui.px(60)));
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
         words.addView(TogetherUi.one(ui, name, 26, Look.WHITE, 700));
-        TextView l = ui.text(line, 18, 0xE6FFFFFF, 400);
+        TextView l = ui.text(line, 18, Look.alpha(Look.WHITE, 0xE6), 400);
         l.setMaxLines(2);
         l.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams ll = LibraryUi.wrap();
@@ -675,7 +675,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             r.addView(bd, bl);
         }
         ImageView chev = new ImageView(this);
-        chev.setImageDrawable(Icons.draw(Icons.I.CHEV, 0xB3FFFFFF, ui.px(24)));
+        chev.setImageDrawable(Icons.draw(Icons.I.CHEV, Look.alpha(Look.WHITE, 0xB3), ui.px(24)));
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ui.px(24), ui.px(24));
         cl.leftMargin = ui.px(8);
         r.addView(chev, cl);
@@ -691,7 +691,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         l.setOrientation(LinearLayout.VERTICAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
         l.setPadding(ui.px(14), ui.px(12), ui.px(14), ui.px(12));
-        l.setBackground(ui.round(0x590C0A10, 16));
+        l.setBackground(ui.round(Look.alpha(Look.VEIL, 0x59), 16));
         return l;
     }
 
@@ -775,7 +775,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             key.setGravity(Gravity.CENTER);
             key.setPadding(ui.px(7), 0, ui.px(7), 0);
             // a seat someone holds wears its colour, as on the party screen's chips
-            key.setBackground(ui.round(s == null || s.spare ? 0x33FFFFFF : Look.SEATS[i], 8));
+            key.setBackground(ui.round(s == null || s.spare ? Look.alpha(Look.WHITE, 0x33) : Look.SEATS[i], 8));
             r.addView(key, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(26)));
             TextView nm = TogetherUi.one(ui, s == null ? "Empty" : s.spare ? Seats.line(this, s) + " · sits out" : Seats.line(this, s), 17, Look.WHITE, 400);
             LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);

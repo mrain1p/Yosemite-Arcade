@@ -59,6 +59,11 @@ final class Look {
             PANEL_97 = 0xF716121E, PANEL_OPAQUE = 0xFF16121E, BADGE_BG = 0xD10C0A10, VEIL_LABEL = 0xD90C0A10,
             CONSOLE_TAG = 0xBF0C0A10, HERO_CHIP = 0x990C0A10, WHITE_14 = 0x24FFFFFF, WHITE_12 = 0x1FFFFFFF,
             TRACK_18 = 0x2EFFFFFF, TRACK_25 = 0x40FFFFFF, TIMER_TRACK = 0x0FFFFFFF;
+    /** The colour the see-through veils above are made of (the design's page, #0C0A10), and a light grey for quiet text. */
+    static final int VEIL = 0xFF0C0A10, QUIET_TEXT = 0xFFCDC8D4;
+
+    /** That colour at that opacity (0..255): a theme colour made see-through here, never a hand-written copy (P4). */
+    static int alpha(int c, int a) { return (Math.max(0, Math.min(255, a)) << 24) | (c & 0x00FFFFFF); }
 
     // ---- motion
     static final TimeInterpolator EASE = new PathInterpolator(.25f, .1f, .25f, 1f); // CSS "ease"

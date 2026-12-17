@@ -505,7 +505,7 @@ public class GamesActivity extends TvActivity {
         // the wide strip only: upright on a phone, fillStrip writes the numbers as one line instead
         if (strip.getChildCount() > 0) {
             View sep = new View(this);
-            sep.setBackgroundColor(0x29FFFFFF);
+            sep.setBackgroundColor(Look.alpha(Look.WHITE, 0x29));
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(Math.max(1, ui.px(1)), ui.px(22));
             sl.leftMargin = ui.px(14);
             sl.rightMargin = ui.px(14);

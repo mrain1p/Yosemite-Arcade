@@ -200,7 +200,7 @@ final class Favorites {
         int size = Look.px(f.getContext(), 40), pad = Look.px(f.getContext(), 8);
         h.setImageDrawable(Icons.drawFilled(Icons.I.HEART, Look.RED, size - 2 * pad));
         h.setScaleType(ImageView.ScaleType.CENTER);
-        h.setBackground(Look.round(f.getContext(), 0xCC0C0A10, 20));
+        h.setBackground(Look.round(f.getContext(), Look.alpha(Look.VEIL, 0xCC), 20));
         FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(size, size, Gravity.BOTTOM | Gravity.END);
         int m = Look.px(f.getContext(), 10);
         l.setMargins(m, m, m, m + Look.px(f.getContext(), 10)); // clear of the completion bar

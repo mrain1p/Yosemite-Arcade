@@ -124,7 +124,7 @@ final class IdleScreen {
         }
         f.addView(back, new FrameLayout.LayoutParams(-1, -1));
         View scrim = new View(a);
-        scrim.setBackgroundColor(0x990C0A10);
+        scrim.setBackgroundColor(Look.alpha(Look.VEIL, 0x99));
         f.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
         // the game: cover on the left, its name and console beside it, drifting a little each time (burn-in)

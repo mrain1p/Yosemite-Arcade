@@ -588,7 +588,7 @@ final class Library {
             android.graphics.RectF to = new android.graphics.RectF((w - tw * fill) / 2f, (h - th * fill) / 2f, (w + tw * fill) / 2f, (h + th * fill) / 2f);
             cv.drawBitmap(tiny, null, to, p);
             if (tiny != src) tiny.recycle();
-            cv.drawColor(0x8C0C0A10); // the page colour over it: the bands stay quiet beside the art
+            cv.drawColor(Look.alpha(Look.VEIL, 0x8C)); // the page colour over it: the bands stay quiet beside the art
             // in front: the whole picture, as large as fits
             float fit = Math.min(w / (float) src.getWidth(), h / (float) src.getHeight());
             float fw = src.getWidth() * fit, fh = src.getHeight() * fit;
