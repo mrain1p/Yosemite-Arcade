@@ -7,6 +7,7 @@ import time
 
 from harness import test, Failed
 import mockromm
+import mockroom
 
 ADDRESS_HINT = "192.168.1.20:8080"
 
@@ -277,6 +278,44 @@ def a_start_romm_refuses_ends_at_once_and_says_why(d, mock):
         expect(mock.seen("/api/streaming/sessions", "DELETE"), "the console wasn't given back")
     finally:
         mock.set(stream="")
+
+
+# ---- parties: the hangout room, with one other person (mockroom.py) ---------------------------------------------
+
+def with_alex(d, mock):
+    """The library, with RomM's hangout room on and Alex (another person on the server, on his own device) in it."""
+    mock.set(room=True)
+    library(d, mock)
+    d.until("the app joined the hangout", lambda: mockroom.CONNS and any(c.key for c in mockroom.CONNS), 40)
+
+
+@test("tv")
+def a_party_alex_is_invited_to_he_joins_and_leaves(d, mock):
+    """Play together lists Alex as on now; "Start a party with Alex" sends him the invite, privately; he joins and the
+    party says so; he leaves and it says that too. RomM's room and Alex are pretend (mockroom.py)."""
+    try:
+        with_alex(d, mock)
+        d.choose("Play together", exact=True)
+        d.wait("Alex is on Yosemite Arcade now", 40)
+        for _ in range(8):                      # his card is under "On Yosemite Arcade now", further down
+            if d.screen().find("Alex", exact=True):
+                break
+            d.key("DPAD_DOWN")
+            time.sleep(0.6)
+        d.choose("Alex", exact=True)
+        d.choose("Start a party with Alex")
+        d.until("the invite went to Alex alone", lambda: mockroom.heard("party-invite", to_alex=True), 20)
+        expect(not mockroom.heard("party-invite", to_alex=False), "the invite went to the whole room")
+        d.wait_front("PartyActivity", 20)
+        d.wait("Alex joined the party", 20)
+        pid = mockroom.heard("party-invite", to_alex=True)[0]["body"].get("pid", "")
+        expect(pid, "the invite named no party")
+        d.until("the party's state went to Alex", lambda: mockroom.heard("party-state", to_alex=True), 20)
+        mockroom.say("party-leave", {"pid": pid})
+        d.wait("Alex left the party", 20)
+    finally:
+        mock.set(room=False)
+        d.stop()
 
 
 # ---- settings that change what the app does -------------------------------------------------------------------

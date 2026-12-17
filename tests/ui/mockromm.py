@@ -26,6 +26,7 @@ from urllib.parse import urlsplit, parse_qs
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shapes  # noqa: E402
+import mockroom  # noqa: E402
 
 PASSWORD = "arcade"
 VERSION = "5.5.0"
@@ -45,9 +46,10 @@ LOG, LOCK = [], threading.Lock()
 
 def reset():
     STATE.clear()
-    STATE.update({"down": False, "expired": False, "version": VERSION, "slow_ms": 0, "stranger": False, "stream": "", "favorites": {}, "codes": {}, "revoked": set(), "devices": {}})
+    STATE.update({"down": False, "expired": False, "version": VERSION, "slow_ms": 0, "stranger": False, "stream": "", "room": False, "favorites": {}, "codes": {}, "revoked": set(), "devices": {}})
     with LOCK:
         del LOG[:]
+    mockroom.reset()
 
 
 def shape(name):
@@ -241,8 +243,8 @@ class H(BaseHTTPRequestHandler):
             reset()
             return self.reply(200, {})
         if p == "/__mock/set":
-            STATE.update({k: v for k, v in body.items() if k in ("down", "expired", "version", "slow_ms", "stranger", "stream")})
-            return self.reply(200, {k: STATE[k] for k in ("down", "expired", "version", "slow_ms", "stranger", "stream")})
+            STATE.update({k: v for k, v in body.items() if k in ("down", "expired", "version", "slow_ms", "stranger", "stream", "room")})
+            return self.reply(200, {k: STATE[k] for k in ("down", "expired", "version", "slow_ms", "stranger", "stream", "room")})
 
         name = self.who()
         with LOCK:
@@ -255,6 +257,8 @@ class H(BaseHTTPRequestHandler):
                 PICS[p] = png(p, 320 if wide else 240, 240 if wide else 320)
             return self.reply(200, PICS[p], "image/png")
         if not p.startswith("/api/"):
+            if STATE["room"] and p.startswith("/netplay/socket.io"):
+                return mockroom.serve(self)   # the hangout room, with Sam in it (mockroom.py)
             if "socket.io" in p or p.startswith("/ws") or p.startswith("/netplay"):
                 return self.reply(404, {"detail": "Not Found"})
             # RomM's website: one small page, so the website view has something to show
@@ -404,7 +408,7 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/recommendations":
             return self.reply(200, [])
         if p.startswith("/api/netplay/list"):
-            return self.reply(200, {})
+            return self.reply(200, mockroom.listing() if STATE["room"] else {})
         if m == "GET" and re.match(r"/api/(saves|states|notifications|activity|play-sessions|streaming/sessions|firmware|screenshots)", p):
             return self.reply(200, [])
         if m == "GET":

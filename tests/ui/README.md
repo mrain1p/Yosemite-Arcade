@@ -9,6 +9,7 @@ with a made-up library. No real server, no real games, nothing to sign in to.
 | `tests.py` | The tests. Each is named for what a player gets. |
 | `harness.py` | What tests are written with: press, wait until the screen says something, ask what the server saw. |
 | `mockromm.py` | The pretend RomM: 4 consoles, 42 invented games, sign-in, favorites. Switches for "down", "expired", "slow". |
+| `mockroom.py` | RomM's hangout room (its netplay socket), switched on with `room`: one other person, **Alex**, who is online, answers "here" and joins a party he is invited to. `heard()` is what the app sent; `say()` has Alex send something. |
 | `shapes/`, `shapes.py` | The fields of RomM's answers with every value blanked, recorded from a real RomM. The pretend server fills these. |
 | `contract.py` | What the app needs from RomM, as checks. Runs against the pretend server and against real RomM. |
 | `contract/` | A throwaway RomM in Docker for those checks (RomM 5.4.1 and the newest 5.5.x). |
@@ -47,6 +48,7 @@ A pretend server can drift from the real one while every test stays green. Three
 
 ## What these tests don't cover yet
 
-Starting and quitting a streamed game, and a party invite and accept: both need a pretend stream server and a pretend
-people-and-parties socket. Until then those are covered on real devices by `tests/device/startcheck.sh` and the
-two-device tools in `tests/device/`.
+- **Inside a streamed game**: the tests start one (the claim and RomM's status) but there is no pretend stream server,
+  so the picture, sound and controls are covered on real devices by `tests/device/startcheck.sh`.
+- **Parties beyond invite, join and leave**: picking a game, starting it for everyone, voice and cameras. Those are
+  covered by the two-device tools in `tests/device/`.
