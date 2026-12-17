@@ -6,7 +6,6 @@ import android.net.LinkAddress;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
-import android.os.Build;
 
 import java.net.Inet4Address;
 import java.net.InetAddress;
@@ -63,7 +62,6 @@ final class Lan {
     }
 
     private static String fromActiveNetwork(Context c) {
-        if (Build.VERSION.SDK_INT < 23) return null;
         try {
             ConnectivityManager cm = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
             Network n = cm == null ? null : cm.getActiveNetwork();

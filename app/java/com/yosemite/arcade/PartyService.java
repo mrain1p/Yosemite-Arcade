@@ -213,7 +213,7 @@ public class PartyService extends Service {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
     }
 
-    private static int pendingFlags() { return Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0; }
+    private static int pendingFlags() { return PendingIntent.FLAG_IMMUTABLE; }
 
     /** The service is running in the foreground: it owns the notification, so changing its words is safe. Posted
      *  while it isn't (its start was refused), an ongoing notification would stay until a reboot (TG-D6). */
@@ -324,7 +324,7 @@ public class PartyService extends Service {
             b.setContentTitle(g + " is waiting").setContentText(awayLeaves ? "Tap to go back. You leave it after " + AWAY_SAYS
                             : "Tap to go back. It saves and quits after " + AWAY_SAYS)
                     .setWhen(until).setShowWhen(true).setUsesChronometer(true);
-            if (Build.VERSION.SDK_INT >= 24) b.setChronometerCountDown(true);
+            b.setChronometerCountDown(true);
         } else {
             b.setContentTitle("Playing " + g).setContentText("Tap to go back to the game");
         }

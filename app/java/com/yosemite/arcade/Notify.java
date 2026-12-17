@@ -283,7 +283,7 @@ final class Notify {
                 .putExtra(NotifyOpen.EXTRA_NID, ID_ASK)
                 .putExtra(NotifyOpen.EXTRA_FROM, name)
                 .putExtra(EXTRA_WHO, whoNow(c));
-        int pf = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
+        int pf = PendingIntent.FLAG_IMMUTABLE;
         b.addAction(button(c, "Not now", PendingIntent.getBroadcast(c, ("notnow|" + tag).hashCode(), no, pf | PendingIntent.FLAG_UPDATE_CURRENT)));
         show(c, tag, ID_ASK, b);
         return true;
@@ -534,7 +534,7 @@ final class Notify {
                 .putExtra(NotifyOpen.EXTRA_ACT, act == null ? "" : act)
                 .putExtra(EXTRA_WHO, whoNow(c));
         if (m != null) i.putExtra(NotifyOpen.EXTRA_M, m.toString());
-        int pf = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
+        int pf = PendingIntent.FLAG_IMMUTABLE;
         return PendingIntent.getActivity(c, (tag + "|" + act).hashCode(), i, pf | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
