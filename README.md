@@ -224,7 +224,7 @@ party and in-game pictures are drawn from the app's own screens and controllers.
 - **Box art in its own shape.** Wide N64 boxes, square Game Boy ones, tall GameCube ones, or equal tiles
   if you prefer.
 - **A game page** with play time, save states and in-game saves (each with its own picture), manuals,
-  screenshots and trailers. Favourite any game
+  screenshots, trailers and RetroAchievements badges (yours first). Favourite any game
   with one button from anywhere.
 - **Your own collections**, made on the TV.
 - **Make it yours.** Which rows Home shows and in what order, the artwork behind it, an accent color,
@@ -251,7 +251,8 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   account right there ([how](#first-launch)).
 - **Updates itself.** The app looks for a new version every few hours and each time you open
   Settings, Updates & about, tells you when one is out, and installs it only after checking it (see
-  [Safety and privacy](#safety-and-privacy)).
+  [Safety and privacy](#safety-and-privacy)). New versions come out early first: turn on **Early versions** there to get
+  each one as soon as it is out, or leave it off for the proven ones.
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -465,7 +466,7 @@ friend's address on its own works too.
 
 **Updating:** the app looks every few hours. When a new version is out it says so once, and an **Update** chip
 stays in the library until you install it. **Settings › Updates & about** checks again every time you open it.
-It shows what's new before you install.
+It shows what's new before you install. With **Early versions** on, it also offers each new version before it goes to everyone.
 
 **Removing:** uninstall it like any other app. Nothing else is left on the device: games, saves and
 favourites live on your RomM server.
