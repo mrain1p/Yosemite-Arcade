@@ -173,6 +173,39 @@ final class Party {
         // a hangout that is up is kept as it is: starting it again would drop what is sent right after (the first invite)
         Hangout.hold(c, Party.class, Hangout.on() || s == null ? null : Library.known(s));
         PartyService.update(c);
+        MAIN.removeCallbacks(ALONE);
+        MAIN.postDelayed(ALONE, ALONE_CHECK_MS);
+    }
+
+    // ---- a party nobody else is in ends by itself (review S14: it kept a phone's service, socket and a request a
+    // minute going for days in a pocket) ----
+
+    /** How long a party may go with nobody else in it and no game before it ends by itself. */
+    static final long ALONE_MS = 2 * 60 * 60_000L;
+    private static final long ALONE_CHECK_MS = 60_000;
+    private static long aloneSince; // elapsedRealtime; 0: someone else is in it, or a game is on
+
+    private static final Runnable ALONE = () -> {
+        if (id == null) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        aloneSince = aloneSince(aloneSince, !others().isEmpty() || game != null || inGame, now);
+        if (endsAlone(aloneSince, now)) {
+            if (app != null) DebugLog.add(app, DebugLog.EVENT, "Party: nobody else in it for 2 hours: ended by itself");
+            toast("Party ended: nobody else was in it for 2 hours.");
+            leave();
+            return;
+        }
+        Party.MAIN.postDelayed(Party.ALONE, ALONE_CHECK_MS);
+    };
+
+    /** When the party has been alone since (0: it isn't), from the last value and whether anyone or a game is in it. */
+    static long aloneSince(long since, boolean company, long now) {
+        return company ? 0 : since == 0 ? now : since;
+    }
+
+    /** It has been alone ALONE_MS or more. Plain logic. */
+    static boolean endsAlone(long since, long now) {
+        return since > 0 && now - since >= ALONE_MS;
     }
 
     /** The party is over for this TV. */
@@ -322,6 +355,8 @@ final class Party {
 
     private static void reset() {
         synced = false;
+        aloneSince = 0;
+        MAIN.removeCallbacks(ALONE);
         invited.clear();
         MAIN.removeCallbacks(NO_ANSWER);
         touched = false;

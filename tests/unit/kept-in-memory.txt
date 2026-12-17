@@ -170,6 +170,7 @@ Pairing.pairing | kept: Bluetooth pairing on this device
 Pairing.receiver | kept: Bluetooth pairing on this device
 Pairing.startedAt | kept: Bluetooth pairing on this device
 Pairing.waitingFallback | kept: Bluetooth pairing on this device
+Party.aloneSince | kept: the party you are in; every change of person or server leaves it first (Party.leave, rule 12), which empties it
 Party.app | kept: the application context
 Party.asKey | kept: the party you are in; every change of person or server leaves it first (Party.leave, rule 12), which empties it
 Party.at | kept: the party you are in; every change of person or server leaves it first (Party.leave, rule 12), which empties it

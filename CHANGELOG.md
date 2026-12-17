@@ -5,6 +5,9 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+- **A party nobody else is in ends by itself after 2 hours** (with no game on), so a phone in a pocket no longer
+  keeps it going for days.
+
 - **Clearer messages when something goes wrong.** A game page or console page that can't load now says whether
   your device is offline or your server isn't answering, with Try again. "Your server isn't answering" adds why
   when it knows (a certificate refused, an address not found, too slow). A game that doesn't start says why, and
