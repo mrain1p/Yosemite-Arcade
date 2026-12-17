@@ -60,3 +60,14 @@ function Get-PromoteProblem($releases, $tag) {
     }
     return "there is no release $tag among GitHub's newest."
 }
+
+# What's wrong with a version's notes for the TV, or $null. Updates & about shows each line as one change (its bold
+# lead-in when short), so an item wrapped over lines shows as broken bullets with words missing, and a bold heading
+# on a line of its own shows as a change called "New". Found at 0.27.90's first early release.
+function Get-NotesProblem([string]$notes) {
+    foreach ($l in ($notes -replace "`r", '') -split "`n") {
+        if ($l -match '^\s+\S') { return "a line of the notes starts with spaces (an item wrapped over lines): '$($l.Trim())'. Write each change on one line." }
+        if ($l.Trim() -match '^\*\*[^*]+\*\*$') { return "a bold line on its own ('$($l.Trim())'): the TV shows it as a change. Give each change its own bold lead-in instead." }
+    }
+    return $null
+}

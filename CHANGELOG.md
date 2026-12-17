@@ -5,60 +5,43 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## 0.27.90 · 2026-12-17
 
-**New**
+**Achievements on a game's page.** A game RetroAchievements knows shows its badges under Screenshots, with points and how many players have each; OK on one says what it asks for. Set your RetroAchievements username in RomM and the ones you earned come first, in colour, with the day you got them.
 
-- **Achievements on a game's page.** A game RetroAchievements knows shows its badges under Screenshots, with points
-  and how many players have each; OK on one says what it asks for. Set your RetroAchievements username in RomM and
-  the ones you earned come first, in colour, with the day you got them.
-- **Move the game's picture on your phone.** Held upright, the picture can sit at the top, in the middle or down by
-  the controller: tap the controller button on the bar and choose Picture (also in the game menu, under Controller).
-  The bar with Menu now sits right on the controller, with no dark strip under it.
-- **The logo takes your accent color**: the mark at the top of your library, the mountain on Players & controllers,
-  and the app's icon on your phone or its tile on the TV's home screen (once you leave the app). Purple stays the
-  default.
-- **A web page can open the app on Android phones.** A link to `yosemitearcade://open` (or Chrome's `intent://`
-  form, which goes to the website when the app isn't installed) starts Yosemite Arcade just as its icon does, so a
-  home page's button can open the app first.
-- **Early versions, if you want them.** New versions now come out in two steps: first as an early version, then,
-  once proven, for everyone. Turn on Early versions in Settings, Updates & about to get each one as soon as it is
-  out. Left off, you only get the proven ones.
+**Move the game's picture on your phone.** Held upright, the picture can sit at the top, in the middle or down by the controller: tap the controller button on the bar and choose Picture (also in the game menu, under Controller). The bar with Menu now sits right on the controller, with no dark strip under it.
 
-**Your sign-in stays yours**
+**The logo takes your accent color**: the mark at the top of your library, the mountain on Players & controllers, and the app's icon on your phone or its tile on the TV's home screen (once you leave the app). Purple stays the default.
 
-- **It goes only to your own server.** On someone else's Wi-Fi another RomM can sit at the same home address as
-  yours. The app now checks the server there is yours (by its consoles) before sending your sign-in, and otherwise
-  uses your away address. The RomM website view does the same.
-- **Adding a server that looks like one you already have asks "Is this your server?"** It names the address, says
-  the app can't check it is the same server, and keeps it apart unless you say it's yours.
-- **Signing out also signs you out at your server.** Sign out, and removing a server, now tell RomM too, so the
-  sign-in this device held stops working there as well.
-- **A sign-in that stops working is said, wherever you are**: a search, a console's page or a game's page takes you
-  to sign in again instead of saying the server can't be reached.
-- **A phone controller stays out of Settings.** Between games a phone still works the menus and takes its seat on
-  Players & controllers; elsewhere in Settings it can only go Back. The code to scan changes after 30 minutes with
-  no phone connected (it was 3 hours).
-- **A RomM older than 5.4 is turned away when added**, with the version it found and what the app needs.
+**A web page can open the app on Android phones.** A link to `yosemitearcade://open` (or Chrome's `intent://` form, which goes to the website when the app isn't installed) starts Yosemite Arcade just as its icon does, so a home page's button can open the app first.
 
-**Fixes**
+**Early versions, if you want them.** New versions now come out in two steps: first as an early version, then, once proven, for everyone. Turn on Early versions in Settings, Updates & about to get each one as soon as it is out. Left off, you only get the proven ones.
 
-- **Saves.** Switching person, signing out or resetting waits while a game is still being saved. A running game is
-  no longer ended without saving when its stream server restarts on a home address. A save state with a very long
-  number in its name no longer closes the saves page.
-- **Parties.** A party no longer closes the app when Android reclaims memory on a TV short of it: the call starts
-  again by itself, and a trailer closes with a note. A party nobody else is in ends by itself after 2 hours.
-- **Clearer messages when something goes wrong.** A page that can't load says whether your device is offline or
-  your server isn't answering, with Try again, and why when the app knows. A game that doesn't start says why, and
-  one RomM refuses ends at once instead of after 2 minutes. "Connection lost" no longer promises your game is safe
-  unless RomM answered lately. Signing in with a code says why no code came.
-- **Mic and camera are each person's own**, so the next person on the same TV or phone doesn't start with yours on.
-- **Vibration Off means off**: on a phone it now stops the game's rumble too.
-- **Phones sleep when no game is playing**: the controller's camera page, its "game ended" page and a game's
-  problem page no longer keep the screen on.
-- **Caches leave room on the device**: pictures and in-browser cores keep at most a third of the free space.
-- **Settings.** Up and Down stay in their column in Home & library. With Controllers in the website off, Game sound
-  through Yosemite Arcade shows Off and says why. The website's quick settings use Settings' names (Page size,
-  Lighter effects); the game menu's Controller choice only shows on consoles with a controller of their own; a
-  change to "Are you still playing?" counts in the game already running.
+**Your sign-in goes only to your own server.** On someone else's Wi-Fi another RomM can sit at the same home address as yours. The app now checks the server there is yours (by its consoles) before sending your sign-in, and otherwise uses your away address. The RomM website view does the same.
+
+**Adding a server that looks like one you already have asks "Is this your server?"** It names the address, says the app can't check it is the same server, and keeps it apart unless you say it's yours.
+
+**Signing out also signs you out at your server.** Sign out, and removing a server, now tell RomM too, so the sign-in this device held stops working there as well.
+
+**A sign-in that stops working is said, wherever you are**: a search, a console's page or a game's page takes you to sign in again instead of saying the server can't be reached.
+
+**A phone controller stays out of Settings.** Between games a phone still works the menus and takes its seat on Players & controllers; elsewhere in Settings it can only go Back. The code to scan changes after 30 minutes with no phone connected (it was 3 hours).
+
+**A RomM older than 5.4 is turned away when added**, with the version it found and what the app needs.
+
+**Saves.** Switching person, signing out or resetting waits while a game is still being saved. A running game is no longer ended without saving when its stream server restarts on a home address. A save state with a very long number in its name no longer closes the saves page.
+
+**Parties.** A party no longer closes the app when Android reclaims memory on a TV short of it: the call starts again by itself, and a trailer closes with a note. A party nobody else is in ends by itself after 2 hours.
+
+**Clearer messages when something goes wrong.** A page that can't load says whether your device is offline or your server isn't answering, with Try again, and why when the app knows. A game that doesn't start says why, and one RomM refuses ends at once instead of after 2 minutes. "Connection lost" no longer promises your game is safe unless RomM answered lately. Signing in with a code says why no code came.
+
+**Mic and camera are each person's own**, so the next person on the same TV or phone doesn't start with yours on.
+
+**Vibration Off means off**: on a phone it now stops the game's rumble too.
+
+**Phones sleep when no game is playing**: the controller's camera page, its "game ended" page and a game's problem page no longer keep the screen on.
+
+**Caches leave room on the device**: pictures and in-browser cores keep at most a third of the free space.
+
+**Settings.** Up and Down stay in their column in Home & library. With Controllers in the website off, Game sound through Yosemite Arcade shows Off and says why. The website's quick settings use Settings' names (Page size, Lighter effects); the game menu's Controller choice only shows on consoles with a controller of their own; a change to "Are you still playing?" counts in the game already running.
 
 ## 0.27.89 (2026-12-14)
 

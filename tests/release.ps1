@@ -56,6 +56,17 @@ Same $true ($src -match '\$how = @\(if') 'the release flags for gh are a list, n
 $how = @(if ($false) { '--latest' } else { '--prerelease' })
 Same 1 $how.Count 'an @(if ...) gives one flag, whole'
 
+# the notes are read on a TV line by line: one change per line
+Same $null (Get-NotesProblem "**One.** words`n`n**Two.** more") 'one change per line passes'
+Same $true ($null -ne (Get-NotesProblem "**One.** words`n  more words")) 'a wrapped item is refused'
+Same $true ($null -ne (Get-NotesProblem "**New**`n`n**One.** words")) 'a bold heading on its own is refused'
+$entry = $false; $lines = @()
+foreach ($l in (Get-Content (Join-Path $root 'CHANGELOG.md') -Encoding UTF8)) {
+    if ($l -match '^## \d') { if ($entry) { break }; $entry = $true; continue }
+    if ($entry) { $lines += $l }
+}
+Same $null (Get-NotesProblem ($lines -join "`n")) "the newest changelog entry reads right on a TV"
+
 if ($script:bad.Count) { Write-Host ("RELEASE RULES FAILED:`n  " + ($script:bad -join "`n  ")); exit 1 }
 Write-Host "RELEASE RULES OK ($($script:n) checks)"
 exit 0

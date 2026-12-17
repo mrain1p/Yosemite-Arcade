@@ -189,6 +189,8 @@ if (-not $Notes) {
     $Notes = ($lines -join "`n").Trim()
     if (-not $Notes) { Write-Error "Not released: CHANGELOG.md has no section '## $version'. Write what players should read about this release."; exit 1 }
 }
+$problem = Get-NotesProblem $Notes
+if ($problem) { Write-Error "Not released: $problem"; exit 1 }
 $Notes += "`n`nSHA-256 of YosemiteArcade.apk: ``$hash``"
 # Notes go to gh through a file: Windows PowerShell 5.1 strips double quotes from arguments it
 # passes to programs, which broke notes like: pick "Use RomM's stream player".
