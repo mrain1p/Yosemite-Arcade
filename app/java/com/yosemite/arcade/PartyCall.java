@@ -370,6 +370,11 @@ final class PartyCall {
     private static final long ICE_WAIT_MS = 2000;
     private static long iceAskedAt;
 
+    /** The call helpers for RomM's EJS_NETPLAY_ICE_SERVERS: its own when it sets any, else the public STUN ones. */
+    static JSONArray iceFrom(JSONArray servers) {
+        return servers == null || servers.length() == 0 ? publicIce() : servers;
+    }
+
     private static void askIce(android.content.Context c) {
         Store.Server sv = new Store(c).active();
         final String base = sv == null ? null : Library.known(sv);
@@ -391,7 +396,7 @@ final class PartyCall {
                     return;
                 }
                 boolean none = servers == null || servers.length() == 0; // (RomM's default: an empty list)
-                ice = none ? publicIce() : servers;
+                ice = iceFrom(servers);
                 DebugLog.add(app, DebugLog.EVENT, none ? "Party call: the server sets no call helpers; using public STUN"
                         : "Party call: using the server's " + servers.length() + " call helpers");
                 config();
