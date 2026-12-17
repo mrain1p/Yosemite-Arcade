@@ -185,7 +185,7 @@ The sections below are by subject and older than the file: where they differ on 
   region and languages (`LibraryFeed.extraOf`).
 - `SearchActivity`, `SearchFilters`.
 - `GameActivity` (data, refresh, drawing order and focus) and its sections `GameHero`, `GameStart`, `GameSaves`,
-  `GameShots`, `GameAbout`, `GameMore` (its More rows' order and when each is asked for: `MoreRows`, plain Java). `GameData`: the game page's data; `gone` tells a game removed (404) from no
+  `GameShots`, `GameAchievements` (RetroAchievements badges, yours first: `Achievements`, plain logic; your progress comes from `ra_progression` on `/api/users/me`, asked only for a game with achievements), `GameAbout`, `GameMore` (its More rows' order and when each is asked for: `MoreRows`, plain Java). `GameData`: the game page's data; `gone` tells a game removed (404) from no
   answer; `GameData.shots` decides Screenshots (RomM's, the title screen, then yours; never a save-state
   thumbnail); a save or state with no picture shows a stand-in (`GameData.standIn` / `LibraryUi.standIn`,
   `standInPicture`). `QuickActions` (hold OK on a cover), `ManualActivity`.

@@ -5,6 +5,10 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+- **Achievements on a game's page.** A game RetroAchievements knows now shows its badges under Screenshots, with
+  points and how many players have each; OK on one says what it asks for. If you set your RetroAchievements username
+  in RomM, the ones you earned come first, in colour, with the day you got them.
+
 - **Adding a server that looks like one you already have now asks "Is this your server?"** It names the address,
   says the app can't check it is the same server, and keeps it apart unless you say it's yours, so your sign-in only
   goes where you sent it.

@@ -32,7 +32,7 @@ import java.util.WeakHashMap;
  * the series, the maker, your collections, one row under another).
  * This class owns the page's data (load, later: what is read and when), its drawing order (render, lower, below),
  * the ··· menu, the trailer, the shared tile pieces and focus; each section is its own class: GameHero, GameStart,
- * GameSaves, GameShots, GameAbout, GameMore.
+ * GameSaves, GameShots, GameAchievements, GameAbout, GameMore.
  */
 public class GameActivity extends TvActivity {
     @Override protected boolean showsLibrary() { return true; } // (a refused sign-in takes it to Home: TvActivity.signInRefused)
@@ -77,6 +77,7 @@ public class GameActivity extends TvActivity {
     final GameStart start = new GameStart(this);    // what Play starts, the join line
     final GameSaves saveRows = new GameSaves(this); // save states, in-game saves, Tidy up
     final GameShots shots = new GameShots(this);    // Screenshots and the full-screen viewer
+    final GameAchievements achievements = new GameAchievements(this); // RetroAchievements' badges, yours first
     final GameAbout about = new GameAbout(this);    // About this game, your settings, collections, the heart
     final GameMore more = new GameMore(this);       // other versions, the More rows
 
@@ -548,9 +549,10 @@ public class GameActivity extends TvActivity {
     /** True while the sections under the in-game saves wait for them (by finger, lower). */
     private boolean belowHeld;
 
-    /** Screenshots, About this game, other versions and More like this: everything under the in-game saves. */
+    /** Screenshots, Achievements, About this game, other versions and More like this: everything under the in-game saves. */
     private void below() {
         shots.add();
+        achievements.add();
         about.add();
         more.versions();
         more.moreFrom();

@@ -37,7 +37,7 @@ and the code that goes when it lands. First list every ticket Michael filed, so 
 session and never added to the table is not missed (add any such ticket to the table):
 
 ```bash
-gh search issues --author mrain1p --repo rommapp/romm --repo romm-streaming/romm-webstation --repo zortos293/Lichii --json repository,number,title,state,updatedAt
+gh search issues --author mrain1p --repo rommapp/romm --repo romm-streaming/romm-broker --repo zortos293/Lichii --json repository,number,title,state,updatedAt
 ```
 
 He has one GitHub account; `gh auth status` shows it under an old saved label ("mrainone7p"), same account.

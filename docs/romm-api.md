@@ -112,6 +112,16 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   `optString` turns that into the word "null" and skips its fallback: read text with `RommApi.str`.
 - 5.5 serves the resources folder with a locked-down Content-Security-Policy: pages stored there run no script.
 
+- **Achievements** (5.5+): `GET /api/roms/{id}` carries `ra_id` and `merged_ra_metadata.achievements[]` (`ra_id`, `title`,
+  `description`, `points`, `num_awarded`, `badge_path` / `badge_path_lock` under the resources folder, `display_order`).
+  On 5.5.2 about 4,900 of 35,000 games have a list; 12,800 have an `ra_id` (RomM fills the list when it matches).
+  Who earned what is the person's own `ra_progression` on `/api/users/me` (`results[]` by `rom_ra_id`, each
+  `earned_achievements[]` with `ra_id`, `date`, `date_hardcore`), filled by RomM's nightly
+  `sync_retroachievements_progress` (04:00) for a person with `ra_username` set. There is no per-game progress
+  endpoint. Steam achievements (5.5.2, `merged_steam_metadata.achievements`) need a `STEAM_API_KEY` and Steam games.
+  RomM's main branch (after 5.5.2, PR #5049) links a RetroAchievements login for streaming sessions, so games on the
+  seats can award them.
+
 ## Saves and states
 
 - `GET /api/states?rom_id`, `GET /api/saves?rom_id`, `GET /api/saves/{id}/content` (answers range requests),

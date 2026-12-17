@@ -18,8 +18,8 @@ shell: AppIcon TvActivity ArcadeApp Arrivals FirstRun IdleScreen RestartActivity
 auth: Auth Discovery PasswordSignIn PhoneLogin Profiles ProfilesActivity ServerForm ServersActivity SignInActivity Who
 
 # Home, consoles, collections, search, a game's page, saves as the library shows them
-library: CoverMarks LibraryBar BrowseData BrowseUi CollectionsActivity Consoles CoverStandIn Covers Discs Favorites GameAbout GameActivity
-    GameCounts GameData GameFacts GameHero GameMore GameSaves GameShots GameStart GamesActivity HomeBackdrop HomePage
+library: Achievements CoverMarks LibraryBar BrowseData BrowseUi CollectionsActivity Consoles CoverStandIn Covers Discs Favorites GameAbout GameActivity
+    GameAchievements GameCounts GameData GameFacts GameHero GameMore GameSaves GameShots GameStart GamesActivity HomeBackdrop HomePage
     HomeRows How LetterGrid Library LibraryActivity LibraryCollections LibraryConsoles LibraryFeed LibraryFetch
     LibraryFocus LibraryTiles ManualActivity Marks MoreRows OneAsk PlaySessions QuickActions RommPictures SaveArchives
     SaveStates SaveVersions SearchActivity SearchFilters TrailerPlayer Versions

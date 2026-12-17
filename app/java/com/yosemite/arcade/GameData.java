@@ -31,6 +31,10 @@ final class GameData {
     final List<Library.Game> similar = new ArrayList<>();
     /** RomM says there is no such game (404): it was removed. Nothing else is filled in. */
     boolean gone;
+    /** The person's RetroAchievements progress on this game (Achievements.progressFor), null: none or not read. */
+    JSONObject raProgress;
+    /** The person has a RetroAchievements username set in RomM (asked only for a game with achievements). */
+    boolean raLinked;
 
     private GameData() { }
 
@@ -87,6 +91,11 @@ final class GameData {
             if (c == null) continue;
             if (c.optBoolean("is_favorite")) { d.favoritesId = c.optInt("id"); d.favorite = has(c.optJSONArray("rom_ids"), romId); }
             else if (!c.optBoolean("is_virtual") && !c.optBoolean("is_smart")) d.mine.add(c);
+        }
+        if (Achievements.any(r)) { // who earned what: only RomM's own account answer says (no request for other games)
+            JSONObject me = Library.json(b + "/api/users/me");
+            d.raLinked = Achievements.linked(me);
+            d.raProgress = Achievements.progressFor(me, r);
         }
         if (withSimilar) { String su = b + "/api/roms/" + romId + "/similar?limit=24"; d.similar.addAll(parseList(Library.get(su), su, romId, 24)); }
         return d;
