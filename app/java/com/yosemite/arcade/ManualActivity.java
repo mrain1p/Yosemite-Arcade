@@ -230,7 +230,25 @@ public class ManualActivity extends TvActivity {
         File tmp = new File(getCacheDir(), out.getName() + ".part");
         if (!RommApi.download(url, tmp, 30000) || !isPdf(tmp)) { tmp.delete(); return kept ? out : null; } // (not a PDF: an error or sign-in page)
         if (kept) out.delete();
-        return tmp.renameTo(out) ? out : null;
+        if (!tmp.renameTo(out)) return null;
+        trimKept(getCacheDir(), out, KEPT_MAX);
+        return out;
+    }
+
+    /** The most manuals kept on the device (review L19: they were never cleaned up). */
+    static final int KEPT_MAX = 8;
+
+    /** Keeps the newest max manuals (the one just read always), and no leftover part-downloads. Plain file logic. */
+    static void trimKept(File dir, File keep, int max) {
+        File[] all = dir.listFiles((d, n) -> n.startsWith("manual-") && (n.endsWith(".pdf") || n.endsWith(".part")));
+        if (all == null) return;
+        java.util.List<File> pdfs = new java.util.ArrayList<>();
+        for (File f : all) {
+            if (f.getName().endsWith(".part")) { if (!f.equals(keep)) f.delete(); }
+            else if (!f.equals(keep)) pdfs.add(f);
+        }
+        java.util.Collections.sort(pdfs, (x, y) -> Long.compare(y.lastModified(), x.lastModified()));
+        for (int i = Math.max(0, max - 1); i < pdfs.size(); i++) pdfs.get(i).delete();
     }
 
     // ---- spreads -----------------------------------------------------------------------------------------
