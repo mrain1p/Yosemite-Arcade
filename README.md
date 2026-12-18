@@ -268,6 +268,9 @@ Button press to picture on the TV, same game, same emulator and save, everything
 
 <sub>* Steam Link isn't in Amazon's store; installed by hand it runs, but the Fire TV can't record its picture, so there is no number.</sub>
 
+On a phone (Galaxy Z Fold, playing on its own screen with the on-screen controller): **127 ms** on home Wi-Fi,
+**158 ms** away on mobile data (5G).
+
 - **On par with Moonlight**, the usual yardstick for game streaming, and quicker than Steam Link.
 - **Most of it is the game.** Mario Kart's menus run at 30 fps; on the server alone the same menu takes 80 to 110 ms.
   What streaming adds is the rest.

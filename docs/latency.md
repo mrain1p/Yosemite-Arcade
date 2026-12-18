@@ -13,6 +13,13 @@ Medians, with the middle 80% of presses in brackets. Every app streamed 1080p at
 | Google TV Streamer | 5 GHz | **153 / 156 ms** (129–191), Lowest delay | 160 ms (144–184) | 182 ms (162–206), Fast |
 | Fire TV Stick 4K | 2.4 GHz | **167 ms** (134–204), Lowest delay; 158 ms on Smooth | 174 ms (157–193) | not timed (see below) |
 
+**Phone** (Galaxy Z Fold, upright, playing on its own screen, presses as taps on the on-screen D-pad, our app only):
+
+| Network | Yosemite Arcade |
+|---|---|
+| Home Wi-Fi, 5 GHz | **127 ms** (110–145) |
+| Mobile data, 5G, away from home (through the https address) | **158 ms** (130–186) |
+
 - **Same game, same emulator, same save.** Our app streams from a stream seat (RetroArch in a container on the
   server). Moonlight and Steam Link stream from a gaming PC on the same network, wired, running the same RetroArch
   version, the same N64 core with the seat's core options, and the same save state.
@@ -33,12 +40,12 @@ Medians, with the middle 80% of presses in brackets. Every app streamed 1080p at
 
 The app's own probe (Debug mode, F12 in a game) times a press to the app's own decoded picture, before the TV's
 compositor. Same game and menu: Streamer 112 ms, Fire TV 139 to 146 ms. On a phone on mobile data (a Galaxy Fold):
-Lowest delay 50 ms median, Smooth 79 ms, timed on another game screen, so not comparable with the table.
+Lowest delay 50 ms median, Smooth 79 ms, timed on another game screen, so not comparable with the tables.
 
 ## How it was measured
 
 No camera. The TV records its own screen with its own clock stamped on every frame, and makes the presses itself,
-writing the same clock at each one. Our app gets real remote presses through its whole input path. Moonlight and
+writing the same clock at each one. On a phone the presses are finger taps on the on-screen controller. Our app on a TV gets real remote presses through its whole input path. Moonlight and
 Steam Link take presses only from real controllers, so each press goes over the network to a small listener on the
 gaming PC that presses the key there. The kit, with a how-to and the traps: [`tests/device/latency/`](../tests/device/latency/README.md).
 

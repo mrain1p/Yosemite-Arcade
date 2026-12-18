@@ -35,7 +35,11 @@ and Pillow, bash (Git Bash on Windows).
    session (a scheduled task with `/it`; UDP 47777 open on the home network). Start the stream, load the state, pause
    with `./lag.sh <tv> - send "<pc> 47777 S"`, then
    `./lag.sh <tv> moonlight-<tv> udp "<pc> 47777" 40 24:22:212:186`
-3. The PC alone: `python localbase.py 30 1.0 <x0> <y0> <x1> <y1> out.txt` in the signed-in session, with the box over
+3. A phone playing on its own screen: start the game the same way, pause with the on-screen Start, and tap the
+   on-screen D-pad: `LAG_SIZE=272x640 ./lag.sh <phone> phone-wifi tap "<x down> <y down> <x up> <y up>" 40 <crop>`
+   (screen pixels for the taps; the crop in the 272x640 recording). For mobile data, `adb shell svc wifi disable`
+   with the phone on a USB cable, then `enable` after.
+4. The PC alone: `python localbase.py 30 1.0 <x0> <y0> <x1> <y1> out.txt` in the signed-in session, with the box over
    the same menu row in that screen's pixels.
 
 The crop `24:22:212:186` is the upper menu row's cursor in a 640x360 picture of a 4:3 game filling the height. For
@@ -50,6 +54,9 @@ another game or layout, take a screenshot and pick a small box the cursor enters
 - ffmpeg adds duplicate frames to a variable-rate recording unless told `-fps_mode passthrough`; the frame count
   then no longer matches `pts.txt` and the times slide. `lagread.py` passes it.
 - `screenrecord` at full size manages ~5 fps on a TV; 640x360 keeps ~30.
+- The clock stamp grows with the recording's longer side, and `digits.npz` knows it at 640: record an upright phone
+  at 272x640, not 360x840.
+- Steam Link on a Fire TV draws its picture where `screenrecord` sees only grey: it can't be timed this way.
 - The clock stamp is read on 20 frames and the median kept; `lagread.py` stops if fewer than 12 agree within 10 ms
   (then add labelled stamps to `digits.npz`).
 - On the PC, a console window or any other window in front takes the key presses; RetroArch must be in front.

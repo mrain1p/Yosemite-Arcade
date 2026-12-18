@@ -1,8 +1,10 @@
 #!/bin/bash
 # One latency run on a TV: presses, the TV's own screen recording, and the result. See README.md.
 #   lag.sh <adb serial> <label> key "<keyA> <keyB>" <presses> <crop> [gap s]   presses into the app in front (our app)
+#   lag.sh <adb serial> <label> tap "<x1> <y1> <x2> <y2>" <presses> <crop> [gap s] taps on a phone's on-screen pad
 #   lag.sh <adb serial> <label> udp "<host> <port>" <presses> <crop> [gap s]   presses sent to presslisten.ps1 (Moonlight, Steam Link)
 #   lag.sh <adb serial> - send "<host> <port> <text>"                          one datagram (e.g. S = Start, to pause)
+# LAG_SIZE sets the recording size (default 640x360; an upright phone: 360x840).
 # The recording and press times go to $LAG_DIR/<label> (default: a temp folder); the result to results.txt here.
 set -e
 export MSYS_NO_PATHCONV=1   # keep device paths (/sdcard, /data) as they are; local paths go through W
@@ -23,7 +25,7 @@ if [ "$MODE" = send ]; then adb -s "$D" shell "$P send $ARGS"; exit; fi
 OUT="$(W "${LAG_DIR:-${TMPDIR:-/tmp}/arcade-lag}")/$L"; mkdir -p "$OUT"; rm -f "$OUT"/*
 adb -s "$D" shell "rm -f /sdcard/press.txt /sdcard/lag.mp4"
 LIMIT=$(python -c "print(int($N*($GAP+0.05)+5))")
-adb -s "$D" shell "screenrecord --size 640x360 --bugreport --time-limit $LIMIT /sdcard/lag.mp4" & REC=$!
+adb -s "$D" shell "screenrecord --size ${LAG_SIZE:-640x360} --bugreport --time-limit $LIMIT /sdcard/lag.mp4" & REC=$!
 sleep 2
 adb -s "$D" shell "$P $MODE $N $(python -c "print(int($GAP*1000))") /sdcard/press.txt $ARGS"
 wait $REC

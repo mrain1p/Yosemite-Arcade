@@ -2,6 +2,8 @@
 // writing the wall-clock time of each to a file. Two kinds:
 //   key <n> <gapMs> <out> <keyA> <keyB>          real key presses into whatever app is in front (as the TV remote
 //                                                does: KeyEvent down, held 100 ms, up), alternating keyA / keyB
+//   tap <n> <gapMs> <out> <x1> <y1> <x2> <y2>    finger taps on the screen (a phone's on-screen controller: down,
+//                                                held 100 ms, up), alternating the two points
 //   udp <n> <gapMs> <out> <host> <port>          "D" / "U" datagrams to a press listener beside the game (presslisten.ps1)
 //   send <host> <port> <text>                    one datagram, e.g. "S" to pause
 // The time written is taken just before the press goes out, in the same clock and format screenrecord --bugreport
@@ -11,6 +13,7 @@ import android.view.InputDevice;
 import android.view.InputEvent;
 import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 
 import java.io.FileWriter;
 import java.lang.reflect.Method;
@@ -28,7 +31,7 @@ public class Presser {
         FileWriter out = new FileWriter(a[3]);
         Object im = null; Method inj = null;
         DatagramSocket sock = null; InetAddress host = null; int port = 0;
-        if (a[0].equals("key")) {
+        if (a[0].equals("key") || a[0].equals("tap")) {
             try { im = Class.forName("android.hardware.input.InputManagerGlobal").getMethod("getInstance").invoke(null); }
             catch (ClassNotFoundException e) { im = Class.forName("android.hardware.input.InputManager").getMethod("getInstance").invoke(null); }
             inj = im.getClass().getMethod("injectInputEvent", InputEvent.class, int.class);
@@ -38,7 +41,19 @@ public class Presser {
         for (int i = 0; i < n; i++) {
             boolean first = i % 2 == 0;
             String stamp = f.format(new Date());
-            if (inj != null) {
+            if (a[0].equals("tap")) {
+                float x = Float.parseFloat(first ? a[4] : a[6]), y = Float.parseFloat(first ? a[5] : a[7]);
+                long t = SystemClock.uptimeMillis();
+                MotionEvent d = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0);
+                d.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                inj.invoke(im, d, 0);
+                out.write(stamp + "\n"); out.flush();
+                Thread.sleep(100);
+                MotionEvent u = MotionEvent.obtain(t, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0);
+                u.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                inj.invoke(im, u, 0);
+                Thread.sleep(gap - 100);
+            } else if (inj != null) {
                 int code = Integer.parseInt(first ? a[4] : a[5]);
                 long t = SystemClock.uptimeMillis();
                 inj.invoke(im, new KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0,

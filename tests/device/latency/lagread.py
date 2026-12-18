@@ -23,7 +23,7 @@ pts = [float(x.split(',')[0]) for x in open(os.path.join(run, 'pts.txt')) if x.s
 tpl = dict(np.load(os.path.join(HERE, 'digits.npz')))
 CELLS, W, Y0, Y1 = [1, 17, 39, 54, 77, 92, 115, 130, 145], 15, 8, 35
 raw = subprocess.check_output(['ffmpeg', '-v', 'quiet', '-i', mp4, '-fps_mode', 'passthrough', '-vf',
-                               'crop=300:24:0:0,scale=600:48,format=gray', '-f', 'rawvideo', '-'])
+                               'crop=min(iw\\,300):24:0:0,scale=iw*2:48,pad=600:48,format=gray', '-f', 'rawvideo', '-'])
 stamps = np.frombuffer(raw, np.uint8).reshape(-1, 48, 600).astype(np.float32)
 n = min(len(stamps), len(pts))
 cands = []
