@@ -35,6 +35,11 @@ for i in np.linspace(5, n - 5, 20).astype(int):
 t0 = statistics.median(cands)
 agree = sum(abs(c - t0) < 0.010 for c in cands)
 if agree < 12: sys.exit(f'clock stamps disagree ({agree}/20 within 10 ms): check the stamp crop, or retrain digits.npz')
+# A digit misread the same way on every frame (text of the app under the stamp) moves the clock by whole minutes:
+# the presses all fall inside the recording, so snap the minutes to theirs. Seconds and milliseconds stay as read.
+first = [l.strip() for l in open(os.path.join(run, 'press.txt')) if l.strip()][0][:12]
+off = secs(first) - t0
+if abs(off) > 30: t0 += round(off / 60) * 60
 
 # 2. the cursor
 w, h, x, y = map(int, crop.split(':'))

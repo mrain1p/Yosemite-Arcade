@@ -260,18 +260,19 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 Button press to picture, same game and save, 1080p, each app on its lowest-delay setting. Medians in ms, lower is better:
 
-| App | TV Streamer<br><sub>5 GHz Wi-Fi</sub> | Fire TV Stick<br><sub>2.4 GHz Wi-Fi</sub> | Phone<br><sub>home Wi-Fi</sub> | Phone<br><sub>away, 5G</sub> |
+| App | TV Streamer<br><sub>5 GHz Wi-Fi</sub> | Fire TV Stick<br><sub>2.4 GHz Wi-Fi</sub> | Phone⁴<br><sub>home Wi-Fi</sub> | Phone⁴<br><sub>away, 5G</sub> |
 |---|:---:|:---:|:---:|:---:|
-| **Yosemite Arcade** | ⚡ **155** | ⚡ **167** | ⚡ **120** | ⚡ **150** |
-| Moonlight | 160 | 174 | 140 | 175² |
+| **Yosemite Arcade** | ⚡ **132** | ⚡ **126** | ⚡ **120** | ⚡ **150** |
+| Moonlight | 136 | 139 | 140 | 175² |
 | Artemis | – | – | 136 | – |
-| Steam Link | 182 | n/a¹ | 154 | 169 |
+| Steam Link | 155 | n/a¹ | 154 | 169 |
 | RomM web player³ | – | – | 134 | 164 |
 
-<sub>⚡ fastest in the column. TV Streamer: Google TV Streamer; phone: Galaxy Z Fold. On the TVs the gap to Moonlight is within run-to-run noise (10–15 ms). ¹ The Fire TV can't record Steam Link's picture. ² Froze 15–20 s at the start of each run. ³ RomM's own stream page, in Chrome.</sub>
+<sub>⚡ fastest in the column. TV Streamer: Google TV Streamer; phone: Galaxy Z Fold. On the Streamer the gap to Moonlight is within run-to-run noise (10–15 ms). ¹ The Fire TV can't record Steam Link's picture. ² Froze 15–20 s at the start of each run. ³ RomM's own stream page, in Chrome. ⁴ Phone timed on an older, slower-reacting scene; re-run pending.</sub>
 
-Most of each number is the game itself (80–110 ms on the server alone). Your setup matters more than the app: 5 GHz
-Wi-Fi or a cable, the TV's Game mode, stereo sound. Details and method: [docs/latency.md](docs/latency.md).
+The game is part of every number: a slow-reacting game adds more (Mario Kart's own pause menu adds 25–30 ms). Your
+setup matters more than the app: 5 GHz Wi-Fi or a cable, the TV's Game mode, stereo sound. Details and method:
+[docs/latency.md](docs/latency.md).
 
 ## What you need
 

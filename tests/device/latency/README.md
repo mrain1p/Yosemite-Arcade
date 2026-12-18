@@ -10,9 +10,10 @@ Link, with the same game, the same TV and the same menu. No camera. First used 2
   with the TV's clock. `Presser` (run on the TV through adb) makes the presses and writes the same clock at each one.
   So press and picture are on one clock, and the TV's own decoding is included. What is **not** included: the
   controller's own radio hop, and the TV panel's own delay (the same for every app on that TV).
-- **The test:** Mario Kart 64, paused (Start), cursor on "Continue game". Odd presses move it down to "Quit", even
-  ones up. A crop over the upper row tells where the cursor is; a press's delay is the time to the first frame with
-  the cursor on its new row. 40 presses, one a second.
+- **The test (since 2026-12-18):** Mario Kart 64 running, RetroArch's Quick Menu open over it, cursor on "Resume".
+  Odd presses move it down, even ones up. A crop over the top row tells where the cursor is (darker when selected:
+  `UPPER_BRIGHT=0`); a press's delay is the time to the first frame with the cursor on its new row. 40 presses, one
+  a second. The game's own pause menu (the first scene, still used for game-side settings) reacts 25–30 ms slower.
 - **Our app:** `Presser key` injects real key presses (D-pad Down 20 / Up 19, as the TV remote sends them) into the
   app, which sends them to the seat over its own stream socket. Play/Pause (85) is Start. The app's whole input path
   is in the number.
@@ -42,6 +43,13 @@ and Pillow, bash (Git Bash on Windows).
 4. The PC alone: `python localbase.py 30 1.0 <x0> <y0> <x1> <y1> out.txt` in the signed-in session, with the box over
    the same menu row in that screen's pixels.
 
+**Opening RetroArch's menu.** On the seat: add `network_cmd_enable = "true"`, `network_cmd_port = "55355"` and
+`menu_pause_libretro = "false"` to its `retroarch.cfg` for the test (take them out after), restart the game, then
+`docker exec -u abc <seat> sh -c 'echo -n MENU_TOGGLE | nc -u -w1 127.0.0.1 55355'`. On the game PC: the same three
+lines in its RetroArch config; send `LOAD_STATE` then `MENU_TOGGLE` as UDP to `<pc>:55355`. Toggle twice to put the
+cursor back on the top row. Then run as above with `UPPER_BRIGHT=0` and crop `40:8:190:40` (Steam Link's darker
+picture: `40:8:190:36`).
+
 The crop `24:22:212:186` is the upper menu row's cursor in a 640x360 picture of a 4:3 game filling the height. For
 another game or layout, take a screenshot and pick a small box the cursor enters and leaves.
 
@@ -57,6 +65,11 @@ another game or layout, take a screenshot and pick a small box the cursor enters
 - The clock stamp grows with the recording's longer side, and `digits.npz` knows it at 640: record an upright phone
   at 272x640, not 360x840.
 - Steam Link on a Fire TV draws its picture where `screenrecord` sees only grey: it can't be timed this way.
+- Keep the game running under RetroArch's menu (`menu_pause_libretro = "false"`): a still picture made Moonlight's
+  cursor flicker for a frame at a time and made Steam Link look 30 ms slower.
+- Test one TV at a time, the other asleep: a TV that had hung kept the other's Wi-Fi stalling for seconds.
+- Moonlight with Apollo keeps the last session: choose Quit Session, then start the app again, so the state loads
+  fresh.
 - The clock stamp is read on 20 frames and the median kept; `lagread.py` stops if fewer than 12 agree within 10 ms
   (then add labelled stamps to `digits.npz`).
 - On the PC, a console window or any other window in front takes the key presses; RetroArch must be in front.

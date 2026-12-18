@@ -127,6 +127,11 @@ each main screen (leaks matter on a 32-bit TV), slow frames per screen. Stream n
 TV: time to first picture, sound delay, frames dropped per second in fast motion on Lowest delay and on Smooth.
 Measure on today's build; an old log is a hint, never the number. Compare with the last pass's table.
 
+Press to picture, our app only, on both TVs (and a phone when one is plugged in): the latency kit
+(`tests/device/latency/README.md`, our app needs no gaming PC), same scene as `docs/latency.md`'s table (RetroArch's menu over the running game). More than
+15 ms worse than that table on the same device: find out why before the release. Rerun the other apps only after a
+change to how we stream, or once a year; then update the table and its date.
+
 ## 8. The outside
 
 Run `arcade-upstream` (RomM changes, requests that landed) and the seat check in `arcade-server`.
