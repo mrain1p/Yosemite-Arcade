@@ -11,7 +11,7 @@ Medians, with the middle 80% of presses in brackets. Every app streamed 1080p at
 | TV | Wi-Fi | Yosemite Arcade | Moonlight (Apollo) | Steam Link |
 |---|---|---|---|---|
 | Google TV Streamer | 5 GHz | **153 / 156 ms** (129–191), Lowest delay | 160 ms (144–184) | 182 ms (162–206), Fast |
-| Fire TV Stick 4K | 2.4 GHz | **167 ms** (134–204), Lowest delay; 158 ms on Smooth | 174 ms (157–193) | not on Fire TV |
+| Fire TV Stick 4K | 2.4 GHz | **167 ms** (134–204), Lowest delay; 158 ms on Smooth | 174 ms (157–193) | not timed (see below) |
 
 - **Same game, same emulator, same save.** Our app streams from a stream seat (RetroArch in a container on the
   server). Moonlight and Steam Link stream from a gaming PC on the same network, wired, running the same RetroArch
@@ -22,6 +22,8 @@ Medians, with the middle 80% of presses in brackets. Every app streamed 1080p at
 - **Each app's own defaults matter.** Left alone, Moonlight streamed 1440p at 40 Mbps on the Streamer (224 ms) and
   720p at 10 Mbps on the Fire TV. The table uses 1080p for every app. Steam Link was set to Fast, 1080p (its default
   on that TV was Enhanced 4K).
+- **Steam Link on the Fire TV:** not in Amazon's store. Installed by hand (the same version as on the Streamer)
+  it streams, but the Fire TV's own screen recording sees only grey where its picture is, so this method can't time it.
 - **Not in the numbers:** the controller's own radio hop and the TV panel's own delay. Both are the same for every
   app on a TV.
 - **The noise:** each TV records at about 33 fps, so a reading can be up to one frame (30 ms) late, the same for all

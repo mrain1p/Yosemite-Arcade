@@ -264,7 +264,9 @@ Button press to picture on the TV, same game, same emulator and save, everything
 |---|:---:|:---:|
 | ▶ **Yosemite Arcade** | **155 ms** | **167 ms** |
 | Moonlight | 160 ms | 174 ms |
-| Steam Link | 182 ms | (being measured) |
+| Steam Link | 182 ms | can't be timed* |
+
+<sub>* Steam Link isn't in Amazon's store; installed by hand it runs, but the Fire TV can't record its picture, so there is no number.</sub>
 
 - **On par with Moonlight**, the usual yardstick for game streaming, and quicker than Steam Link.
 - **Most of it is the game.** Mario Kart's menus run at 30 fps; on the server alone the same menu takes 80 to 110 ms.
