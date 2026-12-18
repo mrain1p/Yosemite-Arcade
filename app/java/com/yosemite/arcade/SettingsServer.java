@@ -70,7 +70,7 @@ final class SettingsServer extends SettingsPage {
         TextView rbtn = key("reset", ui.button(LibraryUi.DANGER, "Reset…", null, LibraryUi.S_56, () -> {
             if (Who.stillInGame(a, "reset")) return;
             Party.askFirst(a, "Resetting Yosemite Arcade", "reset", () -> {
-                Dlg d = Dlg.confirm(a, "Reset Yosemite Arcade?", "Forgets your servers, players and settings on " + Device.here(a) + ". Nothing on your server changes.",
+                Dlg d = Dlg.confirm(a, "Reset Yosemite Arcade?", "Signs everyone out of " + Device.here(a) + " and forgets your servers, players and settings here. Your games, saves and accounts on your server stay as they are.",
                         "Cancel", "Reset", true, () -> Profiles.reset(a));
                 View cancel = d.getButton(android.content.DialogInterface.BUTTON_NEGATIVE);
                 if (cancel != null) cancel.requestFocus(); // a stray OK must not wipe the TV

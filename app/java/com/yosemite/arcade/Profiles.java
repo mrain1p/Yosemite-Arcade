@@ -471,6 +471,10 @@ final class Profiles {
         if (s == null) return;
         boolean wasActive;
         List<Profile> rest = new ArrayList<>();
+        Profile gone = byId(a, profileId);
+        // their sign-in on this device ends at RomM too, as Sign out does: removed means this device is done with
+        // their account (it would show as signed in under Signed-in devices for weeks otherwise)
+        Runnable end = gone == null ? null : Auth.endJob(a, s, false, gone);
         synchronized (LOCK) {
             List<Profile> l = list(a, s.id);
             wasActive = profileId.equals(activeId(a, s.id));
@@ -478,12 +482,23 @@ final class Profiles {
             write(a, s.id, rest, wasActive ? null : activeId(a, s.id));
         }
         DebugLog.add(a, DebugLog.EVENT, "Profiles: removed one (" + rest.size() + " left)");
-        if (!wasActive) return;
+        if (!wasActive) { if (end != null) Work.NET.execute(end); return; }
         if (Party.in()) Party.leave();
         // the TV goes on as the person who used it last, never one with a PIN (nobody: Who's playing asks)
         Profile next = null;
         for (Profile f : rest) if (f.pin == null && (next == null || f.used > next.used)) next = f;
-        become(a, s, rest, next, null, () -> restart(a)); // (none left: nobody)
+        final Profile then = next;
+        // the app starts again next: RomM is told first (a few seconds at most), or the restart would cut the call off
+        Dlg busy = null;
+        try { busy = Ui.dialog(a, "Removing " + gone.name + "…").setBusy(true).setCancelable(false).show(); } catch (Exception ignored) { }
+        final Dlg shown = busy;
+        Work.SOON.execute(() -> {
+            Auth.waitFor(end, 6000);
+            a.runOnUiThread(() -> {
+                if (shown != null) try { shown.dismiss(); } catch (Exception ignored) { }
+                become(a, s, rest, then, null, () -> restart(a)); // (none left: nobody)
+            });
+        });
     }
 
     /** Signing out (Settings): the person using the TV is taken off it; the next sign-in becomes a profile again. */
@@ -522,8 +537,12 @@ final class Profiles {
         catch (Exception e) { Toasts.show(a, "Resetting…", Toasts.INFO, 4000); }
         // everything is erased on a worker (thousands of cached pictures on a slow TV used to freeze the screen
         // here, CL-D1)
+        // every sign-in on this device ends at RomM first, as Sign out does (read now, before anything is erased)
+        final List<Runnable> ends = new ArrayList<>();
+        for (Store.Server s : new Store(a).servers()) { Runnable r = Auth.endJob(a, s, true, null); if (r != null) ends.add(r); }
         Work.SOON.execute(() -> {
             final Context app = a.getApplicationContext();
+            Auth.waitFor(() -> { for (Runnable r : ends) r.run(); }, 8000);
             Prefs.wipeAll(a, () -> {
                 ChatStore.forgetAll(app);       // (a phone's chat history; nothing on a TV)
                 Outbox.forgetAll(app);          // (and its messages that wait)

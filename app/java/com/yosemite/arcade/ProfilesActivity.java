@@ -229,7 +229,7 @@ public class ProfilesActivity extends TvActivity {
         String server = s == null ? "the server" : s.displayName();
         boolean isNow = Profiles.active(this) != null && Profiles.active(this).id.equals(p.id);
         Dlg.confirm(this, "Remove " + p.name + " from " + Device.here(this) + "?",
-                "Their account on " + server + " stays as it is; to use " + Device.here(this) + " again they sign in again."
+                "They're signed out of " + Device.here(this) + ". Their account on " + server + " stays as it is; to use " + Device.here(this) + " again they sign in again."
                         + (isNow ? (Device.tv(this) ? " They're using the TV now:" : " They're using " + Device.here(this) + " now:") + " it switches to someone else." : ""),
                 "Cancel", "Remove " + p.name, true, () -> {
                     if (!isNow) { Profiles.remove(this, p.id); build(); return; }

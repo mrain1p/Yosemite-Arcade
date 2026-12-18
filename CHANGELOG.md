@@ -11,6 +11,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **A PIN for each person, if you want one.** Set a 4-digit PIN in Your profile, and it's asked before anyone else switches to you on that TV or phone. Forgot it? Remove yourself from that device and sign in again with your RomM password.
 
+**Removing someone signs them out too.** Remove someone from a TV or phone (hold OK on them in Who's playing), and their sign-in on that device ends at your server as well, not just on the device. Reset does the same for everyone on it.
+
 **Search moves to the top on the phone.** Upright on a phone, Search sits at the top right beside Settings; the bottom bar keeps Home, Consoles, Collections and Together.
 
 **Sign-in says when it isn't encrypted.** With a plain http server address, the sign-in screens say your password travels unencrypted, and so does the phone sign-in page the TV's code opens (it's always plain http on your Wi-Fi). Sign in on a Wi-Fi you trust.

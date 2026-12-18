@@ -42,7 +42,8 @@ The short answer, then the details. Which data goes where is in [PRIVACY.md](PRI
 - It's sent only to the server it belongs to. Before sending it to a plain `http://` or local address, the app checks
   that the server answering really is your RomM, because on someone else's Wi-Fi the same address could be a
   different machine.
-- Signing out (your face at the top right › Your profile) ends this device's sign-in on RomM too.
+- Signing out (your face at the top right › Your profile) ends this device's sign-in on RomM too. So do removing
+  someone from the device (Who's playing) and Reset.
 - **Lost a device, or gave one away?** Your profile lists every device where your account is signed in with an app,
   and signs any of them out from here. It shows only your own account's devices. Sign-ins on RomM's own website
   aren't listed there.

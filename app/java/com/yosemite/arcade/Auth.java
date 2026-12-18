@@ -442,18 +442,32 @@ final class Auth {
      * everyone: the sign-ins kept for each person on this device too (removing the server), not only the one in use.
      */
     static void endAtServer(Context c, Store.Server s, boolean everyone) {
-        if (s == null) return;
+        Runnable r = endJob(c, s, everyone, null);
+        if (r != null) Work.NET.execute(r);
+    }
+
+    /**
+     * The calls endAtServer makes, read now and run later (null: nothing to tell): for a caller that must wait for
+     * them, as one whose process ends next (a person removed while using the device, Reset). person: only that
+     * person's sign-in on this device (removing them from it), with RomM's web sign-in only if they are the one using
+     * it; null: as endAtServer.
+     */
+    static Runnable endJob(Context c, Store.Server s, boolean everyone, Profiles.Profile person) {
+        if (s == null) return null;
         final List<String> at = origins(s);
         final List<String> tokens = new ArrayList<>();
-        String t = new Store(c).token(s.id);
-        if (t != null) tokens.add(t);
+        boolean current = person == null || person.id.equals(Profiles.activeId(c, s.id));
+        String t = current ? new Store(c).token(s.id) : null;
+        if (person != null && person.token != null) tokens.add(person.token);
+        if (t != null && !tokens.contains(t)) tokens.add(t);
         if (everyone) for (Profiles.Profile f : Profiles.list(c, s.id)) if (f.token != null && !tokens.contains(f.token)) tokens.add(f.token);
         final java.util.Map<String, String> cookies = new java.util.HashMap<>();
-        try { for (String o : at) cookies.put(o, android.webkit.CookieManager.getInstance().getCookie(o)); } catch (Exception ignored) { }
+        // (the web sign-in is the person using the device: someone else removed must not sign them out of it)
+        if (current) try { for (String o : at) cookies.put(o, android.webkit.CookieManager.getInstance().getCookie(o)); } catch (Exception ignored) { }
         final String device = PasswordSignIn.deviceIdentifier(c);
         final Context app = c.getApplicationContext();
-        if (at.isEmpty()) return;
-        Work.NET.execute(() -> {
+        if (at.isEmpty()) return null;
+        return () -> {
             int ended = 0;
             for (String o : at) {
                 if (!Romm.probe(o, 3000).isRomm) continue;
@@ -463,7 +477,15 @@ final class Auth {
                 break;
             }
             DebugLog.add(app, DebugLog.EVENT, "Sign-out told RomM: " + ended + " of " + tokens.size() + " of this device's sign-ins ended there");
-        });
+        };
+    }
+
+    /** Runs job on a thread of its own and waits for it, ms at most (a server that doesn't answer holds nothing up). */
+    static void waitFor(Runnable job, long ms) {
+        if (job == null) return;
+        Thread th = new Thread(job, "end-at-server");
+        th.start();
+        try { th.join(ms); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
     }
 
     /** Web sign-ins this run already looked at (server id | session hash): approved or checked once each. */
