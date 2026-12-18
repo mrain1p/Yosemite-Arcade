@@ -260,18 +260,11 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 Button press to picture on the TV, same game, same emulator and save, everything at 1080p. Medians of 40 presses:
 
-```mermaid
-xychart-beta horizontal
-    title "Press to picture, ms (lower is better)"
-    x-axis ["Arcade, Streamer", "Moonlight, Streamer", "Steam Link, Streamer", "Arcade, Fire TV", "Moonlight, Fire TV"]
-    y-axis "ms" 0 --> 200
-    bar [155, 160, 182, 167, 174]
-```
-
-| TV | Yosemite Arcade | Moonlight | Steam Link |
-|---|---|---|---|
-| Google TV Streamer, 5 GHz Wi-Fi | **155 ms** | 160 ms | 182 ms |
-| Fire TV Stick 4K, 2.4 GHz Wi-Fi | **167 ms** | 174 ms | (not on Fire TV) |
+| App | Google TV Streamer<br><sub>5 GHz Wi-Fi</sub> | Fire TV Stick 4K<br><sub>2.4 GHz Wi-Fi</sub> |
+|---|:---:|:---:|
+| ▶ **Yosemite Arcade** | **155 ms** | **167 ms** |
+| Moonlight | 160 ms | 174 ms |
+| Steam Link | 182 ms | (being measured) |
 
 - **On par with Moonlight**, the usual yardstick for game streaming, and quicker than Steam Link.
 - **Most of it is the game.** Mario Kart's menus run at 30 fps; on the server alone the same menu takes 80 to 110 ms.
