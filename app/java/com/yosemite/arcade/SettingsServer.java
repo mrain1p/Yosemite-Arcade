@@ -76,9 +76,8 @@ final class SettingsServer extends SettingsPage {
             lastCard.setNextFocusDownId(firstBtn.getId());
         }
         final Profiles.Profile me = active == null ? null : Profiles.active(a);
-        if (me != null) kit.add(col, key("pin", kit.link("PIN for " + me.name,
-                "Asked before anyone switches to you on " + Device.here(a) + ". Optional.", me.pin != null ? "On" : "Off", 76,
-                () -> ProfilePin.manage(a, () -> a.rebuild("pin")))), false);
+        if (me != null) kit.add(col, key("pin", kit.link("PIN for " + me.name, "Optional · asked before anyone switches to you",
+                me.pin != null ? "On" : "Off", 76, () -> ProfilePin.manage(a, () -> a.rebuild("pin")))), true);
         if (active != null) kit.add(col, devicesCard(active), false);
 
         String[] starts = {"Your library", "The RomM website", "Settings"};
@@ -114,6 +113,10 @@ final class SettingsServer extends SettingsPage {
         final LinearLayout list = kit.vcol();
         LinearLayout card = kit.stackCard("Signed-in devices", "Where your account is signed in with an app. Lost one, or gave it away? "
                 + "Sign it out here. Sign-ins on RomM's website aren't listed.", list);
+        // the rows as wide as the card (stackCard sizes its control to its content)
+        LinearLayout.LayoutParams ll = (LinearLayout.LayoutParams) list.getLayoutParams();
+        ll.width = ViewGroup.LayoutParams.MATCH_PARENT;
+        ll.rightMargin = -kit.in;
         say(list, "Looking…");
         loadDevices(s, list, null);
         return key("devices", card);
@@ -134,16 +137,21 @@ final class SettingsServer extends SettingsPage {
         list.removeAllViews();
         if (got == null) { say(list, s.displayName() + " didn't list them right now. Open this page again to retry."); return; }
         if (got.isEmpty()) { say(list, "No app is signed in with your account."); return; }
+        shown = got;
+        // focus: the keys to put the focus on, the first one still listed ("a|b|c"): after a sign-out its row is gone,
+        // and the focus goes to its neighbour, never off the page to the menu
+        java.util.List<String> want = focus == null ? new java.util.ArrayList<String>() : java.util.Arrays.asList(focus.split("\\|"));
         View toFocus = null;
+        int best = Integer.MAX_VALUE;
         for (final SignedInDevices.Entry e : got) {
             View row;
             if (e.here) {
                 row = kit.fixedRow(Device.tv(a) ? Icons.I.TV : Icons.I.PHONE, e.name, Device.hereCap(a), 76);
             } else {
-                android.text.SpannableString out = new android.text.SpannableString("Sign out");
-                out.setSpan(new android.text.style.ForegroundColorSpan(Look.RED), 0, out.length(), 0);
-                row = key("dev_" + e.key, kit.link(e.name, SignedInDevices.line(e), out, 76, () -> askSignOut(s, list, e)));
-                if (("dev_" + e.key).equals(focus)) toFocus = row;
+                // (plain here, red only in the question: a list of red words shouts)
+                row = key("dev_" + e.key, kit.link(e.name, SignedInDevices.line(e), "Sign out", 76, () -> askSignOut(s, list, e)));
+                int at = want.indexOf("dev_" + e.key);
+                if (at >= 0 && at < best) { best = at; toFocus = row; }
             }
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (list.getChildCount() > 0) l.topMargin = px(10);
@@ -157,20 +165,38 @@ final class SettingsServer extends SettingsPage {
                 : "It stops working with your account until someone signs in on it again. Nothing else changes.";
         Dlg.confirm(a, "Sign out " + e.name + "?", what, "Cancel", "Sign out", true, () -> Work.NET.execute(() -> {
             boolean ok = SignedInDevices.signOut(Library.base(s), e);
+            final String focus = ok ? neighbours(list, "dev_" + e.key) : "dev_" + e.key;
             DebugLog.add(a, DebugLog.EVENT, "Signed-in devices: " + (ok ? "signed out" : "couldn't sign out") + " one of "
                     + e.tokens.size() + (e.accessKey ? " access key" : " device sign-ins"));
             a.runOnUiThread(() -> {
                 if (!Ui.alive(a)) return;
                 if (ok) Toasts.show(a, "Signed out  ·  " + e.name, Toasts.OK);
                 else Toasts.show(a, "Couldn't sign it out  ·  " + s.displayName() + " didn't answer. Try again.", Toasts.WARN);
-                loadDevices(s, list, ok ? null : "dev_" + e.key);
+                loadDevices(s, list, focus);
             });
         }));
     }
 
+    /** The devices last shown, in order (neighbours). */
+    private List<SignedInDevices.Entry> shown = new java.util.ArrayList<>();
+
+    /** The keys of the rows after and before the row key as last shown, nearest first, as "after…|before…". */
+    private String neighbours(LinearLayout list, String key) {
+        java.util.List<String> keys = new java.util.ArrayList<>();
+        for (SignedInDevices.Entry e : shown) if (!e.here) keys.add("dev_" + e.key);
+        int at = keys.indexOf(key);
+        if (at < 0) return null;
+        StringBuilder sb = new StringBuilder();
+        for (int i = at + 1; i < keys.size(); i++) sb.append(keys.get(i)).append('|');
+        for (int i = at - 1; i >= 0; i--) sb.append(keys.get(i)).append('|');
+        return sb.length() == 0 ? null : sb.toString();
+    }
+
     private void say(LinearLayout list, String words) {
         list.removeAllViews();
-        list.addView(ui.text(words, 18, Look.MUTED, 400));
+        TextView t = ui.text(words, 18, Look.MUTED, 400);
+        t.setPadding(kit.in, 0, kit.in, 0); // (in line with the card's words: the list sits out in the rows' ring room)
+        list.addView(t);
     }
 
     private View serverCard(final Store.Server s, final boolean isActive) {

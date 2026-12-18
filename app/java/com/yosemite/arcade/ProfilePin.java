@@ -200,7 +200,7 @@ final class ProfilePin {
             else {
                 TextView t = ui.text(k, 30, Look.TEXT, 600);
                 t.setGravity(Gravity.CENTER);
-                t.setBackground(Look.control(a, ui.round(Look.CARD, 20), 20));
+                t.setBackground(Look.control(a, ui.round(Look.RAISED, 20), 20)); // (the sheet is CARD: the keys stand up from it)
                 ui.clickable(t, () -> press(pad, k, typed));
                 ui.lift(t);
                 cell = t;
