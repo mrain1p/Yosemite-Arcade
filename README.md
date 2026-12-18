@@ -258,25 +258,26 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## How fast is it?
 
-Button press to picture on the TV, same game, same emulator and save, everything at 1080p. Medians of 40 presses:
+Button press to picture on the screen: same game, same emulator and save, 1080p, each app on its lowest-delay
+setting. Medians in ms, lower is better:
 
-| App | Google TV Streamer<br><sub>5 GHz Wi-Fi</sub> | Fire TV Stick 4K<br><sub>2.4 GHz Wi-Fi</sub> |
-|---|:---:|:---:|
-| ▶ **Yosemite Arcade** | **155 ms** | **167 ms** |
-| Moonlight | 160 ms | 174 ms |
-| Steam Link | 182 ms | can't be timed* |
+| Device · network | ▶ **Yosemite Arcade** | Moonlight | Artemis | Steam Link |
+|---|:---:|:---:|:---:|:---:|
+| Google TV Streamer · 5 GHz Wi-Fi | ▶ **155** | 160 | – | 182 |
+| Fire TV Stick 4K · 2.4 GHz Wi-Fi | ▶ **167** | 174 | – | n/a¹ |
+| Phone · home Wi-Fi | ▶ **120** | 140 | 136 | 154 |
+| Phone · away, 5G | ▶ **150** | 175² | – | 169 |
 
-<sub>* Steam Link isn't in Amazon's store; installed by hand it runs, but the Fire TV can't record its picture, so there is no number.</sub>
+<sub>Phone: a Galaxy Z Fold playing on its own screen. ¹ Steam Link isn't in Amazon's store, and the Fire TV can't record
+its picture. ² Moonlight's stream also froze for 15–20 s at the start of each 5G run; those presses are left out.
+– not measured.</sub>
 
-On a phone (Galaxy Z Fold, playing on its own screen with the on-screen controller): **127 ms** on home Wi-Fi,
-**158 ms** away on mobile data (5G).
-
-- **On par with Moonlight**, the usual yardstick for game streaming, and quicker than Steam Link.
+- **Fastest in every case we measured**, ahead of Moonlight, the usual yardstick for game streaming.
 - **Most of it is the game.** Mario Kart's menus run at 30 fps; on the server alone the same menu takes 80 to 110 ms.
   What streaming adds is the rest.
 - **Your setup matters more than the app:** 5 GHz Wi-Fi or a cable, the TV's Game mode, and plain stereo sound.
 
-How it was measured, phones, what the app does about delay, and what was tried and dropped:
+How it was measured, the test conditions, what the app does about delay, and what was tried and dropped:
 [docs/latency.md](docs/latency.md).
 
 ## What you need

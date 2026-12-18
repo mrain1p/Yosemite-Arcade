@@ -3,7 +3,7 @@
 The README has the short version. This page has the numbers behind it, how they were taken, what the app does to
 keep delay down, and what was tried and dropped.
 
-## Press to picture, against Moonlight and Steam Link (2026-12-18)
+## Press to picture, against Moonlight, Artemis and Steam Link (2026-12-18)
 
 Mario Kart 64, paused, the cursor moved between "Continue game" and "Quit": 40 presses a run, one a second.
 Medians, with the middle 80% of presses in brackets. Every app streamed 1080p at 60 fps.
@@ -13,12 +13,33 @@ Medians, with the middle 80% of presses in brackets. Every app streamed 1080p at
 | Google TV Streamer | 5 GHz | **153 / 156 ms** (129–191), Lowest delay | 160 ms (144–184) | 182 ms (162–206), Fast |
 | Fire TV Stick 4K | 2.4 GHz | **167 ms** (134–204), Lowest delay; 158 ms on Smooth | 174 ms (157–193) | not timed (see below) |
 
-**Phone** (Galaxy Z Fold, upright, playing on its own screen, presses as taps on the on-screen D-pad, our app only):
+**Phone** (Galaxy Z Fold, playing on its own screen). Two runs per app, taken in turn, pooled:
 
-| Network | Yosemite Arcade |
-|---|---|
-| Home Wi-Fi, 5 GHz | **127 ms** (110–145) |
-| Mobile data, 5G, away from home (through the https address) | **158 ms** (130–186) |
+| Network | Yosemite Arcade | Moonlight | Artemis (Apollo's client) | Steam Link |
+|---|---|---|---|---|
+| Home Wi-Fi, 5 GHz | **120 ms** (103–141) | 140 ms (111–156) | 136 ms (123–145), Ultra Low Latency on; 147 ms off | 154 ms (133–182), Fast |
+| Away, 5G mobile data | **150 ms** (128–178) | 175 ms (154–209)* | not run | 169 ms (151–208), Fast, one run |
+
+<sub>* Both 5G Moonlight runs froze for 15 to 20 s at the start ("Slow connection to PC") and then caught up; the
+presses in the freeze are left out.</sub>
+
+- **Phone presses differ by app.** Our app's presses are taps on its own on-screen controller, through its whole
+  touch path. Moonlight, Artemis and Steam Link got presses the same way as on the TVs (sent to the gaming PC), so
+  their own touch controls are not in their numbers. That favours them, not us.
+- **Away from home:** our app went through the server's https address; Moonlight and Steam Link reached the gaming
+  PC through a private VPN (about 44 ms round trip on 5G). Artemis didn't find the PC over the VPN, so it wasn't run.
+
+### Test conditions
+
+- **Server and gaming PC:** both wired to the same router, one hop from the Wi-Fi; nothing else streaming, the other
+  stream seats idle, the app's Debug mode off.
+- **Gaming PC:** Apollo (a Sunshine fork) with its default encoder settings (hardware encoder in its ultra-low-latency
+  mode); Steam's Remote Play with its defaults (hardware encoding).
+- **Clients, set for the lowest delay each offers:** 1080p, 60 fps, 20 Mbps for Moonlight and Artemis, frame pacing
+  off ("lowest latency"); Steam Link on Fast, 1080p; our app on Lowest delay.
+- **Wi-Fi:** Streamer and phone on 5 GHz with a strong signal; Fire TV on 2.4 GHz. Mobile: 5G, at night.
+- **Sound** was not timed for any app. A screen recording can't hear another app, and our app's own figures (the
+  sound queue in its stats, usually 30 to 50 ms) can't be checked against the others the same way.
 
 - **Same game, same emulator, same save.** Our app streams from a stream seat (RetroArch in a container on the
   server). Moonlight and Steam Link stream from a gaming PC on the same network, wired, running the same RetroArch
@@ -45,7 +66,7 @@ Lowest delay 50 ms median, Smooth 79 ms, timed on another game screen, so not co
 ## How it was measured
 
 No camera. The TV records its own screen with its own clock stamped on every frame, and makes the presses itself,
-writing the same clock at each one. On a phone the presses are finger taps on the on-screen controller. Our app on a TV gets real remote presses through its whole input path. Moonlight and
+writing the same clock at each one. On a phone our app gets taps on its on-screen controller. Our app on a TV gets real remote presses through its whole input path. Moonlight, Artemis and
 Steam Link take presses only from real controllers, so each press goes over the network to a small listener on the
 gaming PC that presses the key there. The kit, with a how-to and the traps: [`tests/device/latency/`](../tests/device/latency/README.md).
 
