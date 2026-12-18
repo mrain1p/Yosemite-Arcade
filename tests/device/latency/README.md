@@ -63,3 +63,14 @@ another game or layout, take a screenshot and pick a small box the cursor enters
   Moonlight on Apollo streams a virtual display, which the PC's own screen grab can't see.
 - Runs vary between sessions by up to ~50 ms (the first Moonlight run gave 275 ms, the second 224 ms after the core
   options matched): compare apps within one sitting, and run each twice.
+
+## RomM's web player (a phone's Chrome)
+
+1. Start the game from RomM's page in Chrome on the phone (the paused-race save), upright, rotation locked.
+2. `web/webrun.sh <serial> <label> 14:12:73:322` (crop for an upright Galaxy Z Fold at 272x640; check yours on a
+   frame first). It forwards Chrome's debugger, adds a pretend gamepad inside the page (`web/webpad.js`), presses
+   Down/Up 40 times and reads the recording as usual. The cursor must start on "Continue game".
+3. Leave the page and end the game (from our app: Go back in, then Quit without saving), or the seat stays busy.
+
+Trap: the page's own touch pad is hidden behind a toggle and its D-pad sits under A on a phone, so taps don't work.
+Keyboard keys reach the page but the seat's RetroArch only takes gamepads.

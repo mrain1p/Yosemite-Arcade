@@ -9,6 +9,7 @@ Measured 2026-12-18.
 | Moonlight | 160 (144–184) | 174 (157–193) | 140 (111–156) | 175 (154–209)* |
 | Artemis | – | – | 136 (123–145) | – |
 | Steam Link | 182 (162–206) | not timeable† | 154 (133–182) | 169 (151–208) |
+| RomM web player (Chrome) | – | – | 134 (115–153) | 164 (144–193) |
 
 <sub>* Froze 15–20 s at the start of both runs; those presses left out. † The Fire TV records only grey where Steam
 Link's picture is.</sub>
@@ -22,6 +23,8 @@ Link's picture is.</sub>
 - **Moonlight:** gaming PC wired to the same router, host Apollo on default encoder settings; 20 Mbps, frame pacing
   "lowest latency" (defaults were 1440p/40 Mbps on the Streamer, 720p/10 Mbps on the Fire TV); through a VPN on 5G.
 - **Artemis:** same PC and settings as Moonlight, plus Ultra Low Latency on (147 ms with it off).
+- **RomM web player:** RomM's own stream page in Chrome on the phone, same seat as ours; presses from a pretend
+  gamepad inside the page (its on-screen pad is too cramped to tap reliably).
 - **Steam Link:** same PC, Steam on default host settings; client on Fast, 1080p (default was Enhanced 4K); through
   a VPN on 5G.
 
@@ -29,11 +32,11 @@ Link's picture is.</sub>
 
 - Most of each number is the game: on the seat alone the menu answers in 80–110 ms.
 - Recording runs at about 33 fps, so a reading can be a frame late, and runs vary by 10–15 ms. Compare within a column.
-- On the phone, our presses are real taps on our pad; the others' go straight to the PC, skipping their touch
-  controls. That favours them.
+- On the phone, our presses are real taps on our pad; the others' skip their touch controls (sent to the PC, or a
+  pretend gamepad in the web page). That favours them.
 - Sound isn't timed for any app: a screen recording can't hear the others.
-- RomM's own web player wasn't timed: on a phone its on-screen pad is cramped (the D-pad sits under A), so it needs a
-  real controller.
+- On the phone, the RomM web player's on-screen pad is cramped (the D-pad sits under A); a real controller is
+  better there.
 
 ### Method
 
