@@ -16,7 +16,8 @@ Link's picture is.</sub>
 **Conditions.** Same game, emulator, core options and save for every app. Ours streams from a server seat; the
 others from a gaming PC (Apollo, Steam) wired to the same router. 1080p60 everywhere, each app on its lowest-delay
 setting (Moonlight and Artemis 20 Mbps, pacing off; Artemis Ultra Low Latency on; Steam Link Fast; ours Lowest
-delay). Other seats idle, Debug mode off. Phone: Galaxy Z Fold; on 5G the others went through a VPN.
+delay). Changed from their defaults: Moonlight started at 1440p/40 Mbps on the Streamer and 720p/10 Mbps on the Fire TV;
+Steam Link at "Enhanced 4K". Other seats idle, Debug mode off. Phone: Galaxy Z Fold; on 5G the others went through a VPN.
 
 **Caveats.**
 - Most of each number is the game: on the seat alone the menu answers in 80–110 ms.
@@ -24,6 +25,8 @@ delay). Other seats idle, Debug mode off. Phone: Galaxy Z Fold; on 5G the others
 - On the phone, our presses are real taps on our pad; the others' go straight to the PC, skipping their touch
   controls. That favours them.
 - Sound isn't timed for any app: a screen recording can't hear the others.
+- RomM's own web player wasn't timed: on a phone its on-screen pad is cramped (the D-pad sits under A), so it
+needs a real controller.
 
 **Method.** No camera: the device records its own screen with its clock stamped on each frame, and makes the presses
 itself. Kit and how-to: [`tests/device/latency/`](../tests/device/latency/README.md).
