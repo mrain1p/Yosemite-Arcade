@@ -262,12 +262,12 @@ Button press to picture, same game and save, 1080p, each app on its lowest-delay
 
 | App | TV Streamer<br><sub>5 GHz Wi-Fi</sub> | Fire TV Stick<br><sub>2.4 GHz Wi-Fi</sub> | Phone<br><sub>home Wi-Fi</sub> | Phone<br><sub>away, 5G</sub> |
 |---|:---:|:---:|:---:|:---:|
-| **Yosemite Arcade** | **155** | **167** | **120** | **150** |
+| **Yosemite Arcade** | ⚡ **155** | ⚡ **167** | ⚡ **120** | ⚡ **150** |
 | Moonlight | 160 | 174 | 140 | 175² |
 | Artemis | – | – | 136 | – |
 | Steam Link | 182 | n/a¹ | 154 | 169 |
 
-<sub>Best in each column in bold. TV Streamer: Google TV Streamer; phone: Galaxy Z Fold. On the TVs the gap to Moonlight is within run-to-run noise (10–15 ms). ¹ The Fire TV can't record Steam Link's picture. ² Froze 15–20 s at the start of each run.</sub>
+<sub>⚡ fastest in the column. TV Streamer: Google TV Streamer; phone: Galaxy Z Fold. On the TVs the gap to Moonlight is within run-to-run noise (10–15 ms). ¹ The Fire TV can't record Steam Link's picture. ² Froze 15–20 s at the start of each run.</sub>
 
 Most of each number is the game itself (80–110 ms on the server alone). Your setup matters more than the app: 5 GHz
 Wi-Fi or a cable, the TV's Game mode, stereo sound. Details and method: [docs/latency.md](docs/latency.md).
