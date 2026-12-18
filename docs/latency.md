@@ -13,13 +13,24 @@ Measured 2026-12-18.
 <sub>* Froze 15–20 s at the start of both runs; those presses left out. † The Fire TV records only grey where Steam
 Link's picture is.</sub>
 
-**Conditions.** Same game, emulator, core options and save for every app. Ours streams from a server seat; the
-others from a gaming PC (Apollo, Steam) wired to the same router. 1080p60 everywhere, each app on its lowest-delay
-setting (Moonlight and Artemis 20 Mbps, pacing off; Artemis Ultra Low Latency on; Steam Link Fast; ours Lowest
-delay). Changed from their defaults: Moonlight started at 1440p/40 Mbps on the Streamer and 720p/10 Mbps on the Fire TV;
-Steam Link at "Enhanced 4K". Other seats idle, Debug mode off. Phone: Galaxy Z Fold; on 5G the others went through a VPN.
+**Conditions**
 
-**Caveats.**
+All apps:
+- Mario Kart 64, same emulator (RetroArch, Mupen64Plus-Next), same core options and save.
+- 1080p, 60 fps, each app on its lowest-delay setting.
+- Streamer and phone on 5 GHz Wi-Fi, Fire TV on 2.4 GHz; 5G runs away from home Wi-Fi.
+- Other stream seats idle; Debug mode off.
+
+Per app:
+- **Yosemite Arcade:** streams from a server seat; Lowest delay; through the https address on 5G.
+- **Moonlight:** from a gaming PC wired to the same router, host Apollo (default encoder settings); 20 Mbps, frame
+  pacing "lowest latency". Defaults were 1440p/40 Mbps (Streamer) and 720p/10 Mbps (Fire TV). Through a VPN on 5G.
+- **Artemis:** same PC and settings as Moonlight, plus Ultra Low Latency on (147 ms with it off).
+- **Steam Link:** same PC, Steam with default host settings; client on Fast, 1080p (default was Enhanced 4K).
+  Through a VPN on 5G.
+- **Phone:** Galaxy Z Fold.
+
+**Caveats**
 - Most of each number is the game: on the seat alone the menu answers in 80–110 ms.
 - Recording runs at about 33 fps, so a reading can be a frame late, and runs vary by 10–15 ms. Compare within a column.
 - On the phone, our presses are real taps on our pad; the others' go straight to the PC, skipping their touch
