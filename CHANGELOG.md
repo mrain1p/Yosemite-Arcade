@@ -9,6 +9,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **The controller code changes after a game.** When a game ends with no phone connected, the TV's controller code changes 10 seconds later, so someone who scanned it for that game can't come back with it. Phones still connected keep playing.
 
+**Streaming at home works on plain http.** Games stream without an https address when your server's home address goes through the reverse proxy in front of its stream seats. When the address goes straight to RomM instead, the game now says so and what to add.
+
 **Updates need their checksum.** An update is installed only when the release carries its SHA-256 checksum and the download matches it, on top of the same-signer check.
 
 ## 0.27.90 · 2026-12-17

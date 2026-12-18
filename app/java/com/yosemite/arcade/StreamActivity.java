@@ -2058,9 +2058,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             if (openedAt == 0 && !game.ran() && websiteAnswered(why)) {
                 DebugLog.add(this, DebugLog.NETWORK, "Native stream: " + streamOrigin + " answered with RomM's website, not the stream (" + why + ")");
                 Store.Server sv = store.active();
-                giveUp("Streaming needs the away address", "Games stream from " + Store.Server.inSentence(sv)
-                        + "'s https address, and " + Device.here(this) + " knows only its home address. Add the away address "
-                        + "in Settings › Server & sign-in. Or open Yosemite Arcade on a device that has it: this one then learns it by itself.");
+                giveUp("The stream isn't at this address", "Games stream through " + Store.Server.inSentence(sv)
+                        + "'s proxy, and the address " + Device.here(this) + " used goes straight to RomM. In Settings › Server & sign-in, "
+                        + "add the away address, or a home address that goes through the proxy. Or open Yosemite Arcade on a device "
+                        + "that has the away address: this one then learns it by itself.");
                 return;
             }
             // one line per outage (ConnectionTestActivity counts it); each failed retry of the same outage only under debug

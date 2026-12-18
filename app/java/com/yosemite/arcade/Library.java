@@ -451,8 +451,9 @@ final class Library {
     }
 
     /**
-     * Where a stream of this server goes, given the address RomM answers on (apiOrigin). The stream server's
-     * pages need https, so the away address is used for it when it's https. At home that would loop out
+     * Where a stream of this server goes, given the address RomM answers on (apiOrigin). The away address is used
+     * when it's https (the stream server's pages need https); else the address in use, which streams when it goes
+     * through the proxy in front of the seats (plain http works there), not straight to RomM's own port. At home that would loop out
      * through the router: then the player connects straight to the home machine under the https name
      * ("home route", directHost). The one place this is worked out.
      */

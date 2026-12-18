@@ -46,8 +46,8 @@ final class Romm {
     }
 
     /** What a server leaves out while none of its addresses is https. One wording, wherever its addresses show. */
-    static final String NO_HTTPS = "No https address yet: playing away from home, streamed games, and a few bigger "
-            + "consoles in the browser usually need one.";
+    static final String NO_HTTPS = "No https address yet: playing away from home and a few bigger consoles in the "
+            + "browser need one. At home, games stream on plain http through the server's proxy.";
 
     static boolean isHttps(String address) {
         return address != null && address.toLowerCase(Locale.US).startsWith("https://");

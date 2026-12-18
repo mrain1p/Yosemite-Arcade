@@ -13,7 +13,7 @@ What each feature needs on the server, the TV and the network is in the
 | What you see | What to try |
 |---|---|
 | The app doesn't find the server | Type its address, with the port if RomM has one (`http://192.168.x.x:8080`). The TV must be on the same network, or the address must be reachable from outside. |
-| "No https address yet" under the server | Not an error. Streamed games, playing away from home, and a few bigger systems in the browser need an https address; the rest works without. |
+| "No https address yet" under the server | Not an error. Playing away from home and a few bigger systems in the browser need an https address. At home, games stream on plain http when the home address goes through the reverse proxy in front of the stream seats, not straight to RomM's own port. |
 | The phone can't open the sign-in page | The phone must be on the same Wi-Fi as the TV. Guest Wi-Fi networks often keep devices apart. |
 | "Approve with a code" fails | It needs RomM 5.4 or newer, and a device that is already signed in to RomM to approve it. |
 | Messages and parties say they are unavailable | At least one device on your server must be signed in with a password (the phone sign-in or typing on the TV). Devices signed in only with a code can join in, but can't open the room the others meet in. |

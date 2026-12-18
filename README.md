@@ -46,7 +46,7 @@ the RomM project or with any console maker.
 > | **A RomM account for each person** | Signing in, and playing together: RomM never lets one account join its own game | **Required** |
 > | **An Android TV, Google TV or Fire TV** (Android 7 or newer), **or an Android phone or tablet** | Running the app | **Required** |
 > | **Stream seats on the server** (RomM's game streaming, set up on the server; see [below](#what-streaming-needs)) | Streamed games (on the TV and on a phone), joining a friend's game, voice and cameras during a game | **Needed for most of the app** |
-> | **An https address** for your server (a domain with a certificate, usually through a reverse proxy) | Streaming, and anything from outside your home | Needed for streaming |
+> | **A reverse proxy** in front of RomM and its stream seats, and for use away from home **an https address** (a domain with a certificate) | Streaming (the proxy; plain http is fine at home), anything from outside your home (https) | Needed for streaming |
 > | A game controller, or any phone with a browser | Playing (the TV remote only works the menus) | Recommended |
 > | 5 GHz Wi-Fi or a network cable for the TV | Smooth streams | Recommended |
 >
@@ -244,7 +244,7 @@ party and in-game pictures are drawn from the app's own screens and controllers.
 - **A guided first run.** Pick your server, sign in with your phone, then a quick **Check** of the server,
   its streamed games, this device, its Wi-Fi and, on a TV, the picture, sound and controllers, with a tip
   where something could be better.
-- **Home and away.** A server has a home address and an https address. The app uses whichever reaches it,
+- **Home and away.** A server has a home address and, for away from home, an https address. The app uses whichever reaches it,
   with one sign-in for both.
 - **Several servers.** Yours and a friend's, side by side. Each keeps its own people, messages and settings.
 - **Invites.** Got an invite to a friend's server? Open it in the app, check the address, and make your
@@ -259,8 +259,9 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 ## What you need
 
 The short version: a RomM server with your own games gets you the library, RomM's web player, and phones
-as controllers. An https address and a stream seat on the server get you streamed games, joining each
-other's games, and playing on a phone. A phone with the app gets you a microphone and a camera.
+as controllers. A stream seat behind a reverse proxy gets you streamed games, joining each other's games, and
+playing on a phone. An https address adds all of that away from home. A phone with the app gets you a microphone
+and a camera.
 
 ### The server, step by step
 
@@ -269,8 +270,8 @@ Each step adds to the one before.
 | Your server has | What works in Yosemite Arcade |
 |---|---|
 | **1. RomM, reachable at home** (a plain `http://` address is fine) and an account | The whole library: Home, Consoles, Collections, Search, favourites, game pages.<br>In-browser games, for the systems RomM's web player covers.<br>Up to four players with controllers and phones.<br>Profiles. Messages, invites and parties between the TVs on your server. |
-| **2. An https address** (a domain with a certificate, usually through a reverse proxy) | Everything above from outside your home.<br>The address streamed games need (step 3).<br>A few bigger systems in the browser (see the note below). |
-| **3. One stream seat** (RomM's game streaming, with one streaming container) | Streamed games: the server runs the game, the TV or phone shows it.<br>Joining: a friend on their own TV or phone plays in your game.<br>Voice and cameras during a game.<br>**One game at a time on the whole server.** The next person sees "The console is in use". |
+| **2. An https address** (a domain with a certificate, usually through a reverse proxy) | Everything above from outside your home.<br>A few bigger systems in the browser (see the note below). |
+| **3. One stream seat** (RomM's game streaming, with one streaming container), reached through a reverse proxy (see [What streaming needs](#what-streaming-needs)) | Streamed games: the server runs the game, the TV or phone shows it.<br>Joining: a friend on their own TV or phone plays in your game.<br>Voice and cameras during a game.<br>**One game at a time on the whole server.** The next person sees "The console is in use". |
 | **4. More stream seats** | One game per seat at the same time: two TVs can play two different games. Each seat is set up the same way. |
 
 - **RomM version.** Built and tested against RomM 5.4.1 to 5.5.x. Messages to someone whose app is closed,
@@ -294,6 +295,10 @@ seats send and sends your controller back.
   app is built and tested against the `ghcr.io/romm-streaming/romm-webstation` image (Selkies streaming). Set it
   up with [RomM's documentation](https://docs.romm.app): which consoles stream, and which emulator runs each, is
   set in RomM's `config.yml` and on the seat.
+- **A reverse proxy in front.** The app finds each seat at your server's address plus the seat's path
+  (`/streaming`, for example). RomM's own port doesn't serve those paths: it answers with its website. So put RomM
+  and its seats behind one reverse proxy and give the app the proxy's address. At home that can be plain `http://`
+  with no certificate; away from home it has to be https.
 - **One seat runs one game at a time.** One seat: one game on the whole server. Two seats: two games at once, and
   so on. RomM also runs at most one game per person on each console.
 - **Your server does the work.** The games run on the server, so it needs the power for them. Older consoles
@@ -498,8 +503,8 @@ More, with what to try: [docs/troubleshooting.md](docs/troubleshooting.md).
 - **Yosemite Arcade collects nothing and sends nothing to its developer.** Voice, cameras and messages go
   between your own devices, through your server and the connection helpers it is set up with (public ones when
   it names none). A game's trailer plays from YouTube. Who the app talks to, in full: [PRIVACY.md](PRIVACY.md).
-- **Opening your server to the internet is your call and your risk.** Everything except streaming works on a
-  plain `http://` address at home. Only give RomM an internet-facing https address if you know how to run one
+- **Opening your server to the internet is your call and your risk.** Everything works on a plain `http://` address
+  at home (streaming through a proxy, see [What streaming needs](#what-streaming-needs)). Only give RomM an internet-facing https address if you know how to run one
   safely: a reverse proxy with a real certificate, strong passwords, and RomM and the proxy kept up to date.
 - Is it safe to run? What the app can use on your device, what it protects, and how to report a problem: [SECURITY.md](SECURITY.md).
 

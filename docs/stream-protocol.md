@@ -223,7 +223,9 @@ RomM never lets an account join its own session. Testing a join needs a second a
   on a PC). On such a decoder a frame not built on the one decoded before it is skipped and a keyframe asked for,
   with the same growing wait as the asks above (`VideoPipe.OLDER_ASK`). Frame ids skip numbers the seat never sent:
   a frame is built on the last one that came, not on id - 1.
-- The stream lives only on the server's https address (behind its proxy). RomM's own port answers the stream path
+- The stream lives only behind the server's reverse proxy, which routes each seat's path (`/streaming`, ...) to its
+  container. Plain http works when that proxy serves http (tested 2026-12-18: a plain-http proxy, picture, sound and
+  `/ws/room`); the app's routes need no change. RomM's own port answers the stream path
   with its website (`200 text/html`), which the app takes as "this device knows only the home address"
   (`StreamActivity.websiteAnswered`), never as a drop to retry. Another app on the same server says the https
   address in its hangout "here" (`away`); a device that has none saves it once it answers as the same RomM

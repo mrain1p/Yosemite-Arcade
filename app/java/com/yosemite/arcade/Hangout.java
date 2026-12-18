@@ -358,7 +358,7 @@ final class Hangout {
         return hostHere || lowest;
     }
 
-    /** This server's https address, when this device knows one (the stream lives there, never on RomM's own port). */
+    /** This server's https address, when this device knows one (the stream is behind its proxy, never on RomM's own port). */
     private static String awayOrigin() {
         Context c = app;
         Store.Server sv = c == null ? null : new Store(c).active();
