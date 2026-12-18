@@ -498,6 +498,9 @@ More, with what to try: [docs/troubleshooting.md](docs/troubleshooting.md).
 - **Yosemite Arcade collects nothing and sends nothing to its developer.** Voice, cameras and messages go
   between your own devices, through your server and the connection helpers it is set up with (public ones when
   it names none). A game's trailer plays from YouTube. Who the app talks to, in full: [PRIVACY.md](PRIVACY.md).
+- **Opening your server to the internet is your call and your risk.** Everything except streaming works on a
+  plain `http://` address at home. Only give RomM an internet-facing https address if you know how to run one
+  safely: a reverse proxy with a real certificate, strong passwords, and RomM and the proxy kept up to date.
 
 ## Content and rights
 
@@ -560,6 +563,11 @@ exact commit. The checklist: [RELEASING.md](RELEASING.md) (needs the GitHub CLI,
 How the code is put together: [docs/architecture.md](docs/architecture.md). What the app learned about
 RomM's API and its stream server: [docs/romm-api.md](docs/romm-api.md),
 [docs/stream-protocol.md](docs/stream-protocol.md).
+
+## Made with AI
+
+This project was made possible with AI. Its code, tests and documentation were written with an AI coding
+assistant and directed, reviewed and tested on real TVs and phones by its maintainer.
 
 ## License
 
