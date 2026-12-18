@@ -29,7 +29,8 @@ n = min(len(stamps), len(pts))
 cands = []
 for i in np.linspace(5, n - 5, 20).astype(int):
     a = stamps[i][Y0:Y1]
-    d = ''.join(min(tpl, key=lambda k: np.abs(a[:, x:x + W] - tpl[k]).mean()) for x in CELLS)
+    d = ''.join(min(tpl, key=lambda k: min(np.abs(a[:, x + s:x + s + W] - tpl[k]).mean() for s in (-2, -1, 0, 1, 2) if x + s >= 0))
+                for x in CELLS)  # a digit may sit a pixel or two off its cell
     cands.append(secs(f'{d[0:2]}:{d[2:4]}:{d[4:6]}.{d[6:9]}') - (pts[i] - pts[0]))
 t0 = statistics.median(cands)
 agree = sum(abs(c - t0) < 0.010 for c in cands)

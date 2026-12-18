@@ -256,6 +256,31 @@ party and in-game pictures are drawn from the app's own screens and controllers.
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
+## How fast is it?
+
+Button press to picture on the TV, same game, same emulator and save, everything at 1080p. Medians of 40 presses:
+
+```mermaid
+xychart-beta
+    title "Press to picture, Mario Kart 64 pause menu (ms, lower is better)"
+    x-axis ["Arcade · Streamer", "Moonlight · Streamer", "Steam Link · Streamer", "Arcade · Fire TV", "Moonlight · Fire TV"]
+    y-axis "ms" 0 --> 200
+    bar [155, 160, 182, 167, 174]
+```
+
+| TV | Yosemite Arcade | Moonlight | Steam Link |
+|---|---|---|---|
+| Google TV Streamer, 5 GHz Wi-Fi | **155 ms** | 160 ms | 182 ms |
+| Fire TV Stick 4K, 2.4 GHz Wi-Fi | **167 ms** | 174 ms | (not on Fire TV) |
+
+- **On par with Moonlight**, the usual yardstick for game streaming, and quicker than Steam Link.
+- **Most of it is the game.** Mario Kart's menus run at 30 fps; on the server alone the same menu takes 80 to 110 ms.
+  What streaming adds is the rest.
+- **Your setup matters more than the app:** 5 GHz Wi-Fi or a cable, the TV's Game mode, and plain stereo sound.
+
+How it was measured, phones, what the app does about delay, and what was tried and dropped:
+[docs/latency.md](docs/latency.md).
+
 ## What you need
 
 The short version: a RomM server with your own games gets you the library, RomM's web player, and phones
