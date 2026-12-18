@@ -81,6 +81,8 @@ public class SignInActivity extends TvActivity {
     private boolean announce;
     /** What the server allows: passwords (phone page, typing on the TV), its own single sign-on. */
     private boolean passwords = true, oidc;
+    /** The address a typed password goes to is plain http (read with the probe): the screens say it travels unencrypted. */
+    private volatile boolean plainAddress;
     private PhoneLogin phone;   // PHONE: the page another phone signs in on
 
     /**
@@ -215,6 +217,7 @@ public class SignInActivity extends TvActivity {
         // what the server allows decides the first screen; the code is the fallback for everything
         Work.NET.execute(() -> {
             String base = s == null ? null : Library.base(s);
+            plainAddress = base != null && !Romm.isHttps(base);
             Romm.Probe p = base == null ? null : Romm.probe(base, 4000);
             // the invite: run out by its own word, else RomM is asked (servers that check it first: no account is made)
             final String st = invite == null ? null : ServerInvite.ranOut(invite, System.currentTimeMillis() / 1000) ? "used"
@@ -348,6 +351,16 @@ public class SignInActivity extends TvActivity {
     private String serverName() {
         Store.Server s = store.active();
         return s == null ? "RomM" : s.displayName();
+    }
+
+    /** Where a typed name and password go, in one line; with an http address, that they travel unencrypted (SECURITY.md). */
+    private String goesTo() {
+        return "They go to " + serverName() + " and aren't kept on " + Device.here(this) + "." + plainWords();
+    }
+
+    /** "" for an https address; else the warning, as a sentence that follows another. */
+    private String plainWords() {
+        return plainAddress ? " Its address isn't https, so they travel unencrypted: sign in on a Wi-Fi you trust." : "";
     }
 
     /** Left column (heading + steps) and right column (QR on white + a line under it); returns the left one. */
@@ -723,7 +736,7 @@ public class SignInActivity extends TvActivity {
                 Device.hereCap(this) + " isn't on a home network right now, so your phone can't reach it. Type your name and"
                         + " password with the remote instead.");
         right.setVisibility(View.GONE);
-        statusLine(left, "They go to " + serverName() + " and aren't kept on " + Device.here(this) + ".", 40);
+        statusLine(left, goesTo(), 40);
         Runnable type = make ? this::makeOnTv : this::typeOnTv;
         buttons(left, orWeb("Type with the remote", type, "Try your phone again", (Runnable) this::usePhone));
         if (make) makeOnTv(); else typeOnTv();
@@ -772,7 +785,7 @@ public class SignInActivity extends TvActivity {
         gl.topMargin = t.px(28) - in;
         gl.leftMargin = gl.rightMargin = -in;
         left.addView(go, gl);
-        statusLine(left, "They go to " + serverName() + " and aren't kept on " + Device.here(this) + ".", 16);
+        statusLine(left, goesTo(), 16);
         if (invite != null && !"used".equals(inviteState)) // (from Make your account: the way back to it)
             buttons(left, "Make an account instead", (Runnable) this::showMake, "Approve with a code instead", (Runnable) this::showCode);
         else buttons(left, "Approve with a code instead", (Runnable) this::showCode, "Use another phone", (Runnable) this::usePhone);
@@ -805,8 +818,7 @@ public class SignInActivity extends TvActivity {
         gl.topMargin = t.px(28) - in;
         gl.leftMargin = gl.rightMargin = -in;
         left.addView(go, gl);
-        statusLine(left, "Letters, numbers, _ and - in the username. They go to " + serverName() + " and aren't kept on "
-                + Device.here(this) + ".", 16);
+        statusLine(left, "Letters, numbers, _ and - in the username. " + goesTo(), 16);
         buttons(left, "I have an account: sign in", (Runnable) this::showTyping, "Use another phone", (Runnable) this::usePhone);
         go.requestFocus();
     }
@@ -820,7 +832,7 @@ public class SignInActivity extends TvActivity {
         boolean live = invite != null && !"used".equals(inviteState);
         LinearLayout left = page("Your account", make ? "Make your account" : "Sign in",
                 (make ? "Pick a name and password for " : "Type your name and password for ") + serverName() + ". "
-                        + Device.hereCap(this) + " stays signed in.");
+                        + Device.hereCap(this) + " stays signed in." + plainWords());
         int in = t.ui.inset();
         userField = field("", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, EditorInfo.IME_ACTION_NEXT);
         passField = field("", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, EditorInfo.IME_ACTION_DONE);
@@ -939,8 +951,7 @@ public class SignInActivity extends TvActivity {
         final EditText mail = Ui.input(this, "Email (you can leave it empty)", "");
         mail.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         LinearLayout box = Ui.dialogBox(this);
-        box.addView(Ui.text(this, "Pick a username (letters, numbers, _ and -) and a password. They go to " + serverName()
-                + " and aren't kept on " + Device.here(this) + ".", 15, Look.MUTED));
+        box.addView(Ui.text(this, "Pick a username (letters, numbers, _ and -) and a password. " + goesTo(), 15, Look.MUTED));
         for (EditText e : new EditText[]{user, pass, mail}) {
             LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             fl.topMargin = Look.px(this, e == user ? 14 : 10);
@@ -1002,8 +1013,7 @@ public class SignInActivity extends TvActivity {
         final EditText pass = Ui.input(this, "Password", "");
         pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         LinearLayout box = Ui.dialogBox(this);
-        box.addView(Ui.text(this, "Your RomM username and password. They go to " + serverName()
-                + (Device.tv(this) ? " and aren't kept on the TV." : " and aren't kept on " + Device.here(this) + "."), 15, Look.MUTED));
+        box.addView(Ui.text(this, "Your RomM username and password. " + goesTo(), 15, Look.MUTED));
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         fl.topMargin = Look.px(this, 14);
         box.addView(user, fl);

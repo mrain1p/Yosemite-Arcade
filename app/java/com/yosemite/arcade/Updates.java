@@ -262,7 +262,8 @@ final class Updates {
      * Safety check before anything reaches Android's installer. The download must be Yosemite Arcade
      * (same package), newer than what's installed, signed with the same key as the installed app
      * (so only builds from the same signer can ever update it), and match the release's published
-     * SHA-256 checksum when one is attached. Returns null when it's fine, else plain words.
+     * SHA-256 checksum. A release without one is refused (release.ps1 always attaches it; SECURITY.md says so).
+     * Returns null when it's fine, else plain words.
      */
     static String verify(android.content.Context c, java.io.File apk, String checksumUrl) {
         try {
@@ -283,13 +284,12 @@ final class Updates {
             if (!sameSigner(signers(got), signers(mine))) {
                 return "The download isn't signed by the same developer as this app, so it wasn't installed.";
             }
-            if (checksumUrl != null) {
-                String want = fetchText(checksumUrl);
-                if (want == null) return "Couldn't fetch the release's checksum to check the download.";
-                java.util.regex.Matcher m = java.util.regex.Pattern.compile("[0-9a-fA-F]{64}").matcher(want);
-                if (!m.find()) return "The release's checksum file is unreadable.";
-                if (!m.group().equalsIgnoreCase(sha256(apk))) return "The download is damaged (checksum mismatch). Try again.";
-            }
+            if (checksumUrl == null) return "This release has no checksum to check the download against, so it wasn't installed.";
+            String want = fetchText(checksumUrl);
+            if (want == null) return "Couldn't fetch the release's checksum to check the download.";
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("[0-9a-fA-F]{64}").matcher(want);
+            if (!m.find()) return "The release's checksum file is unreadable.";
+            if (!m.group().equalsIgnoreCase(sha256(apk))) return "The download is damaged (checksum mismatch). Try again.";
             return null;
         } catch (Exception e) {
             return "Couldn't check the download (" + e.getClass().getSimpleName() + ").";

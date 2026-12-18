@@ -3,6 +3,14 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
+## Next
+
+**Sign-in says when it isn't encrypted.** With a plain http server address, the sign-in screens say your password travels unencrypted, and so does the phone sign-in page the TV's code opens (it's always plain http on your Wi-Fi). Sign in on a Wi-Fi you trust.
+
+**The controller code changes after a game.** When a game ends with no phone connected, the TV's controller code changes 10 seconds later, so someone who scanned it for that game can't come back with it. Phones still connected keep playing.
+
+**Updates need their checksum.** An update is installed only when the release carries its SHA-256 checksum and the download matches it, on top of the same-signer check.
+
 ## 0.27.90 · 2026-12-17
 
 **Achievements on a game's page.** A game RetroAchievements knows shows its badges under Screenshots, with points and how many players have each; OK on one says what it asks for. Set your RetroAchievements username in RomM and the ones you earned come first, in colour, with the day you got them.

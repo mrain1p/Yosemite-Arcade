@@ -79,6 +79,10 @@ final class PhoneLogin {
     /** The device signing in, as the phone's page names it: "TV", "tablet" or "phone" ("the TV"). */
     private String kind() { return Device.kind(context); }
 
+    /** This page comes over the home Wi-Fi as plain http (a TV can't hold a certificate for it): the forms say so. */
+    private static final String UNENCRYPTED = "<p class=note>This page isn't encrypted: someone else on this Wi-Fi could read "
+            + "what you type. Use it on a Wi-Fi you trust.</p>";
+
     /** The server's name for the page's heading ("Sign in to Yosemite"). */
     void setServerName(String name) { serverName = name; }
 
@@ -341,6 +345,7 @@ final class PhoneLogin {
                         + "<button type=submit>Make my account</button></form>"
                         + "<p class=note>Letters, numbers, _ and - in the username; 6 characters or more in the password. They go "
                         + "from this page to your " + kind() + ", which makes your account on RomM. Nothing is saved on the " + kind() + ".</p>"
+                        + UNENCRYPTED
                         + "<p><a href=\"/" + secret + "?signin\">Already have an account there? Sign in</a></p>");
     }
 
@@ -354,7 +359,8 @@ final class PhoneLogin {
                         + "<label>Password<input name=p type=password autocomplete=current-password required></label>"
                         + "<button type=submit>Sign in on the " + kind() + "</button></form>"
                         + "<p class=note>Your RomM username and password. They go straight from this page to your " + kind() + ", "
-                        + "which signs in to RomM with them. They aren't saved anywhere.</p>");
+                        + "which signs in to RomM with them. They aren't saved anywhere.</p>"
+                        + UNENCRYPTED);
     }
 
     private static String page(String title, String body) { return page(title, body, false); }

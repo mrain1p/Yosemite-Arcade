@@ -1,95 +1,87 @@
-# Security
+# Is Yosemite Arcade safe to run?
 
-Yosemite Arcade is an app for a RomM server that you or a friend run at home. This page says what the app
-protects, how, and what it leaves to you. What data goes where is in [PRIVACY.md](PRIVACY.md).
+The short answer, then the details. Which data goes where is in [PRIVACY.md](PRIVACY.md).
 
-## Reporting a problem
+## The short answer
 
-Please don't post the details of a security problem in a public issue. Open an issue that only says you have
-one to report and how to reach you, and we'll take it from there privately. Say which app version
-(Settings › Updates & about) and device you saw it on.
+- **It's open source.** Every line of the app is in this repository, and every release is built from it.
+- **It collects nothing.** No analytics, no ads, no crash reports, no account with us. It talks to your RomM server,
+  to the people on it, and to GitHub for updates. That's all ([the full list](PRIVACY.md#who-the-app-talks-to)).
+- **It can't read your files, photos, contacts or other apps.** It doesn't ask for those permissions.
+- **It downloads no games.** Everything plays from your RomM server. Uninstalling it leaves nothing behind.
+- **Updates are checked before they install** (see below), and Android asks you first.
+- **Your password is never stored.** The app keeps only the sign-in your server gives it, in its own private storage.
 
-Only the newest release gets fixes. The app updates itself, so that is the version almost everyone runs.
+## What the app may use on your device, and when
 
-## What is protected, and how
+| Permission | Used for | When |
+|---|---|---|
+| Internet, network and Wi-Fi state | Reaching your server, the connection test, a steady Wi-Fi while streaming | Always |
+| Microphone, camera | Talking to and seeing the people you play with; a phone's camera scans a TV's code | Only when you switch them on. Android asks first |
+| Bluetooth | Pairing a controller from inside the app (never used for location) | Only when you press Pair |
+| Notifications | A party's messages on a phone | Asked once, in a party |
+| Install apps | Handing an update you chose to Android's installer | Only when you press Update |
+| Vibrate, keep awake, run in the background | Controller rumble; keeping a party connected while you step out | During a game or a party |
 
-**Your sign-in**
-- RomM's session cookie and the device's sign-in token are kept in the app's private storage, which other
-  apps can't read. Platform backup is off, so they are never copied off the device.
-- Both are sent only to the addresses of the server they belong to (its home and away addresses). Another
-  server, a link out of RomM, or a single sign-on page never receives them.
-- Before the sign-in goes to a plain `http://` address or an address on a local network, the app checks that
-  the server answering is the same RomM it saved (by its consoles). On someone else's Wi-Fi, the same private
-  address could be a different machine.
-- Signing out ends this device's sign-ins on RomM and removes them from the device.
-- The app never stores your RomM password. A password typed on the phone sign-in page goes to the TV and on to
-  your server only.
+## Checking the app you downloaded
 
-**The web views**
-- RomM's pages run in a web view that can't open the device's files or other apps' data.
-- It only opens your server's own pages (and a sign-on provider while signing in). Links that go elsewhere are
-  blocked.
-- The bridge between web pages and the app takes only a short list of messages (controllers, rumble, sounds),
-  and only from your server's own pages. Any other page can do no more than say hello.
-- RomM's pages can't use the microphone or camera. The party call page can, only when you have switched them on
-  and Android has allowed the app.
-- An https page with a bad certificate is refused.
+- Each release has a `YosemiteArcade.apk.sha256` file. Compare it with your download
+  (`Get-FileHash YosemiteArcade.apk -Algorithm SHA256` on Windows) to make sure it's the published file.
+- After that, the app updates itself. It installs an update only if all of these are true:
+  - the download is Yosemite Arcade;
+  - it's newer than the version you have;
+  - it's signed with the same key as your copy;
+  - it matches the checksum published with the release.
 
-**Phones on your Wi-Fi**
-- The TV serves small pages to phones on the home network: the controller page, phone sign-in and pasting an
-  invite. Each sits behind a long random code in its address (the QR code on the TV). Without that code a
-  device gets nothing.
-- These pages answer only connections that arrive on the home network, never on mobile data or a VPN.
-- Each device gets only a few connections at a time, so one phone can't take the page from the others.
-- Phone sign-in ends after 10 minutes or a handful of wrong passwords. The controller code changes after
-  30 minutes with no phone, and **Remove the phone players** (Settings › Players & controllers) drops every
-  phone and makes a new code.
+  A release without a checksum is refused. Android checks the signature again and asks you to confirm.
+- A copy from an app store never updates itself. The store does that.
 
-**Updates**
-- The app installs an update only if the download is Yosemite Arcade, is newer than what is installed, is
-  signed with the same key as the installed app, and matches the SHA-256 checksum published with the release.
-  Android's installer then checks the signature again and asks you to confirm.
-- Updates come only from this project's GitHub releases, over https. A copy from an app store never updates
-  itself.
+## Your sign-in
 
-**Logs**
-- The error and event log stays on the device. Tokens, passwords and codes are removed from every line before
-  it is written.
-- Only while Debug mode is on does a copy go to the app's own folder and to Android's system log, and debug tools
-  work at all. Switching Debug mode off deletes that copy.
+- The sign-in is kept in the app's private storage and is never backed up off the device.
+- It's sent only to the server it belongs to. Before sending it to a plain `http://` or local address, the app checks
+  that the server answering really is your RomM, because on someone else's Wi-Fi the same address could be a
+  different machine.
+- Signing out (Settings › Server & sign-in) ends this device's sign-in on RomM too.
+- The error log stays on the device. Passwords, tokens and codes are removed from every line.
 
-**Other apps**
-- Only the parts other apps need are open to them: the launcher entries, `yosemitearcade://open` (starts the app,
-  reads nothing from the link), and on phones, a shared or tapped invite link (it opens a screen where you check
-  the server and decide). Test hooks are closed to everything but a computer connected by USB debugging.
+## Inside the app
 
-**Who sees what in Play together**
-- Invites, messages and party details go only to the people they are for, through your server. Only people with
-  an account on that server can reach you, plus anyone you give a game's invite link to.
+- RomM's pages open in a locked-down browser view: no access to the device's files, links to other sites blocked,
+  no microphone or camera. A page with a bad https certificate is refused.
+- Only your server's own pages can talk to the app. Any other page can do no more than say hello.
+- Other apps can only start Yosemite Arcade or hand it an invite link to check. Test tools are closed to everything
+  except a computer connected for USB debugging.
 
-## What is not protected
+## Phones on your Wi-Fi
 
-These are known and accepted. Know them before you set things up.
+- A phone joins through a QR code on the TV. Its address contains a long random code. Without the code, a device on
+  your Wi-Fi gets nothing, and nothing outside your home network gets in at all.
+- The phone sign-in page closes after 10 minutes or a few wrong passwords.
+- The controller code changes when a game ends with no phone connected, and after 30 minutes without a phone.
+  **Remove the phone players** (Settings › Players & controllers) drops every phone and makes a new code.
 
-- **Plain `http://` is not encrypted.** A RomM address added as `http://` sends everything, including your
-  sign-in, readable to anyone on the same network or along the way. That is usually fine on your own home Wi-Fi.
-  Use an `https://` address for anything reached over the internet.
-- **The phone pages on your Wi-Fi are plain http.** A password typed on the phone sign-in page crosses your
-  Wi-Fi unencrypted. Use it on a network you trust, or approve the TV from a device that is already signed in
-  instead.
-- **The code on the TV is the key.** Anyone on your Wi-Fi who sees or photographs the TV's QR code can join as a
-  controller, chat with the room, and get the game's invite link, until the code changes.
-- **Certificates you installed yourself are trusted.** So that a home server with a self-made certificate works,
-  the app trusts certificates the device's owner added in Android's settings, as well as the usual ones.
-- **A party's voice and camera go directly between devices** where the network allows, so those devices see each
+## Good to know
+
+- **`http://` isn't encrypted.** With a plain `http://` server address, your sign-in can be read by anyone on the same
+  network or along the way. That's usually fine on your own home Wi-Fi, and the sign-in screen says so. Use an
+  `https://` address for anything that crosses the internet.
+- **The phone pages on your Wi-Fi are always plain http**, so a password typed there crosses your Wi-Fi
+  unencrypted. The page says so. On a network you don't trust, approve the TV from a device that's already
+  signed in instead.
+- **The QR code on the TV is a key.** Anyone on your Wi-Fi who scans or photographs it can join as a controller,
+  chat with the room, and get the game's invite link, until the code changes.
+- **Certificates you installed yourself are trusted**, so a home server with a self-made certificate works. If your
+  device has certificates from work or school installed, keep that in mind.
+- **A party's voice and camera go directly between devices** when the network allows, so those devices see each
   other's IP address.
-- **Your server is in charge.** Whoever runs the RomM server decides who has an account, and can see what goes
-  through it. Only add servers from people you trust; the app shows the address large for that reason.
-- **The phone page on your server** (`/arcade-tv/`, optional) is a copy you serve yourself. Keep it the same
-  version as the app.
+- **Your server is in charge.** Whoever runs it decides who has an account and can see what goes through it. Only
+  add servers from people you trust. The app shows the address large so you can check it.
 
-## For whoever runs the server
+## Reporting a security problem
 
-- Give RomM an `https://` address before you open it to the internet, and keep RomM up to date.
-- Accounts on your server are the people who can message, invite and join your games. Make only the ones you
-  mean to.
+Please don't post details in a public issue. Report it privately from this repository's **Security** tab
+(**Report a vulnerability**), at <https://github.com/mrain1p/Yosemite-Arcade/security/advisories/new>. Say which app
+version (Settings › Updates & about) and device you saw it on.
+
+Fixes go into the newest release. The app updates itself, so that's the version almost everyone runs.

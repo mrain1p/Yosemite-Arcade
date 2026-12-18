@@ -150,14 +150,30 @@ final class Phones {
         return h;
     }
 
-    /** The game ended (or its screen closed): the phones stay, keep their number and wait for the next game. */
+    /**
+     * The game ended (or its screen closed): the phones stay, keep their number and wait for the next game. With no
+     * phone on it, the code changes a moment later (GAME_OVER): someone who scanned it for that game can't come back
+     * with it later. A phone still connected keeps it, so the people in the room keep playing.
+     */
     static void detach(PhoneHub.Host g) {
         if (game != g) return;
         game = null;
         clearLobby();
         final PhoneHub h = hub();
         if (h != null) new Thread(h::parked, "arcade-phones-park").start();
+        MAIN.removeCallbacks(GAME_OVER);
+        MAIN.postDelayed(GAME_OVER, GAME_OVER_MS);
     }
+
+    /** How long after a game a phone that blinked off may come back before the code changes (detach). */
+    static final long GAME_OVER_MS = 10_000L;
+    private static final Runnable GAME_OVER = () -> {
+        Context c = app;
+        if (c == null || game != null || !running() || !players().isEmpty()) return;
+        DebugLog.add(c, DebugLog.EVENT, "Phone page: the game ended with no phone on it, new controller code");
+        restart(c);
+        Listeners.run(onChange);
+    };
 
     /** Remove the phone players: every phone drops, and the page gets a new code. The new address, or null. */
     static String restart(Context c) {
