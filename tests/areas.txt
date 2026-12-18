@@ -15,7 +15,7 @@ shell: AppIcon TvActivity ArcadeApp Arrivals FirstRun IdleScreen RestartActivity
     WelcomeArt WelcomeCheck WelcomePage WelcomeTour WelcomeYours
 
 # servers, sign-in, profiles, who is playing
-auth: Auth Discovery PasswordSignIn PhoneLogin Profiles ProfilesActivity ServerForm ServersActivity SignInActivity Who
+auth: Auth Discovery PasswordSignIn PhoneLogin ProfilePin Profiles ProfilesActivity ServerForm ServersActivity SignInActivity SignedInDevices Who
 
 # Home, consoles, collections, search, a game's page, saves as the library shows them
 library: Achievements CoverMarks LibraryBar BrowseData BrowseUi CollectionsActivity Consoles CoverStandIn Covers Discs Favorites GameAbout GameActivity

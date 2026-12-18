@@ -95,6 +95,7 @@ auth -> ServerInvite
 auth -> SettingsActivity
 auth -> SetupSteps
 auth -> StreamActivity
+auth -> StreamScreens
 auth -> TogetherData
 auth -> TvActivity
 
@@ -291,12 +292,14 @@ settings -> PartyActivity
 settings -> Phones
 settings -> PlayMenu
 settings -> PlayingWatch
+settings -> ProfilePin
 settings -> Profiles
 settings -> ProfilesActivity
 settings -> SearchActivity
 settings -> Seats
 settings -> ServersActivity
 settings -> SignInActivity
+settings -> SignedInDevices
 settings -> TogetherActivity
 settings -> TvActivity
 settings -> Who

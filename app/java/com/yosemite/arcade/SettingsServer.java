@@ -13,7 +13,8 @@ import java.util.List;
 
 /**
  * Settings › Server & sign-in (board Settings): the server in use with its check (ServerCheck), the other saved
- * servers, who is playing, sign in and out, where the app starts, and Reset.
+ * servers, who is playing, sign in and out, the account's signed-in devices (SignedInDevices), where the app starts,
+ * and Reset.
  */
 final class SettingsServer extends SettingsPage {
 
@@ -74,6 +75,11 @@ final class SettingsServer extends SettingsPage {
             if (firstBtn.getId() == View.NO_ID) firstBtn.setId(View.generateViewId());
             lastCard.setNextFocusDownId(firstBtn.getId());
         }
+        final Profiles.Profile me = active == null ? null : Profiles.active(a);
+        if (me != null) kit.add(col, key("pin", kit.link("PIN for " + me.name,
+                "Asked before anyone switches to you on " + Device.here(a) + ". Optional.", me.pin != null ? "On" : "Off", 76,
+                () -> ProfilePin.manage(a, () -> a.rebuild("pin")))), false);
+        if (active != null) kit.add(col, devicesCard(active), false);
 
         String[] starts = {"Your library", "The RomM website", "Settings"};
         kit.add(col, kit.choice("start", "When Yosemite Arcade starts", Device.tv(a) ? "Where the TV lands when you open the app"
@@ -95,6 +101,76 @@ final class SettingsServer extends SettingsPage {
         kit.lineUp(reset, rt, rbtn, 24, 16);
         kit.add(col, reset, false);
         return start;
+    }
+
+    // ---- signed-in devices ---------------------------------------------------------------------------------------
+
+    /**
+     * Where this account is signed in with an app, read from RomM after the page is up: this device first (its own Sign
+     * out is the button above), then each other one with Sign out. Only this account's own devices: RomM lists no one
+     * else's.
+     */
+    private View devicesCard(final Store.Server s) {
+        final LinearLayout list = kit.vcol();
+        LinearLayout card = kit.stackCard("Signed-in devices", "Where your account is signed in with an app. Lost one, or gave it away? "
+                + "Sign it out here. Sign-ins on RomM's website aren't listed.", list);
+        say(list, "Looking…");
+        loadDevices(s, list, null);
+        return key("devices", card);
+    }
+
+    private void loadDevices(final Store.Server s, final LinearLayout list, final String focus) {
+        Work.NET.execute(() -> {
+            String base = Library.base(s);
+            final List<SignedInDevices.Entry> got = SignedInDevices.read(a, base);
+            a.runOnUiThread(() -> {
+                if (!Ui.alive(a) || a.section != SettingsActivity.SERVER || list.getParent() == null) return;
+                showDevices(s, list, got, focus);
+            });
+        });
+    }
+
+    private void showDevices(final Store.Server s, final LinearLayout list, List<SignedInDevices.Entry> got, String focus) {
+        list.removeAllViews();
+        if (got == null) { say(list, s.displayName() + " didn't list them right now. Open this page again to retry."); return; }
+        if (got.isEmpty()) { say(list, "No app is signed in with your account."); return; }
+        View toFocus = null;
+        for (final SignedInDevices.Entry e : got) {
+            View row;
+            if (e.here) {
+                row = kit.fixedRow(Device.tv(a) ? Icons.I.TV : Icons.I.PHONE, e.name, Device.hereCap(a), 76);
+            } else {
+                android.text.SpannableString out = new android.text.SpannableString("Sign out");
+                out.setSpan(new android.text.style.ForegroundColorSpan(Look.RED), 0, out.length(), 0);
+                row = key("dev_" + e.key, kit.link(e.name, SignedInDevices.line(e), out, 76, () -> askSignOut(s, list, e)));
+                if (("dev_" + e.key).equals(focus)) toFocus = row;
+            }
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (list.getChildCount() > 0) l.topMargin = px(10);
+            list.addView(row, l);
+        }
+        if (toFocus != null) toFocus.requestFocus();
+    }
+
+    private void askSignOut(final Store.Server s, final LinearLayout list, final SignedInDevices.Entry e) {
+        String what = e.accessKey ? "Whatever uses this access key stops reaching " + s.displayName() + " with your account."
+                : "It stops working with your account until someone signs in on it again. Nothing else changes.";
+        Dlg.confirm(a, "Sign out " + e.name + "?", what, "Cancel", "Sign out", true, () -> Work.NET.execute(() -> {
+            boolean ok = SignedInDevices.signOut(Library.base(s), e);
+            DebugLog.add(a, DebugLog.EVENT, "Signed-in devices: " + (ok ? "signed out" : "couldn't sign out") + " one of "
+                    + e.tokens.size() + (e.accessKey ? " access key" : " device sign-ins"));
+            a.runOnUiThread(() -> {
+                if (!Ui.alive(a)) return;
+                if (ok) Toasts.show(a, "Signed out  ·  " + e.name, Toasts.OK);
+                else Toasts.show(a, "Couldn't sign it out  ·  " + s.displayName() + " didn't answer. Try again.", Toasts.WARN);
+                loadDevices(s, list, ok ? null : "dev_" + e.key);
+            });
+        }));
+    }
+
+    private void say(LinearLayout list, String words) {
+        list.removeAllViews();
+        list.addView(ui.text(words, 18, Look.MUTED, 400));
     }
 
     private View serverCard(final Store.Server s, final boolean isActive) {

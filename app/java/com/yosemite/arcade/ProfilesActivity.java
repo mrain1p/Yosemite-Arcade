@@ -52,6 +52,9 @@ public class ProfilesActivity extends TvActivity {
         if (newForm || Look.narrow(this)) build();
     }
 
+    /** Made again (a person was removed from a dialog: ProfilePin's Forgot PIN). */
+    void rebuild() { if (Ui.alive(this)) build(); }
+
     private void build() {
         root.removeAllViews();
         Store.Server s = new Store(this).active();
@@ -93,11 +96,13 @@ public class ProfilesActivity extends TvActivity {
         View first = null;
         for (final Profiles.Profile p : people) {
             boolean isNow = now != null && now.id.equals(p.id);
-            View tile = tile(ui.avatar(p.name, Profiles.colour(this, p), circle, circle * 88 / 200, 0), p.name, isNow ? (Device.tv(this) ? "Using the TV now" : "Using " + Device.here(this) + " now") : "", cell,
+            View tile = tile(ui.avatar(p.name, Profiles.colour(this, p), circle, circle * 88 / 200, 0), p.name,
+                    isNow ? (Device.tv(this) ? "Using the TV now" : "Using " + Device.here(this) + " now") : p.pin != null ? "PIN" : "", cell,
                     () -> {
                         if (isNow) { finish(); return; }
                         if (Who.stillInGame(this, "switch to " + p.name)) return;
-                        partyFirst("Switching to " + p.name, "switch", () -> Profiles.switchTo(this, p.id));
+                        // their PIN, when they set one, after the party question (Cancel on the PIN leaves the party as it is)
+                        partyFirst("Switching to " + p.name, "switch", () -> ProfilePin.ask(this, p, () -> Profiles.switchTo(this, p.id)));
                     });
             tile.setOnLongClickListener(v -> { remove(p); return true; });
             row.addView(tile);

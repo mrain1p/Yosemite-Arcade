@@ -39,6 +39,9 @@ final class Profiles {
         JSONObject cookies = new JSONObject(); // origin -> {romm_session, romm_csrftoken}
         JSONObject prefs = new JSONObject();   // that person's own settings (PREFS)
         long used;
+        String pin;     // their PIN on this device, as ProfilePin keeps it (never the digits); null: none
+        int pinFails;   // wrong PINs in a row
+        long pinUntil;  // no PIN taken before this time (ms): too many wrong ones
     }
 
     /** The profiles are written under Auth.WHO, the lock of who is signed in: no change of who comes between a check and a write. */
@@ -72,6 +75,9 @@ final class Profiles {
                 JSONObject pr = j.optJSONObject("prefs");
                 if (pr != null) f.prefs = pr;
                 f.used = j.optLong("used");
+                f.pin = j.isNull("pin") ? null : j.optString("pin", null);
+                f.pinFails = j.optInt("pinFails");
+                f.pinUntil = j.optLong("pinUntil");
                 out.add(f);
             }
         } catch (Exception e) {
@@ -149,6 +155,26 @@ final class Profiles {
         return Look.face(p.name);
     }
 
+    /** One person's saved profile, by id, on the server in use; null when not there. */
+    static Profile byId(Context c, String id) {
+        if (id == null) return null;
+        for (Profile f : list(c)) if (f.id.equals(id)) return f;
+        return null;
+    }
+
+    interface Change { void on(Profile p); }
+
+    /** Changes one person's PIN fields (ProfilePin) and writes them, the person in use left as is. */
+    static void changePin(Context c, String id, Change change) {
+        Store.Server s = new Store(c).active();
+        if (s == null || id == null) return;
+        synchronized (LOCK) {
+            List<Profile> l = list(c, s.id);
+            for (Profile f : l) if (f.id.equals(id)) change.on(f);
+            write(c, s.id, l, activeId(c, s.id));
+        }
+    }
+
     /** Ask "Who's playing?" when the app starts: only when more than one person uses this TV. */
     static boolean askAtStart(Context c) { return list(c).size() >= 2; }
 
@@ -172,6 +198,7 @@ final class Profiles {
                 j.put("cookies", f.cookies);
                 j.put("prefs", f.prefs);
                 j.put("used", f.used);
+                if (f.pin != null) { j.put("pin", f.pin); j.put("pinFails", f.pinFails); j.put("pinUntil", f.pinUntil); }
                 a.put(j);
             }
             JSONObject o = new JSONObject();
@@ -453,8 +480,9 @@ final class Profiles {
         DebugLog.add(a, DebugLog.EVENT, "Profiles: removed one (" + rest.size() + " left)");
         if (!wasActive) return;
         if (Party.in()) Party.leave();
+        // the TV goes on as the person who used it last, never one with a PIN (nobody: Who's playing asks)
         Profile next = null;
-        for (Profile f : rest) if (next == null || f.used > next.used) next = f;
+        for (Profile f : rest) if (f.pin == null && (next == null || f.used > next.used)) next = f;
         become(a, s, rest, next, null, () -> restart(a)); // (none left: nobody)
     }
 
