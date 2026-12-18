@@ -258,27 +258,19 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## How fast is it?
 
-Button press to picture on the screen: same game, same emulator and save, 1080p, each app on its lowest-delay
-setting. Medians in ms, lower is better:
+Button press to picture, same game and save, 1080p, each app on its lowest-delay setting. Medians in ms, lower is better:
 
-| Device · network | ▶ **Yosemite Arcade** | Moonlight | Artemis | Steam Link |
+| App | Google TV Streamer<br><sub>5 GHz Wi-Fi</sub> | Fire TV Stick 4K<br><sub>2.4 GHz Wi-Fi</sub> | Phone<br><sub>home Wi-Fi</sub> | Phone<br><sub>away, 5G</sub> |
 |---|:---:|:---:|:---:|:---:|
-| Google TV Streamer · 5 GHz Wi-Fi | ▶ **155** | 160 | – | 182 |
-| Fire TV Stick 4K · 2.4 GHz Wi-Fi | ▶ **167** | 174 | – | n/a¹ |
-| Phone · home Wi-Fi | ▶ **120** | 140 | 136 | 154 |
-| Phone · away, 5G | ▶ **150** | 175² | – | 169 |
+| ▶ **Yosemite Arcade** | 🏆 **155** | 🏆 **167** | 🏆 **120** | 🏆 **150** |
+| Moonlight | 160 | 174 | 140 | 175² |
+| Artemis | – | – | 136 | – |
+| Steam Link | 182 | n/a¹ | 154 | 169 |
 
-<sub>Phone: a Galaxy Z Fold playing on its own screen. ¹ Steam Link isn't in Amazon's store, and the Fire TV can't record
-its picture. ² Moonlight's stream also froze for 15–20 s at the start of each 5G run; those presses are left out.
-– not measured.</sub>
+<sub>Phone: Galaxy Z Fold. ¹ The Fire TV can't record Steam Link's picture. ² Froze 15–20 s at the start of each run.</sub>
 
-- **Fastest in every case we measured**, ahead of Moonlight, the usual yardstick for game streaming.
-- **Most of it is the game.** Mario Kart's menus run at 30 fps; on the server alone the same menu takes 80 to 110 ms.
-  What streaming adds is the rest.
-- **Your setup matters more than the app:** 5 GHz Wi-Fi or a cable, the TV's Game mode, and plain stereo sound.
-
-How it was measured, the test conditions, what the app does about delay, and what was tried and dropped:
-[docs/latency.md](docs/latency.md).
+Most of each number is the game itself (80–110 ms on the server alone). Your setup matters more than the app: 5 GHz
+Wi-Fi or a cable, the TV's Game mode, stereo sound. Details and method: [docs/latency.md](docs/latency.md).
 
 ## What you need
 
