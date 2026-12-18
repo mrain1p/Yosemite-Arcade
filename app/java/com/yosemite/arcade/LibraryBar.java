@@ -222,12 +222,11 @@ final class LibraryBar {
         bar = bar0;
         bar.addView(group, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(52) + 2 * in));
 
-        // who's playing: its own chip at the far end, as RomM has it; opens the picker (switch, or "+" to add someone)
+        // you: your own chip at the far end, as RomM has it; opens Your profile (switch person, PIN, devices, sign out)
         View last = gear;
         Profiles.Profile who = Profiles.active(a);
         if (who != null) {
-            LinearLayout user = userChip(who.name, Profiles.colour(a, who),
-                    () -> a.startActivity(new android.content.Intent(a, ProfilesActivity.class)));
+            LinearLayout user = userChip(who.name, Profiles.colour(a, who), () -> a.startActivity(SettingsActivity.profile(a)));
             LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(52) + 2 * in);
             ul.leftMargin = ui.px(12) - 2 * in;
             bar.addView(user, ul);
@@ -253,8 +252,8 @@ final class LibraryBar {
 
     /**
      * The top bar of a screen that turns, in both its forms. wide: the bar above (on a TV the only one, built as
-     * always). On a phone or tablet also compact (a short top row: the logo, Settings
-     * with the update dot, who's playing) and tabs (Home, Consoles, Collections, Together with its count and Search along the bottom, in
+     * always). On a phone or tablet also compact (a short top row: the logo, Search, Settings
+     * with the update dot, your face) and tabs (Home, Consoles, Collections, Together with its count along the bottom, in
      * reach of a thumb), shown instead of wide while the screen is upright (setForm). The screen puts wide and
      * compact at its top and tabs at its bottom; none is built again on a turn, so the counts stay live.
      */
@@ -271,6 +270,8 @@ final class LibraryBar {
         private TextView badge;
         private View cell;
         private int live;
+        /** Search in the row along the top (upright), lavender while Search is the open screen. */
+        private FrameLayout find;
 
         private TopBar(View wide, TextView[] wideTabs, LinearLayout compact, LinearLayout tabs, ImageView[] tabIcons,
                        TextView[] tabLabels, Icons.Icon[] icons, int count) {
@@ -301,13 +302,15 @@ final class LibraryBar {
             if (tabIcons == null) return;
             for (int t = 0; t < tabIcons.length; t++) {
                 boolean people = t == count;
-                boolean on = t < count ? t == i : people ? i == 4 : i == 3;
+                boolean on = t < count ? t == i : i == 4;
                 // Play together is green while someone plays or you are in a party (the open tab stays lavender)
                 int color = on ? Look.LAVENDER : people && live > 0 ? LibraryUi.GREEN : LibraryUi.MUTED;
                 tabIcons[t].setImageDrawable(Icons.draw(icons[t], color, ui.px(40)));
                 tabLabels[t].setTextColor(color);
                 tabLabels[t].setTypeface(Look.font(on ? 700 : 500));
             }
+            if (find != null && find.getChildAt(0) instanceof ImageView)
+                ((ImageView) find.getChildAt(0)).setImageDrawable(Icons.draw(Icons.I.SEARCH, i == 3 ? Look.LAVENDER : LibraryUi.TEXT));
             if (badge != null) {
                 badge.setText(String.valueOf(live));
                 badge.setVisibility(live > 0 ? View.VISIBLE : View.GONE);
@@ -352,9 +355,18 @@ final class LibraryBar {
         row.addView(logo, new LinearLayout.LayoutParams(ui.px(60), ui.px(60)));
         row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
         // (Play together is a tab along the bottom, with its count: tabsFor)
+        // Search up here beside Settings, as most apps hold it upright: the tabs along the bottom are places, not tools
+        FrameLayout find = null;
+        if (b.search != null) {
+            find = ui.iconButton(Icons.I.SEARCH, "", "Search", b.search);
+            big(find);
+            find.setTag("search");
+            row.addView(find);
+        }
         FrameLayout gear = ui.iconButton(Icons.I.GEAR, "", updateLabel != null ? "Settings · update ready" : "Settings", b.settings);
         big(gear);
         ui.setDot(gear, updateLabel != null);
+        if (find != null) ((LinearLayout.LayoutParams) gear.getLayoutParams()).leftMargin = ui.px(16) - 2 * in;
         row.addView(gear);
         Profiles.Profile who = Profiles.active(a);
         if (who != null) {
@@ -363,7 +375,7 @@ final class LibraryBar {
             f.setBackground(Look.control(a, ui.round(0x00000000, LibraryUi.PILL), LibraryUi.PILL));
             Look.noShadow(f);
             f.addView(face, new FrameLayout.LayoutParams(ui.px(Look.HAND_N), ui.px(Look.HAND_N), Gravity.CENTER));
-            ui.clickable(f, () -> a.startActivity(new android.content.Intent(a, ProfilesActivity.class)));
+            ui.clickable(f, () -> a.startActivity(SettingsActivity.profile(a)));
             f.setContentDescription(whoSays(who.name));
             LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ui.px(Look.HAND_N) + 2 * in, ui.px(Look.HAND_N) + 2 * in);
             fl.leftMargin = ui.px(16) - 2 * in;
@@ -372,6 +384,7 @@ final class LibraryBar {
         setTogether(togetherCount);
 
         TopBar t = tabsFor(b, wide, wideTabs, row);
+        t.find = find;
         t.open(b.open);
         t.setForm(Look.form(a));
         return t;
@@ -413,17 +426,17 @@ final class LibraryBar {
         bg.setLayerInset(1, 0, Math.max(1, ui.px(1)), 0, 0);
         tabs.setBackground(bg);
         tabs.setClickable(true); // a tap between the tabs doesn't reach the page under them
-        // the library's tabs, then Play together (its count on it), then Search
+        // the library's tabs, then Play together (its count on it); Search is in the row along the top
         final Runnable together = b.together != null ? b.together : () -> toTogether(a);
-        int count = b.tabs == null ? 0 : b.tabs.length, n = count + 1 + (b.search != null ? 1 : 0);
+        int count = b.tabs == null ? 0 : b.tabs.length, n = count + 1;
         ImageView[] tabIcons = new ImageView[n];
         TextView[] tabLabels = new TextView[n];
         Icons.Icon[] icons = new Icons.Icon[n];
         TextView badge = null;
         for (int i = 0; i < n; i++) {
             final int idx = i;
-            boolean people = i == count, search = i == count + 1;
-            icons[i] = search ? Icons.I.SEARCH : people ? Icons.I.PEOPLE : i < TAB_ICONS.length ? TAB_ICONS[i] : Icons.I.HOME;
+            boolean people = i == count;
+            icons[i] = people ? Icons.I.PEOPLE : i < TAB_ICONS.length ? TAB_ICONS[i] : Icons.I.HOME;
             LinearLayout cell = new LinearLayout(a);
             cell.setOrientation(LinearLayout.VERTICAL);
             cell.setGravity(Gravity.CENTER);
@@ -451,13 +464,12 @@ final class LibraryBar {
                 cell.addView(holder, new LinearLayout.LayoutParams(ui.px(84), ui.px(40)));
             } else cell.addView(iv, new LinearLayout.LayoutParams(ui.px(40), ui.px(40)));
             // (15: the smallest text there is in the hand, so five names fit a narrow phone)
-            TextView label = ui.text(search ? "Search" : people ? "Together" : b.tabs[i], 15, LibraryUi.MUTED, 500);
+            TextView label = ui.text(people ? "Together" : b.tabs[i], 15, LibraryUi.MUTED, 500);
             label.setSingleLine(true);
             LinearLayout.LayoutParams ll = ui.wrap();
             ll.topMargin = ui.px(6);
             cell.addView(label, ll);
-            ui.clickable(cell, search ? b.search : people ? together : () -> { if (b.pick != null) b.pick.pick(idx); });
-            if (search) cell.setTag("search");
+            ui.clickable(cell, people ? together : () -> { if (b.pick != null) b.pick.pick(idx); });
             if (people) cell.setTag("together");
             tabs.addView(cell, new LinearLayout.LayoutParams(0, Math.max(ui.px(Look.TAP_N), ui.px(LibraryUi.TABS_N) - ui.px(8)), 1));
             tabIcons[i] = iv;
@@ -516,7 +528,7 @@ final class LibraryBar {
     }
 
     /** What a screen reader says for the face that opens "Who's playing?". */
-    static String whoSays(String name) { return "Who's playing: " + name; }
+    static String whoSays(String name) { return "Your profile: " + name; }
 
     private void showPads(FrameLayout pads) {
         int n = PadBridge.connectedControllers();

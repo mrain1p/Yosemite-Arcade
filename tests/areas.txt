@@ -51,5 +51,5 @@ web: BackgroundMusic CoreCache MainActivity Overlays PageAudio PageBanner PageBr
 
 # Settings, updates, the test and check screens
 settings: ConnectionTestActivity DebugActivity DeviceCheckActivity LicencesActivity Popups PopupsActivity
-    ScreenEdgesActivity ServerCheck SettingsAbout SettingsActivity SettingsHome SettingsPage SettingsPlayers
+    ScreenEdgesActivity ServerCheck SettingsAbout SettingsActivity SettingsHome SettingsPage SettingsPlayers SettingsProfile
     SettingsServer SettingsStreaming SettingsWeb UpdateFlow Updates

@@ -18,10 +18,10 @@ import java.util.Map;
 
 /**
  * Settings (boards Settings, SettingsHome, SettingsPlayers, SettingsStreaming, SettingsWebsite, SettingsUpdates): a
- * rail of six sections on the left, the section on the right. LB / RB switch sections; focus on a rail item shows
+ * rail of seven sections on the left, the section on the right. LB / RB switch sections; focus on a rail item shows
  * its section, Right (or OK) goes into it. Changes are saved as they're made; the website view rebuilds itself on
  * return when something it depends on changed (Store.revision).
- * This class is the frame: the rail, keys, focus and rebuilding. Each section is a page of its own (SettingsServer,
+ * This class is the frame: the rail, keys, focus and rebuilding. Each section is a page of its own (SettingsProfile, SettingsServer,
  * SettingsHome, SettingsPlayers, SettingsStreaming, SettingsWeb, SettingsAbout), built with SettingsKit.
  */
 public class SettingsActivity extends TvActivity {
@@ -50,12 +50,17 @@ public class SettingsActivity extends TvActivity {
         return null;
     }
 
-    static final int SERVER = 0, HOME = 1, PLAYERS = 2, STREAMING = 3, WEB = 4, ABOUT = 5;
+    static final int PROFILE = 0, SERVER = 1, HOME = 2, PLAYERS = 3, STREAMING = 4, WEB = 5, ABOUT = 6;
     /** The sections' names for EXTRA_SECTION, by index. */
-    private static final String[] IDS = {"server", "home", "players", "streaming", "web", "about"};
-    private static final String[] NAMES = {"Server & sign-in", "Home & library", "Players & controllers",
+    private static final String[] IDS = {"profile", "server", "home", "players", "streaming", "web", "about"};
+    private static final String[] NAMES = {"Your profile", "Server & sign-in", "Home & library", "Players & controllers",
             "Streaming & picture", "RomM website", "Updates & about"};
-    private static final Icons.Icon[] ICONS = {Icons.I.SERVER, Icons.I.HOME, Icons.I.PAD, Icons.I.STREAM, Icons.I.WEB, Icons.I.INFO};
+    private static final Icons.Icon[] ICONS = {Icons.I.USER, Icons.I.SERVER, Icons.I.HOME, Icons.I.PAD, Icons.I.STREAM, Icons.I.WEB, Icons.I.INFO};
+
+    /** Settings opened on Your profile: the face at the top right of the library's screens. Back returns there. */
+    static Intent profile(android.app.Activity c) {
+        return new Intent(c, SettingsActivity.class).putExtra(EXTRA_SECTION, "profile").putExtra(EXTRA_BACK, backFrom(c));
+    }
 
     Store store;
     SettingsKit kit;
@@ -104,8 +109,9 @@ public class SettingsActivity extends TvActivity {
         kit = new SettingsKit(this, this::key);
         ui = kit.ui;
         int s = sectionOf(getIntent().getStringExtra(EXTRA_SECTION));
-        section = Math.max(0, s); // (none named: Server & sign-in)
+        section = s >= 0 ? s : SERVER; // (none named: Server & sign-in)
         players = new SettingsPlayers(this);
+        pages[PROFILE] = new SettingsProfile(this);
         pages[SERVER] = new SettingsServer(this);
         pages[HOME] = new SettingsHome(this);
         pages[STREAMING] = new SettingsStreaming(this);
@@ -332,6 +338,7 @@ public class SettingsActivity extends TvActivity {
     /** The list's line under a section's name: what is set there now, or what it holds. */
     private String whatIsSet(int s) {
         switch (s) {
+            case PROFILE: { Profiles.Profile me = store.active() == null ? null : Profiles.active(this); return me == null ? "Nobody signed in" : me.name + (me.pin != null ? " · PIN on" : ""); }
             case SERVER: { Store.Server act = store.active(); return act == null ? "No server yet" : act.inSentence().equals("your server") ? "Your server and sign-in" : act.name.trim(); }
             case HOME: return "Rows, covers and colors";
             case PLAYERS: return "Seats, controllers and phones";
@@ -380,7 +387,7 @@ public class SettingsActivity extends TvActivity {
     }
 
     private String[] hintPairs() {
-        String ok = section == SERVER ? "Open" : section == ABOUT ? "Choose" : section == PLAYERS
+        String ok = section == SERVER || section == PROFILE ? "Open" : section == ABOUT ? "Choose" : section == PLAYERS
                 ? (players.waiting() ? "Pick a seat · A on a controller takes it" : "Pick a seat · OK on an empty one adds a player") : "Change";
         // Back goes to whatever opened Settings (the library, the website view, Play together): say so plainly
         String back = getIntent().getStringExtra(EXTRA_BACK);
@@ -477,6 +484,7 @@ public class SettingsActivity extends TvActivity {
 
     private static String intro(int s) {
         switch (s) {
+            case PROFILE: return "Who you are here, who else plays, and where your account is signed in.";
             case SERVER: return "Where your games live and who you are there. One sign-in works at home and away.";
             case HOME: return "How Home is laid out and what the covers show.";
             case PLAYERS: return "Four seats, like the console. A controller keeps its seat; a new player takes the next free one.";
@@ -525,7 +533,7 @@ public class SettingsActivity extends TvActivity {
 
     /** Checks the server in use in the background (ServerCheck); its pages are drawn again when the answer lands. */
     void checkServer(Store.Server active) {
-        ServerCheck.refresh(this, active, () -> { if (section == SERVER || section == STREAMING || section == ABOUT) renderBody(focusedKey(), false); });
+        ServerCheck.refresh(this, active, () -> { if (section == PROFILE || section == SERVER || section == STREAMING || section == ABOUT) renderBody(focusedKey(), false); });
     }
 
     /** The server or its sign-in was changed here: a return to the screen doesn't count it as changed elsewhere. */
