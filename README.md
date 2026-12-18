@@ -261,9 +261,9 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 Button press to picture on the TV, same game, same emulator and save, everything at 1080p. Medians of 40 presses:
 
 ```mermaid
-xychart-beta
-    title "Press to picture, Mario Kart 64 pause menu (ms, lower is better)"
-    x-axis ["Arcade · Streamer", "Moonlight · Streamer", "Steam Link · Streamer", "Arcade · Fire TV", "Moonlight · Fire TV"]
+xychart-beta horizontal
+    title "Press to picture, ms (lower is better)"
+    x-axis ["Arcade, Streamer", "Moonlight, Streamer", "Steam Link, Streamer", "Arcade, Fire TV", "Moonlight, Fire TV"]
     y-axis "ms" 0 --> 200
     bar [155, 160, 182, 167, 174]
 ```
