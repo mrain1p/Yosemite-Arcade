@@ -501,6 +501,7 @@ More, with what to try: [docs/troubleshooting.md](docs/troubleshooting.md).
 - **Opening your server to the internet is your call and your risk.** Everything except streaming works on a
   plain `http://` address at home. Only give RomM an internet-facing https address if you know how to run one
   safely: a reverse proxy with a real certificate, strong passwords, and RomM and the proxy kept up to date.
+- What the app protects, what it doesn't, and how to report a security problem: [SECURITY.md](SECURITY.md).
 
 ## Content and rights
 
