@@ -5,6 +5,14 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+**Your profile.** Your face at the top right now opens Your profile: who's playing (switch or add someone), an optional PIN, the devices where your account is signed in, and Sign out. Server & sign-in is only about the server now.
+
+**Sign out a lost device.** Your profile lists every device where your account is signed in with an app, with Sign out on each one: for a phone you lost or a TV you gave away.
+
+**A PIN for each person, if you want one.** Set a 4-digit PIN in Your profile, and it's asked before anyone else switches to you on that TV or phone. Forgot it? Remove yourself from that device and sign in again with your RomM password.
+
+**Search moves to the top on the phone.** Upright on a phone, Search sits at the top right beside Settings; the bottom bar keeps Home, Consoles, Collections and Together.
+
 **Sign-in says when it isn't encrypted.** With a plain http server address, the sign-in screens say your password travels unencrypted, and so does the phone sign-in page the TV's code opens (it's always plain http on your Wi-Fi). Sign in on a Wi-Fi you trust.
 
 **The controller code changes after a game.** When a game ends with no phone connected, the TV's controller code changes 10 seconds later, so someone who scanned it for that game can't come back with it. Phones still connected keep playing.

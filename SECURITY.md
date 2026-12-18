@@ -42,7 +42,13 @@ The short answer, then the details. Which data goes where is in [PRIVACY.md](PRI
 - It's sent only to the server it belongs to. Before sending it to a plain `http://` or local address, the app checks
   that the server answering really is your RomM, because on someone else's Wi-Fi the same address could be a
   different machine.
-- Signing out (Settings › Server & sign-in) ends this device's sign-in on RomM too.
+- Signing out (your face at the top right › Your profile) ends this device's sign-in on RomM too.
+- **Lost a device, or gave one away?** Your profile lists every device where your account is signed in with an app,
+  and signs any of them out from here. It shows only your own account's devices. Sign-ins on RomM's own website
+  aren't listed there.
+- **A PIN per person (optional).** On a TV several people share, each person can set a 4-digit PIN that is asked
+  before anyone switches to them. It keeps people out of each other's profiles on that device; it is not encryption.
+  The PIN is kept as a slow salted hash, and wrong guesses make the app wait longer each time.
 - The error log stays on the device. Passwords, tokens and codes are removed from every line.
 
 ## Inside the app
