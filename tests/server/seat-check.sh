@@ -423,6 +423,17 @@ check_eden_cfg() {
   done
 }
 
+# ---- Dolphin shows each frame without waiting for the next one (config folder; survives a re-create) ----
+# Immediate XFB: about 10 ms less press to picture on Mario Kart: Double Dash (230 -> 217/222 ms, 2026-12-18).
+check_dolphin_xfb() {
+  local seat="$1" f=/config/.config/dolphin-emu/GFX.ini
+  if ! rd "$tmp/gfx.ini" "$DOCKER exec $seat cat $f" || [ ! -s "$tmp/gfx.ini" ]; then
+    say UNKNOWN "$seat" "GameCube: Dolphin's GFX.ini not read"; return
+  fi
+  if tr -d '\r' <"$tmp/gfx.ini" | grep -qx 'ImmediateXFBEnable = True'; then say OK "$seat" "GameCube: Immediate XFB on"
+  else say MISSING "$seat" "GameCube: Immediate XFB ([Hacks] ImmediateXFBEnable = True in GFX.ini)"; fi
+}
+
 # ---- Eden per-game files for games that take no Pro Controller (config folder; survives a re-create) ----
 # Super Mario Party wants single Joy-Cons held sideways, Pokemon Let's Go one held upright. Without its own file such
 # a game makes Eden unplug every Pro Controller player, and Eden's controller window waits over the game with OK
@@ -492,6 +503,7 @@ for seat in $SEATS; do
   check_retroarch_cfg "$seat"
   check_runahead "$seat"
   check_eden_cfg "$seat"
+  check_dolphin_xfb "$seat"
   check_eden_joycon "$seat"
   check_vita3k "$seat"
   check_xlocks "$seat"

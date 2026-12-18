@@ -52,7 +52,8 @@ itself. Kit and how-to: [`tests/device/latency/`](../tests/device/latency/README
 - The sound queue grows only after a dropout, then shrinks back.
 - Asks the TV for game mode, matches its frame rate, and holds Wi-Fi in low-latency mode.
 - Tells the seat how fast it really decodes, so a slow TV gets fewer frames instead of a queue.
-- Run-ahead on 8- and 16-bit consoles.
+- Run-ahead on 8- and 16-bit consoles; GameCube draws each frame at once (Dolphin's Immediate XFB: about 10 ms
+  less on Mario Kart: Double Dash).
 - Advises 5 GHz or a cable, Game mode, and stereo sound.
 
 ## Tried and dropped
