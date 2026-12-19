@@ -1,6 +1,6 @@
 # Latency: numbers, method, what helps
 
-Button press to picture, 40 presses a run, two runs pooled. Medians in ms; middle 80% in brackets.
+Button press to picture: the full round trip, from the press on the device to the changed picture on its screen. 40 presses a run, two runs pooled. Medians in ms; middle 80% in brackets.
 Measured 2026-12-18.
 
 | App | Streamer, 5 GHz | Fire TV, 2.4 GHz | Phone, home Wi-Fi‡ | Phone, 5G‡ |

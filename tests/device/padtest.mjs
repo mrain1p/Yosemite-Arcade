@@ -7,6 +7,7 @@
 //
 // Actions: "Label" or "Label:holdMs" = touch the control with that aria-label (default 250 ms),
 // "wait:ms", "shot:name" = save the phone's view as name.png, "drag:Label:dx:dy" = touch and slide
+// "both:L:R:ms" = two controls held together (two fingers), e.g. Mario Kart 8 Deluxe's "Press L+R".
 // (sticks, trackpads). Labels are the pad's own: A, B, Start, Stick, D-pad, ... (see app/assets/pad_*.html).
 // When a pad has the same label twice (two "Stick"s), "Label#2" is the second one in the page, "Label#1"
 // the first (same as plain "Label"); it works everywhere a label does: "Stick#2:400", "drag:Stick#2:0:40".
@@ -75,6 +76,17 @@ for (const a of acts) {
   const f = a.split(':');
   if (f[0] === 'wait') { await W(+f[1]); continue; }
   if (f[0] === 'shot') { const s = await call('Page.captureScreenshot', { format: 'png' }); writeFileSync(f.slice(1).join(':') + '.png', Buffer.from(s.result.data, 'base64')); continue; }
+  if (f[0] === 'both') { // "both:L:R:ms": two controls held together, two fingers (Mario Kart 8's "Press L+R")
+    const ps = [JSON.parse(await where(f[1]) || 'null'), JSON.parse(await where(f[2]) || 'null')];
+    if (!ps[0] || !ps[1]) { console.log('NO CONTROL', ps[0] ? f[2] : f[1]); continue; }
+    await ev('window.__sent.length = 0; 1');
+    await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: ps.map((p, i) => ({ x: p.x, y: p.y, id: i + 1 })) });
+    await W(+f[3] || 400);
+    await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await W(350);
+    console.log(f[1] + '+' + f[2], '->', await ev('JSON.stringify(window.__sent.slice(0, 8))'));
+    continue;
+  }
   const lab = f[0] === 'drag' ? f[1] : f[0];
   const p = JSON.parse(await where(lab) || 'null');
   if (!p) { console.log('NO CONTROL', lab); continue; }

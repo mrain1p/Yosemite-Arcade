@@ -258,7 +258,7 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## How fast is it?
 
-Button press to picture, same game and save, 1080p, each app on its lowest-delay setting. Medians in ms, lower is better:
+Button press to picture, the full round trip (your press goes to the server, the new picture comes back and shows on your screen); same game and save, 1080p, each app on its lowest-delay setting. Medians in ms, lower is better:
 
 | App | TV Streamer<br><sub>5 GHz Wi-Fi</sub> | Fire TV Stick<br><sub>2.4 GHz Wi-Fi</sub> | Phone⁴<br><sub>home Wi-Fi</sub> | Phone⁴<br><sub>away, 5G</sub> |
 |---|:---:|:---:|:---:|:---:|
