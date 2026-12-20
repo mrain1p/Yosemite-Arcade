@@ -268,7 +268,7 @@ Button press to picture, the full round trip (your press goes to the server, the
 | Steam Link | 155 | n/a¹ | 154 | 169 |
 | RomM web player³ | – | – | 134 | 164 |
 
-<sub>⚡ fastest in the column. TV Streamer: Google TV Streamer; phone: Galaxy Z Fold. On the Streamer the gap to Moonlight is within run-to-run noise (10–15 ms). ¹ The Fire TV can't record Steam Link's picture. ² Froze 15–20 s at the start of each run. ³ RomM's own stream page, in Chrome. ⁴ Phone timed on an older, slower-reacting scene; re-run pending.</sub>
+<sub>⚡ fastest in the column. TV Streamer: Google TV Streamer; phone: Galaxy Z Fold. Moonlight and Steam Link here stream from a Windows gaming PC; streaming from the same server as ours, Moonlight ties us (130 vs 131 ms on the Streamer), so the gaps to Moonlight come from the setup, not the app. ¹ The Fire TV can't record Steam Link's picture. ² Froze 15–20 s at the start of each run. ³ RomM's own stream page, in Chrome. ⁴ Phone timed on an older, slower-reacting scene; re-run pending.</sub>
 
 The game is part of every number: a slow-reacting game adds more (Mario Kart's own pause menu adds 25–30 ms). Your
 setup matters more than the app: 5 GHz Wi-Fi or a cable, the TV's Game mode, stereo sound. Details and method:

@@ -87,3 +87,31 @@ another game or layout, take a screenshot and pick a small box the cursor enters
 
 Trap: the page's own touch pad is hidden behind a toggle and its D-pad sits under A on a phone, so taps don't work.
 Keyboard keys reach the page but the seat's RetroArch only takes gamepads.
+
+## Moonlight from the same server (`samehost/`)
+
+The fair match: Moonlight streams from a test container on the stream server, beside the seats, with the seats' own
+image, RetroArch, core and config, so only the streaming software differs. First run 2026-12-19 (a tie).
+
+- **Why not the seat itself:** Sunshine captures Wayland only through `zwlr_screencopy`; the seat's own display offers
+  `ext_image_copy_capture` only, and the seat has no `/dev/uinput`. So: a headless sway in a test container.
+- **The container:** `docker run -d --name arcade-lat-test --network host --device nvidia.com/gpu=all
+  --device /dev/uinput -e NVIDIA_DRIVER_CAPABILITIES=all --shm-size 1g`, the same NVIDIA library mounts as the seat
+  (`docker inspect <seat>`), `--entrypoint sleep <seat image> infinity`. Inside: `apt-get install sway netcat-openbsd
+  pulseaudio`, Sunshine's AppImage unpacked with `--appimage-extract` (its Debian package doesn't install on the
+  seat image), the seat's `/config/.config/retroarch` and `/config/.retroarch` copied as a tar stream, the game file,
+  the bench state at `/tmp/mk64.state`, and `/tmp/lat.cfg` (the three network-command lines from above plus
+  `stdin_cmd_enable = "false"`).
+- **Order:** `latsway.sh` (display, 1080p60), `latrun.sh` (sound + RetroArch + state), `latsun.sh` (Sunshine), then
+  `latlisten.py` (port 47777). Add the server in Moonlight by address; `latpin.sh <PIN>` pairs it. Open the Quick
+  Menu with `MENU_TOGGLE` to port 55355, stream "Desktop", run `lag.sh <tv> <label> udp "<server> 47777" 40 40:8:190:40`
+  with `UPPER_BRIGHT=0`.
+- **Ours, same presses:** the network-command lines in seat 1's `retroarch.cfg` (back it up), the same bench state
+  over the seat's `Mario Kart 64 (USA).state` (keep the original), `latlisten.py 47778 <seat 1's container address>`
+  on the server, then `lag.sh ... udp "<server> 47778"`. Stop the test container's RetroArch meanwhile.
+- **Traps:** the GPU's render node in the container is `renderD129` (Sunshine looks for 128; `adapter_name` and
+  `WLR_RENDER_DRM_DEVICE` point both at 129, or Sunshine falls back to CPU copies). Sunshine aborts on its tray icon
+  without `system_tray = disabled`. Its PIN API wants the pairing id from `GET /api/pin` and an `X-CSRF-Token`.
+  `pkill -f <pattern>` over ssh can match its own shell and end the command: use `pgrep -f "[p]attern"`.
+- **Cleanup:** `docker rm -f arcade-lat-test`, stop the listener, restore seat 1's `retroarch.cfg` and state, delete
+  the test PC in Moonlight.

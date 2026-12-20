@@ -36,6 +36,10 @@ Link's picture is. ‡ Timed on Mario Kart's pause menu (the older scene, 25–3
 - Recording runs at about 33 fps, so a reading can be a frame late, and runs vary by 10–15 ms. Compare within a column.
 - On the phone, our presses are real taps on our pad; the others' skip their touch controls (sent to the PC, or a
   pretend gamepad in the web page). That favours them.
+- Moonlight's row streams from a Windows gaming PC, not our server. From the same server, graphics card, emulator
+  and scene (Sunshine in a test container beside the seats, presses sent the same way to both), the Streamer read
+  Moonlight 132 / 127, ours 138 / 125 (remote presses through the app: 132 / 128). A tie: the app isn't the
+  difference, the host is (2026-12-19).
 - Sound isn't timed for any app: a screen recording can't hear the others.
 - On the phone, the RomM web player's on-screen pad is cramped (the D-pad sits under A); a real controller is
   better there.
