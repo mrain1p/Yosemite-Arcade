@@ -1,6 +1,8 @@
 #!/bin/sh
 # Same-host test, inside the test container: (re)start sound + RetroArch, load the bench state.
 export XDG_RUNTIME_DIR=/tmp/xdg WAYLAND_DISPLAY=wayland-1 PULSE_SERVER=unix:/tmp/pulse.sock
+# LAT_X11=1: draw on the Xorg display :5 instead of sway (Steam Remote Play captures X, not Wayland).
+[ "$LAT_X11" = 1 ] && { unset WAYLAND_DISPLAY; export DISPLAY=:5; }
 pkill -f '[r]etroarch -v' ; sleep 1
 if ! pgrep -x pulseaudio >/dev/null; then
   nohup pulseaudio --system --disallow-exit --exit-idle-time=-1 -n \

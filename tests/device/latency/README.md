@@ -95,13 +95,11 @@ image, RetroArch, core and config, so only the streaming software differs. First
 
 - **Why not the seat itself:** Sunshine captures Wayland only through `zwlr_screencopy`; the seat's own display offers
   `ext_image_copy_capture` only, and the seat has no `/dev/uinput`. So: a headless sway in a test container.
-- **The container:** `docker run -d --name arcade-lat-test --network host --device nvidia.com/gpu=all
-  --device /dev/uinput -e NVIDIA_DRIVER_CAPABILITIES=all --shm-size 1g`, the same NVIDIA library mounts as the seat
-  (`docker inspect <seat>`), `--entrypoint sleep <seat image> infinity`. Inside: `apt-get install sway netcat-openbsd
-  pulseaudio`, Sunshine's AppImage unpacked with `--appimage-extract` (its Debian package doesn't install on the
-  seat image), the seat's `/config/.config/retroarch` and `/config/.retroarch` copied as a tar stream, the game file,
-  the bench state at `/tmp/mk64.state`, and `/tmp/lat.cfg` (the three network-command lines from above plus
-  `stdin_cmd_enable = "false"`).
+- **The container:** `samehost/latsetup.sh <idle seat> [carry]`, run on the server host with the kit and the bench
+  state (`mk64.state`) in `/tmp/lattest-kit` (send the scripts with `tr -d '\r'`). It builds `arcade-lat-test` from
+  the seat's **current** image, its mounts (read-only) and its RetroArch folders, including the broker's `broker.cfg`
+  pacing keys (vsync off since image v0.18.0), so a seat update never leaves the test behind. `carry` keeps
+  Sunshine's pairings, its unpacked AppImage, NVIDIA's Xorg files and Steam's home from the old container.
 - **Order:** `latsway.sh` (display, 1080p60), `latrun.sh` (sound + RetroArch + state), `latsun.sh` (Sunshine), then
   `latlisten.py` (port 47777). Add the server in Moonlight by address; `latpin.sh <PIN>` pairs it. Open the Quick
   Menu with `MENU_TOGGLE` to port 55355, stream "Desktop", run `lag.sh <tv> <label> udp "<server> 47777" 40 40:8:190:40`
@@ -115,3 +113,34 @@ image, RetroArch, core and config, so only the streaming software differs. First
   `pkill -f <pattern>` over ssh can match its own shell and end the command: use `pgrep -f "[p]attern"`.
 - **Cleanup:** `docker rm -f arcade-lat-test`, stop the listener, restore seat 1's `retroarch.cfg` and state, delete
   the test PC in Moonlight.
+
+## Steam Link from the same server
+
+Same container. Steam Remote Play captures X, so RetroArch draws on a headless Xorg there instead of sway.
+- Once per container: `latsteam.sh` (NVIDIA's Xorg and 32-bit files for the host's driver version, Steam, its
+  libraries), then `latxorg.sh` (display `:5`, 1080p, `UseDisplayDevice None`: on image v0.18.0 the seats hold the
+  card's modesetting). Steam needs user namespaces: the container runs unconfined (`latsetup.sh` does it).
+- `latsteamrun.sh` starts Steam as `abc`. The owner signs in by scanning the login window's QR with the Steam app
+  (`DISPLAY=:5 import -window root /tmp/x5.png`, crop the QR, send it); never type a password.
+- `LAT_X11=1 sh latrun.sh`, open the Quick Menu, stream the desktop from Steam Link, time as above.
+
+## The full drill (repeat after any change to the app, the seats or the emulators)
+
+One pass, same day, same scene (Mario Kart 64, RetroArch's Quick Menu), two runs of 40 presses per cell:
+
+| | Streamer (5 GHz) | Fire TV (2.4 GHz) | Phone, home Wi-Fi | Phone, 5G |
+|---|---|---|---|---|
+| Ours, sent presses (seat 1, listener 47778) | x | x | x | x |
+| Ours, the device's own presses (remote `key`, phone taps) | x | x | x | |
+| Moonlight, Artemis (test container, Sunshine) | x | x | x | x (VPN) |
+| Steam Link (test container, Steam) | x | (picture can't be recorded) | x | x (VPN) |
+| RomM web player (phone Chrome, seat) | | | x | x |
+
+1. Check what is in front on each TV (never during someone's show) and that the seats are free (RomM activity).
+2. `latsetup.sh <idle seat> carry`; Moonlight pass (`latsway`, `latrun`, `latsun`, `latlisten`); Steam pass.
+3. Ours: seat 1 set up as in "Ours, same presses"; restore its `retroarch.cfg` and state after.
+4. Phone: sideways, Wi-Fi first, then `svc wifi disable` with the VPN on for the others' 5G runs (ours goes through
+   the https address).
+5. Write every result line from `results.txt` into `docs/latency.md` and the README table, with the date.
+6. Cleanup: `docker rm -f arcade-lat-test`, stop the listener, delete the test PC in Moonlight / Artemis / Steam Link,
+   restore the phone (screen timeout, stay-awake, rotation).
