@@ -488,6 +488,44 @@ check_xlocks() {
   else say MISSING "$seat" "$what (see seat-changes.md 7; restart the seat after)"; fi
 }
 
+# ---- Emulators we updated by hand past the image's own build (container layer) ----
+# An image update or re-create brings the image's build back; if that is older than ours, put ours back
+# (seat_redo.sh does). A newer build in the image is fine: then the hand update is no longer needed.
+AZAHAR_MIN="2127.1.1"   # 2026-12-21: fixes Disable Right Eye Rendering slowing games down
+LICHII_MIN="715"        # 2026-12-18: build-715 (Lichii 2026.12.1)
+at_least() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n 1)" = "$2" ]; } # at_least <have> <min>
+check_versions() {
+  local seat="$1" have what
+  what="3DS: Azahar at least $AZAHAR_MIN"
+  if ! rd "$tmp/azv" "$DOCKER exec $seat sh -c 'grep -aoP \"\\d{4}-\\d\\d-\\d\\dT[\\d:]{8}Z\\x00\\K\\d{4}\\.\\d+(\\.\\d+)?\" /opt/azahar/usr/bin/azahar | head -n 1'"; then
+    say UNKNOWN "$seat" "$what (not read)"
+  else
+    have=$(tr -d '\r\n' <"$tmp/azv"); detail "Azahar: ${have:-?}"
+    if [ -z "$have" ]; then say UNKNOWN "$seat" "$what (no version found in the binary)"
+    elif at_least "$have" "$AZAHAR_MIN"; then say OK "$seat" "$what ($have)"
+    else say MISSING "$seat" "$what (has $have)"; fi
+  fi
+  # Since broker 0.18.0 Azahar is started through the /usr/bin/azahar symlink, and its AppRun then looks for its
+  # hooks next to the symlink and exits 1. AZAHAR_BIN (compose, shared seat settings) points at the real path.
+  what="3DS: Azahar started by its real path (AZAHAR_BIN, or a broker that defaults to it)"
+  if ! rd "$tmp/azb" "$DOCKER exec $seat sh -c 'echo BIN=\$AZAHAR_BIN; grep -ho \"AZAHAR_BIN\\\", \\\"[^\\\"]*\" /lsiopy/lib/python3*/site-packages/webstation_broker/emulators/azahar.py'"; then
+    say UNKNOWN "$seat" "$what (not read)"
+  else
+    detail "$(tr '\n' ' ' <"$tmp/azb")"
+    if grep -q '^BIN=/opt/azahar/AppRun' "$tmp/azb" || grep -q '"/opt/azahar/AppRun' "$tmp/azb"; then say OK "$seat" "$what"
+    else say MISSING "$seat" "$what (add AZAHAR_BIN: /opt/azahar/AppRun to the seats' environment; seat-changes.md 10)"; fi
+  fi
+  what="Switch: Lichii at least build-$LICHII_MIN"
+  if ! rd "$tmp/lcv" "$DOCKER exec $seat sh -c '/usr/bin/lichii --version 2>/dev/null | grep -o \"build-[0-9]*\" | tail -n 1'"; then
+    say UNKNOWN "$seat" "$what (not read)"
+  else
+    have=$(tr -d '\r\n' <"$tmp/lcv"); have="${have#build-}"; detail "Lichii: build-${have:-?}"
+    if [ -z "$have" ]; then say UNKNOWN "$seat" "$what (no version answer)"
+    elif at_least "$have" "$LICHII_MIN"; then say OK "$seat" "$what (build-$have)"
+    else say MISSING "$seat" "$what (has build-$have)"; fi
+  fi
+}
+
 for seat in $SEATS; do
   case "$seat" in
     *[!A-Za-z0-9_.-]*) echo "seat-check: '$seat' is not a container name" >&2; exit 2;;
@@ -507,6 +545,7 @@ for seat in $SEATS; do
   check_eden_joycon "$seat"
   check_vita3k "$seat"
   check_xlocks "$seat"
+  check_versions "$seat"
 done
 
 echo "seat-check: $ok ok, $missing missing, $unknown unknown (read only; nothing was changed)"

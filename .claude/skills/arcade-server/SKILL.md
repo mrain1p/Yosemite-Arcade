@@ -56,14 +56,28 @@ These survive a restart but **not a re-create or an image update**. After either
 | same file | `sg1000` core options: `genesis_plus_gx_overscan` `"top/bottom"` | a score on the picture's first line sat flush with the screen edge |
 | same file | sharper 3D, as core options: `psx` `swanstation_GPU_ResolutionScale` `"5"`, `GPU_TrueColor` and `GPU_PGXPEnable` `"true"`; `n64` `mupen64plus-43screensize` `"1440x1080"`; `nds` and `nintendo-dsi` `melonds_render_mode` `"opengl"`, `melonds_opengl_resolution` `"4"`; `psp` `ppsspp_internal_resolution` `"1920x1088"` | the cores draw at the console's own size (240p, 640x480, 256x192, 480x272) on a 1080p stream. A game that glitches at the larger size: take that console's keys out again. Pictures: `design/server/sharpness/` |
 | broker package `emulators/azahar.py` | launch line `-f` (fullscreen) instead of `-w` | Azahar's menu bar and title bar showed above the 3DS picture; with `-f` and Azahar's Esc / F11 keys emptied (config folder) it stays fullscreen through resizes |
-| `/usr/bin/eden` (real binary at `/usr/bin/eden.real`) | `design/server/eden-launch-wrapper.sh`: sets Eden's external content folder to the launched game's own folder, then starts Eden | with the whole library there, Eden decoded every update/DLC file before each start: 2+ minutes of black screen. Not covered by `seat_redo_all.py`: install by hand (`seat-changes.md` 5) |
-| broker package `emulators/vita3k.py` + two lines in `emulators/__init__.py` | our own PS Vita launcher, `design/server/vita3k.py`; Vita3K itself, its `libs/` folder and the firmware sit in the config folder (`design/server/vita3k_setup.sh`) | the image has no Vita launcher. Not covered by `seat_redo_all.py`: install with `vita3k_install_launcher.sh` (`seat-changes.md` 6). Vita3K must start through the seat's loader with `APPDIR` set: its AppImage loader drops the seat's input interposer (pads dead) and without `APPDIR` the picture is black |
-| `/custom-cont-init.d/10-clear-x-locks` | deletes `/tmp/.X*-lock` and `/tmp/.X11-unix/X*` before the desktop starts (the image runs that folder at start-up) | stale locks survive a restart and push Xwayland to `:1` / `:2`; the broker starts emulators on `:0`, so Dolphin (GameCube, Wii) aborts with exit -6. Broke 2026-12-08, fixed 2026-12-10. Not covered by `seat_redo_all.py`: `seat-changes.md` 7, then restart the seat |
+| `/usr/bin/eden` (real binary at `/usr/bin/eden.real`) | `design/server/eden-launch-wrapper.sh`: sets Eden's external content folder to the launched game's own folder, then starts Eden | with the whole library there, Eden decoded every update/DLC file before each start: 2+ minutes of black screen. (`seat-changes.md` 5) |
+| broker package `emulators/vita3k.py` + two lines in `emulators/__init__.py` | our own PS Vita launcher, `design/server/vita3k.py`; Vita3K itself, its `libs/` folder and the firmware sit in the config folder (`design/server/vita3k_setup.sh`) | the image has no Vita launcher. (`seat-changes.md` 6). Vita3K must start through the seat's loader with `APPDIR` set: its AppImage loader drops the seat's input interposer (pads dead) and without `APPDIR` the picture is black |
+| `/custom-cont-init.d/10-clear-x-locks` | deletes `/tmp/.X*-lock` and `/tmp/.X11-unix/X*` before the desktop starts (the image runs that folder at start-up) | stale locks survive a restart and push Xwayland to `:1` / `:2`; the broker starts emulators on `:0`, so Dolphin (GameCube, Wii) aborts with exit -6. Broke 2026-12-08, fixed 2026-12-10. (`seat-changes.md` 7) |
+| `/opt/azahar` | Azahar 2127.1.1 (image had 2127.1; the image's kept as `/opt/azahar-<version>`) | 2127.1.1 fixes a slowdown with "Disable Right Eye Rendering" (`seat-changes.md` 8) |
+| `/opt/lichii` | Lichii build-715 (image had build-457; kept as `/opt/lichii-457`) | readied for a Switch move (`seat-changes.md` 9) |
 
-After an image update, redo every row above in one go: `design/server/seat_redo_all.py` (run inside each
-seat, `dry` then `go`; edits keys in the new image's own file, never copies an old file over it), restart every
-seat, then `tests/server/seat-check.sh`. Read the new file against the old one first: a new image can add an
-entry or option of its own (0.16.1 added `core_option_seeds` to the DS entries), and the script keeps those.
+**Three scripts cover every row, so nothing is redone from memory** (all in `design/server/`, run from the project
+folder in Git Bash):
+1. Before a re-create or image update: `seat_capture.sh`. It sorts each seat's `docker diff` with `seat-layer.txt`
+   (ours / the image's own), saves every file of ours to the backups folder (`seat-capture-<stamp>/`), and
+   exits 1 on anything nobody wrote down. Don't re-create a seat while it reports UNKNOWN.
+2. After it: `seat_redo.sh <seat> dry`, then `go`, one seat at a time. It redoes every row above: the broker
+   files through `seat_redo_all.py` (edits keys in the new image's own files, never copies an old file over),
+   the Eden wrapper, the Vita launcher, the X-lock script, and Azahar / Lichii from the verified downloads in
+   the `seat-files` folder beside the backups (paths: `.claude/OPERATOR.local.md`) when the image's build is older than the minimum in `seat-check.sh`.
+   Each step acts only if its change is missing. `go` refuses while a game runs and never restarts the seat.
+3. Restart the seat (check below first), then `tests/server/seat-check.sh`, then stream one game per changed part.
+Read the new image's files against the old ones first: a new image can add an entry or option of its own (0.16.1
+added `core_option_seeds` to the DS entries), and the scripts keep those.
+**A new change inside a container** goes, in the same sitting, into `seat-changes.md`, this table, `seat-layer.txt`,
+`seat_redo.sh` and a check in `seat-check.sh`; a newer hand-installed emulator also into `seat-files/` (with its
+sha256 checked against the publisher's) and the minimum in `seat-check.sh`. Otherwise the next capture flags it.
 The broker reads `retroarch_platforms.json` at start-up only: restart every seat after editing.
 **Before any seat restart:** look for a running game (RomM `/api/activity`, or the emulator processes in each seat)
 in one call, read the answer, and only then restart in a separate call. Never send the check and the restart in
@@ -72,6 +86,16 @@ session using the seats first.
 The seats run `ghcr.io/romm-streaming/romm-webstation` since 2026-12-06 (the linuxserver `webstation:romm` tag
 stopped getting the stream server's fixes). That image has its own window manager: the old 3DS window rule
 and AppRun edit are not needed and not redone.
+Since 2026-12-21 the seats run v0.18.0 (broker 0.18.0). What changed for us:
+- The broker starts Azahar through the `/usr/bin/azahar` symlink, and Azahar's AppRun then exits 1 (every 3DS
+  start died after a few seconds). The seats' shared compose environment sets `AZAHAR_BIN: /opt/azahar/AppRun`;
+  seat-check checks it. Drop it once the image fixes the symlink.
+- The broker pins RetroArch's pacing keys in `broker.cfg` (`video_vsync` false, `audio_sync` true,
+  `vrr_runloop_enable` true, `video_refresh_rate` 60, `video_frame_delay_auto` false). They outrank
+  `retroarch.cfg`, so vsync is now off on every RetroArch game (it was on). `RETROARCH_STREAM_PACING=0` in the
+  seats' environment turns that off. Latency numbers measured before 2026-12-21 were taken with vsync on.
+- Another session's Eden hand trials (`eden_hand_try.py`) don't reserve a seat in RomM. Before a re-create, also
+  check this PC for running trial scripts, not just the seat's processes.
 
 ## Changes that live in the seats' config folder (survive re-creates)
 
