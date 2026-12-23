@@ -1,4 +1,4 @@
-# Latency: conditions and method
+# Latency: spread and method
 
 The numbers, what the app does to cut delay and what was dropped are in the README: [Latency](../README.md#latency).
 The conditions and caveats are there too. This page is the rest of how they were measured (2026-12-23).
