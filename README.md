@@ -271,7 +271,7 @@ Each app was tested the same way: streamed from the same server, graphics card, 
 <sub>⚡ fastest, or within 3 ms of it. Differences under about 10 ms are too small to feel and close to run-to-run noise. TV Streamer: Google TV Streamer; phone: Galaxy Z Fold. ¹ Needs a VPN away from home; not timed. ² The Fire TV can't record Steam Link's picture. ³ Timed a few hours before the three above it. ⁴ RomM's own stream page in Chrome, pressed from inside the page.</sub>
 
 The game is part of every number, and the TV's own processing comes on top. Setup matters more than the app: 5 GHz
-Wi-Fi or a cable, the TV's Game mode, stereo sound. Ranges, conditions and method: [docs/latency.md](docs/latency.md).
+Wi-Fi or a cable, the TV's Game mode, stereo sound. Conditions, spread and method: [docs/latency.md](docs/latency.md).
 
 ### How Yosemite Arcade cuts delay
 

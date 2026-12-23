@@ -1,21 +1,18 @@
-# Latency: numbers, method, what helps
+# Latency: conditions and method
 
-Button press to picture: the full round trip, from the press on the device to the changed picture on its screen.
-Measured 2026-12-23, everything from the same server. Two runs of 40 presses pooled; medians in ms, middle 80% in
-brackets.
+The numbers, what the app does to cut delay and what was dropped are in the README: [Latency](../README.md#latency).
+This page is how they were measured (2026-12-23).
 
-| App | Streamer, 5 GHz | Fire TV, 2.4 GHz | Phone, home Wi-Fi | Phone, 5G |
-|---|---|---|---|---|
-| **Yosemite Arcade** | **133** (116–147) | **121** (109–143) | **90** (83–99) | **126** (116–146) |
-| Moonlight | 132 (119–149) | 137 (107–170) | 97 (86–107) | needs a VPN |
-| Artemis | – | – | 96 (86–110) | needs a VPN |
-| Steam Link | 159 (142–176) | not timeable* | 96 (86–109)† | 140 (122–165) |
-| RomM web player (Chrome) | – | – | 95 (84–108)† | 140 (121–216) |
+### Spread
 
-<sub>* The Fire TV records only grey where Steam Link's picture is. † Timed a few hours before the
-three rows above it in that column.</sub>
+Each number is two runs of 40 presses pooled. The middle 80% of presses, in ms (Streamer / Fire TV / phone at home /
+phone on 5G):
 
-In short: ahead on the Fire TV, on 5G and, by about 6 ms, on a phone at home; level with Moonlight on the Streamer.
+- Yosemite Arcade: 116–147 / 109–143 / 83–99 / 116–146
+- Moonlight: 119–149 / 107–170 / 86–107 / not timed
+- Artemis: phone at home 86–110
+- Steam Link: 142–176 / not timeable / 86–109 / 122–165
+- RomM web player: phone at home 84–108, on 5G 121–216
 
 ### Conditions
 
@@ -65,7 +62,3 @@ In short: ahead on the Fire TV, on 5G and, by about 6 ms, on a phone at home; le
 
 No camera: the device records its own screen with its clock stamped on each frame, and makes the presses
 itself. Kit, and the full drill to repeat all of this: [`tests/device/latency/`](../tests/device/latency/README.md).
-
-## What the app does, and what was tried and dropped
-
-In the README: [Latency](../README.md#latency).
