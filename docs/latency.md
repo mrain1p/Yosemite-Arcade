@@ -1,7 +1,7 @@
 # Latency: conditions and method
 
 The numbers, what the app does to cut delay and what was dropped are in the README: [Latency](../README.md#latency).
-This page is how they were measured (2026-12-23).
+The conditions and caveats are there too. This page is the rest of how they were measured (2026-12-23).
 
 ### Spread
 
@@ -14,22 +14,7 @@ phone on 5G):
 - Steam Link: 142–176 / not timeable / 86–109 / 122–165
 - RomM web player: phone at home 84–108, on 5G 121–216
 
-### Conditions
-
-- **All apps:** same server, graphics card and emulator (RetroArch, Mupen64Plus-Next); Mario Kart 64 running with
-  RetroArch's Quick Menu open over it; 1080p, 60 fps, H.264; nothing else streaming. Our runs, Moonlight's and Artemis's alternated; the rest
-  followed the same night.
-- **The press:** on home Wi-Fi the device sends every app's press to the server the same way. On 5G that can't reach
-  the server, so each app makes its own: taps on our pad, arrow keys in Steam Link, a pretend gamepad inside the web
-  page (that page is timed this way on Wi-Fi too).
-- **Yosemite Arcade:** Lowest delay, stats line and Debug mode off; the https address.
-- **Moonlight, Artemis:** Sunshine in a test container beside the seats; frame pacing "lowest latency"; Artemis with
-  Ultra Low Latency on.
-- **Steam Link:** Steam in the same container; client on Fast, 1080p, H.264 (with H.265, its default on the
-  Streamer, 162); on 5G through Steam's own relay.
-- **RomM web player:** RomM's own stream page in Chrome, same seat as ours.
-
-### Caveats
+### Measurement notes
 
 - Phone at home: ours, Moonlight and Artemis were timed again in one sitting after our 120 Hz change (Artemis 96,
   Moonlight 97, ours 92, ours 90, Moonlight 97, Artemis 97; the screen at 120 Hz under all three). Before the
@@ -48,7 +33,6 @@ phone on 5G):
 - Recording runs at about 33 fps, so a reading can be a frame late. Two days earlier the phone read ours 96 / 101 and
   Moonlight 99 / 99: treat gaps under 10 ms as a tie.
 - Moonlight's and Artemis's streams carried no sound in the picture runs (a wrong setting in the test container).
-- Not included: a controller's own radio delay and the TV panel's.
 
 ### Where the time goes
 

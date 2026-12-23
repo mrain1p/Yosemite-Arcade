@@ -258,7 +258,24 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Latency
 
-Each app was tested the same way: streamed from the same server, graphics card, game and scene, at 1080p and 60 fps, on its lowest-delay setting. The device pressed a button 80 times and recorded its own screen. The number is the median time from press to changed picture, the full round trip (the press goes to the server, the new picture comes back and shows on the screen). The test's own pressing and recording add about 35 to 50 ms to every app alike. Milliseconds, lower is better:
+Button press to picture, the full round trip: the press goes to the server, the new picture comes back and shows on
+the screen. Every app was tested the same way. The device pressed a button 80 times and recorded its own screen; each
+number is the median, in ms, lower is better.
+
+**Conditions**
+
+- **All apps:** same server, graphics card and emulator (RetroArch, Mupen64Plus-Next); Mario Kart 64 running with
+  RetroArch's Quick Menu open over it; 1080p, 60 fps, H.264; nothing else streaming. Our runs, Moonlight's and Artemis's alternated; the rest
+  followed the same night.
+- **The press:** on home Wi-Fi the device sends every app's press to the server the same way. On 5G that can't reach
+  the server, so each app makes its own: taps on our pad, arrow keys in Steam Link, a pretend gamepad inside the web
+  page (that page is timed this way on Wi-Fi too).
+- **Yosemite Arcade:** Lowest delay, stats line and Debug mode off; the https address.
+- **Moonlight, Artemis:** Sunshine in a test container beside the seats; frame pacing "lowest latency"; Artemis with
+  Ultra Low Latency on.
+- **Steam Link:** Steam in the same container; client on Fast, 1080p, H.264 (with H.265, its default on the
+  Streamer, 162); on 5G through Steam's own relay.
+- **RomM web player:** RomM's own stream page in Chrome, same seat as ours.
 
 | App | TV Streamer<br><sub>5 GHz Wi-Fi</sub> | Fire TV Stick<br><sub>2.4 GHz Wi-Fi</sub> | Phone<br><sub>home Wi-Fi</sub> | Phone<br><sub>away, 5G</sub> |
 |---|:---:|:---:|:---:|:---:|
@@ -270,8 +287,17 @@ Each app was tested the same way: streamed from the same server, graphics card, 
 
 <sub>⚡ fastest, or within 3 ms of it. Differences under about 10 ms are too small to feel and close to run-to-run noise. TV Streamer: Google TV Streamer; phone: Galaxy Z Fold. ¹ Needs a VPN away from home; not timed. ² The Fire TV can't record Steam Link's picture. ³ Timed a few hours before the three above it. ⁴ RomM's own stream page in Chrome, pressed from inside the page.</sub>
 
-The game is part of every number, and the TV's own processing comes on top. Setup matters more than the app: 5 GHz
-Wi-Fi or a cable, the TV's Game mode, stereo sound. Conditions, spread and method: [docs/latency.md](docs/latency.md).
+**Caveats**
+
+- The test's own pressing and recording add about 35 to 50 ms to every app alike: the table compares apps, it is not
+  what a player feels.
+- The game is part of every number (this menu alone takes about 45 ms on the server), and the TV's own processing
+  and a controller's radio delay come on top.
+- Gaps under about 10 ms are a tie: the recording can be a frame late.
+- Moonlight and Artemis need a VPN away from home, so they have no 5G number; the Fire TV can't record Steam Link.
+- Setup matters more than the app: 5 GHz Wi-Fi or a cable, the TV's Game mode, stereo sound.
+
+Spread and method: [docs/latency.md](docs/latency.md).
 
 ### How Yosemite Arcade cuts delay
 
