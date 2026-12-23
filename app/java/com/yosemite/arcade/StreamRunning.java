@@ -237,7 +237,8 @@ final class StreamRunning {
     private void backToOther(Running g) {
         Store.Server s = a.store.active();
         if (s == null || g.romId <= 0) { a.leave(); return; }
-        Intent other = Library.streamIntent(a, s, g.romId, a.apiOrigin).putExtra(StreamActivity.EXTRA_REATTACH, g.claimedAt);
+        Intent other = Library.streamIntent(a, s, g.romId, a.apiOrigin).putExtra(StreamActivity.EXTRA_REATTACH, g.claimedAt)
+                .putExtra(StreamActivity.EXTRA_SAME_GAME, true); // (straight from this game's screen: mic and camera as they are)
         a.partyGame = false;
         a.restarting = true;
         a.endSession(false, "Back to your other game"); // nothing is claimed on this screen: only the screen goes
@@ -308,6 +309,7 @@ final class StreamRunning {
             for (String x : new String[]{StreamActivity.EXTRA_STATE, StreamActivity.EXTRA_SAVE, StreamActivity.EXTRA_FRESH, StreamActivity.EXTRA_NEWEST, StreamActivity.EXTRA_DISC, StreamActivity.EXTRA_LET_IN}) again.removeExtra(x);
         }
         again.removeExtra(StreamActivity.EXTRA_REATTACH);
+        again.putExtra(StreamActivity.EXTRA_SAME_GAME, true);
         a.partyGame = false; // (the next screen is the party's game again when the intent says so)
         a.restarting = true;
         a.endSession(false, "Start again");

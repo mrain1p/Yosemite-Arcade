@@ -124,13 +124,11 @@ public class PartyActivity extends TvActivity {
     }
 
     /**
-     * A phone or tablet in a party: the mic and camera start on unless you turned one off (Store); Android is asked
-     * the first time. Then, once for the whole party (its games included), the notice that they are on.
+     * A phone or tablet in a party that came from a game with the mic or camera on (a new party starts them off,
+     * MediaStart): once for the whole party, its games included, the notice that they are on.
      */
     private void mediaStart() {
         if (!Device.touch(this)) return;
-        String[] ask = LocalMedia.startAsk(this, false);
-        if (ask.length > 0) { askingMedia = true; requestPermissions(ask, LocalMedia.START_ASK); return; }
         boolean cam = new Store(this).sendCam() && LocalMedia.allowed(this, android.Manifest.permission.CAMERA);
         String t = MediaStart.notice(LocalMedia.micOn(this), cam, micButton != null || camButton != null ? MediaStart.BAR : MediaStart.TILE); // (upright the bar has Mic and Camera)
         if (t != null && MediaStart.first("party:" + Party.id)) Toasts.show(this, t, Toasts.INFO, 3500);
@@ -1779,13 +1777,6 @@ public class PartyActivity extends TvActivity {
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
-        if (code == LocalMedia.START_ASK) { // what Android allowed starts with the call; a refusal stays off quietly
-            LocalMedia.startAsked(this, permissions, results);
-            PartyCall.refresh();
-            if (resumed) render();
-            if (Party.in() && results.length > 0) mediaStart(); // (nothing left to ask: the notice)
-            return;
-        }
         if (code != MineControl.ASK_MIC && code != MineControl.ASK_CAM) return;
         boolean cam = code == MineControl.ASK_CAM;
         if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) toggleMedia(cam);

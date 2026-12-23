@@ -461,7 +461,6 @@
         html += '<div class="link"><b><span class="ic" style="' + x[4] + '">' + icon(x[3], 20) + '</span>' + x[1] + '</b><code>' + esc(x[0]) + '</code><div class="row">'
           + (navigator.share ? '<button class="pill ' + (html ? '' : 'go ') + 'shr" data-t="' + esc(text) + '">' + icon('share', 16) + 'Share…</button>' : '')
           + '<a class="pill" href="sms:?&body=' + encodeURIComponent(text) + '">' + icon('text', 16) + 'Text it</a>'
-          + '<a class="pill" href="https://wa.me/?text=' + encodeURIComponent(text) + '">WhatsApp</a>'
           + '<button class="pill copy" data-t="' + esc(x[0]) + '">' + icon('copy', 16) + 'Copy</button></div></div>';
       });
       $('links').innerHTML = html || '<div class="sub">No invite links for this game. Games that run on the ' + DEV + ' itself (not streamed) can\'t be joined from elsewhere.</div>';
@@ -572,7 +571,7 @@
       out = directOut(); tvMenuBar();
       if (mode === 'play') { openStream(); openPad(); setSlot(0); }
       else openTalk();
-      if (!media.started) startMic();
+      micUi(); // (the mic starts off in every game: the Mic button turns it on)
     }).catch(function (e) { D.joining = false; toast(e.message || "Couldn't join"); });
   }
 

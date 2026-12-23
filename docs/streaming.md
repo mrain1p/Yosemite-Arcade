@@ -255,7 +255,9 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   second (`CameraState.WATCH_MS`; a watch late past that is the thread held up, not the camera). On a phone or
   tablet `CameraTurn` (`CameraTurn.use`, `CHECKED`) turns the picture upright with `CameraFrame`'s geometry; on a TV's webcam "You" is drawn from a texture of its own (`SelfView.Texture`),
   turned by `CameraFrame.selfView`, never sent (`selfPicture`). Whether mic and camera start on is `MediaStart`'s (plain Java,
-  the choice in `Store`): a TV off until turned on, a phone on until turned off. Nothing starts while the player
+  the choice in `Store`): off in every new party and every new game, on every device, until switched on there; what was
+  switched carries only between a party and a game (`MediaStart.newParty` / `newGame`, `Store.mediaOff`). While either is
+  on in a party's call, every menu screen shows it (`PartyCall`'s live mark). Nothing starts while the player
   has stepped away (`MineControl.away`).
 
 ## A phone as the controller only

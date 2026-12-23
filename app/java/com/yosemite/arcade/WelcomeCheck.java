@@ -45,7 +45,8 @@ final class WelcomeCheck implements WelcomePage {
         final String serverId;
         final List<String> names; // (by name, the best known first; a console with no short name is only counted)
         final int count;
-        Streams(String serverId, List<String> names, int count) { this.serverId = serverId; this.names = names; this.count = count; }
+        final boolean elsewhere; // they stream, but not at the address this device would use (Library.streamsElsewhere)
+        Streams(String serverId, List<String> names, int count, boolean elsewhere) { this.serverId = serverId; this.names = names; this.count = count; this.elsewhere = elsewhere; }
     }
     private static volatile Streams kept;
 
@@ -489,15 +490,17 @@ final class WelcomeCheck implements WelcomePage {
         Work.SOON.execute(() -> {
             List<String> names = null;
             int count = 0;
+            boolean elsewhere = false;
             String base = Library.base(s);
             if (base != null) {
                 Set<String> slugs = Library.streamed(base);
                 if (Library.streamsKnown()) {
                     names = Consoles.named(slugs); // (the best known first, never a raw slug)
                     count = slugs.size();
+                    elsewhere = count > 0 && Library.streamsElsewhere(s, base);
                 }
             }
-            kept = new Streams(s.id, names, count);
+            kept = new Streams(s.id, names, count, elsewhere);
             a.runOnUiThread(() -> {
                 if (left || my != asked || !a.alive()) return;
                 showStreams();
@@ -513,6 +516,11 @@ final class WelcomeCheck implements WelcomePage {
         } else if (s.count == 0) {
             String hint = How.noStreamsHint(Store.Server.inSentence(a.server)).trim();
             streams.set(QUIET, tv ? "Nothing streams" : "Streamed games · nothing streams", hint);
+        } else if (s.elsewhere) {
+            // the consoles stream, but a game started from this address would end in "The stream isn't at this address"
+            streams.set(WARN, tv ? "Not at this address" : "Streamed games · not at this address",
+                    "Games stream through " + Store.Server.inSentence(a.server) + "'s proxy, and this address goes straight to RomM. "
+                    + "In Settings › Server & sign-in, add an address that goes through the proxy.");
         } else {
             String count = s.count == 1 ? "1 console" : s.count + " consoles";
             if (tv) {

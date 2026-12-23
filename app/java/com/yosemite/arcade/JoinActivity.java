@@ -88,7 +88,7 @@ public class JoinActivity extends TvActivity {
         bl.topMargin = ui.px(18);
         left.addView(body, bl);
         TextView small = ui.text("Works anywhere: the game streams from your friend’s server. Nothing is saved here. "
-                + (Device.tv(this) ? "(To use a phone as a controller instead: Settings › Players & controllers › Use a phone.)"
+                + (Device.tv(this) ? "(To use a phone as a controller instead: scan the code in Settings › Players & controllers.)"
                 : "(A game's controller code pasted here makes " + Device.here(this) + " a controller in that game, with no picture.)"), 19, Look.DIM, 400);
         Look.lineHeight(small, 1.4f);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
@@ -399,7 +399,7 @@ public class JoinActivity extends TvActivity {
                     + "They make the link in their game menu (Players &amp; invites › Friends elsewhere) and send it to you, "
                     + "by text or a chat app. Copy it from that message, paste it here and tap Join: the " + kind + " takes it from there.</p>"
                     + "<p style='font-size:14px'>Wanted this phone as a controller? That's another code: on the " + kind + ", open "
-                    + "Settings › Players &amp; controllers › Use a phone (or a game's menu › Players &amp; invites).</p>"
+                    + "Settings › Players &amp; controllers (or a game's menu › Players &amp; invites).</p>"
                     + "<form method=post><textarea name=link placeholder='https://…/streaming/?invite=…' autofocus></textarea><button>Join on the " + kind + "</button></form>")
                     + (msg == null ? "" : "<div class=m>" + android.text.Html.escapeHtml(msg) + "</div>") + "</body></html>";
         }

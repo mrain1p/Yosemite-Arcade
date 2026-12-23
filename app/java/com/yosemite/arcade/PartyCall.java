@@ -139,6 +139,7 @@ final class PartyCall {
     static void detach(Activity a) {
         if (on != a) return;
         on = null;
+        LiveMark.hide(a);
         if (web != null && web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
         // the page no longer holds on to the screen that went (through a whole game no screen takes it); ensure()
         // gives it the next screen
@@ -183,6 +184,7 @@ final class PartyCall {
         inCall.clear();
         early.clear();
         people.clear();
+        mark();
         muted.clear();
         // the next party asks RomM again: maybe on another server (a server switch ends the party first), or this
         // one answers now where it didn't
@@ -438,6 +440,7 @@ final class PartyCall {
     /** The screen the call is on set its page again (TvActivity.setContentView), which took the call's view off: back on. */
     static void replaced(Activity a) {
         WebView w = web;
+        if (a == on) MAIN.post(PartyCall::mark); // (the new page took the mark off with the old one)
         if (w == null || a != on || w.getParent() != null) return;
         place(a);
     }
@@ -458,6 +461,37 @@ final class PartyCall {
         WebView w = web;
         boolean under = !cardMode() && TrailerPlayer.isUp(on);
         if (w != null) w.setVisibility(w.getParent() != null && !under && (tiles > 0 || (cardMode() && active)) ? View.VISIBLE : View.GONE);
+        mark();
+    }
+
+    /**
+     * The standing mark that this device's mic or camera is live in the call (LiveMark), on the screen the call
+     * follows: top right, under the camera strip while tiles are up. From what the page's own tracks say ("@me"),
+     * never from the switch. Not on the party screen (your own tile says it there) nor over a trailer.
+     */
+    /** Upright: the room the top row's Search, Settings and profile buttons take at its right end, in design px. */
+    private static final int TOP_ROW_END = 288;
+
+    private static void mark() {
+        Activity a = on;
+        if (a == null) return;
+        Person me = active ? people.get("@me") : null;
+        boolean under = TrailerPlayer.isUp(a);
+        if (me == null || cardMode() || under || !(me.mic || me.cam)) { LiveMark.hide(a); return; }
+        boolean narrow = Look.narrow(a);
+        float top = 112, right = Look.safeX(a, 56);
+        if (narrow) {
+            // upright the mark sits in the screen's top bar, over nothing of the page: at the Back bar's free end, or
+            // left of the top row's three buttons (TOP_ROW_END: their width and gaps)
+            int spot = a instanceof TvActivity ? ((TvActivity) a).markSpot() : TvActivity.MARK_UNDER;
+            // (a Back bar stands in the room above the page, so a place in it, or just under it, counts from the page's top)
+            float bar = a instanceof TvActivity ? ((TvActivity) a).backRoom() / Look.k(a) : 0;
+            top = spot == TvActivity.MARK_UNDER ? (bar > 0 ? 8 : LibraryUi.TOP_N + 8)
+                    : (LibraryUi.TOP_N - LiveMark.H) / 2f - (spot == TvActivity.MARK_BAR_END ? bar : 0);
+            right = Look.edge(a) + (spot == TvActivity.MARK_TOP_ROW ? TOP_ROW_END : 0);
+        }
+        if (tiles > 0 && !(narrow && top < LibraryUi.TOP_N)) { top += 210 * shrink + 8; right += 6 * shrink; } // (under the tiles, in line with them)
+        LiveMark.show(a, me.mic, me.cam, top, right, !narrow || me.mic != me.cam);
     }
 
     /** A trailer came up or went on the screen the call follows (TrailerPlayer): the floating strip hides or comes back. */
@@ -561,6 +595,7 @@ final class PartyCall {
                         people.put(o.optString("n").toLowerCase(java.util.Locale.ROOT), p);
                     }
                 } catch (Exception ignored) { }
+                mark();
                 Listeners.run(peopleChanged);
             });
         }

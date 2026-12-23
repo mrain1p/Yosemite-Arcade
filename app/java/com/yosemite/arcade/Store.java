@@ -496,9 +496,9 @@ final class Store {
     boolean camFade() { return p.getBoolean("camFade", true); }
     void setCamFade(boolean on) { p.edit().putBoolean("camFade", on).apply(); }
     /**
-     * This device's own microphone / camera into games and parties (phones; a TV with a USB mic or webcam). A TV: off
-     * until turned on. A phone or tablet: on until the person turns it off, what they last chose kept (MediaStart);
-     * a start that failed keeps it off for this run only.
+     * This device's own microphone / camera into games and parties (phones; a TV with a USB mic or webcam): off until
+     * turned on in this party or game, and what was switched kept only between a party and a game (MediaStart;
+     * mediaOff forgets it); a start that failed keeps it off for this run only.
      */
     boolean sendMic() { return sendMedia(false, false); }
     boolean sendCam() { return sendMedia(true, false); }
@@ -507,14 +507,21 @@ final class Store {
     void setSendCam(boolean on) { chose(true, on, true); }
 
     /**
-     * echoes: a phone's mic by the TV (it would carry the TV's sound to the others): off until turned on there. It
-     * keeps a choice of its own, so an On chosen in a party or a game of the phone's own never starts it by the TV.
+     * echoes: a phone's mic by the TV (it would carry the TV's sound to the others). It keeps a choice of its own,
+     * so an On chosen in a party or a game of the phone's own never starts it by the TV.
      */
     boolean sendMedia(boolean cam, boolean echoes) {
         if (!Device.touch(app)) return p.getBoolean(cam ? "sendCam" : "sendMic", false);
         boolean byTv = echoes && !cam;
         int chosen = byTv ? p.getInt("micTvChoice", MediaStart.UNSET) : mediaChoice(cam);
-        return MediaStart.on(chosen, true, byTv) && !(cam ? camFailed : micFailed);
+        return MediaStart.on(chosen) && !(cam ? camFailed : micFailed);
+    }
+
+    /** A new party or a new game (MediaStart.newParty / newGame): mic and camera are off until switched on there. */
+    void mediaOff() {
+        micFailed = camFailed = false;
+        if (!Device.touch(app)) p.edit().putBoolean("sendMic", false).putBoolean("sendCam", false).apply();
+        else p.edit().putInt("micChoice", MediaStart.OFF).putInt("camChoice", MediaStart.OFF).putInt("micTvChoice", MediaStart.OFF).apply();
     }
 
     /** What the person last chose on this phone or tablet (MediaStart.UNSET: never). */

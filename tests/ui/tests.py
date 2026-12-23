@@ -153,6 +153,27 @@ def a_fresh_install_signs_in_and_lands_in_the_library(d, mock):
         expect(s.has(console), "Home's consoles row is missing " + console)
 
 
+@test()
+def the_check_says_when_games_would_not_stream_at_this_address(d, mock):
+    """Found before the beta (2026-12-23): a server added by RomM's own port lists its streamed consoles, and the
+    first run's Check called that good, though no game can stream there (the seats sit behind the server's proxy).
+    The Check now asks a seat's path: RomM's website answering there is said, a proxy answering is good."""
+    try:
+        to_sign_in(d, mock)
+        mock.set(stream="starting")            # the server streams the PlayStation; its address is RomM's own port
+        type_sign_in(d, "sam", "arcade")
+        d.wait("Continue", 60)                 # the Check step
+        d.wait("ot at this address", 40)
+        expect(d.screen().has("goes straight to RomM"), "the Check doesn't say why games won't stream at this address")
+        mock.set(proxy=True)                   # the same address, now through a proxy in front of the seats
+        d.choose("Check again")
+        d.wait("1 console", 40)
+        expect(not d.screen().has("ot at this address"), "a proxy answers the seat's path, and the Check still warns")
+    finally:
+        mock.set(stream="", proxy=False)
+        d.stop()
+
+
 # ---- the library ----------------------------------------------------------------------------------------------
 
 @test()
@@ -578,13 +599,15 @@ def signing_out_ends_the_sign_in_at_romm(d, mock):
     revokes this device's token at RomM (and ends the website session) before it forgets them."""
     library(d, mock)
     mock.clear()
-    settings(d, "Server & sign-in", "Sign out")
+    settings(d, "Server & sign-in" if d.kind == "tv" else "Your profile", "Sign out")   # (a phone: Sign out is on Your profile)
     if d.kind == "tv":
         d.focus("Sign out", exact=True)
         d.key("DPAD_CENTER")
     else:
         d.choose("Sign out", exact=True)
-    d.wait("Sign out of RomM?")
+    # (two rows say "Sign out" here since Your profile lists the signed-in devices: this device's own row asks
+    # "Sign out Yosemite Arcade?", the profile's asks "Sign out of this TV?"; either ends this device's sign-in at RomM)
+    d.until("it asked before signing out", lambda: d.screen().has("Sign out of this") or d.screen().has("Sign out Yosemite Arcade?"), 30)
     d.choose("Sign out", exact=True)
     d.until("RomM was told the token ends", lambda: mock.seen("/api/client-tokens/", "DELETE"), 30)
     expect("mock-token-sam" in mockromm.STATE["revoked"], "the token is still good at RomM")

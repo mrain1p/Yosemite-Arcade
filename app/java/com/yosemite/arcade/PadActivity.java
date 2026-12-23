@@ -58,6 +58,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private Store store;
+    private boolean countedUp; // this screen counts as a game screen up (MediaStart.game)
     /** Wi-Fi low-latency mode while this screen is in front: a press goes out at once, rumble and the room's answers come back at once. */
     private android.net.wifi.WifiManager.WifiLock wifiLock;
     private FrameLayout root, mediaLayer;
@@ -105,6 +106,9 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         }
         Device.enter(this); // upright by default, turns with the phone (as its rotation lock says), the whole display
         store = new Store(this);
+        if (MediaStart.newGame(Party.in(), false)) store.mediaOff(); // a controller for a game: mic and camera start off
+        MediaStart.game(true);
+        countedUp = true;
         kb = Math.round((store.padKeyboard() > 0 ? store.padKeyboard() : TouchFace.KEYBOARD_DP) * getResources().getDisplayMetrics().density);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         int s = getIntent().getIntExtra(EXTRA_AWAY_S, 0);
@@ -1114,6 +1118,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
 
     @Override
     protected void onDestroy() {
+        if (countedUp) { countedUp = false; MediaStart.game(false); }
         main.removeCallbacksAndMessages(null);
         if (notes != null) notes.stop();
         if (store != null) {

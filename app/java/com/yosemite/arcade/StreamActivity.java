@@ -55,7 +55,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             EXTRA_LET_IN = "letIn", // names who asked to join: invited (and let in) once the reopened game runs
             EXTRA_RESEAT = "reseat", // the reopened game dropped people seated through its room: its new code goes on screen
             EXTRA_REATTACH = "reattach", // claimed_at of your own game still running on this console: go back into it
-            EXTRA_KEEPER = "keeper"; // the game keeper's notification (PartyService): back to the running game, never a new one
+            EXTRA_KEEPER = "keeper", // the game keeper's notification (PartyService): back to the running game, never a new one
+            EXTRA_SAME_GAME = "sameGame"; // this screen is the last one's game again (reopened, tried again, gone back into): mic and camera as they were
 
     final Handler main = new Handler(Looper.getMainLooper());
     private HandlerThread workThread;
@@ -125,6 +126,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     volatile boolean openToOthers; // this game was started with joining on
     boolean partyGame;                                  // the party's game (Party): started for it, or joined from it
     boolean stopped;                                    // off screen (Home, another app)
+    private boolean countedUp;                  // this screen counts as a game screen up (MediaStart.game)
     boolean restarting;                         // finishing to start this same game again (Try again, open / close it)
     final java.util.List<String> asking = new java.util.ArrayList<>(); // asked to join, not answered yet
     volatile String noteWho; // the RomM account this device's claim note is kept for ("" unknown)
@@ -255,6 +257,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         inviteLink = getIntent().getStringExtra(EXTRA_INVITE);
         if (inviteLink == null) Hangout.hold(this, this, apiOrigin); // "can I join?" and messages reach us in the game
         partyGame = getIntent().getBooleanExtra(EXTRA_PARTY, false) && Party.in();
+        // a new game starts with the mic and camera off; a party's state, and the same game's, carry (MediaStart)
+        if (MediaStart.newGame(Party.in(), getIntent().getBooleanExtra(EXTRA_SAME_GAME, false))) store.mediaOff();
+        MediaStart.game(true);
+        countedUp = true;
         if (partyGame && getIntent().getStringExtra(EXTRA_JOIN_PLATFORM) != null) { // a guest in the party's game
             Party.gameScreenIn(this, () -> {
                 if (!Ui.alive(this)) return;
@@ -480,6 +486,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     @Override
     protected void onDestroy() {
         if (store == null) { super.onDestroy(); return; } // (closed in onCreate: nothing was started)
+        if (countedUp) { countedUp = false; MediaStart.game(false); }
         if (net != null) net.stop(); // (not in onStop: a phone stepped away keeps its game)
         main.removeCallbacksAndMessages(null);
         Pairing.endFor(this); // (a controller pairing started from the game menu stops with it)
@@ -520,7 +527,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      * (review S9). A game that is over lets them go on RELEASE, one after another, so ending never freezes the screen;
      * a game that starts again in this screen (the restart to open or close it, mainly: later) waits for them here.
      */
+    /**
+     * A TV in a game: the standing mark while its mic or camera is on (icons alone, top right). In the hand the
+     * controller's bar and the game menu show it.
+     */
+    private void liveMark() {
+        if (!Device.tv(this)) return;
+        boolean over = game.ending();
+        LiveMark.show(this, !over && mineOn(false), !over && mineOn(true), Look.safeY(this, 32), Look.safeX(this, 40), false);
+    }
+
     private void teardown(boolean behind) {
+        LiveMark.hide(this);
         pads.setDirect(null);
         pads.stopRumble(); // the game is gone: no controller buzzes on into the library
         // runs twice (ending the session, then onDestroy): everything here must be safe to repeat
@@ -1327,7 +1345,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             main.post(() -> {
                 // this game only: the setting for future games (Settings > Streaming) stays as it is
                 // start from that save: whatever the first launch was told to start from no longer applies
-                Intent again = new Intent(getIntent()).putExtra(EXTRA_NEWEST, saved).putExtra(EXTRA_OPEN, open).putExtra(EXTRA_CLOSED, !open);
+                Intent again = new Intent(getIntent()).putExtra(EXTRA_NEWEST, saved).putExtra(EXTRA_OPEN, open).putExtra(EXTRA_CLOSED, !open).putExtra(EXTRA_SAME_GAME, true);
                 again.removeExtra(EXTRA_STATE);
                 again.removeExtra(EXTRA_SAVE);
                 again.removeExtra(EXTRA_FRESH);
@@ -1352,11 +1370,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     /** Start over: same game, a new claim. */
     private void retry() {
-        Intent again = getIntent();
+        Intent again = new Intent(getIntent()).putExtra(EXTRA_SAME_GAME, true);
         String back = session.claimedAt;
         if (reattached && back != null) { // a game gone back into keeps running: Try again goes back in again
             detach("Try again");
-            again = new Intent(again).putExtra(EXTRA_REATTACH, back);
+            again.putExtra(EXTRA_REATTACH, back);
         } else endSession(false, "Try again");
         restarting = true;
         finish(); // first: a singleTop screen that isn't finishing would just get the intent itself
@@ -3183,6 +3201,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     /** What runs changed (a switch, one that went off by itself, back from away): the menu's switches and the controller's bar. */
     void mineChanged() {
+        liveMark();
         if (micRow != null && micRow.sw != null) micRow.sw.show(mineOn(false), true);
         if (camRow != null && camRow.sw != null) camRow.sw.show(mineOn(true), true);
         if (touchPad != null) touchPad.media();
@@ -3411,7 +3430,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             DebugLog.add(this, DebugLog.EVENT, "Native stream: " + (save ? "save" : "load") + " state slot " + slot + " -> " + r.code);
             main.post(() -> {
                 if (save && r.ok()) lastSavedAt = System.currentTimeMillis();
+                // no answer is not a refusal (Reach): the seat may well have done it, so it isn't called a failure
                 Overlays.notice(this, root, r.ok() ? (save ? "State saved" : "State loaded")
+                        : r.code == 0 ? "Your server didn't answer. The state may still have been " + (save ? "saved." : "loaded.")
                         : (save ? "The state couldn't be saved" : "The state couldn't be loaded") + " (" + r.code + ")");
             });
         });

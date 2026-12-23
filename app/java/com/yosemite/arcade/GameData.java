@@ -21,7 +21,7 @@ final class GameData {
     /** RomM said which states a stream can start from (or the game has none): states is known. Else it is empty and
      *  means nothing; a refreshed page keeps the ones it knew (the start asks again, StreamActivity.prepare). */
     boolean statesRead = true;
-    int autosaveSlot = -1;          // the stream emulator's quick-save slot (RomM keeps that one), -1 unknown
+    int autosaveSlot = -1;          // the stream emulator's quick-save slot, -1 unknown
     boolean savePicker;             // the stream's start screen can boot from an in-game save (N64 yes, GameCube no)
     boolean configRead;             // the stream config answered for this console (else savePicker is not known)
     String emulatorLabel = "";      // "Dolphin", "RetroArch" ... from the stream config

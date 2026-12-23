@@ -49,6 +49,27 @@ final class Romm {
     static final String NO_HTTPS = "No https address yet: playing away from home and a few bigger consoles in the "
             + "browser need one. At home, games stream on plain http through the server's proxy.";
 
+    /**
+     * True when RomM's website answers at url (200, a web page). A stream seat's path asked on RomM's own port gets
+     * that: RomM serves its site for every path it doesn't know. A proxy in front of the seats answers otherwise
+     * (401 without a game's token). Plain, no sign-in, no redirect followed. Not on the main thread.
+     */
+    static boolean websiteAt(String url) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(3000);
+            c.setReadTimeout(3000);
+            c.setInstanceFollowRedirects(false);
+            String type = c.getResponseCode() == 200 ? c.getContentType() : null;
+            return type != null && type.toLowerCase(Locale.US).startsWith("text/html");
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     static boolean isHttps(String address) {
         return address != null && address.toLowerCase(Locale.US).startsWith("https://");
     }

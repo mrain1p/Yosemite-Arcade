@@ -115,6 +115,7 @@ Library.baseHome | kept: the address in use with its server id, compared at each
 Library.baseServer | kept: the address in use with its server id, compared at each read
 Library.emulators | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)
 Library.pictures | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)
+Library.seat | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)
 Library.streamed | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)
 Library.streamedBase | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)
 Library.streamedUntil | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)
@@ -129,7 +130,6 @@ LibraryFeed.gen | forgotten: LibraryFeed.forgetAll
 LibraryFeed.kept | forgotten: LibraryFeed.forgetAll
 LibraryFetch.ROWS | kept: a fixed list
 Listeners.NONE | kept: an empty array
-LocalMedia.askedThisRun | kept: the Android permissions asked this run
 Lockout.ALIAS | kept: which console name RomM files a console's claims under, the server's, about no one
 Lockout.ending | kept: by claim, while an end is under way or a minute old; left on purpose (Who's class comment)
 Lockout.over | kept: by claim, while an end is under way or a minute old; left on purpose (Who's class comment)
@@ -144,6 +144,7 @@ Look.SAFE_X | kept: this TV's screen edges, a setting of the device's
 Look.SAFE_Y | kept: this TV's screen edges, a setting of the device's
 Look.SCROLL_BOTTOM | kept: this TV's screen edges, a setting of the device's
 MediaStart.NOTICED | kept: keyed by one game's start time or one party's id
+MediaStart.games | kept: the game screens up now, counted up and down by each
 Messages.unconfirmed | kept: each entry goes after 10 s (its receipt or its timer)
 Notify.app | kept: the application context
 Notify.game | kept: the screens up now

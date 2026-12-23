@@ -25,7 +25,9 @@ as that server (typed, "Save anyway": `Store.Server.unsure`) is not one of them:
 shared there, and `Library.choose` uses it only once RomM answers there with the server's own mark, which makes it
 one (`Auth.answeredAt`). The few plain calls to RomM outside it
 carry no sign-in: the heartbeat probes (`Romm.probe`, `ServerForm`, `StartActivity`'s console count,
-`ConnectionTestActivity`'s timing and speed test), the phone page's check (`StreamParty.phonePageAt`),
+`ConnectionTestActivity`'s timing and speed test), the phone page's check (`StreamParty.phonePageAt`), the first run's look at a stream seat's path
+(`Library.streamsElsewhere` / `Romm.websiteAt`: RomM's website answering there means the address goes straight to
+RomM, not through the proxy in front of the seats),
 `CoreCache`'s emulator cores, and `PasswordSignIn`'s login exchange, which is what makes a sign-in.
 Every signed-in device holds its own token, the web sign-in's person's (`Auth.ensureToken`). Who is signed in on
 the device for a server is one value, `Auth.SignIn`, with one writer, `Auth.replace`; an answer about a sign-in
@@ -77,7 +79,7 @@ proof waits on RomM, romm#5850). Checks: `EachMessageKindHasOneRule`, `OnlyHereG
   with a user name in it, never a game's invite or a controller code (and those readers never take one). What the
   token says about itself (sender, expiry) is shown as "says", never trusted; it also holds RomM's account rules
   (`accountProblem`) and reads RomM's register answers into words. `InviteActivity`: the one screen for every way in
-  (first run's "I have an invite", Add a server's "Use an invite", Share, Join's Paste): the host shown large, then
+  (first run's "Got an invite?", Add a server's "Use an invite", Share, Join's Paste): the host shown large, then
   saving as `ServerForm.decide` says (a server saved under that address is used, never renamed; a home-only copy is
   asked about), then the switch (`Who.serverAsked`: never under a game, the party asked first; Back before signing
   in returns to the server in use; signed in there already: Add someone), then the account. A phone: `SignInActivity`

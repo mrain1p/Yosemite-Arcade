@@ -169,6 +169,7 @@ final class Library {
     private static volatile Set<String> streamed;
     private static volatile String streamedBase;
     private static volatile long streamedUntil;
+    private static volatile String seat; // a stream seat's path on the server ("/streaming"), from the same answer
     private static final long STREAMED_MS = 5 * 60_000;
     private static final java.util.Map<String, String> emulators = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -176,7 +177,7 @@ final class Library {
      * Another server (Who): its consoles' emulators are its own (CL-C11), and so are its pictures: covers are kept
      * by their path, which another server may use for another game's.
      */
-    static void forgetServer() { emulators.clear(); streamed = null; streamedBase = null; streamedUntil = 0; pictures++; MEM.evictAll(); }
+    static void forgetServer() { emulators.clear(); streamed = null; streamedBase = null; streamedUntil = 0; seat = null; pictures++; MEM.evictAll(); }
 
     /** Counts forgetServer: a picture asked for before it (the last server's) is shown, not kept. */
     private static volatile int pictures;
@@ -211,6 +212,7 @@ final class Library {
             if (p.isEmpty()) continue;
             out.add(p);
             if (!label.isEmpty()) emulators.put(p, label);
+            if (seat == null && o.has("host")) seat = StreamSession.station(RommApi.str(o, "host"));
         }
         // read again every few minutes: a console switched to streaming on the server shows up without a restart
         if (sc != null) { streamedBase = base; streamed = out; streamedUntil = System.currentTimeMillis() + STREAMED_MS; return out; }
@@ -458,14 +460,32 @@ final class Library {
      * ("home route", directHost). The one place this is worked out.
      */
     static Intent streamIntent(Context c, Store.Server s, int romId, String apiOrigin) {
-        String away = s.sure(s.remote) ? Romm.origin(s.remote) : null; // (not one saved unchecked: Store.Server.unsure)
         String home = s.local == null ? null : Romm.origin(s.local);
-        String streamOrigin = away != null && away.startsWith("https://") ? away : apiOrigin;
+        String streamOrigin = streamOrigin(s, apiOrigin);
         String direct = null;
         if (home != null && home.equals(apiOrigin) && streamOrigin.startsWith("https://") && !streamOrigin.equals(home)) {
             direct = Uri.parse(home).getHost();
         }
         return StreamActivity.intent(c, romId, apiOrigin, streamOrigin, direct);
+    }
+
+    /** The address a game's stream is asked at: the away address when it's https, else the address in use. */
+    static String streamOrigin(Store.Server s, String apiOrigin) {
+        String away = s.sure(s.remote) ? Romm.origin(s.remote) : null; // (not one saved unchecked: Store.Server.unsure)
+        return away != null && away.startsWith("https://") ? away : apiOrigin;
+    }
+
+    /**
+     * True when the address games would stream from answers a stream seat's path with RomM's website: it goes
+     * straight to RomM's own port, not through the proxy in front of the seats, so no game would start (the first
+     * run's Check says so before the first game does). False when anything else is there, or nothing answered, or
+     * the server streams nothing. Asked plain, with no sign-in. Not on the main thread; after streamed(base).
+     */
+    static boolean streamsElsewhere(Store.Server s, String base) {
+        Set<String> have = streamed;
+        if (s == null || base == null || have == null || have.isEmpty()) return false;
+        String at = seat;
+        return Romm.websiteAt(streamOrigin(s, base) + (at == null ? "/streaming" : at) + StreamSession.socketPath(""));
     }
 
     private static final Set<String> AWAY_TRIED = new HashSet<>();

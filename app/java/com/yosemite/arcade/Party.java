@@ -158,6 +158,7 @@ final class Party {
     static void create(Context c) {
         hook(c);
         reset();
+        if (MediaStart.newParty(MediaStart.gameUp())) new Store(c).mediaOff(); // (before the call opens: it starts off)
         id = "p" + Lan.secret(8); // (not guessable: an invite-only party's id is not a way in either, TG-D1)
         host = Hangout.me();
         hosting = true;
@@ -229,6 +230,7 @@ final class Party {
     static void join(Context c, String pid, String from, String fromKey) {
         hook(c);
         reset();
+        if (MediaStart.newParty(MediaStart.gameUp())) new Store(c).mediaOff();
         id = pid;
         host = from;
         hosting = false;

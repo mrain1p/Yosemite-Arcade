@@ -396,7 +396,10 @@ the app opens the TV's own Bluetooth settings.
 | Be seen | A camera: the same phone, or a USB webcam on the TV box. |
 | Play with friends who are not at your home | An https address for your server. They install Yosemite Arcade on their own TV or Android phone and sign in with their own account. A friend with only a phone plays on the phone. |
 
-- Android asks for the microphone and camera the first time you switch them on. Both are off until you do.
+- Your microphone and camera start **off** in every new party and every new game, on every device. Switch one on
+  and it stays on between that party and its games, then is off again next time. While either is on, a green
+  **Mic on** / **Camera on** mark stays at the top right of every screen.
+- Android asks for the microphone and camera the first time you switch them on.
 - Before and between games, the party's devices call each other directly. On the same network that just
   works. Across the internet it uses the connection helpers set in RomM (`EJS_NETPLAY_ICE_SERVERS`); a
   phone on mobile data may not get through. During a game, voice and cameras travel with the stream, so
@@ -467,8 +470,7 @@ Get-FileHash YosemiteArcade.apk -Algorithm SHA256
 1. **Find your server.** The app looks for RomM on your network. If it doesn't find it, type the address,
    with the port if RomM has one (`http://192.168.x.x:8080`), or your https address.
 2. **Sign in.** Scan the code with your phone and type your password there (the phone must be on the same
-   Wi-Fi), approve the TV from a device that is already signed in, or type on the TV. Signing in with a
-   password, not only with a code, is what opens messages and parties.
+   Wi-Fi), or type on the TV.
 3. **Check and make it yours.** A new TV or phone runs a quick check (server, streamed games, this device,
    Wi-Fi, and on a TV the picture, sound and controllers), then asks the few choices that matter:
    Visibility, who can join, accent color, cover shape, menu sounds. Skip it any time.
@@ -479,10 +481,10 @@ Get-FileHash YosemiteArcade.apk -Algorithm SHA256
 6. **Play together.** In the top bar: who is playing, invites, messages and parties.
 
 **Got an invite to a friend's server?** On an Android phone or tablet: copy the invite link from their message,
-open Yosemite Arcade and press **I have an invite** (or Settings › Server & sign-in › Add a server › **Use an
+open Yosemite Arcade and press **Got an invite?** (or Settings › Server & sign-in › Add a server › **Use an
 invite**, or share the message to Yosemite Arcade). The app shows the server's address large: only add servers
 from people you know. Press **Add this server**, then make your account right there (a username and a password;
-email optional), or sign in if you have one. On a TV, **I have an invite** shows a code: scan it with your phone,
+email optional), or sign in if you have one. On a TV, **Got an invite?** shows a code: scan it with your phone,
 paste the invite on the page that opens, check the server on the TV, and make your account on the phone. Your
 friend's address on its own works too.
 
@@ -507,6 +509,21 @@ favourites live on your RomM server.
   noticed.
 
 More, with what to try: [docs/troubleshooting.md](docs/troubleshooting.md).
+
+## Beta: known limits
+
+Yosemite Arcade is in beta. It was built and tested on one server and a handful of devices, so your setup may
+show something new: [tell us](../../issues/new/choose). Known today:
+
+- **Hidden hides you in the app only.** RomM's own website still shows a streamed game you are playing to the
+  people on your server.
+- **Party voice between two phones on mobile data may not connect** unless your server names a relay (TURN) in
+  `EJS_NETPLAY_ICE_SERVERS`. One side on mobile data has worked without one.
+- **A slow guest can make the host's picture stutter.** Everyone in a joined game shares one picture, so a
+  device that keeps asking for it again is felt by all.
+- **RomM keeps a game's newest 50 save states.** Older ones are removed by your server, not by the app.
+- **Not tested yet:** a server that signs in only through single sign-on, a certificate you made yourself, a TV
+  on a network cable, Android 7.0 itself (the oldest device tested runs 7.1), and RomM older than 5.4.1.
 
 ## Safety and privacy
 

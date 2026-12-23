@@ -5,6 +5,18 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+**Your mic and camera start off.** In every new party and every new game they are off until you switch one on, on a phone too. What you switched stays between a party and its games, and is off again the next time. A phone controller from a TV's code no longer turns its mic on by itself.
+
+**You always see when you're live.** While your mic or camera is on in a party, a green "Mic on" or "Camera on" mark stays at the top right of every screen. A TV shows it over a game too.
+
+**A sign-in that's used keeps working.** A password sign-in stopped working for messages, parties and in-browser games 14 days after you signed in, however often you played. It now lasts as long as you keep using the app.
+
+**The first check tells you when games can't stream yet.** When your server's address goes straight to RomM instead of through the proxy in front of its stream seats, the check after signing in says so, with what to add, instead of calling it good.
+
+**Loading a save state no longer cries wolf.** A state that took a while to load or save was called a failure though it had worked. The app now waits longer, and when your server doesn't answer it says so instead.
+
+**Small corrections.** The help for using a phone as a controller points to the right place. A quick save's tile no longer says RomM keeps it for good: RomM keeps a game's newest save states.
+
 **Quicker on phones with a fast screen.** On a phone or tablet with a 120 Hz screen, games now use it when Picture & sound is on Lowest delay: a button press shows about 15 ms sooner (measured on a Galaxy Z Fold: 87 ms instead of 104). Smooth stays at 60, as do TVs.
 
 **Your profile.** Your face at the top right now opens Your profile: who's playing (switch or add someone), an optional PIN, the devices where your account is signed in, and Sign out. Server & sign-in is only about the server now.

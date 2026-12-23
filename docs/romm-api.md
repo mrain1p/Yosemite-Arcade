@@ -17,7 +17,10 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   is the server fingerprint.
 - Web sign-in: `POST /api/login` with HTTP Basic and header `x-csrftoken` = cookie `romm_csrftoken`.
   Cookies `romm_session` and `romm_csrftoken` belong to one address, so `Auth.shareBoth` copies them between
-  a server's home and away addresses.
+  a server's home and away addresses. RomM renews a live session with every answer: `Set-Cookie: romm_session=<the
+  same id>; Max-Age=1209600` (14 days, `SESSION_MAX_AGE_SECONDS`; seen on 5.5.2, 2026-12-23). The app keeps that
+  renewal for the session it already holds (`RommApi.keepSession`), so the cookie on the device lasts as long as
+  the session does at RomM; thrown away, it ran out 14 days after the sign-in however often the app was used.
 - Device pairing (sign in with a code): `POST /api/auth/device/init {client_device_identifier, name, client,
   platform, client_version, requested_scopes}` → `{device_code, user_code, verification_path, expires_in,
   interval}`; poll `POST /api/auth/device/token {device_code}` (400 `authorization_pending` until approved)

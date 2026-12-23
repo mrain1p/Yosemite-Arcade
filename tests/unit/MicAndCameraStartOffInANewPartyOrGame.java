@@ -1,34 +1,39 @@
 package com.yosemite.arcade;
 
 /**
- * MediaStart: a phone's mic and camera start on until the person turns one off, and what they chose wins next time;
- * a TV starts them off as it always did; a phone's mic by the TV stays off until chosen (it would carry the TV's
- * sound); a start that failed is no choice. One notice says they are on and how to turn them off, once.
+ * MediaStart: the mic and camera start off in every new party and every new game, on every device, until the person
+ * turns one on there (the owner's rule, 2026-12-23); what was switched carries only between a party and a game; a
+ * start that failed is no choice. One notice says they are on and how to turn them off, once.
  */
-public final class APhonesMicAndCameraStartOnUntilTurnedOff {
+public final class MicAndCameraStartOffInANewPartyOrGame {
 
-    public static void testAPhoneStartsOnUntilItsPersonChooses() {
-        T.yes(MediaStart.on(MediaStart.UNSET, true, false), "never chosen: on");
-        T.no(MediaStart.on(MediaStart.OFF, true, false), "turned off: off next time");
-        T.yes(MediaStart.on(MediaStart.ON, true, false), "turned on: on");
+    public static void testOnlyAChosenOnStartsOn() {
+        T.no(MediaStart.on(MediaStart.UNSET), "never chosen: off, on a phone too");
+        T.no(MediaStart.on(MediaStart.OFF), "turned off: off");
+        T.yes(MediaStart.on(MediaStart.ON), "turned on in this party or game: on");
     }
 
-    public static void testATvStartsOffAsItAlwaysDid() {
-        T.no(MediaStart.on(MediaStart.UNSET, false, false), "never turned on");
+    public static void testANewPartyForgetsWhatWasSwitchedUnlessItFollowsAGame() {
+        T.yes(MediaStart.newParty(false), "made from the library, Play together, a notification: off");
+        T.no(MediaStart.newParty(true), "made from a game (its end card, an invite taken while playing): as the game had them");
     }
 
-    public static void testAMicByTheTvStaysOffUntilChosen() {
-        T.no(MediaStart.on(MediaStart.UNSET, true, true), "never chosen: off, it would carry the TV's sound");
-        T.yes(MediaStart.on(MediaStart.ON, true, true), "the person turned it on: on");
+    public static void testANewGameForgetsWhatWasSwitchedUnlessAPartyIsOn() {
+        T.yes(MediaStart.newGame(false, false), "a game of your own, or a friend's joined by a link: off");
+        T.no(MediaStart.newGame(true, false), "in a party (its game, or one played beside it): as the party had them");
+        T.no(MediaStart.newGame(false, true), "the same game's screen again (opened to others, tried again): as they were");
     }
 
-    public static void testAndroidIsAskedOnlyForWhatWouldStartOn() {
-        T.yes(MediaStart.ask(MediaStart.UNSET, true, false, false), "a phone, never chosen, not allowed yet");
-        T.no(MediaStart.ask(MediaStart.UNSET, true, false, true), "already allowed");
-        T.no(MediaStart.ask(MediaStart.OFF, true, false, false), "turned off, or refused before");
-        T.no(MediaStart.ask(MediaStart.ON, true, false, false), "chosen on and then taken away in Android: quietly off");
-        T.no(MediaStart.ask(MediaStart.UNSET, false, false, false), "a TV never asks at the start");
-        T.no(MediaStart.ask(MediaStart.UNSET, true, true, false), "a mic by the TV starts off: nothing to ask");
+    public static void testAGameScreenUpIsCountedUpAndDown() {
+        T.no(MediaStart.gameUp(), "none up");
+        MediaStart.game(true);
+        MediaStart.game(true); // (the same game started again: the new screen comes before the old one goes)
+        MediaStart.game(false);
+        T.yes(MediaStart.gameUp(), "one still up");
+        MediaStart.game(false);
+        T.no(MediaStart.gameUp(), "gone");
+        MediaStart.game(false);
+        T.no(MediaStart.gameUp(), "never below none");
     }
 
     public static void testAPhoneRemembersTheChoiceNotAFailure() {

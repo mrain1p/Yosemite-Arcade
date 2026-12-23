@@ -467,6 +467,9 @@ final class StreamSession {
         return p.isEmpty() ? "/streaming" : p;
     }
 
+    /** Where a seat's stream connects, under its path (station): one spelling, SelkiesSocket's. */
+    static String socketPath(String station) { return SelkiesSocket.streamPath(station); }
+
     /** Stream room token from status.host ("/streaming/?token=T"). */
     static String token(String host) {
         if (host == null) return null;
@@ -482,9 +485,11 @@ final class StreamSession {
     RommApi.Reply call(String method, String path, String json) {
         // RomM waits for the emulator to confirm a save: give that one longer. A claim can spend up to 30 s
         // saving and ending your own game left behind on that console first: given up sooner, RomM still
-        // claims a console the app doesn't know it holds.
+        // claims a console the app doesn't know it holds. A save state made or loaded waits for the emulator the
+        // same way (a GameCube load answered after the 10 s the rest gets, and was called a failure).
         boolean post = method.equals("POST");
-        int ms = post && path.contains("save-and-exit") ? 30_000 : post && path.equals("/api/streaming/sessions") ? 45_000 : 10_000;
+        boolean state = post && (path.endsWith("/save-state") || path.endsWith("/load-state"));
+        int ms = post && path.contains("save-and-exit") || state ? 30_000 : post && path.equals("/api/streaming/sessions") ? 45_000 : 10_000;
         return RommApi.call(method, api + path, json, ms);
     }
 }

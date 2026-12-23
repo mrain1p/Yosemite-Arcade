@@ -267,7 +267,8 @@ final class RommApi {
     /**
      * RomM gives a fresh romm_csrftoken cookie to any request that came without one. It goes into the shared
      * cookie store for that address, so the website sign-in's changes carry a matching pair from then on. Only
-     * that cookie (never the session: a sign-out stays one), and only from the active server's own addresses.
+     * that cookie and a longer life for the session already held (keepSession: never a session the device doesn't
+     * have, so a sign-out stays one), and only from the active server's own addresses.
      * True when one was kept.
      */
     private static boolean keepCsrf(HttpURLConnection c, String url) {
@@ -282,10 +283,27 @@ final class RommApi {
                 if (v != null && v.trim().startsWith("romm_csrftoken=")) {
                     android.webkit.CookieManager.getInstance().setCookie(o, v.trim());
                     kept = true;
-                }
+                } else if (v != null && v.trim().startsWith("romm_session=")) keepSession(o, v.trim());
             }
         }
         return kept;
+    }
+
+    /**
+     * RomM renews a live web sign-in with every answer: the same romm_session again, with its full life (14 days
+     * unless the server says otherwise). Kept, so a sign-in used here lasts as long as it does at RomM: thrown away,
+     * the device's cookie ran out 14 days after the sign-in however often it was used, and messages, parties and
+     * in-browser games stopped while the library went on by its token. Only ever the session this device already
+     * holds for that address (its life is all that changes): never another one, never RomM's clearing of it, and
+     * never after a sign-out here took it away, which is why the look and the set are one step under Auth.WHO.
+     */
+    private static void keepSession(String origin, String setCookie) {
+        String got = cookie(setCookie.split(";", 2)[0], "romm_session");
+        if (got == null || got.isEmpty()) return;
+        synchronized (Auth.WHO) {
+            android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+            if (got.equals(cookie(cm.getCookie(origin), "romm_session"))) cm.setCookie(origin, setCookie);
+        }
     }
 
     /**

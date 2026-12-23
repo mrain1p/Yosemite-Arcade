@@ -72,8 +72,7 @@ final class QrScanner extends FrameLayout {
 
     /**
      * The camera permission's request code. The others, each named where it is asked: 41 / 42 mic and camera
-     * (MineControl.ASK_MIC / ASK_CAM), 43 notifications (Notify.ASK), 45 Bluetooth (Pairing.REQUEST), 46 mic and
-     * camera together (LocalMedia.START_ASK).
+     * (MineControl.ASK_MIC / ASK_CAM), 43 notifications (Notify.ASK), 45 Bluetooth (Pairing.REQUEST).
      */
     static final int REQUEST = 44;
     /** The size asked of the camera for reading: big enough for a TV's code across a room, small enough to read fast. */
@@ -128,7 +127,7 @@ final class QrScanner extends FrameLayout {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setPadding(0, dp(4), 0, 0);
         panel.addView(title);
-        TextView note = text("In a game: game menu › Players & invites. Before a game: Settings › Players & controllers › Use a phone.", 15, Look.MUTED);
+        TextView note = text("In a game: game menu › Players & invites. Before a game: Settings › Players & controllers.", 15, Look.MUTED);
         note.setLineSpacing(0, 1.2f);
         note.setPadding(0, dp(8), 0, 0);
         panel.addView(note);

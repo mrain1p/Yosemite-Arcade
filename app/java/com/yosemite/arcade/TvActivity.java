@@ -110,6 +110,20 @@ public class TvActivity extends Activity implements Device.Turning {
     private android.widget.TextView backName;
     private int backCut;
 
+    /** Upright on a phone, where a small standing mark fits in this screen's top (PartyCall's live mark). */
+    static final int MARK_BAR_END = 0, MARK_TOP_ROW = 1, MARK_UNDER = 2;
+
+    /**
+     * MARK_BAR_END: the free right end of the Back bar. MARK_TOP_ROW: a screen with the library's top row, left of its
+     * buttons. MARK_UNDER: under the top (the bar's end is taken, or the arrow floats over the page).
+     */
+    int markSpot() {
+        if (backTitle() == null) return MARK_TOP_ROW;
+        return backWanted() && !backFloats() && !backHasEnd ? MARK_BAR_END : MARK_UNDER;
+    }
+
+    private boolean backHasEnd;
+
     private boolean backWanted() { return Device.touch(this) && form == Device.NARROW && backTitle() != null; }
 
     /**
@@ -254,6 +268,7 @@ public class TvActivity extends Activity implements Device.Turning {
             nl.rightMargin = Look.px(this, Look.edge(this));
             backBar.addView(backName, nl);
             View end = floats ? null : backEnd();
+            backHasEnd = end != null;
             if (end != null) {
                 int eh = end.getLayoutParams() != null && end.getLayoutParams().height > 0 ? end.getLayoutParams().height : tap;
                 android.widget.FrameLayout.LayoutParams el = new android.widget.FrameLayout.LayoutParams(
@@ -270,6 +285,7 @@ public class TvActivity extends Activity implements Device.Turning {
         }
         backBar.setVisibility(View.VISIBLE);
         backBar.bringToFront();
+        LiveMark.front(this);
         String name = backTitle();
         backName.setText(floats || name == null ? "" : name);
         int room = backRoom();

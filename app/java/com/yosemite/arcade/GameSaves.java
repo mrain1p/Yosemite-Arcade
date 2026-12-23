@@ -322,12 +322,12 @@ final class GameSaves {
         return slot;
     }
 
-    /** "Quick save · RomM keeps this one", "Slot 2" or "Save state", from the state's file name. */
+    /** "Quick save", "Slot 2" or "Save state", from the state's file name. */
     private String slotName(JSONObject st) {
         String f = RommApi.str(st, "file_name");
         int slot = slotOf(f);
         if (slot < 0) return "Save state";
-        if (a.data != null && slot == a.data.autosaveSlot) return "Quick save · RomM keeps this one";
+        if (a.data != null && slot == a.data.autosaveSlot) return "Quick save"; // (no promise that RomM keeps it: it keeps a game's newest states only)
         return "Slot " + slot;
     }
 }

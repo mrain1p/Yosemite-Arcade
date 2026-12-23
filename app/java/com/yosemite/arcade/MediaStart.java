@@ -4,11 +4,14 @@ package com.yosemite.arcade;
  * Whether your mic and camera start on, what a switch of them leaves remembered, and the one notice that they started
  * (plain Java; Store keeps the choice, the screens ask Android).
  *
- * A TV starts them off until someone turns them on: its mic would carry the game's sound from its own speakers. A phone
- * or tablet starts them on until the person turns one off, and what they last chose wins next time, in games and
- * parties alike, so a party's call and its games keep one state. A phone's mic by the TV (a controller that scanned the
- * TV's own code) stays off until chosen: it would carry the TV's sound to the others. A start that failed is not a
- * choice: nothing is remembered for it.
+ * They start off in every new party and every new game, on every device, until the person turns one on there (the
+ * owner's rule, 2026-12-23: nobody is heard or seen without having switched it on for this party or this game). What
+ * was switched carries only between a party and a game: a party's call and its games keep one state, a game played
+ * while in a party too, and a party made or joined from a game (its end card, an invite taken while playing). So a
+ * new party forgets it unless a game screen is up (newParty), and a new game forgets it unless a party is on or the
+ * screen is the same game started again (newGame). Store.mediaOff is the forgetting. A phone's mic by the TV (a
+ * controller that scanned the TV's own code) keeps a choice of its own: an On chosen elsewhere never starts it there.
+ * A start that failed is not a choice: nothing is remembered for it.
  */
 final class MediaStart {
     private MediaStart() { }
@@ -21,16 +24,25 @@ final class MediaStart {
     /** Where the notice says to turn them off: the controller's bar, the game menu, your own tile on the party screen. */
     static final int BAR = 0, MENU = 1, TILE = 2;
 
-    /** chosen: what the person last chose here (UNSET: never); hand: a phone or tablet; echoes: a mic by the TV. */
-    static boolean on(int chosen, boolean hand, boolean echoes) {
-        if (chosen != UNSET) return chosen == ON;
-        return hand && !echoes;
-    }
+    /** chosen: what the person last chose for this party or game (UNSET: never). Only a chosen On starts on. */
+    static boolean on(int chosen) { return chosen == ON; }
 
-    /** Android's question comes as a game or party starts: never chosen, on by default here, and not allowed yet. */
-    static boolean ask(int chosen, boolean hand, boolean echoes, boolean allowed) {
-        return !allowed && chosen == UNSET && on(chosen, hand, echoes);
-    }
+    /** A party made or joined: a new one (forget what was switched) unless a game screen is up, which it follows. */
+    static boolean newParty(boolean gameUp) { return !gameUp; }
+
+    /**
+     * A game screen opened: a new game (forget what was switched) unless a party is on, whose state it keeps, or it
+     * is the same game's screen again (opened or closed to others, tried again, gone back into).
+     */
+    static boolean newGame(boolean inParty, boolean sameGame) { return !inParty && !sameGame; }
+
+    private static int games; // game screens up now (the game screen, a phone's controller screen)
+
+    /** A game screen came up or went (each once). */
+    static synchronized void game(boolean up) { games = Math.max(0, games + (up ? 1 : -1)); }
+
+    /** A game screen is up: a party made now follows that game. */
+    static synchronized boolean gameUp() { return games > 0; }
 
     /**
      * What a switch leaves remembered: on as asked, ok: it really started. A TV keeps what it always kept (on only when
