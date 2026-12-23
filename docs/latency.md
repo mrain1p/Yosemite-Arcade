@@ -6,17 +6,16 @@ brackets.
 
 | App | Streamer, 5 GHz | Fire TV, 2.4 GHz | Phone, home Wi-Fi | Phone, 5G |
 |---|---|---|---|---|
-| **Yosemite Arcade** | **133** (116–147) | **121** (109–143) | **88** (83–99)† | **126** (116–146) |
-| Moonlight | 132 (119–149) | 137 (107–170) | 96 (84–110) | needs a VPN |
-| Artemis | – | – | 97 (87–110) | needs a VPN |
-| Steam Link | 159 (142–176) | not timeable* | 96 (86–109) | 140 (122–165) |
-| RomM web player (Chrome) | – | – | 95 (84–108) | 140 (121–216) |
+| **Yosemite Arcade** | **133** (116–147) | **121** (109–143) | **90** (83–99) | **126** (116–146) |
+| Moonlight | 132 (119–149) | 137 (107–170) | 97 (86–107) | needs a VPN |
+| Artemis | – | – | 96 (86–110) | needs a VPN |
+| Steam Link | 159 (142–176) | not timeable* | 96 (86–109)† | 140 (122–165) |
+| RomM web player (Chrome) | – | – | 95 (84–108)† | 140 (121–216) |
 
-<sub>* The Fire TV records only grey where Steam Link's picture is. † Timed a few hours after the rest, with the app
-asking the phone's screen for 120 Hz; in the same sitting as the others, still at 60 Hz, it read 102 (90–116).</sub>
+<sub>* The Fire TV records only grey where Steam Link's picture is. † Timed a few hours before the
+three rows above it in that column.</sub>
 
-In short: ahead on the Fire TV, on 5G and (since the 120 Hz change) on a phone at home; level with Moonlight on the
-Streamer.
+In short: ahead on the Fire TV, on 5G and, by about 6 ms, on a phone at home; level with Moonlight on the Streamer.
 
 ### Conditions
 
@@ -35,8 +34,9 @@ Streamer.
 
 ### Caveats
 
-- The phone column mixes two sittings: the others were not timed again after our 120 Hz change. In one sitting, our
-  app alone, alternated: 104 / 104 at 60 Hz, 90 / 84 at 120.
+- Phone at home: ours, Moonlight and Artemis were timed again in one sitting after our 120 Hz change (Artemis 96,
+  Moonlight 97, ours 92, ours 90, Moonlight 97, Artemis 97; the screen at 120 Hz under all three). Before the
+  change ours read 102 there. Our app alone, alternated: 104 / 104 at 60 Hz, 90 / 84 at 120.
 - With each app making its own press on home Wi-Fi (before the 120 Hz change): ours 86 (pad taps), the web player
   95, Steam Link 104 (arrow keys). Moonlight's and Artemis's own touch pads are not timed, so this is no claim to be first there.
 - Recording runs at about 33 fps, so a reading can be a frame late. Two days earlier the phone read ours 96 / 101 and
