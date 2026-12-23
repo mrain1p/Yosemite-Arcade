@@ -565,7 +565,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         surfaceView.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override public void surfaceCreated(SurfaceHolder h) {
                 if (Build.VERSION.SDK_INT >= 30) {
-                    try { h.getSurface().setFrameRate(60f, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE); } catch (Exception ignored) { }
+                    // 60, or a fast phone screen's own speed under Lowest delay (ScreenRate: about 15 ms sooner at 120 Hz)
+                    float[] offered = null;
+                    try { offered = getWindowManager().getDefaultDisplay().getSupportedRefreshRates(); } catch (Exception ignored) { }
+                    screenHz = ScreenRate.ask(!pacedNow, Device.tv(StreamActivity.this), offered);
+                    try { h.getSurface().setFrameRate(screenHz, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE); } catch (Exception ignored) { }
                 }
                 video.setSurface(h.getSurface());
             }
@@ -3082,6 +3086,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 "Not now", "Save and restart", false, this::reopenForOthers);
     }
 
+    float screenHz = ScreenRate.STREAM; // what the picture asked of the screen (ScreenRate)
     boolean pacedNow; // the picture pacing this stream started with (VideoPipe keeps it until the next game)
 
     /** From the game: the party's next game. The host picks (suggestions first), anyone else suggests. */
@@ -4149,7 +4154,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     String probeContext() {
         int net = stats.netDelay.recentMedian();
         String trial = trialSent;
-        return "picture setting " + (pacedNow ? "Smooth" : "Lowest delay") + " (setting, not proof), decoder " + video.decoderName()
+        return "picture setting " + (pacedNow ? "Smooth" : "Lowest delay") + " (setting, not proof), screen asked for " + Math.round(screenHz) + " Hz, decoder " + video.decoderName()
                 + " (" + PressToPicture.codec(video.probeCodec) + "), network delay " + (net < 0 ? "not measured yet" : net + " ms")
                 + ", route " + (wentDirect() ? "home" : "web address") + ", extra settings " + (trial == null ? "none" : trial)
                 + (guest() ? ", a guest" : "");

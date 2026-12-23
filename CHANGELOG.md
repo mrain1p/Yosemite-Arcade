@@ -5,6 +5,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+**Quicker on phones with a fast screen.** On a phone or tablet with a 120 Hz screen, games now use it when Picture & sound is on Lowest delay: a button press shows about 15 ms sooner (measured on a Galaxy Z Fold: 87 ms instead of 104). Smooth stays at 60, as do TVs.
+
 **Your profile.** Your face at the top right now opens Your profile: who's playing (switch or add someone), an optional PIN, the devices where your account is signed in, and Sign out. Server & sign-in is only about the server now.
 
 **Sign out a lost device.** Your profile lists every device where your account is signed in with an app, with Sign out on each one: for a phone you lost or a TV you gave away.

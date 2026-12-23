@@ -115,6 +115,10 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   next game, `StreamActivity.pacedNow`). Measured on a Fold on mobile data (2026-12-13): Lowest delay 50 ms median
   press-to-picture and 1.5% dropped, Smooth 79 ms and 4.4%; on a Wi-Fi TV Lowest delay is about 10 ms sooner. Frame rate
   Auto's leaving out tiny copies of a 30 fps game (`FrameShow.skips`, `VideoPipe.evenCadence`) happens only under Smooth.
+  **The screen's own rate** (`ScreenRate`, plain Java): the picture asks the screen for 60 Hz, except under Lowest delay
+  on a phone or tablet whose screen offers a whole multiple of 60 (120, 240): then that. Measured on a Galaxy Z Fold
+  (2026-12-23, home Wi-Fi, same sitting): press to picture 104 / 104 ms at 60 Hz, 90 / 84 at 120. Smooth, TVs and
+  90 / 144 Hz screens keep 60.
   Smooth hands over one frame per refresh from a line of at most two (about 20 ms). Lowest delay hands each
   over the moment it is decoded, with one exception (`FrameHold`, plain Java): the second of two that came for the same
   refresh waits until just after the first one's cut-off and is shown one refresh later instead of being lost. Never

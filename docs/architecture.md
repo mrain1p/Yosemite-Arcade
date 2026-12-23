@@ -233,7 +233,7 @@ How these work together, with the measurements behind them: `docs/streaming.md`.
   on and moves when Android's default changes: `StreamNet` (the default network during a hand-held game), `NetSwitch`
   (plain Java, when to move).
 - Video: `FrameAck`, `NetDelay` (the stream path's round trip), `VideoPipe`, `FrameFeed`, `VideoDecoder`,
-  `FrameShow` and `FrameHold` (how a decoded frame reaches the screen), `VideoStats`, `Decoders`, `FrameRate`,
+  `FrameShow` and `FrameHold` (how a decoded frame reaches the screen), `VideoStats`, `Decoders`, `FrameRate`, `ScreenRate`,
   `QueueWait`, `StartRate`, `DecodeGate` (`DecoderHold`), `DecodePace`, `KeyAsk`. A `LOST_FRAME` or a keyframe acts
   on the encoder every viewer shares, so they are kept for real losses. H.264 or H.265 for a game: `CodecChoice`
   (plain Java; off for players, every game asks H.264). Debug mode's press-to-picture probe (F12):

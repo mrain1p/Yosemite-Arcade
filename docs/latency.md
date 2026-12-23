@@ -6,15 +6,17 @@ brackets.
 
 | App | Streamer, 5 GHz | Fire TV, 2.4 GHz | Phone, home Wi-Fi | Phone, 5G |
 |---|---|---|---|---|
-| **Yosemite Arcade** | **133** (116–147) | **121** (109–143) | **102** (90–116) | **126** (116–146) |
+| **Yosemite Arcade** | **133** (116–147) | **121** (109–143) | **88** (83–99)† | **126** (116–146) |
 | Moonlight | 132 (119–149) | 137 (107–170) | 96 (84–110) | needs a VPN |
 | Artemis | – | – | 97 (87–110) | needs a VPN |
 | Steam Link | 159 (142–176) | not timeable* | 96 (86–109) | 140 (122–165) |
 | RomM web player (Chrome) | – | – | 95 (84–108) | 140 (121–216) |
 
-<sub>* The Fire TV records only grey where Steam Link's picture is.</sub>
+<sub>* The Fire TV records only grey where Steam Link's picture is. † Timed a few hours after the rest, with the app
+asking the phone's screen for 120 Hz; in the same sitting as the others, still at 60 Hz, it read 102 (90–116).</sub>
 
-In short: ahead on the Fire TV and on 5G, level with Moonlight on the Streamer, about 6 ms behind on a phone at home.
+In short: ahead on the Fire TV, on 5G and (since the 120 Hz change) on a phone at home; level with Moonlight on the
+Streamer.
 
 ### Conditions
 
@@ -33,8 +35,10 @@ In short: ahead on the Fire TV and on 5G, level with Moonlight on the Streamer, 
 
 ### Caveats
 
-- With each app making its own press on home Wi-Fi: ours 86 (pad taps), the web player 95, Steam Link 104 (arrow
-  keys). Moonlight's and Artemis's own touch pads are not timed, so this is no claim to be first there.
+- The phone column mixes two sittings: the others were not timed again after our 120 Hz change. In one sitting, our
+  app alone, alternated: 104 / 104 at 60 Hz, 90 / 84 at 120.
+- With each app making its own press on home Wi-Fi (before the 120 Hz change): ours 86 (pad taps), the web player
+  95, Steam Link 104 (arrow keys). Moonlight's and Artemis's own touch pads are not timed, so this is no claim to be first there.
 - Recording runs at about 33 fps, so a reading can be a frame late. Two days earlier the phone read ours 96 / 101 and
   Moonlight 99 / 99: treat gaps under 10 ms as a tie.
 - Moonlight's and Artemis's streams carried no sound in the picture runs (a wrong setting in the test container).
@@ -59,6 +63,8 @@ itself. Kit, and the full drill to repeat all of this: [`tests/device/latency/`]
 - Lowest delay by default: each frame is shown as soon as it's decoded. Smooth holds 1–2 frames for bunchy Wi-Fi.
 - The sound queue grows only after a dropout, then shrinks back.
 - Asks the TV for game mode, matches its frame rate, and holds Wi-Fi in low-latency mode.
+- On a phone or tablet with a 120 Hz screen, Lowest delay runs the screen at 120: a frame waits less for the next
+  refresh (about 15 ms sooner on a Galaxy Z Fold).
 - Tells the seat how fast it really decodes, so a slow TV gets fewer frames instead of a queue.
 - Run-ahead on 8- and 16-bit consoles; GameCube draws each frame at once (Dolphin's Immediate XFB: about 10 ms
   less on Mario Kart: Double Dash).

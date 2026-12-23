@@ -75,6 +75,9 @@ another game or layout, take a screenshot and pick a small box the cursor enters
 - `udp` presses leave from the device itself, so they need the server's home address: on mobile data without a VPN
   they reach nothing. There, time each app with its own presses (`tap` on our pad, `key` in Steam Link).
 - A crop needs an even width and height. If every press is "skipped", the cursor is one step out of phase.
+- A phone's screen rate is part of the number: read it during a run (`dumpsys display`, `renderFrameRate` of the
+  screen in use; a Fold has two). `settings put system min_refresh_rate` does not move it while an app asks for a rate.
+- Remote-style `key` presses don't move a game on a phone (the touch pad is the player): use `udp` or `tap` there.
 - Before timing: our stats line and Debug mode off, the other RetroArch frozen (`pkill -STOP -x retroarch`, later
   `-CONT`), and at night mute at the source (`audio_mute_enable = "true"`): adb can't turn a TV's volume down.
 - Phone sideways (`LAG_SIZE=640x272`): crop `30:6:222:30` for ours and Moonlight, `30:6:236:30` Artemis,
