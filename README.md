@@ -258,9 +258,25 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Latency
 
-Button press to picture, the full round trip: the press goes to the server, the new picture comes back and shows on
-the screen. Every app was tested the same way. The device pressed a button 80 times and recorded its own screen; each
-number is the median, in ms, lower is better.
+Button press to picture with a controller in hand, the full round trip: the press goes to the server, the game
+reacts, the new picture comes back and shows on the screen. Milliseconds, measured 2026-12-23:
+
+| Device | A quick-reacting screen<br><sub>the emulator's menu</sub> | Mario Kart 64<br><sub>its pause menu</sub> |
+|---|:---:|:---:|
+| Google TV Streamer, 5 GHz Wi-Fi | about 80 | about 130 |
+| Fire TV Stick, 2.4 GHz Wi-Fi | about 100 | about 150 |
+| Phone, home Wi-Fi | about 75 | about 110 |
+| Phone, away on mobile data | about 115 | about 145 |
+
+<sub>Timed by the app itself (20 presses a run, two runs or more) plus the device's own record of when each picture reaches its screen. Phone: Galaxy Z Fold at 120 Hz.</sub>
+
+The game is most of each number: on the server alone, with no streaming, the emulator's menu reacts in about 45 ms
+and Mario Kart 64's pause menu in about 90. The TV's own processing and a controller's radio delay come on top.
+
+### Compared with other apps
+
+Other apps have no timer of their own, so every app, ours included, was tested from outside the same way: the device
+pressed a button 80 times and recorded its own screen. Each number is the median, in ms, lower is better.
 
 **Conditions**
 
@@ -289,8 +305,8 @@ number is the median, in ms, lower is better.
 
 **Caveats**
 
-- The test's own pressing and recording add about 35 to 50 ms to every app alike: the table compares apps, it is not
-  what a player feels.
+- This test's own pressing and recording add about 35 to 50 ms to every app alike, so its numbers are higher than
+  the ones at the top: it compares apps, it is not what a player feels.
 - The game is part of every number (this menu alone takes about 45 ms on the server), and the TV's own processing
   and a controller's radio delay come on top.
 - Gaps under about 10 ms are a tie: the recording can be a frame late.
@@ -324,9 +340,6 @@ Spread and method: [docs/latency.md](docs/latency.md).
 **On the server**
 - Run-ahead on 8- and 16-bit consoles.
 - GameCube draws each frame at once (Dolphin's Immediate XFB): about 10 ms less on Mario Kart: Double Dash.
-
-**Result:** with a controller in hand, a press measures about 80 ms on a Google TV Streamer and about 100 ms on a
-Fire TV Stick on 2.4 GHz Wi-Fi.
 
 ### Tried and dropped
 

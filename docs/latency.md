@@ -26,13 +26,24 @@ phone on 5G):
   recording delays the picture by about 16 ms, the device shows a picture about 15 ms after the recording has it
   (these two cancel), and the command path with the menu's fading highlight reads about 35 to 50 ms longer than a
   controller press.
-- **A controller press, leg by leg** (our app's own timer plus the device's own frame times, no recording, RetroArch's
-  menu over Mario Kart 64): the emulator answers in 46 ms; network and decoding take about 9; the device shows the
-  picture 26 ms after the app hands it over. Streamer: about 80 ms from press to the screen output (measured
-  bracket 76 to 93). Fire TV on 2.4 GHz Wi-Fi: about 100 (98 to 122). The TV set's own processing comes on top.
 - Recording runs at about 33 fps, so a reading can be a frame late. Two days earlier the phone read ours 96 / 101 and
   Moonlight 99 / 99: treat gaps under 10 ms as a tie.
 - Moonlight's and Artemis's streams carried no sound in the picture runs (a wrong setting in the test container).
+
+### A controller press on each device
+
+The app's own timer (Debug mode, F12: the first changed frame in the app) plus the device's own time from the app's
+hand-over to the screen. Measured 2026-12-23, seats muted, no recording.
+
+| Device | Emulator's menu: in the app | Mario Kart 64: in the app | Hand-over to screen | Network delay |
+|---|---|---|---|---|
+| Streamer, 5 GHz | 64 / 67 / 63 | 110 / 111 | 26 (menu), 30 (game) | 7 |
+| Fire TV, 2.4 GHz | 92 | 121 / 137 | 30 | 12 |
+| Phone, home Wi-Fi | 63 / 63 | 97 / 98 | 12 | – |
+| Phone, mobile data | 105 / 102 | 134 / 130 | 12 (as on Wi-Fi) | 46 |
+
+The Fire TV's timer needs 24 ms for its own look at the picture, so its true figure lies up to that much lower. The
+phone's screen time is SurfaceFlinger's own statistics (740 frames, 9 to 15 ms); the TVs' is its frame log.
 
 ### Where the time goes
 
