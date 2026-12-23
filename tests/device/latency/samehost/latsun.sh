@@ -5,7 +5,7 @@ mkdir -p /root/.config/sunshine
 cat > /root/.config/sunshine/sunshine.conf <<C
 capture = wlr
 encoder = nvenc
-audio_sink = out.monitor
+audio_sink = out
 origin_web_ui_allowed = lan
 min_log_level = info
 system_tray = disabled

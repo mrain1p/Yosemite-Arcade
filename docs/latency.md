@@ -1,53 +1,57 @@
 # Latency: numbers, method, what helps
 
-Button press to picture: the full round trip, from the press on the device to the changed picture on its screen. 40 presses a run, two runs pooled. Medians in ms; middle 80% in brackets.
-Measured 2026-12-18.
+Button press to picture: the full round trip, from the press on the device to the changed picture on its screen.
+Measured 2026-12-23, everything from the same server. Two runs of 40 presses pooled; medians in ms, middle 80% in
+brackets.
 
-| App | Streamer, 5 GHz | Fire TV, 2.4 GHz | Phone, home Wi-Fi‡ | Phone, 5G‡ |
+| App | Streamer, 5 GHz | Fire TV, 2.4 GHz | Phone, home Wi-Fi | Phone, 5G |
 |---|---|---|---|---|
-| **Yosemite Arcade** | **132** (119–151) | **126** (97–157) | **120** (103–141) | **150** (128–178) |
-| Moonlight | 136 (121–157) | 139 (106–177) | 140 (111–156) | 175 (154–209)* |
-| Artemis | – | – | 136 (123–145) | – |
-| Steam Link | 155 (137–169) | not timeable† | 154 (133–182) | 169 (151–208) |
-| RomM web player (Chrome) | – | – | 134 (115–153) | 164 (144–193) |
+| **Yosemite Arcade** | **133** (116–147) | **121** (109–143) | **102** (90–116) | **126** (116–146) |
+| Moonlight | 132 (119–149) | 137 (107–170) | 96 (84–110) | needs a VPN |
+| Artemis | – | – | 97 (87–110) | needs a VPN |
+| Steam Link | 159 (142–176) | not timeable* | 96 (86–109) | 140 (122–165) |
+| RomM web player (Chrome) | – | – | 95 (84–108) | 140 (121–216) |
 
-<sub>* Froze 15–20 s at the start of both runs; those presses left out. † The Fire TV records only grey where Steam
-Link's picture is. ‡ Timed on Mario Kart's pause menu (the older scene, 25–30 ms slower); re-run pending.</sub>
+<sub>* The Fire TV records only grey where Steam Link's picture is.</sub>
+
+In short: ahead on the Fire TV and on 5G, level with Moonlight on the Streamer, about 6 ms behind on a phone at home.
 
 ### Conditions
 
-- **All apps:** Mario Kart 64 running, RetroArch's Quick Menu open over it and timed (it reacts faster than the
-  game's own pause menu); same emulator (RetroArch, Mupen64Plus-Next), core options and save; 1080p, 60 fps,
-  each app on its lowest-delay setting; Streamer and phone on 5 GHz Wi-Fi, Fire TV on 2.4 GHz, 5G away from home;
-  other stream seats idle, Debug mode off; phone a Galaxy Z Fold.
-- **Yosemite Arcade:** streams from a server seat; Lowest delay; through the https address on 5G.
-- **Moonlight:** gaming PC wired to the same router, host Apollo on default encoder settings; 20 Mbps, frame pacing
-  "lowest latency" (defaults were 1440p/40 Mbps on the Streamer, 720p/10 Mbps on the Fire TV); through a VPN on 5G.
-- **Artemis:** same PC and settings as Moonlight, plus Ultra Low Latency on (147 ms with it off).
-- **RomM web player:** RomM's own stream page in Chrome on the phone, same seat as ours; presses from a pretend
-  gamepad inside the page (its on-screen pad is too cramped to tap reliably).
-- **Steam Link:** same PC, Steam on default host settings; client on Fast, 1080p (default was Enhanced 4K); through
-  a VPN on 5G.
+- **All apps:** same server, graphics card and emulator (RetroArch, Mupen64Plus-Next); Mario Kart 64 running with
+  RetroArch's Quick Menu open over it; 1080p, 60 fps, H.264; nothing else streaming. Our runs, Moonlight's and Artemis's alternated; the rest
+  followed the same night.
+- **The press:** on home Wi-Fi the device sends every app's press to the server the same way. On 5G that can't reach
+  the server, so each app makes its own: taps on our pad, arrow keys in Steam Link, a pretend gamepad inside the web
+  page (that page is timed this way on Wi-Fi too).
+- **Yosemite Arcade:** Lowest delay, stats line and Debug mode off; the https address.
+- **Moonlight, Artemis:** Sunshine in a test container beside the seats; frame pacing "lowest latency"; Artemis with
+  Ultra Low Latency on.
+- **Steam Link:** Steam in the same container; client on Fast, 1080p, H.264 (with H.265, its default on the
+  Streamer, 162); on 5G through Steam's own relay.
+- **RomM web player:** RomM's own stream page in Chrome, same seat as ours.
 
 ### Caveats
 
-- The game is part of each number. On Mario Kart's own pause menu every app reads 25–30 ms higher (ours 155 on the
-  Streamer, 167 on the Fire TV); a scene that stands still (game paused under the menu) makes Steam Link look slower.
-- Recording runs at about 33 fps, so a reading can be a frame late, and runs vary by 10–15 ms. Compare within a column.
-- On the phone, our presses are real taps on our pad; the others' skip their touch controls (sent to the PC, or a
-  pretend gamepad in the web page). That favours them.
-- Moonlight's row streams from a Windows gaming PC, not our server. From the same server, graphics card, emulator
-  and scene (Sunshine in a test container beside the seats, presses sent the same way to both), the Streamer read
-  Moonlight 132 / 127, ours 138 / 125 (remote presses through the app: 132 / 128). A tie: the app isn't the
-  difference, the host is (2026-12-19).
-- Sound isn't timed for any app: a screen recording can't hear the others.
-- On the phone, the RomM web player's on-screen pad is cramped (the D-pad sits under A); a real controller is
-  better there.
+- With each app making its own press on home Wi-Fi: ours 86 (pad taps), the web player 95, Steam Link 104 (arrow
+  keys). Moonlight's and Artemis's own touch pads are not timed, so this is no claim to be first there.
+- Recording runs at about 33 fps, so a reading can be a frame late. Two days earlier the phone read ours 96 / 101 and
+  Moonlight 99 / 99: treat gaps under 10 ms as a tie.
+- Moonlight's and Artemis's streams carried no sound in the picture runs (a wrong setting in the test container).
+- Not included: a controller's own radio delay and the TV panel's.
+
+### Where the time goes
+
+- **The game itself:** on the server alone, no streaming, this menu takes about 42 ms from press to picture and Mario
+  Kart 64's own pause menu about 90 ms (it draws 30 pictures a second). No streaming app can remove that.
+- **Our touch pad:** about 3 ms from the finger's event to the message leaving the phone.
+- **Sound:** on the Streamer, ours is heard about 117 ms after the press, a little before the picture (134). One app
+  only so far, by Android's own clock for the recording.
 
 ### Method
 
 No camera: the device records its own screen with its clock stamped on each frame, and makes the presses
-itself. Kit and how-to: [`tests/device/latency/`](../tests/device/latency/README.md).
+itself. Kit, and the full drill to repeat all of this: [`tests/device/latency/`](../tests/device/latency/README.md).
 
 ## What the app does
 
@@ -65,5 +69,6 @@ itself. Kit and how-to: [`tests/device/latency/`](../tests/device/latency/README
 - **H.265:** no faster on the Streamer, twice as slow to decode on the Fire TV.
 - **Turbo encoding, a lower-quality encode, fewer swapchain images, smaller sound buffers or packets:** no gain.
 - **UDP instead of the websocket:** every server owner would have to open ports.
-- **N64 frame delay and one preemptive frame on the seat:** no change on Mario Kart (161/158 ms with, 161/155
-  without).
+- **N64 run-ahead, frame delay, fewer swapchain images:** no change (86–91 ms on the server alone, 90 without).
+  Run-ahead can't work there: RetroArch turns it off because the N64 core's save states aren't exact enough.
+- **Switch (Eden) vsync Immediate instead of Mailbox, 3DS (Azahar) vsync off:** no change.

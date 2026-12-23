@@ -258,21 +258,20 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## How fast is it?
 
-Button press to picture, the full round trip (your press goes to the server, the new picture comes back and shows on your screen); same game and save, 1080p, each app on its lowest-delay setting. Medians in ms, lower is better:
+Button press to picture, the full round trip (your press goes to the server, the new picture comes back and shows on your screen). Every app streamed from the same server, graphics card, game and scene, 1080p at 60 fps, each on its lowest-delay setting. Medians in ms, lower is better:
 
-| App | TV Streamer<br><sub>5 GHz Wi-Fi</sub> | Fire TV Stick<br><sub>2.4 GHz Wi-Fi</sub> | Phone⁴<br><sub>home Wi-Fi</sub> | Phone⁴<br><sub>away, 5G</sub> |
+| App | TV Streamer<br><sub>5 GHz Wi-Fi</sub> | Fire TV Stick<br><sub>2.4 GHz Wi-Fi</sub> | Phone<br><sub>home Wi-Fi</sub> | Phone<br><sub>away, 5G</sub> |
 |---|:---:|:---:|:---:|:---:|
-| **Yosemite Arcade** | ⚡ **132** | ⚡ **126** | ⚡ **120** | ⚡ **150** |
-| Moonlight | 136 | 139 | 140 | 175² |
-| Artemis | – | – | 136 | – |
-| Steam Link | 155 | n/a¹ | 154 | 169 |
-| RomM web player³ | – | – | 134 | 164 |
+| **Yosemite Arcade** | ⚡ **133** | ⚡ **121** | **102**¹ | ⚡ **126** |
+| Moonlight | ⚡ 132 | 137 | ⚡ 96 | –² |
+| Artemis | – | – | ⚡ 97 | –² |
+| Steam Link | 159 | –³ | ⚡ 96 | 140 |
+| RomM web player | – | – | ⚡ 95⁴ | 140 |
 
-<sub>⚡ fastest in the column. TV Streamer: Google TV Streamer; phone: Galaxy Z Fold. Moonlight and Steam Link here stream from a Windows gaming PC; streaming from the same server as ours, Moonlight ties us (130 vs 131 ms on the Streamer), so the gaps to Moonlight come from the setup, not the app. ¹ The Fire TV can't record Steam Link's picture. ² Froze 15–20 s at the start of each run. ³ RomM's own stream page, in Chrome. ⁴ Phone timed on an older, slower-reacting scene; re-run pending.</sub>
+<sub>⚡ fastest, or within 3 ms of it. Differences under about 10 ms are too small to feel and close to run-to-run noise. TV Streamer: Google TV Streamer; phone: Galaxy Z Fold. ¹ With the same test press as the others; 86 with taps on our own touch pad. ² Needs a VPN away from home; not timed. ³ The Fire TV can't record Steam Link's picture. ⁴ RomM's own stream page in Chrome, pressed from inside the page.</sub>
 
-The game is part of every number: a slow-reacting game adds more (Mario Kart's own pause menu adds 25–30 ms). Your
-setup matters more than the app: 5 GHz Wi-Fi or a cable, the TV's Game mode, stereo sound. Details and method:
-[docs/latency.md](docs/latency.md).
+The game is part of every number: a slow-reacting game adds more. Your setup matters more than the app: 5 GHz Wi-Fi
+or a cable, the TV's Game mode, stereo sound. Details and method: [docs/latency.md](docs/latency.md).
 
 ## What you need
 

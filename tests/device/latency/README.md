@@ -71,7 +71,14 @@ another game or layout, take a screenshot and pick a small box the cursor enters
 - Moonlight with Apollo keeps the last session: choose Quit Session, then start the app again, so the state loads
   fresh.
 - The clock stamp is read on 20 frames and the median kept; `lagread.py` stops if fewer than 12 agree within 10 ms
-  (then add labelled stamps to `digits.npz`).
+  (then add labelled stamps to `digits.npz`; `AGREE=10` accepts fewer over a bright, busy scene).
+- `udp` presses leave from the device itself, so they need the server's home address: on mobile data without a VPN
+  they reach nothing. There, time each app with its own presses (`tap` on our pad, `key` in Steam Link).
+- A crop needs an even width and height. If every press is "skipped", the cursor is one step out of phase.
+- Before timing: our stats line and Debug mode off, the other RetroArch frozen (`pkill -STOP -x retroarch`, later
+  `-CONT`), and at night mute at the source (`audio_mute_enable = "true"`): adb can't turn a TV's volume down.
+- Phone sideways (`LAG_SIZE=640x272`): crop `30:6:222:30` for ours and Moonlight, `30:6:236:30` Artemis,
+  `30:6:160:30` Steam Link, `30:6:222:38` the web player.
 - On the PC, a console window or any other window in front takes the key presses; RetroArch must be in front.
   Moonlight on Apollo streams a virtual display, which the PC's own screen grab can't see.
 - Runs vary between sessions by up to ~50 ms (the first Moonlight run gave 275 ms, the second 224 ms after the core
@@ -124,16 +131,36 @@ Same container. Steam Remote Play captures X, so RetroArch draws on a headless X
   (`DISPLAY=:5 import -window root /tmp/x5.png`, crop the QR, send it); never type a password.
 - `LAT_X11=1 sh latrun.sh`, open the Quick Menu, stream the desktop from Steam Link, time as above.
 
+- Steam Link asks for a 4-digit pairing code the first time: type it into Steam's "Authorize Device" window
+  (`xdotool`; move RetroArch's window aside first). Set the client to H.264 (Video, HEVC off): the Streamer defaults
+  to H.265. On mobile data it finds the server by itself through Steam's relay.
+- Afterwards set each device's Steam Link back to the computer and settings it had.
+
+## The server alone, and trying emulator settings
+
+`samehost/seatprobe.py` times a key press to the changed pixels on the test container's own X display: no streaming,
+no TV, silent, good to a few ms. `samehost/seattry.sh '<setting line>' ...` restarts Mario Kart 64 with extra
+RetroArch settings and opens the game's pause menu; then `SEE=15 seatprobe.py 650 565 56 52 30`. Try settings here
+first, and only confirm a winner on a seat.
+
+## Press to sound
+
+`sound.sh <device> <label> <mode> "<args>" <presses> <crop>` is `lag.sh` plus the device's own sound output, recorded
+by `Ear` (Android 11+). The speakers are silent meanwhile, and it works on any app. The scene must make a sound per
+press: RetroArch's menu blips (`audio_enable_menu`, `audio_enable_menu_scroll` = "true", the game itself muted).
+It blips on every second press only. A 40-press run takes about two minutes.
+
 ## The full drill (repeat after any change to the app, the seats or the emulators)
 
-One pass, same day, same scene (Mario Kart 64, RetroArch's Quick Menu), two runs of 40 presses per cell:
+One pass, same day, same scene (Mario Kart 64, RetroArch's Quick Menu), two runs of 40 presses per cell, the apps
+alternated (A, B, B, A):
 
 | | Streamer (5 GHz) | Fire TV (2.4 GHz) | Phone, home Wi-Fi | Phone, 5G |
 |---|---|---|---|---|
 | Ours, sent presses (seat 1, listener 47778) | x | x | x | x |
 | Ours, the device's own presses (remote `key`, phone taps) | x | x | x | |
 | Moonlight, Artemis (test container, Sunshine) | x | x | x | x (VPN) |
-| Steam Link (test container, Steam) | x | (picture can't be recorded) | x | x (VPN) |
+| Steam Link (test container, Steam) | x | (picture can't be recorded) | x | x |
 | RomM web player (phone Chrome, seat) | | | x | x |
 
 1. Check what is in front on each TV (never during someone's show) and that the seats are free (RomM activity).
