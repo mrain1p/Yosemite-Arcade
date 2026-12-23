@@ -256,9 +256,9 @@ party and in-game pictures are drawn from the app's own screens and controllers.
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
-## How fast is it?
+## Latency
 
-Button press to picture, the full round trip (your press goes to the server, the new picture comes back and shows on your screen). Every app streamed from the same server, graphics card, game and scene, 1080p at 60 fps, each on its lowest-delay setting. Medians in ms, lower is better:
+Each app was tested the same way: streamed from the same server, graphics card, game and scene, at 1080p and 60 fps, on its lowest-delay setting. The device pressed a button 80 times and recorded its own screen. The number is the median time from press to changed picture, the full round trip (the press goes to the server, the new picture comes back and shows on the screen). The test's own pressing and recording add about 35 to 50 ms to every app alike. Milliseconds, lower is better:
 
 | App | TV Streamer<br><sub>5 GHz Wi-Fi</sub> | Fire TV Stick<br><sub>2.4 GHz Wi-Fi</sub> | Phone<br><sub>home Wi-Fi</sub> | Phone<br><sub>away, 5G</sub> |
 |---|:---:|:---:|:---:|:---:|
@@ -270,8 +270,46 @@ Button press to picture, the full round trip (your press goes to the server, the
 
 <sub>⚡ fastest, or within 3 ms of it. Differences under about 10 ms are too small to feel and close to run-to-run noise. TV Streamer: Google TV Streamer; phone: Galaxy Z Fold. ¹ Needs a VPN away from home; not timed. ² The Fire TV can't record Steam Link's picture. ³ Timed a few hours before the three above it. ⁴ RomM's own stream page in Chrome, pressed from inside the page.</sub>
 
-The game is part of every number: a slow-reacting game adds more. Your setup matters more than the app: 5 GHz Wi-Fi
-or a cable, the TV's Game mode, stereo sound. Details and method: [docs/latency.md](docs/latency.md).
+The game is part of every number, and the TV's own processing comes on top. Setup matters more than the app: 5 GHz
+Wi-Fi or a cable, the TV's Game mode, stereo sound. Ranges, conditions and method: [docs/latency.md](docs/latency.md).
+
+### How Yosemite Arcade cuts delay
+
+**Picture**
+- Its own player: the hardware decoder in low-latency mode, drawn straight to the screen.
+- Each frame is shown as soon as it's decoded (Lowest delay, the default). Smooth holds 1–2 frames for bunchy Wi-Fi.
+- On a phone or tablet with a 120 Hz screen, the screen runs at 120: about 15 ms sooner on a Galaxy Z Fold.
+- Asks the TV to switch to game mode by itself, and matches the screen's frame rate to the game.
+- Tells the server how fast it really decodes, so a slow TV gets fewer frames instead of a queue.
+
+**Controls**
+- Controller presses skip Android's usual wait for the next screen refresh.
+- Presses leave at once instead of being bundled with other network traffic.
+
+**Sound**
+- Android's fast sound output, straight to the sound hardware where the device allows it.
+- The sound queue grows only after a dropout, then shrinks back.
+
+**Device**
+- Marked as a game, so a phone's own Game mode or Game Booster treats it as one.
+- Holds Wi-Fi in low-latency mode while a game runs.
+- The stream's network, picture and sound work run at the highest priority Android gives an app.
+
+**On the server**
+- Run-ahead on 8- and 16-bit consoles.
+- GameCube draws each frame at once (Dolphin's Immediate XFB): about 10 ms less on Mario Kart: Double Dash.
+
+**Result:** with a controller in hand, a press measures about 80 ms on a Google TV Streamer and about 100 ms on a
+Fire TV Stick on 2.4 GHz Wi-Fi.
+
+### Tried and dropped
+
+- **H.265:** no faster on the Streamer, twice as slow to decode on the Fire TV.
+- **Turbo encoding, a lower-quality encode, fewer swapchain images, smaller sound buffers or packets:** no gain.
+- **UDP instead of the websocket:** every server owner would have to open ports.
+- **N64 run-ahead, frame delay, fewer swapchain images, another graphics driver:** no change. Run-ahead can't work
+  there: RetroArch turns it off because the N64 core's save states aren't exact enough.
+- **Switch (Eden) vsync Immediate instead of Mailbox, 3DS (Azahar) vsync off:** no change.
 
 ## What you need
 

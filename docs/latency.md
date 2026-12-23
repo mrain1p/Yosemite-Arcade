@@ -66,24 +66,6 @@ In short: ahead on the Fire TV, on 5G and, by about 6 ms, on a phone at home; le
 No camera: the device records its own screen with its clock stamped on each frame, and makes the presses
 itself. Kit, and the full drill to repeat all of this: [`tests/device/latency/`](../tests/device/latency/README.md).
 
-## What the app does
+## What the app does, and what was tried and dropped
 
-- Its own player: the hardware decoder in low-latency mode (per chip maker), drawn straight to the screen.
-- Lowest delay by default: each frame is shown as soon as it's decoded. Smooth holds 1–2 frames for bunchy Wi-Fi.
-- The sound queue grows only after a dropout, then shrinks back.
-- Asks the TV for game mode, matches its frame rate, and holds Wi-Fi in low-latency mode.
-- On a phone or tablet with a 120 Hz screen, Lowest delay runs the screen at 120: a frame waits less for the next
-  refresh (about 15 ms sooner on a Galaxy Z Fold).
-- Tells the seat how fast it really decodes, so a slow TV gets fewer frames instead of a queue.
-- Run-ahead on 8- and 16-bit consoles; GameCube draws each frame at once (Dolphin's Immediate XFB: about 10 ms
-  less on Mario Kart: Double Dash).
-- Advises 5 GHz or a cable, Game mode, and stereo sound.
-
-## Tried and dropped
-
-- **H.265:** no faster on the Streamer, twice as slow to decode on the Fire TV.
-- **Turbo encoding, a lower-quality encode, fewer swapchain images, smaller sound buffers or packets:** no gain.
-- **UDP instead of the websocket:** every server owner would have to open ports.
-- **N64 run-ahead, frame delay, fewer swapchain images:** no change (86–91 ms on the server alone, 90 without).
-  Run-ahead can't work there: RetroArch turns it off because the N64 core's save states aren't exact enough.
-- **Switch (Eden) vsync Immediate instead of Mailbox, 3DS (Azahar) vsync off:** no change.
+In the README: [Latency](../README.md#latency).
