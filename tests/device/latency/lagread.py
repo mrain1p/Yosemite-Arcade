@@ -8,7 +8,9 @@ screenrecord --bugreport), pts.txt (each frame's time in the video) and press.tx
    levels, split halfway (UPPER_BRIGHT=0 when the upper row is the darker one).
 3. Odd presses move the cursor down, even ones up. A press's delay is the time to the first frame with the cursor on
    its target row. A press whose cursor was already there (the one before it was lost) is skipped.
-Prints the delays, median, p10 and p90, and appends a line to results.txt beside this script."""
+Prints the delays, median, p10 and p90, and appends a line to results.txt beside this script.
+The delay is to the frame in the recording, which a device shows a little later: SCREEN_LEAD=<ms> (measured per
+device with cal/calrun.sh) adds an "on screen" figure."""
 import sys, os, subprocess, statistics, datetime
 import numpy as np
 from PIL import Image
@@ -22,8 +24,13 @@ pts = [float(x.split(',')[0]) for x in open(os.path.join(run, 'pts.txt')) if x.s
 # 1. the clock
 tpl = dict(np.load(os.path.join(HERE, 'digits.npz')))
 CELLS, W, Y0, Y1 = [1, 17, 39, 54, 77, 92, 115, 130, 145], 15, 8, 35
+# The stamp's letters grow with the recording: read at the size the digit pictures were made at (a 640-wide one).
+vw, vh = map(int, subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+                                           'stream=width,height', '-of', 'csv=p=0', mp4]).decode().strip().split(',')[:2])
+k = 640.0 / max(vw, vh)
 raw = subprocess.check_output(['ffmpeg', '-v', 'quiet', '-i', mp4, '-fps_mode', 'passthrough', '-vf',
-                               'crop=min(iw\\,300):24:0:0,scale=iw*2:48,pad=600:48,format=gray', '-f', 'rawvideo', '-'])
+                               f'crop=min(iw\\,{int(300 / k)}):{int(24 / k)}:0:0,scale={int(2 * k * min(vw, int(300 / k)))}:48:flags=bicubic,pad=600:48,format=gray',
+                               '-f', 'rawvideo', '-'])
 stamps = np.frombuffer(raw, np.uint8).reshape(-1, 48, 600).astype(np.float32)
 n = min(len(stamps), len(pts))
 cands = []
@@ -67,5 +74,7 @@ if out:
     s = sorted(out)
     line = f'n={len(s)} median {statistics.median(s):.0f} ms, p10 {s[len(s)//10]} p90 {s[len(s)*9//10]}'
     print(line)
+    lead = float(os.environ.get('SCREEN_LEAD', 0))   # ms the recording shows a frame before the screen does (cal/calrun.sh)
+    if lead: line += f'; on screen {statistics.median(s) + lead:.0f} ms (recording leads the screen by {lead:g})'; print(line.split('; ')[1])
     with open(os.path.join(HERE, 'results.txt'), 'a') as f:
         f.write(f'{datetime.date.today()} {os.path.basename(os.path.normpath(run))}: {line}\n')

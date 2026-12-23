@@ -55,6 +55,31 @@ another game or layout, take a screenshot and pick a small box the cursor enters
 
 `lag.sh` prints the delays, median, p10 and p90, and adds a line to `results.txt` (not committed).
 
+## What the number is (measured 2026-12-23)
+
+`cal/calrun.sh <serial> <label>` puts a calibration screen on the device (one frame per press) and compares the
+kit's reading, press by press, with the time the device itself says that frame was shown.
+
+| Device | Injected press reaches the app | Recording shows a frame before the screen does |
+|---|---|---|
+| Google TV Streamer | 2-3 ms | 15 ms (14-15 on 40 presses; the same under a moving picture) |
+| Fire TV Stick 4K Max | 3-4 ms | 9 to 14 ms (9 recording at 480x270, 13 with a moving picture, 14 at 640x360) |
+| Galaxy Z Fold, 60 and 120 Hz | 2-3 ms | 9 ms (6-10 at 60 Hz, 5-15 at 120) |
+
+So a kit number is the time to the device's composed frame; add the right-hand column (`SCREEN_LEAD=15`) for the
+time to the device's screen output. On the Fire TV it moves a few ms with the recording size and the picture, so
+measure it in the sitting it is used for. It is the same for every app on a device, so comparisons need no correction.
+The TV set's own processing comes after that and only a camera sees it.
+
+- `screenrecord --bugreport` at 640x360 slows a TV down while an app draws every frame itself: on the calibration
+  screen with a moving strip a press took 42 ms (Streamer) and 35 ms (Fire TV) to arrive instead of 3, and the frame
+  about 90 ms longer. At 480x270 or smaller: none (5 ms). A video stream is not touched (our app, same scene,
+  alternated: 146 / 160 ms at 640x360, 152 / 153 at 480x270), nor is a phone. Time an app that draws its own picture
+  at 480x270 (crops times 0.75, even numbers).
+- The app's own timer (Debug mode, F12) stops at the first changed frame in the app; the kit waits for the cursor
+  to count as moved. On a cursor that pulses or slides (Mario Kart 64's pause menu) the two differ by tens of ms and
+  neither is wrong: compare them only on a menu whose cursor jumps (RetroArch's).
+
 ## Traps
 
 - `input keyevent` takes a few hundred ms to start, at an uneven point: timing presses with it gave impossible

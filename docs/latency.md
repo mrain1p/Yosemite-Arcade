@@ -39,10 +39,11 @@ In short: ahead on the Fire TV, on 5G and, by about 6 ms, on a phone at home; le
   change ours read 102 there. Our app alone, alternated: 104 / 104 at 60 Hz, 90 / 84 at 120.
 - With each app making its own press on home Wi-Fi (before the 120 Hz change): ours 86 (pad taps), the web player
   95, Steam Link 104 (arrow keys). Moonlight's and Artemis's own touch pads are not timed, so this is no claim to be first there.
-- The TV numbers are probably 25-30 ms higher than what a player gets. On the Streamer the app's own timer plus
-  the screen's measured share (24-30 ms from hand-over to shown) comes to about 125-130 ms where the recording
-  read 156 on the same scene. The extra is the test's own injected press and recording, the same for every app,
-  so the comparison holds. Worked out from two runs, not from a camera.
+- Every number is the time to the picture the device has composed, read from its own screen recording. The device
+  puts that picture out a little later, measured against its own frame times (`tests/device/latency/cal/`):
+  15 ms on the Streamer, 9 to 14 on the Fire TV, 9 on the phone. Add that for the time to the device's screen output. It
+  is the same for every app on a device, so the comparison is unchanged. The TV set's own processing comes on top
+  and is not measured.
 - Recording runs at about 33 fps, so a reading can be a frame late. Two days earlier the phone read ours 96 / 101 and
   Moonlight 99 / 99: treat gaps under 10 ms as a tie.
 - Moonlight's and Artemis's streams carried no sound in the picture runs (a wrong setting in the test container).
