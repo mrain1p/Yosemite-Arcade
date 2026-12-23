@@ -3,7 +3,7 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
-## Next
+## 0.27.91 · 2026-12-23
 
 **Your mic and camera start off.** In every new party and every new game they are off until you switch one on, on a phone too. What you switched stays between a party and its games, and is off again the next time. A phone controller from a TV's code no longer turns its mic on by itself.
 
