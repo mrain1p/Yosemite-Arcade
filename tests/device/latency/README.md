@@ -76,6 +76,16 @@ The TV set's own processing comes after that and only a camera sees it.
   about 90 ms longer. At 480x270 or smaller: none (5 ms). A video stream is not touched (our app, same scene,
   alternated: 146 / 160 ms at 640x360, 152 / 153 at 480x270), nor is a phone. Time an app that draws its own picture
   at 480x270 (crops times 0.75, even numbers).
+- Recording costs the stream a frame on the Streamer: the app's timer on RetroArch's menu read 67 / 63 ms with no
+  recording and 83 / 83 with one (clock stamp or not, 480x270). That cancels the 15 ms lead above. On the Fire TV no
+  cost showed (92 without, 81 with; its 2.4 GHz Wi-Fi moves more than that).
+- `udp` presses (RetroArch's network command) read longer than a controller press: 119 / 118 ms on a real seat where
+  the app's timer, recording on, puts a controller press's first changed frame at 66 to 83. RetroArch's menu also
+  fades its highlight over about 80 ms, and the kit counts the cursor as moved up to 22 ms after the first change.
+  So `udp` numbers compare apps; a player's own number is the app's timer plus the screen's share
+  (`dumpsys SurfaceFlinger --latency` on the stream's layer: 26 ms on the Streamer, 30 on the Fire TV).
+- The app's timer won't start while the emulator's menu was opened through the app. Open it from the server
+  instead (`printf MENU_TOGGLE | nc -u -w1 <seat address> 55355`, with `network_cmd_enable` on for the run).
 - The app's own timer (Debug mode, F12) stops at the first changed frame in the app; the kit waits for the cursor
   to count as moved. On a cursor that pulses or slides (Mario Kart 64's pause menu) the two differ by tens of ms and
   neither is wrong: compare them only on a menu whose cursor jumps (RetroArch's).

@@ -39,11 +39,15 @@ In short: ahead on the Fire TV, on 5G and, by about 6 ms, on a phone at home; le
   change ours read 102 there. Our app alone, alternated: 104 / 104 at 60 Hz, 90 / 84 at 120.
 - With each app making its own press on home Wi-Fi (before the 120 Hz change): ours 86 (pad taps), the web player
   95, Steam Link 104 (arrow keys). Moonlight's and Artemis's own touch pads are not timed, so this is no claim to be first there.
-- Every number is the time to the picture the device has composed, read from its own screen recording. The device
-  puts that picture out a little later, measured against its own frame times (`tests/device/latency/cal/`):
-  15 ms on the Streamer, 9 to 14 on the Fire TV, 9 on the phone. Add that for the time to the device's screen output. It
-  is the same for every app on a device, so the comparison is unchanged. The TV set's own processing comes on top
-  and is not measured.
+- The table compares apps; it is not what a player gets. Its test sends each press as a network command and records
+  the screen, and both cost time for every app alike. Measured on the Streamer on the same seat and menu: the
+  recording delays the picture by about 16 ms, the device shows a picture about 15 ms after the recording has it
+  (these two cancel), and the command path with the menu's fading highlight reads about 35 to 50 ms longer than a
+  controller press.
+- **A controller press, leg by leg** (our app's own timer plus the device's own frame times, no recording, RetroArch's
+  menu over Mario Kart 64): the emulator answers in 46 ms; network and decoding take about 9; the device shows the
+  picture 26 ms after the app hands it over. Streamer: about 80 ms from press to the screen output (measured
+  bracket 76 to 93). Fire TV on 2.4 GHz Wi-Fi: about 100 (98 to 122). The TV set's own processing comes on top.
 - Recording runs at about 33 fps, so a reading can be a frame late. Two days earlier the phone read ours 96 / 101 and
   Moonlight 99 / 99: treat gaps under 10 ms as a tie.
 - Moonlight's and Artemis's streams carried no sound in the picture runs (a wrong setting in the test container).
