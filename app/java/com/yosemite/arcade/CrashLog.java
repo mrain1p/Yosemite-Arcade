@@ -91,10 +91,11 @@ final class CrashLog {
                     android.app.ApplicationExitInfo x = ends.get(i);
                     if (x.getTimestamp() <= seen) continue;
                     newest = Math.max(newest, x.getTimestamp());
-                    String what = words(x);
+                    final int why = x.getReason(); // (asked once: this class is only loaded on Android 11 and later)
+                    String what = words(x, why);
                     if (what == null) continue;
                     String at = new java.text.SimpleDateFormat("MMM d HH:mm:ss", java.util.Locale.US).format(new java.util.Date(x.getTimestamp()));
-                    DebugLog.add(c, kind(x.getReason()), "Last time (" + at + "): " + what);
+                    DebugLog.add(c, kind(why), "Last time (" + at + "): " + what);
                 }
                 if (newest > seen) {
                     try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(Long.toString(newest).getBytes(StandardCharsets.UTF_8)); }
@@ -103,9 +104,9 @@ final class CrashLog {
         }
 
         /** The end in plain words; null for an ordinary one (the player left, Android tidied up a background app). */
-        private static String words(android.app.ApplicationExitInfo x) {
+        private static String words(android.app.ApplicationExitInfo x, int why) {
             String d = x.getDescription() == null ? "" : " (" + x.getDescription() + ")";
-            switch (x.getReason()) {
+            switch (why) {
                 case android.app.ApplicationExitInfo.REASON_ANR:
                     String where = mainThreadAt(x);
                     return "Android closed the app: it wasn't responding" + (where == null ? "" : ", the main thread was at " + where) + d;
