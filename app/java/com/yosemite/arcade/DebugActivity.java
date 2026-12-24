@@ -26,9 +26,7 @@ public class DebugActivity extends TvActivity {
     private ToolsUi t;
     private FrameLayout content;
 
-    private static boolean isError(String l) {
-        return l.contains("  ERROR  ") || l.contains("  CRASH  ") || l.contains("  NETWORK  ");
-    }
+    private static boolean isError(String l) { return DebugLog.isError(l); }
 
     @Override
     protected void onCreate(Bundle b) {

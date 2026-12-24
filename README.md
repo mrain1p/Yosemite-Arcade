@@ -514,6 +514,19 @@ You install the file from this page once, and from then on the app updates itsel
 3. Install. On a phone the app is a handheld: the library by finger, streamed games with the controller on
    screen, and your voice, camera and messages in the party.
 
+### If Google Play Protect asks about it
+
+Yosemite Arcade is not in an app store yet, so Google has never seen it and may ask before or after the install.
+This is Android checking an app it doesn't know, not a fault it found.
+
+- **"Scan app?"** or **"App scan recommended"**: choose **Scan app**. It takes a few seconds, then **Install**.
+  (The scan sends the app file to Google. **Install without scanning** works too.)
+- **"Unsafe app blocked"** or **"Blocked by Play Protect"**: open **More details**, then **Install anyway**.
+- A Fire TV has no Play Protect and doesn't ask.
+
+Not sure the file is the real one? [Check the download](#check-the-download-optional) against the release page
+first. Updates from inside the app are checked for you: same signing key and a matching checksum, or they are refused.
+
 ### From a computer
 
 With the TV or phone in developer mode and on the same network:

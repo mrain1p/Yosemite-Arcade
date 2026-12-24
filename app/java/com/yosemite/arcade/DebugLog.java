@@ -86,9 +86,19 @@ final class DebugLog {
         load(c);
         int n = 0;
         for (String l : lines) {
-            if (l.contains("  ERROR  ") || l.contains("  CRASH  ") || l.contains("  NETWORK  ")) n++;
+            if (isError(l)) n++;
         }
         return n;
+    }
+
+    /**
+     * Whether a kept line counts as an error (the count in Settings, "Show errors only" and the red mark). The one
+     * exception: "Android closed the app to free memory", which versions up to 0.27.91 filed as a crash. It is
+     * Android's housekeeping, so those kept lines stop counting too, not only new ones (CrashLog.kind).
+     */
+    static boolean isError(String l) {
+        if (l == null || l.contains("closed the app to free memory")) return false;
+        return l.contains("  ERROR  ") || l.contains("  CRASH  ") || l.contains("  NETWORK  ");
     }
 
     static synchronized void clear(Context c) {
