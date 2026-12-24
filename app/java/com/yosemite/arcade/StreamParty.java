@@ -870,8 +870,15 @@ final class StreamParty {
                         ? "Tap one to send it in a chat app. People here can scan it. " + reach
                         : "They scan one with a phone. " + reach);
                 p.hints("OK", "Show bigger", "Back", "Players & invites");
-                if (player != null) p.add(m.qrCard(Ui.qr(player, 360), "Join as a player", "A seat and a touch pad for this console.",
-                        () -> { if (!hand || !shareInvite(player, "as a player")) PlayMenu.bigQr(a, "Join as a player", player, "The game opens there, and they take a seat", "Works from anywhere, in Yosemite Arcade or a web browser."); }));
+                // the phone page's link: Yosemite Arcade joins with the picture, a browser gets that page, a controller
+                // with no picture (review 2026-12-24, 13: the card promised the game in a browser too)
+                final boolean page = phonePage != null;
+                if (player != null) p.add(m.qrCard(Ui.qr(player, 360), "Join as a player", page ? "In Yosemite Arcade: the game and a seat. In a web browser: a touch pad only, no picture."
+                                : "A seat and a touch pad for this console.",
+                        () -> { if (!hand || !shareInvite(player, "as a player")) PlayMenu.bigQr(a, "Join as a player", player,
+                                page ? "In Yosemite Arcade the game opens there, and they take a seat" : "The game opens there, and they take a seat",
+                                page ? "A web browser gets the touch pad only, with no picture. To see the game there, send Watch."
+                                        : "Works from anywhere, in Yosemite Arcade or a web browser."); }));
                 if (viewer != null) p.add(m.qrCard(Ui.qr(viewer, 360), "Watch", "Picture and sound, chat and voice. No controller.",
                         () -> { if (!hand || !shareInvite(viewer, "to watch")) PlayMenu.bigQr(a, "Watch this game", viewer, "The game opens there to watch", "Works from anywhere, in Yosemite Arcade or a web browser."); }));
                 m.push(p);
