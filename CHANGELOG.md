@@ -15,6 +15,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Smaller fixes.** Leaving a game is half a second quicker. Resume keeps the save you picked after a refresh that got no answer. On GameCube, a save state whose memory card couldn't be looked up asks before it starts. Pressing Back right after signing in stays back. A wrong-PIN wait can't be skipped by changing the date. The sign-in never travels to another address a server forwards to.
 
+**A safer way to learn your server's away address.** A TV or phone that knows only the home address still gets the away one by itself, now through RomM: from another device signed in as you, or from the server owner's. Nobody else on the server can hand it one.
+
 ## 0.27.92 · 2026-12-24
 
 **Saves get their picture again on an older sign-in.** A TV or phone signed in before save pictures existed was refused when it added one. Its sign-in now renews itself once when that happens, as long as it was signed in with a password.
