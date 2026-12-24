@@ -92,7 +92,8 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   stream still stays on it (its connection closes with it: `onClosed` moves instead of counting a drop). A move that
   settles comes no sooner than 10 s after the last one; a move off a stalled or gone connection goes at once (waiting
   would freeze the game). A stream between tries tries again at once on the new network, and the game's room follows
-  (`RoomLink.networkMoved`); the game's RomM calls ask again where RomM answers (`apiElsewhere`). A Wi-Fi that Android keeps as the default while it carries nothing is still only noticed
+  (`RoomLink.networkMoved`); the game's RomM calls ask again where RomM answers (`apiElsewhere`), and a stream that went to that address (the away
+  address isn't https) goes to the new one at its next connect, its room too (`RoomLink.moveTo`). A Wi-Fi that Android keeps as the default while it carries nothing is still only noticed
   after 15 s of silence. A TV doesn't watch.
 
 ## Video

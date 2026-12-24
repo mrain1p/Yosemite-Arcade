@@ -10,6 +10,11 @@ public final class Uri {
 
     public static Uri parse(String s) { return new Uri(s); }
 
+    public static String encode(String s) {
+        try { return s == null ? null : java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20"); }
+        catch (java.io.UnsupportedEncodingException e) { throw new IllegalStateException(e); }
+    }
+
     private java.net.URI uri() { try { return new java.net.URI(text); } catch (Exception e) { return null; } }
 
     public String getPath() { java.net.URI u = uri(); return u == null ? null : u.getPath(); }

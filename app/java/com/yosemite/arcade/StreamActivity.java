@@ -1452,7 +1452,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     /**
      * RomM didn't answer at this game's address: a phone that left home Wi-Fi for mobile data (or came back) reaches
      * it at its other one now. Asks the one home-or-away ladder (Library.choose) afresh and moves this game's calls
-     * (heartbeat, save and quit, release) and the hangout there. True when it moved. Not on the main thread. A TV's
+     * (heartbeat, save and quit, release) and the hangout there, and the stream and its room when they went to that
+     * address. True when it moved. Not on the main thread. A TV's
      * address doesn't change during a game: the ladder gives the same one and nothing moves.
      */
     boolean apiElsewhere() {
@@ -1477,6 +1478,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                     DebugLog.add(this, DebugLog.NETWORK, "Native stream: the stream's address follows (the next connect goes to the " + (p.home ? "home" : "away") + " address)");
                     streamOrigin = so;
                     directHost = null;
+                    RoomLink r = party.room; // the game's room is on the stream's address: its next join follows
+                    if (r != null) r.moveTo(so);
                 }
             }
             Hangout.hold(this, this, o); // (the hangout moves when the address differs)

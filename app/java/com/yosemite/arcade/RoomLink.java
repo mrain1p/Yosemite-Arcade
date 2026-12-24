@@ -122,8 +122,8 @@ final class RoomLink implements SelkiesSocket.Listener {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final java.util.LinkedList<String> sent = new java.util.LinkedList<>();
     private final String origin, station, token;
-    /** Where the room's socket goes (its direct route at home, tried once). */
-    private final WsRoute route;
+    /** Where the room's socket goes (its direct route at home, tried once); made again when the address changes (moveTo). */
+    private volatile WsRoute route;
     private final Events events;
     private volatile SelkiesSocket socket; // (read on the mic, camera and socket reader threads too)
     private volatile boolean stopped;
@@ -293,6 +293,17 @@ final class RoomLink implements SelkiesSocket.Listener {
         socket.connect(route, station + "/ws/room?token=" + Uri.encode(token), new String[0]);
     }
 
+    /**
+     * The game's stream is asked at another address now (StreamActivity.apiElsewhere: a phone that left home Wi-Fi
+     * with a plain-http away address, or came back): the room's next join goes there too, as the stream's next connect
+     * does. A room that is up stays until it drops or the network moves (networkMoved). Any thread.
+     */
+    void moveTo(String streamOrigin) {
+        WsRoute r = route;
+        if (streamOrigin == null || (r != null && r.origin.equals(streamOrigin))) return;
+        route = WsRoute.of(streamOrigin, null);
+    }
+
     void stop() {
         stopped = true;
         main.removeCallbacksAndMessages(null);
@@ -367,7 +378,8 @@ final class RoomLink implements SelkiesSocket.Listener {
 
     @Override public void onOpen(String protocol) {
         retries = 0;
-        if (route != null) route.opened();
+        WsRoute r = route;
+        if (r != null) r.opened();
         main.post(() -> { main.removeCallbacks(pinger); if (!stopped) main.postDelayed(pinger, PING_MS); });
         events.roomOpen();
     }
