@@ -275,8 +275,12 @@ final class Profiles {
         if (someoneElse) {
             // signed in as someone else without the picker (Settings): forget what the app knew of the last person;
             // the last person's party can't carry on as the new one (Settings asked before the sign-in opened)
-            MAIN.post(() -> { if (Party.in()) Party.leave(); });
-            Who.person(false); // (the hangout carries a name: come back as this person)
+            // in this order, on one thread: the party's goodbye has to reach the hangout before the hangout is left
+            // and come back to under the new name, or the others sit in a dead party (review 2026-12-24, 40)
+            MAIN.post(() -> {
+                if (Party.in()) Party.leave();
+                Who.person(false); // (the hangout carries a name: come back as this person)
+            });
         }
     }
 

@@ -747,6 +747,14 @@ public class InviteActivity extends TvActivity {
     protected void onActivityResult(int req, int result, Intent data) {
         super.onActivityResult(req, result, data);
         if (req == REQ_ADD) {
+            if (result == SignInActivity.RESULT_WEB) {
+                // this server signs in on its own website: whoever signs in there becomes the profile (as
+                // ProfilesActivity does). addResult here put the last person back first, and the website then
+                // opened signed in as them (review 2026-12-24, 19)
+                Profiles.addOnWebsite();
+                done(result);
+                return;
+            }
             Profiles.addResult(this, result == RESULT_OK);
             if (result == RESULT_OK || result == SignInActivity.RESULT_WEB) done(result);
             else if (viaPhone && Device.tv(this)) askForIt("Nobody was added. Whoever was signed in still is.");

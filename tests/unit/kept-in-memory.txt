@@ -115,6 +115,7 @@ Library.baseAt | kept: the address in use with its server id, compared at each r
 Library.baseHome | kept: the address in use with its server id, compared at each read
 Library.baseServer | kept: the address in use with its server id, compared at each read
 Library.emulators | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)
+Library.lookingHome | kept: one look for the home address at a time; its own thread clears it, and its answer is kept only for the server still in use
 Library.pictures | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)
 Library.seat | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)
 Library.streamed | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)

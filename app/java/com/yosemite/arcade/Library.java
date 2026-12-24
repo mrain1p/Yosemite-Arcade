@@ -114,7 +114,11 @@ final class Library {
     private static String probe(Store.Server s) {
         long now = System.currentTimeMillis();
         if (base != null && s.id.equals(baseServer) && now - baseAt < 60_000) return base; // another thread just asked
-        Pick k = choose(s);
+        // away last time: the away address is asked first, and home is looked for beside it. Home first there made
+        // every caller wait out the home address's timeouts (about 4.5 s) once a minute (review 2026-12-24, 10)
+        Pick k = awayFirst(base != null && s.id.equals(baseServer), baseHome, s.local != null, s.remote != null) ? away(s) : null;
+        if (k != null) lookHome(s);
+        else k = choose(s);
         String pick = k.address == null ? null : k.probe.base;
         boolean home = k.home;
         if (pick == null) {
@@ -124,6 +128,41 @@ final class Library {
         }
         remember(s, pick, home);
         return base;
+    }
+
+    /** Whether the away address is asked before the home one: only when this server answered away last time and has both. */
+    static boolean awayFirst(boolean knownForThisServer, boolean wasHome, boolean hasHome, boolean hasAway) {
+        return knownForThisServer && !wasHome && hasHome && hasAway;
+    }
+
+    /** The away address alone; null when it doesn't answer as this server (choose then asks both, home first). */
+    private static Pick away(Store.Server s) {
+        Romm.Probe p = Romm.probe(s.remote, 6000);
+        if (!s.answersAs(s.remote, p)) return null;
+        Auth.answeredAt(s, s.remote, p);
+        Pick k = new Pick();
+        k.probe = p;
+        k.address = s.remote;
+        return k;
+    }
+
+    private static volatile boolean lookingHome;
+
+    /** Beside an away answer: is the device home again? One look at a time, on its own thread; home wins when it answers. */
+    private static void lookHome(final Store.Server s) {
+        if (lookingHome) return;
+        lookingHome = true;
+        new Thread(() -> {
+            try {
+                Romm.Probe p = Romm.probe(s.local, 3000);
+                // (still this server, still away: a switch or a game's own finding meanwhile stands)
+                if (s.answersAs(s.local, p) && s.id.equals(baseServer) && !baseHome) {
+                    Auth.answeredAt(s, s.local, p);
+                    remember(s, p.base, true);
+                }
+            } catch (Exception ignored) {
+            } finally { lookingHome = false; }
+        }, "arcade-home-look").start();
     }
 
     private static void remember(Store.Server s, String pick, boolean home) {
