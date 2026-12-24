@@ -157,6 +157,9 @@ final class SavePictureUpload {
         if (fresh.bare && SaveArchives.blank(base, now)) { say(app, "not added to " + fresh.name + " (it is the core's empty save)"); return; }
         RommApi.Reply r = RommApi.putBytes(base + "/api/saves/" + filed.id, "screenshotFile",
                 SavePicture.pictureName(fresh), "image/jpeg", jpeg, 30_000);
+        // (a sign-in older than the assets.write ask is refused here: renewed once, then one more try)
+        if (r.forbidden() && Auth.renewToken(app, base))
+            r = RommApi.putBytes(base + "/api/saves/" + filed.id, "screenshotFile", SavePicture.pictureName(fresh), "image/jpeg", jpeg, 30_000);
         if (r.ok() && r.json().optJSONObject("screenshot") != null) {
             say(app, "added to " + fresh.name + " (" + jpeg.length / 1024 + " KB)");
             tell(rom);

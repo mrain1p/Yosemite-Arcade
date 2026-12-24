@@ -23,6 +23,7 @@ AppIcon.started | kept: the screens up now
 AudioEngine.debugStaySlow | kept: a debug switch, set by a test start
 Auth.PAIR_TRIED | kept: keyed by server id and web sign-in
 Auth.REFUSED | kept: the screens in front, each removed as it goes (TvActivity.onPause)
+Auth.RENEW_TRIED | kept: keyed by server id and web sign-in
 Auth.active | kept: the sign-in in use, one value; Auth.load reads it again at every server switch and sign-in change (Who.server, Auth.replace)
 Auth.app | kept: the application context
 Auth.epoch | kept: counts the sign-in changes (an answer about an older sign-in is dropped)

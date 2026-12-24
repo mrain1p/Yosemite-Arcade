@@ -533,6 +533,39 @@ final class Auth {
         return true;
     }
 
+    /** Web sign-ins a token was already renewed for this run (server id | session hash): once each. */
+    private static final java.util.Set<String> RENEW_TRIED = java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
+    /**
+     * Worker thread, after RomM refused a change this device's token should be allowed (403 on a save's picture): the
+     * token is from a sign-in older than something the app asks for now (PasswordSignIn.SCOPES grew), and RomM never
+     * widens a token. With a web sign-in at base the device approves itself a new one, as ensureToken does, once per
+     * web sign-in per run; signed in by code alone there is nothing to approve with, and only signing in again helps.
+     * True: a new token is kept, the refused call is worth one more try. The old token ends at sign-out with the rest
+     * of this device's (endAtServer).
+     */
+    static boolean renewToken(Context c, String base) {
+        Store.Server s = new Store(c).active();
+        if (s == null || base == null || !ours(base)) return false;
+        String session = session(base);
+        if (session == null) {
+            DebugLog.add(c, DebugLog.EVENT, "This device's RomM sign-in is older than what the app asks for now, and there is no web sign-in to renew it with: sign out and in again");
+            return false;
+        }
+        if (!RENEW_TRIED.add(s.id + "|" + session.hashCode())) return false;
+        Stamp asked = stamp(c, s);
+        String[] why = {null};
+        String at = PasswordSignIn.approveOwn(c, base, why);
+        if (at == null) {
+            DebugLog.add(c, DebugLog.EVENT, "This device's RomM sign-in wasn't renewed (" + why[0] + ")");
+            return false;
+        }
+        if (replaceIf(c, s, asked, SignIn.token(at)) == null) return false; // the sign-in changed meanwhile: not kept
+        DebugLog.add(c, DebugLog.EVENT, "This device's RomM sign-in renewed with its web sign-in (RomM had refused a change it should allow)");
+        Profiles.sync(c, s, base);
+        return true;
+    }
+
     private static String session(String base) {
         return RommApi.cookie(android.webkit.CookieManager.getInstance().getCookie(base), "romm_session");
     }
