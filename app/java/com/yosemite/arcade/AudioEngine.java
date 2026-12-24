@@ -135,12 +135,19 @@ final class AudioEngine {
         thread.start();
     }
 
-    synchronized void stop() {
-        running = false;
-        Thread t = thread;
-        if (t != null) t.interrupt();
-        try { if (t != null) t.join(500); } catch (InterruptedException ignored) { }
-        thread = null;
+    void stop() {
+        Thread t;
+        synchronized (this) {
+            running = false;
+            t = thread;
+            thread = null;
+        }
+        // the wait is outside the lock: the sound thread's last step (releaseAll) needs it, and held here the
+        // wait always ran its full half second on the main thread (review 2026-12-24, 34)
+        if (t != null) {
+            t.interrupt();
+            try { t.join(500); } catch (InterruptedException ignored) { }
+        }
         releaseAll();
     }
 

@@ -302,7 +302,7 @@ final class Messages {
                             : "That didn't go through. Try again.")
                     : missed.isEmpty() ? "Sent to " + android.text.TextUtils.join(", ", names)
                     : kept ? waits(missed) + (direct.isEmpty() && notify.isEmpty() ? "" : " Sent to the others.")
-                    : android.text.TextUtils.join(", ", missed) + " closed Yosemite Arcade. Sent to the others.";
+                    : android.text.TextUtils.join(", ", missed) + " closed Yosemite Arcade." + (direct.isEmpty() && notify.isEmpty() ? "" : " Sent to the others.");
             a.runOnUiThread(() -> Toasts.show(a, say, say.startsWith("Sent") ? Toasts.OK : Toasts.INFO, 3500));
         });
     }

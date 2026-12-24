@@ -144,7 +144,10 @@ final class LanWords {
     static final String WAIT = "wait", GAME = "game", FULL = "full", BYE = "bye";
 
     /** "chat,Sam,hi, there": a line from someone (commas and line breaks out of the name, the text on one line). */
-    static String chat(String from, String text) { return "chat," + clean(from) + "," + text.replace('\n', ' '); }
+    static String chat(String from, String text) {
+        String t = text.replace('\n', ' ');
+        return "chat," + clean(from) + "," + (t.length() > CHAT_MAX ? t.substring(0, CHAT_MAX) : t); // (cut both ways: a longer line breaks the phones' frame)
+    }
 
     /** "rumble,120": this phone's player buzzes this long. */
     static String rumble(int ms) { return "rumble," + ms; }

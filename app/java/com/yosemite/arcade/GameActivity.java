@@ -155,6 +155,7 @@ public class GameActivity extends TvActivity {
         int id = intent.getIntExtra(EXTRA_ROM, 0);
         if (id > 0 && id != romId) { // e.g. back from an in-browser game that was started from another game's page
             romId = id;
+            refreshing = false; // (a refresh of the game before is nobody's now)
             rom = null;
             data = null;
             versionDetails = null;
@@ -195,7 +196,7 @@ public class GameActivity extends TvActivity {
             runOnUiThread(() -> {
                 if (!alive() || want != romId) return;
                 if (!first && rom == null) return; // a refresh that overtook the first load: that one draws the page
-                if (d == null) { if (first) fail(); return; } // (a refresh that got no answer keeps the page)
+                if (d == null) { refreshing = false; if (first) fail(); return; } // (a refresh that got no answer keeps the page, and Resume its named state)
                 if (d.gone) { removed(); return; }
                 data = d;
                 base = d.base;

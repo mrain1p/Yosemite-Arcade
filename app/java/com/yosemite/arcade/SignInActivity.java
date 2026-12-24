@@ -1211,6 +1211,7 @@ public class SignInActivity extends TvActivity {
             JSONObject me = b == null ? null : Library.json(b + "/api/users/me");
             String who = me == null ? null : me.optString("username", null);
             runOnUiThread(() -> {
+                if (!Ui.alive(this)) return; // Back meanwhile: no jump to the library from a closed screen
                 if (who != null) setStatus("Signed in as " + who + " · " + next(), Look.GREEN);
                 Toasts.show(this, who != null ? "Signed in as " + who : "Signed in", Toasts.OK);
                 // a password sign-in brings RomM's web sign-in: messages and parties can start now
