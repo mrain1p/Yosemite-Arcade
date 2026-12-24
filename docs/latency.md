@@ -13,6 +13,7 @@ Every app tested from outside the same way (conditions: README). Two runs of 40 
 - Artemis: phone at home 96 (86–110)
 - Steam Link: 159 (142–176) / not timeable / 96 (86–109) / 140 (122–165)
 - RomM web player: phone at home 95 (84–108), on 5G 140 (121–216)
+- On the phone at home, Steam Link and the web player were timed a few hours before the other three.
 
 ### Measurement notes
 
