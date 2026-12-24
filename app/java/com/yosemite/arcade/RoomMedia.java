@@ -291,7 +291,7 @@ final class RoomMedia {
         synchronized (voices) {
             for (String id : voices.keySet().toArray(new String[0])) {
                 Person who = p.get(id);
-                if (!heard(mode, who)) voices.remove(id).retire();
+                if (!heard(mode, who)) retire(voices.remove(id));
             }
         }
         main.post(() -> {
@@ -308,8 +308,8 @@ final class RoomMedia {
     void stop() {
         stopped = true;
         main.removeCallbacksAndMessages(null);
+        letVoicesGo(); // (first: the decoding thread lets them go before it ends)
         decoding.quitSafely(); // (a frame still queued finds it stopped: it opens nothing)
-        letVoicesGo();
         main.post(() -> {
             synchronized (tiles) { for (String id : tiles.keySet().toArray(new String[0])) dropTile(id); }
             if (selfBox != null) { layer.removeView(selfBox); selfBox = null; }
@@ -326,9 +326,18 @@ final class RoomMedia {
         if (on) letVoicesGo();
     }
 
-    /** Every friend's voice, let go for good (Voice.retire) and out of the map. Any thread. */
+    /** Every friend's voice, let go for good (retire) and out of the map. Any thread. */
     private void letVoicesGo() {
-        synchronized (voices) { for (Voice v : voices.values()) v.retire(); voices.clear(); }
+        synchronized (voices) { for (Voice v : voices.values()) retire(v); voices.clear(); }
+    }
+
+    /**
+     * A voice taken out of the map is let go for good (Voice.retire) on the decoding thread, ahead of the frames that
+     * wait there: stopping its decoder and sound output takes a while and waits for the bit being decoded, so never on
+     * the caller's thread (the main thread, the room socket's reader). Any thread.
+     */
+    private void retire(final Voice v) {
+        if (!decode.postAtFrontOfQueue(v::retire)) Work.SOON.execute(v::retire); // (the decoding thread has ended)
     }
 
     /**
@@ -551,9 +560,10 @@ final class RoomMedia {
         }
 
         /**
-         * For good: taken out of voices (stop, stepping away, People without voices, they left). The decoding thread
-         * may hold it already, between the map and opus / pcm: that frame now plays nothing and opens nothing, where
-         * it made a decoder and a sound output no map held, never released, and played a moment of their voice.
+         * For good: taken out of voices (stop, stepping away, People without voices, they left), on the decoding
+         * thread (RoomMedia.retire). A frame that took it from the map before plays nothing and opens nothing after
+         * this, where it made a decoder and a sound output no map held, never released, and played a moment of their
+         * voice.
          */
         synchronized void retire() {
             retired = true;
