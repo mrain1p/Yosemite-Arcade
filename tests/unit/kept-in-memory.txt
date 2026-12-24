@@ -119,6 +119,7 @@ Library.emulators | kept: a server's own, the same for each person; Library.forg
 Library.lookingHome | kept: one look for the home address at a time; its own thread clears it, and its answer is kept only for the server still in use
 Library.pictures | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)
 Library.seat | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)
+Library.startWaits | kept: a start waiting a moment for the server's address; its answer clears it on the main thread and starts only for the server still in use
 Library.streamed | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)
 Library.streamedBase | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)
 Library.streamedUntil | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)

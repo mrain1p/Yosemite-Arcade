@@ -430,12 +430,48 @@ final class Library {
     }
 
     /** Yosemite Arcade's own stream player (its resume picker asks where to start, unless stateId is given). */
-    static void playStream(Activity a, Store store, int romId, int stateId) {
+    static void playStream(Activity a, Store store, final int romId, final int stateId) {
+        start(a, store, romId, i -> {
+            if (stateId > 0) i.putExtra(StreamActivity.EXTRA_STATE, stateId);
+            return "Library: stream game " + romId + (stateId > 0 ? " from state " + stateId : "")
+                    + (i.getStringExtra(StreamActivity.EXTRA_DIRECT) != null ? " (home route)" : "");
+        });
+    }
+
+    /** What a start adds to the stream's intent (the save state, in-game save or disc picked); it returns its event-log line. */
+    private interface Picked { String into(Intent i); }
+
+    /** A start is waiting for the server's address (start): a second press meanwhile starts nothing more. Main thread. */
+    private static boolean startWaits;
+
+    /**
+     * The one way a stream starts from the library, with what was picked. Right after the server in use was edited or
+     * switched its address isn't known for a moment: then it is asked for on a worker (the one ladder, base) and the
+     * game starts with the same pick, where it used to open RomM's page for the game without it. Only when RomM
+     * answers nowhere does that page open, as before. A screen left meanwhile starts nothing. Main thread.
+     */
+    private static void start(final Activity a, final Store store, final int romId, final Picked picked) {
         Intent i = startIntent(a, store, romId);
-        if (i == null) { openRoute(a, "/rom/" + romId); return; }
-        DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + (stateId > 0 ? " from state " + stateId : "")
-                + (i.getStringExtra(StreamActivity.EXTRA_DIRECT) != null ? " (home route)" : "") + from(a));
-        if (stateId > 0) i.putExtra(StreamActivity.EXTRA_STATE, stateId);
+        if (i != null) { go(a, i, picked); return; }
+        final Store.Server s = store.active();
+        if (s == null) { openRoute(a, "/rom/" + romId); return; }
+        if (startWaits) return;
+        startWaits = true;
+        Work.NET.execute(() -> {
+            base(s);
+            a.runOnUiThread(() -> {
+                startWaits = false;
+                Store.Server now = store.active();
+                if (!Ui.alive(a) || !a.hasWindowFocus() || now == null || !now.id.equals(s.id)) return;
+                Intent late = startIntent(a, store, romId);
+                if (late == null) openRoute(a, "/rom/" + romId);
+                else go(a, late, picked);
+            });
+        });
+    }
+
+    private static void go(Activity a, Intent i, Picked picked) {
+        DebugLog.add(a, DebugLog.EVENT, picked.into(i) + from(a));
         a.startActivity(i);
     }
 
@@ -452,12 +488,11 @@ final class Library {
     private static String from(Activity a) { return " from " + a.getClass().getSimpleName(); }
 
     /** A stream that starts with one of the game's in-game saves (picked on the game page). */
-    static void playStreamSave(Activity a, Store store, int romId, int saveId) {
-        Intent i = startIntent(a, store, romId);
-        if (i == null) { playStream(a, store, romId, 0); return; }
-        DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + " with in-game save " + saveId + from(a));
-        i.putExtra(StreamActivity.EXTRA_SAVE, saveId);
-        a.startActivity(i);
+    static void playStreamSave(Activity a, Store store, final int romId, final int saveId) {
+        start(a, store, romId, i -> {
+            i.putExtra(StreamActivity.EXTRA_SAVE, saveId);
+            return "Library: stream game " + romId + " with in-game save " + saveId;
+        });
     }
 
     /** These games without tiles that are only another version of one before them (the one fold for a plain list). */
@@ -474,21 +509,19 @@ final class Library {
     }
 
     /** A stream that shows its start screen whatever the Resume setting says ("Pick a save or start fresh"). */
-    static void pickStream(Activity a, Store store, int romId) {
-        Intent i = startIntent(a, store, romId);
-        if (i == null) { playStream(a, store, romId, 0); return; }
-        DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + ", asking where to start" + from(a));
-        i.putExtra(StreamActivity.EXTRA_PICK, true);
-        a.startActivity(i);
+    static void pickStream(Activity a, Store store, final int romId) {
+        start(a, store, romId, i -> {
+            i.putExtra(StreamActivity.EXTRA_PICK, true);
+            return "Library: stream game " + romId + ", asking where to start";
+        });
     }
 
     /** A stream that starts on one disc of a multi-disc game (picked on the game page), without a save state. */
-    static void playStreamDisc(Activity a, Store store, int romId, int fileId) {
-        Intent i = startIntent(a, store, romId);
-        if (i == null) { playStream(a, store, romId, 0); return; }
-        DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + " on disc file " + fileId + from(a));
-        i.putExtra(StreamActivity.EXTRA_DISC, fileId);
-        a.startActivity(i);
+    static void playStreamDisc(Activity a, Store store, final int romId, final int fileId) {
+        start(a, store, romId, i -> {
+            i.putExtra(StreamActivity.EXTRA_DISC, fileId);
+            return "Library: stream game " + romId + " on disc file " + fileId;
+        });
     }
 
     /**
