@@ -73,6 +73,37 @@ final class Presence {
         return r.array();
     }
 
+    /** The notice that carries a server's away address to a device that lacks it (Library.tellAway). Its words are
+     *  what RomM's website shows for it; the app reads only the data. */
+    static final String AWAY_TITLE = "Yosemite Arcade: this server's address away from home";
+
+    static JSONObject awayData(String away) {
+        try { return new JSONObject().put("arcade_tv", new JSONObject().put("type", "away").put("away", away)); }
+        catch (Exception e) { return null; }
+    }
+
+    /** True for a notice that carries an away address (never a message card: PlayingWatch.incoming). */
+    static boolean isAway(JSONObject n) {
+        JSONObject d = n == null ? null : n.optJSONObject("data");
+        JSONObject a = d == null ? null : d.optJSONObject("arcade_tv");
+        return a != null && "custom".equals(n.optString("kind")) && "away".equals(a.optString("type"));
+    }
+
+    /**
+     * The away (https) address the newest such notice in this person's notifications names, read or not; null: none.
+     * RomM lets only the person's own account, or an admin, write a notification to them, so this is the word of
+     * one of their own devices or of an admin's, whatever anyone says in the hangout. No blocking.
+     */
+    static String awayNamed(JSONArray notes) {
+        for (int i = 0; notes != null && i < notes.length(); i++) { // newest first
+            JSONObject n = notes.optJSONObject(i);
+            if (!isAway(n)) continue;
+            String o = Romm.origin(n.optJSONObject("data").optJSONObject("arcade_tv").optString("away"));
+            if (o != null && o.startsWith("https://")) return o;
+        }
+        return null;
+    }
+
     /** Not blocking: true once we know this server has notifications and the signed-in user may notify others. */
     static boolean canSend(String base) {
         final Kept k = kept;

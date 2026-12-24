@@ -229,7 +229,7 @@ RomM never lets an account join its own session. Testing a join needs a second a
   with its website (`200 text/html`), which the app takes as "this device knows only the home address"
   (`StreamActivity.websiteAnswered`), never as a drop to retry. Another app on the same server says the https
   address in its hangout "here" (`away`); a device that has none saves it once it answers as the same RomM
-  (`Library.learnAway`: both heartbeats now, same fingerprint).
+  (`Library.learnAway`: both heartbeats now, same fingerprint; the address itself comes from a RomM notification, `Presence.awayNamed`, never from the hangout).
 - RomM restores the newest save archive of the console's own emulator (`newest_restorable`); `save-and-exit`
   `slot` 0 means the seat's own exit save.
   Once a second the host checks its decoder: after 3 s behind in a row (more than 4 frames waiting on average, or

@@ -529,11 +529,47 @@ final class Library {
 
     private static final Set<String> AWAY_TRIED = new HashSet<>();
 
+    private static final Set<String> AWAY_TOLD = new HashSet<>();
+
+    /**
+     * Someone's app in the hangout says it knows this server by its home address only. When this device knows the
+     * away (https) address for sure, it hands it over as a RomM notification: to this person's own account when the
+     * name is theirs, to that person's when this person is an admin who may notify others, else not at all. RomM
+     * lets nobody else write there, so the device that reads it (Presence.awayNamed) has RomM's word for who sent it.
+     * The name in the hangout only picks whose account gets it: a made-up name gets the true address sent to the real
+     * person. Once per name a run. Any thread.
+     */
+    static void tellAway(Context c, final String from, final String base) {
+        if (c == null || from == null || from.isEmpty() || base == null) return;
+        final Store.Server sv = new Store(c).active();
+        final String o = sv == null || !sv.sure(sv.remote) ? null : Romm.origin(sv.remote);
+        if (o == null || !o.startsWith("https://")) return;
+        synchronized (AWAY_TOLD) { if (!AWAY_TOLD.add(sv.id + "|" + from.toLowerCase(java.util.Locale.ROOT))) return; }
+        final Context app = c.getApplicationContext();
+        Work.SLOW.execute(() -> {
+            boolean mine = from.equalsIgnoreCase(Presence.me(base));
+            int to = 0;
+            if (mine) to = Presence.myId();
+            else if (Presence.canSend(base)) for (String[] u : Presence.users(base)) if (from.equalsIgnoreCase(u[1])) try { to = Integer.parseInt(u[0]); } catch (Exception ignored) { }
+            if (to <= 0) return; // not mine, and this person may not notify others (or RomM knows no such person)
+            RommApi.Reply r = Presence.send(base, java.util.Collections.singletonList(to), Presence.AWAY_TITLE, o, null, Presence.awayData(o));
+            DebugLog.add(app, DebugLog.EVENT, "Library: " + (mine ? "one of my own devices" : from + "'s app") + " knows only this server's home address: the away address "
+                    + (r.ok() ? "sent through RomM's notifications" : "not sent (" + r.code + ")"));
+            // my own: read at once, so RomM's website shows no new notice for it (the other device reads it either way)
+            org.json.JSONArray made = mine && r.ok() ? r.array() : null;
+            for (int i = 0; made != null && i < made.length(); i++) {
+                org.json.JSONObject n = made.optJSONObject(i);
+                if (n != null && n.optInt("id") > 0) Presence.read(base, n.optInt("id"));
+            }
+        });
+    }
+
     /**
      * A server known here by its home address only can't stream: the stream lives on its https address, and RomM's
-     * own port answers that path with its website. Another app on the same server says its https address in "here";
-     * it is saved as this server's away address only when it answers as the same RomM as the home address (both
-     * asked now). Once per address a run. Any thread.
+     * own port answers that path with its website. The away address comes from this person's RomM notifications,
+     * read at the home address (Presence.awayNamed: written by one of their own devices or an admin's, tellAway);
+     * it is saved as this server's away address only when it also answers as the same RomM as the home address
+     * (both asked now). Once per address a run. Any thread.
      */
     static void learnAway(Context c, String away, String from) {
         if (c == null || away == null || !away.startsWith("https://")) return;
@@ -545,7 +581,7 @@ final class Library {
         Work.SLOW.execute(() -> {
             Romm.Probe a = Romm.probe(o, 6000), h = Romm.probe(sv.local, 6000);
             boolean same = a.isRomm && h.isRomm && a.fingerprint != null && a.fingerprint.equals(h.fingerprint);
-            DebugLog.add(app, DebugLog.EVENT, "Library: " + from + "'s app names this server's away address: "
+            DebugLog.add(app, DebugLog.EVENT, "Library: " + from + " names this server's away address: "
                     + (same ? "the same RomM, saved" : "not the same RomM there, ignored"));
             if (!same) return;
             MAIN.post(() -> {

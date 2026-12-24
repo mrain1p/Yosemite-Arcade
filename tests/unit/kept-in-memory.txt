@@ -107,6 +107,7 @@ IdleScreen.shown | kept: the screen in front
 IdleScreen.tapAway | kept: the screen in front
 ImageCache.shared | kept: the device's one picture store (on disk, filed by server)
 Kinds.ALL | kept: the fixed table of message kinds
+Library.AWAY_TOLD | kept: keyed by server id and person
 Library.AWAY_TRIED | kept: keyed by server id and address
 Library.COLLECTION_CHANGES | kept: a count that only goes up
 Library.MEM | kept: a server's own, the same for each person; Library.forgetServer empties it on a server switch (Who.server)

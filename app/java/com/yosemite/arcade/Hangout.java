@@ -312,8 +312,9 @@ final class Hangout {
      *  "got" to a message that asks (Outbox, TG-D5). */
     private static JSONObject hereBody(boolean ask) throws org.json.JSONException {
         JSONObject b = new JSONObject().put("ask", ask).put("hidden", isHidden()).put("v", BuildInfo.VERSION).put("beats", true).put("got", true);
-        String away = awayOrigin();
-        if (away != null) b.put("away", away); // a device on this server that knows only its home address learns it (#1)
+        // a device that knows this server by its home address only says so: one of the person's own devices, or an
+        // admin's, then hands the away address over through RomM's notifications (Library.tellAway), never in here
+        if (lacksAway()) b.put("noaway", true);
         return b;
     }
 
@@ -358,12 +359,11 @@ final class Hangout {
         return hostHere || lowest;
     }
 
-    /** This server's https address, when this device knows one (the stream is behind its proxy, never on RomM's own port). */
-    private static String awayOrigin() {
+    /** True when this device knows the server in use by its home address only (so no game streams: Library.learnAway). */
+    private static boolean lacksAway() {
         Context c = app;
         Store.Server sv = c == null ? null : new Store(c).active();
-        String o = sv == null ? null : Romm.origin(sv.remote);
-        return o != null && o.startsWith("https://") ? o : null;
+        return sv != null && sv.remote == null && sv.local != null;
     }
 
     // A message to the whole room carries no sender from RomM, only the connection key written in it, and every
@@ -384,15 +384,11 @@ final class Hangout {
 
     /** Whether a "here" makes its connection one whose private word alone counts from now on: a private one from
      *  an app (v, the version it names) that says everything about itself privately too. */
-    /**
-     * Whose word teaches this device its server's away address: only my own devices' (the same RomM account), in
-     * private. Phase 5 X1 (2026-12-16): anyone's was taken, and the only check after it is a mark read from the
-     * server's public status, so another account on the server could plant an address and have this device send
-     * its sign-in there.
-     */
-    static boolean learnsAwayFrom(boolean direct, String from, String me) {
-        return direct && from != null && me != null && !me.isEmpty() && from.equalsIgnoreCase(me);
-    }
+    // Nobody's word in the hangout teaches this device its server's away address: a connection writes its own name
+    // here (RomM proves none, romm#5850), so "one of my own devices" could be anyone on the server, and a planted
+    // address would get this device's sign-in. The address comes through RomM's notifications instead, which only
+    // the person's own account or an admin can write (Presence.awayNamed, Library.tellAway). A "here" only says
+    // that its device lacks the address ("noaway").
 
     static boolean vouches(boolean direct, String v) { return direct && v != null && !v.isEmpty() && !older(v, WORD_SINCE); }
 
@@ -1025,7 +1021,7 @@ final class Hangout {
         if (vouches(direct, m.optString("v"))) vouched.add(k);
         // one of my own devices says which game it runs (only its private word, under my name as RomM lists it)
         boolean mine = from.equalsIgnoreCase(me);
-        if (learnsAwayFrom(direct, from, me) && m.has("away")) Library.learnAway(app, m.optString("away"), from);
+        { final String b = base; if (m.optBoolean("noaway") && b != null && Auth.ours(b)) Library.tellAway(app, from, b); }
         if (direct && mine && m.has("game")) gameAt.put(k, m.optInt("game"));
         // answered privately once per connection: to a newcomer's question, and to anyone's first private word
         // (so both sides know each other after one round)

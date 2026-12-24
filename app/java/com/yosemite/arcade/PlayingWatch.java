@@ -323,6 +323,10 @@ final class PlayingWatch {
             try {
                 got = Presence.everyone(base);
                 gotNotes = Presence.notifications(base); // messages and invites (RomM 5.5+), else null
+                // an away address handed over by one of this person's own devices or an admin's (Library.tellAway);
+                // learnAway takes it only for a server known by its home address alone, which is then the one asked
+                String away = Presence.awayNamed(gotNotes);
+                if (away != null) Library.learnAway(a.getApplicationContext(), away, "a RomM notification");
             } finally {
                 final long took = android.os.SystemClock.elapsedRealtime() - t0;
                 MAIN.post(() -> { asking = false; slowRounds = slowAfter(slowRounds, took); });
@@ -368,6 +372,7 @@ final class PlayingWatch {
             if (k.shownNotes.contains(id)) continue;
             org.json.JSONObject actor = n.optJSONObject("actor");
             if (!"custom".equals(n.optString("kind")) || actor == null || actor.optInt("id") == Presence.myId()) { k.shownNotes.add(id); continue; }
+            if (Presence.isAway(n)) { k.shownNotes.add(id); Work.NET.execute(() -> Presence.read(base, id)); continue; } // an address for the app, no message
             if (cardUp() && cardAction != null) return true; // an offer is on screen: this one follows it
             k.shownNotes.add(id);
             Work.NET.execute(() -> Presence.read(base, id));
