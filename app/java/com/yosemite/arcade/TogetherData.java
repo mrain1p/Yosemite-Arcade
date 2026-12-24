@@ -329,12 +329,16 @@ final class TogetherData {
             if (done != null) waiting.add(done);
             if (asking) return;
             asking = true;
+            final int asked = gen;
             SLOW.execute(() -> {
                 String b = base != null ? base : s == null ? null : Library.base(s);
                 final List<Library.Game> got = b == null ? null : recent ? recent(b) : friends(b, null);
                 MAIN.post(() -> {
                     asking = false;
-                    if (got != null) { games = got; at = System.currentTimeMillis(); failed = false; }
+                    // forgotten meanwhile (another server, another person): the answer is nobody's here; the screens
+                    // waiting are told, and ask for their own (review 2026-12-24, 39)
+                    if (asked != gen) { /* dropped */ }
+                    else if (got != null) { games = got; at = System.currentTimeMillis(); failed = false; }
                     else failed = games == null; // (an older answer stays; the next screen asks again)
                     List<Runnable> w = new ArrayList<>(waiting);
                     waiting.clear();

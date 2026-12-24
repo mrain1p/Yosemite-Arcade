@@ -484,8 +484,17 @@ final class StreamParty {
      * the stream directly, at home or away. The link carries the invites after '#', so they never reach a log.
      */
     void findPhonePage() {
-        if (phoneProbed) return;
-        phoneProbed = true;
+        // "probed" is said when the look is over, not when it starts: until then phoneLink has no answer, instead of
+        // the TV's own page for a server that has the https one (review 2026-12-24, 15). A second caller waits here.
+        synchronized (phoneProbe) {
+            if (phoneProbed) return;
+            try { lookForPhonePage(); } finally { phoneProbed = true; }
+        }
+    }
+
+    private final Object phoneProbe = new Object();
+
+    private void lookForPhonePage() {
         if (a.streamOrigin == null || !a.streamOrigin.startsWith("https://")) return;
         String path = null, why = "none on the stream server";
         for (String p : PHONE_PAGE_PATHS) {

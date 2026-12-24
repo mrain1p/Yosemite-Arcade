@@ -184,7 +184,7 @@
   #toast .dot { width: 30px; height: 30px; border-radius: 15px; background: rgba(192,140,255,.16); color: var(--lav); display: flex; align-items: center; justify-content: center; flex: none; }
 </style>
 <!-- every face's parts: their look and a press (gen_pads.py writes it); with the page's ?v=, as pad_touch.js below -->
-<script>(function () { var v = (location.search.match(/[?&]v=([^&]+)/) || [])[1] || ''; document.write('<link rel="stylesheet" href="pad_kit.css' + (v ? '?v=' + v : '') + '">'); })();</script>
+<script>(function () { var v = (location.search.match(/[?&]v=([\w.\-]+)/) || [])[1] || ''; document.write('<link rel="stylesheet" href="pad_kit.css' + (v ? '?v=' + v : '') + '">'); })();</script>
 </head>
 <body>
 
@@ -266,7 +266,7 @@
 
 <div id="toast"><span class="dot" data-i="info:16"></span><span id="toastText"></span></div>
 
-<script>(function () { var v = (location.search.match(/[?&]v=([^&]+)/) || [])[1] || ''; document.write('<script src="pad_touch.js' + (v ? '?v=' + v : '') + '"><\/script>'); })();</script>
+<script>(function () { var v = (location.search.match(/[?&]v=([\w.\-]+)/) || [])[1] || ''; document.write('<script src="pad_touch.js' + (v ? '?v=' + v : '') + '"><\/script>'); })();</script>
 <script>
 (function () {
   'use strict';
@@ -285,7 +285,7 @@
   // the game's own stream seat ("/streaming", "/streaming2", any path the server names): the link says which; only
   // plain path segments are taken (none starting with a dot, no "..", no "//": it goes after location.origin)
   var ST = /^(\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+$/.test(hp.s || '') && (hp.s || '').indexOf('..') < 0 ? hp.s : '/streaming';
-  var ver = (location.search.match(/[?&]v=([^&]+)/) || [])[1] || '';
+  var ver = (location.search.match(/[?&]v=([\w.\-]+)/) || [])[1] || '';
   var info = {}, ws = null, slot = 0, unread = 0, lanParked = false;
   var $ = function (id) { return document.getElementById(id); };
   function show(v) { ['join', 'share', 'pad', 'talk'].forEach(function (x) { $(x).classList.toggle('on', x === v); }); homeTiles(); }

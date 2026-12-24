@@ -193,6 +193,11 @@ final class TouchFace {
         // the page's process died (memory, a web view update): without an answer Android closes the whole app, with the
         // game left on its console. The page is made again in its place; it starts from nothing (Bridge.ready).
         web.setWebViewClient(new android.webkit.WebViewClient() {
+            // this view carries a native interface (presses, chat, mic and camera): it stays on its own page
+            @SuppressWarnings("deprecation")
+            @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return url == null || !url.startsWith("file:///android_asset/");
+            }
             @Override public boolean onRenderProcessGone(final WebView view, android.webkit.RenderProcessGoneDetail d) {
                 a.runOnUiThread(() -> again(view));
                 return true;

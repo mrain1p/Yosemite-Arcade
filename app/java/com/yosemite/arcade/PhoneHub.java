@@ -573,6 +573,7 @@ final class PhoneHub {
                 if (slot < 0) return;
                 host.mouseButtons(w.i);
             } else if (w.kind == LanWords.Said.CHAT) {
+                if (!hello) return; // (a line from a connection that never said who it is has no name to stand under)
                 host.chat(name, w.text);
                 broadcastChat(name, w.text, this); // the sender already shows its own message
             }
