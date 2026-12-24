@@ -258,25 +258,26 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Latency
 
-Button press to picture with a controller in hand, the full round trip: the press goes to the server, the game
-reacts, the new picture comes back and shows on the screen. Milliseconds, measured 2026-12-23:
+Button press to picture, the full round trip: the press goes to the server, the game reacts, the new picture comes
+back and shows on the screen. Milliseconds, lower is better, measured 2026-12-23:
 
-| Device | A quick-reacting screen<br><sub>the emulator's menu</sub> | Mario Kart 64<br><sub>its pause menu</sub> |
-|---|:---:|:---:|
-| Google TV Streamer, 5 GHz Wi-Fi | about 80 | about 130 |
-| Fire TV Stick, 2.4 GHz Wi-Fi | about 100 | about 150 |
-| Phone, home Wi-Fi | about 75 | about 110 |
-| Phone, away on mobile data | about 115 | about 145 |
+| App | TV Streamer<br><sub>5 GHz Wi-Fi</sub> | Fire TV Stick<br><sub>2.4 GHz Wi-Fi</sub> | Phone<br><sub>home Wi-Fi</sub> | Phone<br><sub>away, mobile data</sub> |
+|---|:---:|:---:|:---:|:---:|
+| **Yosemite Arcade** | **about 80** | **about 100** | **about 75** | **about 115** |
+| Moonlight | level | 16 slower | 7 slower | –¹ |
+| Artemis | – | – | 6 slower | –¹ |
+| Steam Link | 26 slower | –² | 6 slower | 14 slower |
+| RomM web player | – | – | 5 slower | 14 slower |
 
-<sub>Timed by the app itself (20 presses a run, two runs or more) plus the device's own record of when each picture reaches its screen. Phone: Galaxy Z Fold at 120 Hz.</sub>
+<sub>Level: within 3 ms. Gaps under about 10 ms are too small to feel and close to run-to-run noise. TV Streamer: Google TV Streamer; phone: Galaxy Z Fold. ¹ Needs a VPN away from home; not timed. ² The Fire TV can't record Steam Link's picture.</sub>
 
-The game is most of each number: on the server alone, with no streaming, the emulator's menu reacts in about 45 ms
-and Mario Kart 64's pause menu in about 90. The TV's own processing and a controller's radio delay come on top.
+**How it was measured**
 
-### Compared with other apps
-
-Other apps have no timer of their own, so every app, ours included, was tested from outside the same way: the device
-pressed a button 80 times and recorded its own screen. Each number is the median, in ms, lower is better.
+- **Yosemite Arcade's numbers:** a controller press, timed by the app itself (20 presses a run, two runs or more) plus
+  the device's own record of when each picture reaches its screen.
+- **The other apps:** they have no timer of their own, so every app, ours included, was tested from outside the same
+  way: the device pressed a button 80 times and recorded its own screen. That test reads 35 to 50 ms high for every
+  app alike, so the table shows only how far each app's median is from ours in it.
 
 **Conditions**
 
@@ -293,27 +294,15 @@ pressed a button 80 times and recorded its own screen. Each number is the median
   Streamer, 162); on 5G through Steam's own relay.
 - **RomM web player:** RomM's own stream page in Chrome, same seat as ours.
 
-| App | TV Streamer<br><sub>5 GHz Wi-Fi</sub> | Fire TV Stick<br><sub>2.4 GHz Wi-Fi</sub> | Phone<br><sub>home Wi-Fi</sub> | Phone<br><sub>away, 5G</sub> |
-|---|:---:|:---:|:---:|:---:|
-| **Yosemite Arcade** | ⚡ **133** | ⚡ **121** | ⚡ **90** | ⚡ **126** |
-| Moonlight | ⚡ 132 | 137 | 97 | –¹ |
-| Artemis | – | – | 96 | –¹ |
-| Steam Link | 159 | –² | 96³ | 140 |
-| RomM web player | – | – | 95³ ⁴ | 140 |
-
-<sub>⚡ fastest, or within 3 ms of it. Differences under about 10 ms are too small to feel and close to run-to-run noise. TV Streamer: Google TV Streamer; phone: Galaxy Z Fold. ¹ Needs a VPN away from home; not timed. ² The Fire TV can't record Steam Link's picture. ³ Timed a few hours before the three above it. ⁴ RomM's own stream page in Chrome, pressed from inside the page.</sub>
-
 **Caveats**
 
-- This test's own pressing and recording add about 35 to 50 ms to every app alike, so its numbers are higher than
-  the ones at the top: it compares apps, it is not what a player feels.
-- The game is part of every number (this menu alone takes about 45 ms on the server), and the TV's own processing
-  and a controller's radio delay come on top.
-- Gaps under about 10 ms are a tie: the recording can be a frame late.
-- Moonlight and Artemis need a VPN away from home, so they have no 5G number; the Fire TV can't record Steam Link.
+- The game is most of each number. The table is a quick-reacting screen (the emulator's menu, about 45 ms on the
+  server alone). A slow-reacting game adds its own time: Mario Kart 64's pause menu reads about 130 on the Streamer,
+  150 on the Fire TV, 110 on the phone at home and 145 on mobile data.
+- The TV's own processing and a controller's radio delay come on top.
 - Setup matters more than the app: 5 GHz Wi-Fi or a cable, the TV's Game mode, stereo sound.
 
-Spread and method: [docs/latency.md](docs/latency.md).
+The raw numbers of both tests, their spread and the method: [docs/latency.md](docs/latency.md).
 
 ### How Yosemite Arcade cuts delay
 

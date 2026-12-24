@@ -1,18 +1,18 @@
-# Latency: spread and method
+# Latency: raw numbers and method
 
 The numbers, what the app does to cut delay and what was dropped are in the README: [Latency](../README.md#latency).
 The conditions and caveats are there too. This page is the rest of how they were measured (2026-12-23).
 
-### Spread
+### The comparison test, raw
 
-Each number is two runs of 40 presses pooled. The middle 80% of presses, in ms (Streamer / Fire TV / phone at home /
-phone on 5G):
+Every app tested from outside the same way (conditions: README). Two runs of 40 presses pooled; median and the middle
+80% of presses, in ms (Streamer / Fire TV / phone at home / phone on 5G). The README shows each app's gap to ours.
 
-- Yosemite Arcade: 116–147 / 109–143 / 83–99 / 116–146
-- Moonlight: 119–149 / 107–170 / 86–107 / not timed
-- Artemis: phone at home 86–110
-- Steam Link: 142–176 / not timeable / 86–109 / 122–165
-- RomM web player: phone at home 84–108, on 5G 121–216
+- Yosemite Arcade: 133 (116–147) / 121 (109–143) / 90 (83–99) / 126 (116–146)
+- Moonlight: 132 (119–149) / 137 (107–170) / 97 (86–107) / not timed
+- Artemis: phone at home 96 (86–110)
+- Steam Link: 159 (142–176) / not timeable / 96 (86–109) / 140 (122–165)
+- RomM web player: phone at home 95 (84–108), on 5G 140 (121–216)
 
 ### Measurement notes
 
