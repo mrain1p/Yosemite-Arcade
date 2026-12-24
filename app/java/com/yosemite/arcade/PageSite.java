@@ -51,6 +51,17 @@ final class PageSite {
         return out;
     }
 
+    /**
+     * The address in use is https, as chosen or where this view's check of it was sent on to (http -> https): its pages
+     * then take nothing over plain http (MainActivity.buildWebView).
+     */
+    boolean https() { return https(base) || (probe != null && https(probe.base)); }
+
+    private static boolean https(String address) {
+        String k = PageRoutes.originOf(address);
+        return k != null && k.startsWith("https://");
+    }
+
     /** Whether an address (a page, a request, a frame's origin) is on this server: scheme, host and port. */
     boolean ours(String url) {
         String k = Romm.origin(url);

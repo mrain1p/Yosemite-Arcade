@@ -500,7 +500,12 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setSupportZoom(false);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        // An https server's pages take nothing over plain http: a picture or sound fetched that way can be watched or
+        // swapped on the way. Nothing of the app's own comes so (tv.js and padshim.js are put in, kept cores and
+        // covers answer the page's own requests). A plain-http server keeps the mode it had.
+        PageSite built = site;
+        s.setMixedContentMode(built != null && built.https() ? WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                : WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         s.setUserAgentString(s.getUserAgentString() + " YosemiteArcade/" + BuildInfo.VERSION);
 
         CookieManager cookies = CookieManager.getInstance();
