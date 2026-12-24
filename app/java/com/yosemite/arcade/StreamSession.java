@@ -52,6 +52,12 @@ final class StreamSession {
     /** The game's in-game saves (battery saves, memory card), any order. */
     JSONArray savesList() { return list("/api/saves?rom_id=" + romId); }
 
+    /** The same, or null when RomM didn't answer: for the one reader where "not read" must not pass as "none" (cardForState). */
+    JSONArray savesRead() {
+        RommApi.Reply r = call("GET", "/api/saves?rom_id=" + romId, null);
+        return r.ok() ? r.array() : null;
+    }
+
     /**
      * Writes a save archive back onto itself (same bytes), so RomM counts it as the newest: where a console has
      * no save picker (GameCube), RomM restores the newest archive with a state, and this is the only way to pick
@@ -377,6 +383,9 @@ final class StreamSession {
     static boolean releaseAfter(boolean ok, boolean released, boolean unanswered) {
         return ok ? !released : !unanswered;
     }
+
+    /** A stream connect that ended on an HTTP answer other than the switch to a websocket (SelkiesSocket: "server said: HTTP/1.1 200"). */
+    static boolean answeredNotStream(String why) { return why != null && why.contains("server said:"); }
 
     /**
      * A good answer that says neither saved nor freed, on a console that makes save states: the game still runs and

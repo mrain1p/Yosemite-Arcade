@@ -59,8 +59,13 @@ final class StreamStart {
      * state is made the one RomM restores (makeRestored). Upstream: romm#5847.
      */
     private int cardForState(int stateId) {
-        org.json.JSONArray saves = a.session.savesList();
-        JSONObject paired = SaveArchives.pairedWith(a.session.state(stateId), saves);
+        org.json.JSONArray saves = a.session.savesRead();
+        JSONObject state = a.session.state(stateId);
+        // not read is not "no card goes with it": booting the state with the newest card is the very mismatch this
+        // guards against, so the player is asked (Try again, Start anyway) as for a card that couldn't be set
+        // (review 2026-12-24, 30)
+        if (saves == null || state == null) return CARD_FAILED;
+        JSONObject paired = SaveArchives.pairedWith(state, saves);
         if (paired == null) return CARD_OK;
         return makeRestored(paired, saves, "state " + stateId, "Getting the memory card that goes with this save state");
     }

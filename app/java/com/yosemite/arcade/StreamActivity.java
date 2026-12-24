@@ -2138,6 +2138,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 // mid-game: stay, and let the player decide (Reconnect / Save and quit; a guest: Reconnect / Leave)
                 if (asks) main.postDelayed(() -> { if (reconnects >= 3 && !gameOver.over() && !game.ending()) showLost(0); }, GameEnd.ASK_ANSWER_MS);
                 else showLost(0);
+            } else if (StreamSession.answeredNotStream(why)) {
+                // the address answered each time, with a web page or an error instead of the stream: the server's
+                // set-up, not this device's network, and no retry helps (review 2026-12-24, 33)
+                DebugLog.add(this, DebugLog.NETWORK, "Native stream: " + streamOrigin + " answered, but not with the stream (" + why + ")");
+                giveUp("The stream isn't at this address", "The server answered, but not with the game's stream: its "
+                        + "set-up doesn't pass streams at this address. Nothing is wrong with " + Device.here(this)
+                        + "'s network. Tell whoever runs the server.");
             } else {
                 giveUp("Connection lost", "The connection to your server kept dropping before the game showed. Check "
                         + (Device.tv(this) ? "the TV" : Device.here(this)) + "'s network and try again.");
