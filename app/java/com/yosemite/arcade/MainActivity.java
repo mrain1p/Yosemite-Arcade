@@ -650,7 +650,10 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 // RomM logs a 401 on every signed-out page load: expected, not a problem
                 boolean expected = msg != null && (msg.contains("status code 401")
                         // RomM's page animation, cancelled because the native player is in front: harmless
-                        || msg.contains("Transition was aborted because of invalid state"));
+                        || msg.contains("Transition was aborted because of invalid state")
+                        // RomM's page sends its play time as the game's page closes, and the close cuts that call
+                        // short: PlaySessions looks afterwards and sends the time itself when it didn't arrive
+                        || msg.contains("Failed to submit play session"));
                 if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR && !expected) {
                     // the file and line only: no host, and no query (a stream page's address carries its room token)
                     String src = m.sourceId() == null ? "" : m.sourceId().replaceFirst("^https?://[^/]+", "").replaceFirst("[?#].*", "");
@@ -1080,6 +1083,23 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 && Device.tv(this) && !Party.in() && !TrailerPlayer.anyUp();
     }
 
+    /**
+     * A new page in place of one that hangs. Its process goes with it where that is allowed: every web view of the app
+     * shares one, so a new view on the old process waits behind the hung page for ever (seen 2026-12-24 on the
+     * Streamer: Close the game, then RomM's page opened blank and still didn't answer). The new view is then built
+     * when the process has ended (onRenderProcessGone, as after a game), at RomM's first page.
+     */
+    private void replaceHung(String url) {
+        if (web != null && mayEndPageProcess()) {
+            WebViewRenderProcess rp = WebViewCompat.getWebViewRenderProcess(web);
+            currentUrl = ""; // the new view opens RomM's first page, not the page that hung
+            life.recycling(null);
+            if (rp != null && rp.terminate()) return;
+            life.processGone();
+        }
+        rebuildWith(null, url);
+    }
+
     /** A fresh WebView with the current settings, restoring a saved history (or loading url). */
     private void rebuildWith(Bundle state, String url) {
         destroyWebView();
@@ -1251,7 +1271,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                     libraryGame = 0;
                     libraryPage = null;
                     String b = base();
-                    if (b != null) rebuildWith(null, b); // a fresh page: the hung one is gone
+                    if (b != null) replaceHung(b); // a fresh page: the hung one is gone
                     if (rom > 0) backToGamePage(rom); else goHome();
                 })
                 .setNegativeButton("Keep waiting", null)

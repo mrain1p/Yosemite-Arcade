@@ -181,14 +181,27 @@
   }
 
   /* ---- 2 + 3. performance mode and focus highlight ------------------------ */
+  /* RomM 5.5 keeps each person's settings under "user:<id>:settings...." and moves a plain "settings...." there as it
+     loads; older RomM reads the plain name. Both are written: the plain one (older RomM, and a person RomM has no
+     settings for yet) and every person's own that is already there. */
+  var MOTION = 'settings.v2.reducedMotion', MOTION_OWN = /^user:\d+:settings\.v2\.reducedMotion$/;
+  function motionKeys() {
+    var out = [];
+    for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i) || ''; if (MOTION_OWN.test(k)) out.push(k); }
+    return out;
+  }
+  function setReducedMotion(v) {
+    localStorage.setItem(MOTION, v);
+    motionKeys().forEach(function (k) { localStorage.setItem(k, v); });
+  }
   try {
     if (cfg.perf) {
       // RomM's new-UI "reduced motion" switch: also skips the cover-morph view
       // transition, which can stall navigation in a TV WebView.
-      localStorage.setItem('settings.v2.reducedMotion', 'true');
+      setReducedMotion('true');
       localStorage.setItem('arcadeTv.setAnimations', '1');
     } else if (localStorage.getItem('arcadeTv.setAnimations')) {
-      localStorage.setItem('settings.v2.reducedMotion', 'false'); // we turned it on; turn it back off
+      setReducedMotion('false'); // we turned it on; turn it back off
       localStorage.removeItem('arcadeTv.setAnimations');
     }
   } catch (e) { }
@@ -300,6 +313,36 @@
       e.preventDefault();
       e.stopImmediatePropagation();
     }
+  }, true);
+
+  // RomM's turning 3D cover on a game's page takes every arrow for itself (they turn the box), so a remote
+  // that lands on it never leaves: the arrows move on to the nearest thing in that direction instead, and
+  // where there is none the press does nothing.
+  function nearest(from, key) {
+    var f = from.getBoundingClientRect(), fx = f.left + f.width / 2, fy = f.top + f.height / 2;
+    var list = document.querySelectorAll(FOCUSABLE), best = null, bestD = 1e12;
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      if (el === from || from.contains(el) || !visible(el)) continue;
+      var r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      var along = key === 'ArrowRight' ? r.left - f.right : key === 'ArrowLeft' ? f.left - r.right
+        : key === 'ArrowDown' ? r.top - f.bottom : f.top - r.bottom;
+      if (along < -4) continue; // not on that side
+      var across = key === 'ArrowRight' || key === 'ArrowLeft' ? Math.abs(y - fy) : Math.abs(x - fx);
+      var d = Math.max(along, 0) + across * 2;
+      if (d < bestD) { bestD = d; best = el; }
+    }
+    return best;
+  }
+  window.addEventListener('keydown', function (e) {
+    if (!ARROWS[e.key]) return;
+    var a = document.activeElement;
+    var box = a && a.closest ? a.closest('.r-box3d') : null;
+    if (!box) return;
+    var el = nearest(box, e.key);
+    if (el) el.focus({ preventScroll: false });
+    e.preventDefault();
+    e.stopImmediatePropagation();
   }, true);
 
   /* ---- 5. game-card actions ----------------------------------------------- */
@@ -1377,7 +1420,12 @@
   /* Our 'true' is still there (RomM didn't drop or move it as it loaded), and RomM's own settings, when it keeps any,
      are still under settings.v2. (a settings.* that isn't, and no settings.v2.* but ours, is a new name). */
   function reducedMotionKept() {
-    if (localStorage.getItem('settings.v2.reducedMotion') !== 'true') return false;
+    var own = motionKeys();
+    if (own.length) { // RomM 5.5: it took ours over under the person's name
+      for (var o = 0; o < own.length; o++) if (localStorage.getItem(own[o]) === 'true') return true;
+      return false;
+    }
+    if (localStorage.getItem(MOTION) !== 'true') return false;
     var v2 = 0, other = 0;
     for (var i = 0; i < localStorage.length; i++) {
       var k = localStorage.key(i) || '';
