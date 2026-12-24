@@ -59,6 +59,14 @@ final class CrashLog {
         return sb.toString();
     }
 
+    /**
+     * The log's kind for an end Android recorded (an ApplicationExitInfo reason). Closed to free memory is Android's
+     * housekeeping, not a fault of the app: an event, so Recent errors &amp; events never counts it as an error.
+     */
+    static String kind(int reason) {
+        return reason == 3 /* REASON_LOW_MEMORY */ ? DebugLog.EVENT : DebugLog.CRASH;
+    }
+
     private static String frame(StackTraceElement f) {
         return f.getClassName().replace("com.yosemite.arcade.", "") + "." + f.getMethodName() + ":" + f.getLineNumber();
     }
@@ -86,7 +94,7 @@ final class CrashLog {
                     String what = words(x);
                     if (what == null) continue;
                     String at = new java.text.SimpleDateFormat("MMM d HH:mm:ss", java.util.Locale.US).format(new java.util.Date(x.getTimestamp()));
-                    DebugLog.add(c, DebugLog.CRASH, "Last time (" + at + "): " + what);
+                    DebugLog.add(c, kind(x.getReason()), "Last time (" + at + "): " + what);
                 }
                 if (newest > seen) {
                     try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(Long.toString(newest).getBytes(StandardCharsets.UTF_8)); }

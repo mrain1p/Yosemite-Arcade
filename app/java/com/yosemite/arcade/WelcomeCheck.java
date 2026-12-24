@@ -412,6 +412,12 @@ final class WelcomeCheck implements WelcomePage {
         return st != null && !st.running && st.homeMs < 0 && st.awayMs < 0;
     }
 
+    /** Streamed games said "not at this address" for this server: nothing here may call the device ready to play. */
+    private boolean elsewhere() {
+        Streams s = kept;
+        return s != null && s.elsewhere && a.server != null && a.server.id.equals(s.serverId);
+    }
+
     private void fillServer() {
         ServerCheck.Status st = status();
         String title = a.serverName;
@@ -426,9 +432,12 @@ final class WelcomeCheck implements WelcomePage {
 
     private void fillDevice() {
         boolean nothing = Library.streamsNothing();
-        String line = !Library.worksOnThisTv("n64") ? DeviceCheckActivity.only32Bit(a)
-                : nothing ? "Plays smaller consoles here" : "Plays smaller consoles here · streams the rest";
-        device.set(OK, tv ? "Ready to play" : Device.hereCap(a), line);
+        boolean notHere = elsewhere(); // (the device is fine; what it can play from this address is less)
+        String line = !Library.worksOnThisTv("n64") ? (notHere ? Device.hereCap(a) + " runs 32-bit apps only: the bigger consoles can't run in its "
+                        + "browser. They have to stream, and can't at this address yet." : DeviceCheckActivity.only32Bit(a))
+                : nothing ? "Plays smaller consoles here"
+                : notHere ? "Plays smaller consoles here · the rest can't stream yet" : "Plays smaller consoles here · streams the rest";
+        device.set(OK, tv ? (notHere ? "Ready for smaller consoles" : "Ready to play") : Device.hereCap(a), line);
     }
 
     private void fillNetwork() {
@@ -543,7 +552,7 @@ final class WelcomeCheck implements WelcomePage {
     /** The greeting, the headline (the server's trouble first) and on a TV the lede that counts the cards. */
     private void words() {
         eyebrow.setText(greeting());
-        h1.setText(unreached() ? Reach.heading(a) : Device.hereCap(a) + " is ready to play");
+        h1.setText(unreached() ? Reach.heading(a) : Device.hereCap(a) + (elsewhere() ? " is almost ready" : " is ready to play"));
         if (lede == null) return;
         int ok = 0;
         boolean checking = false;

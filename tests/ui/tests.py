@@ -165,10 +165,13 @@ def the_check_says_when_games_would_not_stream_at_this_address(d, mock):
         d.wait("Continue", 60)                 # the Check step
         d.wait("ot at this address", 40)
         expect(d.screen().has("goes straight to RomM"), "the Check doesn't say why games won't stream at this address")
+        expect(d.screen().has("almost ready"), "the Check's heading doesn't say the device is only almost ready")
+        expect(not d.screen().has("eady to play"), "the Check says ready to play though games can't stream at this address")
         mock.set(proxy=True)                   # the same address, now through a proxy in front of the seats
         d.choose("Check again")
         d.wait("1 console", 40)
         expect(not d.screen().has("ot at this address"), "a proxy answers the seat's path, and the Check still warns")
+        expect(d.screen().has("is ready to play"), "games stream at this address, and the Check doesn't say ready to play")
     finally:
         mock.set(stream="", proxy=False)
         d.stop()
