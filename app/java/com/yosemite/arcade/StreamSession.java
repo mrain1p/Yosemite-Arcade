@@ -52,7 +52,10 @@ final class StreamSession {
     /** The game's in-game saves (battery saves, memory card), any order. */
     JSONArray savesList() { return list("/api/saves?rom_id=" + romId); }
 
-    /** The same, or null when RomM didn't answer: for the one reader where "not read" must not pass as "none" (cardForState). */
+    /**
+     * The same, or null when RomM didn't answer: for the readers where "not read" must not pass as "none" (a console
+     * without a save picker: StreamStart.cardForState and startWithSave, the start screen's newer memory card).
+     */
     JSONArray savesRead() {
         RommApi.Reply r = call("GET", "/api/saves?rom_id=" + romId, null);
         return r.ok() ? r.array() : null;

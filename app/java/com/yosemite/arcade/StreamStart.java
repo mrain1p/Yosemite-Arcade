@@ -77,10 +77,18 @@ final class StreamStart {
     void startWithSave(int saveId) {
         if (a.game.ending()) return; // Back already: nothing is rewritten or claimed
         if (a.session.savePicker) { claim(null, saveId, null); return; }
-        org.json.JSONArray saves = a.session.savesList();
+        if (a.cardAnyway) { claim(null, null, null); return; } // "Start anyway": with the card RomM restores
+        org.json.JSONArray saves = a.session.savesRead();
+        // not read is not "this save is gone": the game would start with whatever RomM restores, without a word, so
+        // the player is asked as for a card that couldn't be set (review 2026-12-24, 30)
+        if (saves == null) {
+            DebugLog.add(a, DebugLog.ERROR, "Native stream: the in-game saves couldn't be read, asked before starting with in-game save " + saveId);
+            cardFailed(() -> startWithSave(saveId), () -> claim(null, null, null));
+            return;
+        }
         JSONObject sv = SaveArchives.byId(saves, saveId);
         // (only an archive can be made the one RomM restores; such a console never boots a bare save)
-        int card = sv != null && SaveArchives.isArchive(sv) && !a.cardAnyway ? makeRestored(sv, saves, "in-game save " + saveId, "Getting your in-game save ready") : CARD_OK;
+        int card = sv != null && SaveArchives.isArchive(sv) ? makeRestored(sv, saves, "in-game save " + saveId, "Getting your in-game save ready") : CARD_OK;
         if (card == CARD_REFUSED) { cardRefused(() -> claim(null, null, null)); return; }
         if (card == CARD_FAILED) { cardFailed(() -> startWithSave(saveId), () -> claim(null, null, null)); return; }
         claim(null, null, null);
@@ -112,8 +120,11 @@ final class StreamStart {
     /** "Start anyway" after the save states could not be read: this start goes on as if there were none. */
     volatile boolean statesAnyway;
 
-    /** The save's own memory card could not be set (not a refusal): Try again, Start anyway (with the card RomM restores), Back. */
-    private void cardFailed(Runnable again, Runnable go) {
+    /**
+     * The save's own memory card could not be set (not a refusal), or the in-game saves it is found among could not be
+     * read: Try again, Start anyway (with the card RomM restores), Back.
+     */
+    void cardFailed(Runnable again, Runnable go) {
         savesAsk("Couldn't get this save ready", "Your server didn't answer when the app set the memory card that goes with this "
                 + "save. Starting anyway uses a newer card, and the game may freeze when it saves.",
                 again, () -> { a.cardAnyway = true; go.run(); });

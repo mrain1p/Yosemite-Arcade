@@ -813,8 +813,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (states.size() > 9) states = new java.util.ArrayList<>(states.subList(0, 9));
         StreamScreens.Choice save = null;
         JSONObject saveJson = null;
-        org.json.JSONArray saves = session.savesList();
         final StreamScreens.Choice cont = states.isEmpty() ? null : states.get(0);
+        // GameCube, Wii, PS2 with a save state to continue from: the in-game saves not read is not "none". The newer
+        // memory card would not be offered and Resume would go to the older state, so the player is asked as for a
+        // card that couldn't be set (StreamStart.cardFailed; review 2026-12-24, 30). Nothing is claimed yet.
+        final boolean cardMatters = !session.savePicker && cont != null && !cardAnyway;
+        org.json.JSONArray saves = cardMatters ? session.savesRead() : session.savesList();
+        if (saves == null) {
+            DebugLog.add(this, DebugLog.ERROR, "Native stream: the in-game saves couldn't be read, asked before starting");
+            start.cardFailed(this::prepare, this::prepare);
+            return;
+        }
         JSONObject paired = cont == null ? null : SaveArchives.pairedWith(stateJson.get(cont.stateId), saves);
         if (session.savePicker) {
             // the newest in-game save RomM can boot (N64, PlayStation, a RetroArch game's bare battery save, ...): the
