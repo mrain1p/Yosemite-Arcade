@@ -47,6 +47,19 @@ final class ProfilePin {
         return want != null && java.security.MessageDigest.isEqual(want, got);
     }
 
+    /**
+     * The same waits by the time since the device started, for as long as the app runs: the kept one is a time of
+     * day, and setting the device's date forward ended every wait at once (review 2026-12-24, 4). After a restart of
+     * the app only the kept one counts.
+     */
+    private static final java.util.Map<String, Long> UP_UNTIL = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** What is left of a wait: the longer of the two clocks' answers, never more than the longest wait there is
+     *  (a date set back can't lock a profile for days). upUntil 0: this run of the app set none. */
+    static long waitLeft(long keptUntil, long now, long upUntil, long up) {
+        return Math.min(MAX_WAIT, Math.max(keptUntil - now, upUntil > 0 ? upUntil - up : 0));
+    }
+
     /** How long the next try waits after fails wrong ones in a row: none for the first five, then 30 s doubling to 15 min. */
     static long waitAfter(int fails) {
         if (fails < FREE_TRIES) return 0;
@@ -85,9 +98,11 @@ final class ProfilePin {
         pad(a, "Enter " + p.name + "'s PIN", null, true, p, (pad, digits) -> {
             Profiles.Profile now = Profiles.byId(a, p.id);
             if (now == null || now.pin == null) { pad.close(); then.run(); return; }
-            long wait = now.pinUntil - System.currentTimeMillis();
+            Long upUntil = UP_UNTIL.get(p.id);
+            long wait = waitLeft(now.pinUntil, System.currentTimeMillis(), upUntil == null ? 0 : upUntil, android.os.SystemClock.elapsedRealtime());
             if (wait > 0) { pad.fail(waitWords(wait)); return; }
             if (matches(now.pin, digits)) {
+                UP_UNTIL.remove(p.id);
                 Profiles.changePin(a, p.id, f -> { f.pinFails = 0; f.pinUntil = 0; });
                 pad.close();
                 then.run();
@@ -95,6 +110,7 @@ final class ProfilePin {
             }
             final int fails = now.pinFails + 1;
             final long next = waitAfter(fails);
+            if (next > 0) UP_UNTIL.put(p.id, android.os.SystemClock.elapsedRealtime() + next);
             Profiles.changePin(a, p.id, f -> { f.pinFails = fails; f.pinUntil = next > 0 ? System.currentTimeMillis() + next : 0; });
             DebugLog.add(a, DebugLog.EVENT, "Profile PIN: a wrong one (" + fails + " in a row)");
             int left = FREE_TRIES - fails;
