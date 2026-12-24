@@ -552,20 +552,23 @@ final class WelcomeCheck implements WelcomePage {
     /** The greeting, the headline (the server's trouble first) and on a TV the lede that counts the cards. */
     private void words() {
         eyebrow.setText(greeting());
-        int warn = 0;
+        int warn = 0, good = 0;
         boolean checking = false;
         for (Item i : items) {
-            if (i.state == WARN) warn++; // (a quiet card, "Only the remote", is nothing wrong)
+            if (i.state == WARN) warn++;
+            if (i.state == OK) good++; // (a quiet card, "Only the remote" or "Nothing streams", is not judged either way)
             if (i.state == CHECKING) checking = true;
         }
         // never "ready to play" before the cards have answered: OK on Continue would leave on a promise (review 2026-12-24, 23)
         h1.setText(unreached() ? Reach.heading(a) : checking ? "Checking " + Device.here(a)
                 : Device.hereCap(a) + (elsewhere() ? " is almost ready" : " is ready to play"));
         if (lede == null) return;
-        int ok = items.size() - warn;
         String what = "your server, its streamed games, " + Device.here(a) + " and your controllers.";
+        // counted over the cards that were judged: with a quiet one in the row "5 of 6 look good" sent a first-time
+        // player looking for a problem no card shows (review 2026-12-24, 26)
         lede.setText(checking ? "We're checking " + what
-                : "We checked " + what + " " + (ok == items.size() ? "All of it looks good." : ok + " of " + items.size() + " look good."));
+                : "We checked " + what + " " + (warn > 0 ? good + " of " + (good + warn) + " look good."
+                : good == items.size() ? "All of it looks good." : "Nothing needs fixing."));
     }
 
     /** Check again: what this device knows at once, the server and its consoles in the background. */
