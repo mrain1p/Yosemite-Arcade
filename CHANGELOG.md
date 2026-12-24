@@ -17,6 +17,10 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **A safer way to learn your server's away address.** A TV or phone that knows only the home address still gets the away one by itself, now through RomM: from another device signed in as you, or from the server owner's. Nobody else on the server can hand it one.
 
+**RomM's website on the TV gets unstuck.** On a game's page the remote no longer gets caught on the turning 3D cover. After "Close the game" on a game that stopped answering, RomM's pages open again instead of staying blank. Quitting a game on the TV itself no longer adds an error to Recent errors & events.
+
+**More small fixes.** Stepping away from a quiet game on a phone no longer shows a lost connection. A save, disc or save state you pick right after changing the server is kept when the game starts. When your server doesn't hand over a game's saves at the start, the app asks before it starts without them. On an https server, RomM's pages load nothing over plain http.
+
 ## 0.27.92 · 2026-12-24
 
 **Saves get their picture again on an older sign-in.** A TV or phone signed in before save pictures existed was refused when it added one. Its sign-in now renews itself once when that happens, as long as it was signed in with a password.
