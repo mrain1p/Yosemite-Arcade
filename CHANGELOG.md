@@ -3,6 +3,18 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
+## Next
+
+**Away from home, the app stops waiting on your home address.** A phone or TV that knows both addresses asked the home one first, once a minute, and everything paused for a few seconds. Away last time, it now asks the away address first.
+
+**A dropped game comes back the way it started.** At home, a reconnect after a Wi-Fi blip goes straight to your server again. On a server with a plain away address, a phone that leaves Wi-Fi mid-game takes the stream along.
+
+**Clearer words when a game can't start or end.** A server address that doesn't pass streams says so, instead of asking you to check your network. A save and quit your server refused says to sign in again. A home-network invite opened somewhere else says to ask for an https link.
+
+**The first check waits before it says ready.** It says "Checking" until every card has answered, and its summary no longer counts a quiet card as a problem.
+
+**Smaller fixes.** Leaving a game is half a second quicker. Resume keeps the save you picked after a refresh that got no answer. On GameCube, a save state whose memory card couldn't be looked up asks before it starts. Pressing Back right after signing in stays back. A wrong-PIN wait can't be skipped by changing the date. The sign-in never travels to another address a server forwards to.
+
 ## 0.27.92 · 2026-12-24
 
 **Saves get their picture again on an older sign-in.** A TV or phone signed in before save pictures existed was refused when it added one. Its sign-in now renews itself once when that happens, as long as it was signed in with a password.
