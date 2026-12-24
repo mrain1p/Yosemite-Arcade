@@ -1781,6 +1781,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     @Override
     public void onOpen(SelkiesSocket socket, String protocol) {
         openedAt = System.currentTimeMillis();
+        WsRoute opened = route;
+        if (opened != null) opened.opened(); // (a reconnect of this game goes the same way: review 2026-12-24, 31)
         stats.readNetwork(); // the network this connection is on (host and guest: the overlay names it)
         try {
             JSONObject s = settings();
@@ -2534,6 +2536,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         final String what = StreamSession.notSaved(save, e);
         if (what != null) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (e.unconfirmed ? "maybe not saved on quit (a try got no answer in time): " : "not saved on quit: ") + what);
         if (e.held) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (r.code == 404 ? "RomM found no game by this claim, yet its status doesn't call it over"
+                : e.kept ? "RomM answered the save with neither saved nor freed, so it was not released"
                 : e.unconfirmed ? "the save was refused only after a try with no answer"
                 : "no answer to the release") + "; the console may stay held for a few minutes");
         if (e.overBefore) DebugLog.add(this, DebugLog.EVENT, "Native stream: the game was already over on the server"

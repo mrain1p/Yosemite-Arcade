@@ -53,6 +53,18 @@ public final class AWebsocketAddressIsWorkedOutOnce {
         T.no(away.lastWasDirect(), "away from home there is no direct route");
     }
 
+    /** A game that opened on the direct route reconnects on it (review 2026-12-24, 31); one failure there and it is the name. */
+    public static void testAConnectThatOpenedDirectGoesDirectAgain() {
+        WsRoute r = WsRoute.of("https://romm.example.com", "192.168.0.10");
+        T.eq("192.168.0.10", r.next(), "first: straight to the NAS");
+        r.opened();
+        T.eq("192.168.0.10", r.next(), "it opened there: the reconnect goes there too");
+        T.yes(r.lastWasDirect(), "and says so");
+        T.eq("romm.example.com", r.next(), "that one never opened: the name");
+        r.opened();
+        T.eq("romm.example.com", r.next(), "opened by name: it stays by name");
+    }
+
     public static void testPlainHttpNeverTakesTheDirectRoute() {
         WsRoute r = WsRoute.of("http://romm.example.com", "192.168.0.10");
         T.eq("romm.example.com", r.next(), "http goes where its address says");

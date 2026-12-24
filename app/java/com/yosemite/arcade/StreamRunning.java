@@ -289,7 +289,9 @@ final class StreamRunning {
             a.main.post(() -> {
                 if (!Ui.alive(a) || a.game.ending()) return; // Back meanwhile: it stays quit
                 if (done.held) {
-                    a.problem("Your game is still running", StreamSession.refused(code)
+                    a.problem("Your game is still running", done.kept
+                            ? "The emulator didn't confirm the save, so nothing was ended. Try again in a moment, or go back in."
+                            : StreamSession.refused(code)
                             ? "RomM no longer accepts your sign-in, so nothing was ended. Sign in again (Settings › Server & sign-in), then try again."
                             : (code == 404 ? "The server couldn't find it to save it" : "The server didn't answer the save")
                             + ", so nothing was ended. Try again in a moment.", false);

@@ -32,6 +32,11 @@ public class AServerErrorIsNotARefusedSave {
         T.yes(StreamSession.releaseAfter(true, false, false), "saved, console still held");
         T.yes(StreamSession.releaseAfter(true, false, true), "the same after a try with no answer: the save is in");
         T.no(StreamSession.releaseAfter(true, true, false), "saved and freed: nothing more to ask");
+        T.yes(StreamSession.keptUnsaved(true, false, false, false), "neither saved nor freed: no release, the game stays");
+        T.no(StreamSession.keptUnsaved(true, false, false, true), "a console without states always says saved false: released as before");
+        T.no(StreamSession.keptUnsaved(true, true, false, false), "saved, console still held: released");
+        T.no(StreamSession.keptUnsaved(true, false, true, false), "freed already");
+        T.no(StreamSession.keptUnsaved(false, false, false, false), "a refusal has its own rule");
     }
 
     public static void testThePlayerHearsWhyItWasNotSaved() {

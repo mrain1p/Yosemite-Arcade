@@ -4,7 +4,8 @@ package com.yosemite.arcade;
  * Where a websocket goes, worked out once from an address (plain Java): TLS for https, the port (443 / 80 when the
  * address names none), the host for TLS's name check and the Host header, and at home the direct route (an https name
  * reached straight on the NAS, no router detour: TCP to `direct` while TLS still checks the real name). The direct
- * route is tried once per route; every later connect takes the normal one (`next`). Each connection owner keeps its
+ * route is tried once per route, and again for as long as the connect before it opened there (`opened`): a game that
+ * started on it reconnects on it after a Wi-Fi blip. One that fails there takes the normal one from then on (`next`). Each connection owner keeps its
  * own route: the stream, a controller phone's stream socket, the room. Hangout and Presence use one with no direct route.
  */
 final class WsRoute {
@@ -14,7 +15,7 @@ final class WsRoute {
     final int port;
     final boolean tls;
     private final String direct;
-    private volatile boolean triedDirect, lastDirect;
+    private volatile boolean triedDirect, lastDirect, directOpened;
 
     private WsRoute(String origin, String host, int port, boolean tls, String direct) {
         this.origin = origin;
@@ -43,15 +44,22 @@ final class WsRoute {
     /** The Host header: the name, with the port only when the address names one. */
     String hostHeader() { return port > 0 ? host + ":" + port : host; }
 
-    /** Where TCP goes for the next connect: the direct route the first time (https at home only), then the name. */
+    /**
+     * Where TCP goes for the next connect: the direct route the first time (https at home only) and after a connect
+     * that opened on it, else the name. (It has to open again each time: one failure there and it is the name.)
+     */
     synchronized String next() {
-        lastDirect = direct != null && !triedDirect;
+        lastDirect = direct != null && (!triedDirect || directOpened);
         if (lastDirect) {
             triedDirect = true;
+            directOpened = false;
             return direct;
         }
         return host;
     }
+
+    /** The latest connect opened (its owner's onOpen): the direct route, when it went there, is good for the next one. */
+    synchronized void opened() { if (lastDirect) directOpened = true; }
 
     /** The latest connect went to the direct route (its failure is that route refused, not a drop). */
     boolean lastWasDirect() { return lastDirect; }

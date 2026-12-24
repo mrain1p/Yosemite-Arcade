@@ -367,6 +367,7 @@ final class RoomLink implements SelkiesSocket.Listener {
 
     @Override public void onOpen(String protocol) {
         retries = 0;
+        if (route != null) route.opened();
         main.post(() -> { main.removeCallbacks(pinger); if (!stopped) main.postDelayed(pinger, PING_MS); });
         events.roomOpen();
     }

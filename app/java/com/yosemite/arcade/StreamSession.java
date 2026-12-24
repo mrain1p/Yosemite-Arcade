@@ -262,6 +262,7 @@ final class StreamSession {
         boolean unconfirmed;  // the save was refused only after a try with no answer: it may have been made, nothing was released
         boolean overBefore;   // that 404: it was over before this end reached it (saved and quit elsewhere, or ended by RomM)
         boolean late;         // a try of the save got no answer in time and was asked again: RomM may have done it meanwhile
+        boolean kept;         // RomM answered the save with neither saved nor freed: not released, the game still runs (keptUnsaved)
     }
 
     /**
@@ -275,6 +276,7 @@ final class StreamSession {
         boolean ok = e.reply != null && e.reply.ok();
         if (e.overBefore) return e.late ? "no answer in time, then over already: that first try most likely saved it"
                 : "over already (404): saved and quit elsewhere, or ended by RomM";
+        if (e.kept) return "RomM answered neither saved nor freed: not released, still running";
         if (e.held && code == 404) return "404, yet RomM's status doesn't call it over: still running";
         if (e.unconfirmed) return "no answer in time, then " + code + ": whether it saved isn't known; nothing released";
         if (e.held) return "no answer: whether it saved isn't known; it may still be running";
@@ -377,6 +379,16 @@ final class StreamSession {
     }
 
     /**
+     * A good answer that says neither saved nor freed, on a console that makes save states: the game still runs and
+     * its state was not stored. A release now would end it with nothing kept (rule 8), so there is none: the game
+     * stays, and the player is told it is still running (End.held). A console without states always says saved:
+     * false and is released as before. (Review 2026-12-24, 29; RomM has not been seen to answer this pair.)
+     */
+    static boolean keptUnsaved(boolean ok, boolean saved, boolean released, boolean noStates) {
+        return ok && !saved && !released && !noStates;
+    }
+
+    /**
      * Ends the game on the server (blocking; when the server never answers, about 3.5 minutes: 4 save tries of 30 s and
      * 19 s of waits, then 4 release tries of 10 s and the same waits). save: save and exit;
      * a save that got no answer or a server error is asked for again and never followed by a release, which would
@@ -399,11 +411,12 @@ final class StreamSession {
                 e.saved = o.optBoolean("saved", true);
                 released = o.optBoolean("released", true);
             }
-            if (releaseAfter(last.ok(), released, unanswered[0])) last = insist(false, null); // (refused: at least free the console)
+            if (keptUnsaved(last.ok(), e.saved, released, noStates)) e.kept = true;
+            else if (releaseAfter(last.ok(), released, unanswered[0])) last = insist(false, null); // (refused: at least free the console)
             else if (!last.ok()) e.unconfirmed = true;
         }
         int own = last.code == 404 ? ownSession(platform, claimedAt).state : Lockout.NO_ANSWER;
-        e.held = heldAfter(last.code, own) || e.unconfirmed && last.code != 404; // (a 404 is settled by the status)
+        e.held = e.kept || heldAfter(last.code, own) || e.unconfirmed && last.code != 404; // (a 404 is settled by the status)
         e.over = endedBy(last.code, own);
         e.overBefore = overBefore(last.code, own);
         return e;
