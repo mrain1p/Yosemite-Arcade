@@ -425,7 +425,7 @@ final class WelcomeCheck implements WelcomePage {
         else if (unreached()) server.set(WARN, title, Reach.message(a));
         else {
             String ver = Romm.shortVersion(st.version);
-            String where = st.homeMs >= 0 ? "At home · " + st.homeMs + " ms" : "Away from home · " + st.awayMs + " ms";
+            String where = st.homeMs >= 0 ? "At home · " + st.homeMs + " ms" : "Over the internet · " + st.awayMs + " ms";
             server.set(OK, title, where + (ver.isEmpty() ? "" : " · RomM " + ver));
         }
     }
@@ -529,7 +529,7 @@ final class WelcomeCheck implements WelcomePage {
             // the consoles stream, but a game started from this address would end in "The stream isn't at this address"
             streams.set(WARN, tv ? "Not at this address" : "Streamed games · not at this address",
                     "Games stream through " + Store.Server.inSentence(a.server) + "'s proxy, and this address goes straight to RomM. "
-                    + "In Settings › Server & sign-in, add an address that goes through the proxy.");
+                    + "In Settings › Server & sign-in, add an address that goes through the proxy. Not your server? Ask whoever runs it for that address.");
         } else {
             String count = s.count == 1 ? "1 console" : s.count + " consoles";
             if (tv) {
@@ -552,14 +552,17 @@ final class WelcomeCheck implements WelcomePage {
     /** The greeting, the headline (the server's trouble first) and on a TV the lede that counts the cards. */
     private void words() {
         eyebrow.setText(greeting());
-        h1.setText(unreached() ? Reach.heading(a) : Device.hereCap(a) + (elsewhere() ? " is almost ready" : " is ready to play"));
-        if (lede == null) return;
-        int ok = 0;
+        int warn = 0;
         boolean checking = false;
         for (Item i : items) {
-            if (i.state == OK) ok++;
+            if (i.state == WARN) warn++; // (a quiet card, "Only the remote", is nothing wrong)
             if (i.state == CHECKING) checking = true;
         }
+        // never "ready to play" before the cards have answered: OK on Continue would leave on a promise (review 2026-12-24, 23)
+        h1.setText(unreached() ? Reach.heading(a) : checking ? "Checking " + Device.here(a)
+                : Device.hereCap(a) + (elsewhere() ? " is almost ready" : " is ready to play"));
+        if (lede == null) return;
+        int ok = items.size() - warn;
         String what = "your server, its streamed games, " + Device.here(a) + " and your controllers.";
         lede.setText(checking ? "We're checking " + what
                 : "We checked " + what + " " + (ok == items.size() ? "All of it looks good." : ok + " of " + items.size() + " look good."));

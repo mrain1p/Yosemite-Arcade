@@ -69,6 +69,8 @@ public class AServerInviteIsFoundInAnyText {
         T.eq(null, a.token, "no invite in it");
         T.eq("https://romm.example.com/romm", ServerInvite.address("https://romm.example.com/romm/").base, "a sub-folder, its slash left off");
         T.eq(null, ServerInvite.address("http://romm.example.com"), "never plain http on the internet");
+        T.eq("http://192.168.1.20:8080", ServerInvite.address("192.168.1.20:8080").base, "a home address typed bare is plain http, as Type an address reads it");
+        T.eq("http://romm.local", ServerInvite.address("romm.local").base, "a .local name too");
         T.eq("http://192.168.1.20:8080", ServerInvite.address("http://192.168.1.20:8080").base, "http at home");
         T.eq(null, ServerInvite.address("not an address at all"), "words");
         T.eq(null, ServerInvite.address("https://romm.example.com/?q=1"), "a page with a question");

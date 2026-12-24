@@ -553,7 +553,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         MineControl mine = party.mine;
         if (mine != null) mine.stop();
         // the phones stay on the app's phone page, waiting for the next game with their number
-        if (party.hub != null) { Phones.onNewCode.remove(party.newCode); Phones.detach(party.phoneHost); party.hub = null; }
+        if (party.phoneHost != null) { Phones.onNewCode.remove(party.newCode); Phones.detach(party.phoneHost); party.hub = null; } // (also with no page: on mobile data the game still took the phones)
         if (touchPad != null) touchPad.hide(); // its seat goes with the game
         final VideoPipe v = video;
         final AudioEngine au = audio;

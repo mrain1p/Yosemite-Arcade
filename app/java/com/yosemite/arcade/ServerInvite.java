@@ -80,7 +80,10 @@ final class ServerInvite {
         if (text == null) return null;
         String t = trim(text.trim());
         if (t.isEmpty() || t.indexOf(' ') >= 0 || InviteLinks.find(t) != null || PadLink.controllerCode(t) != null) return null;
-        if (!t.regionMatches(true, 0, "http://", 0, 7) && !t.regionMatches(true, 0, "https://", 0, 8)) t = "https://" + t;
+        // no scheme: a home-network address is plain http there (192.168.1.20:8080, romm.local), anything else https,
+        // as "Type an address" reads the same text (review 2026-12-24, 20)
+        if (!t.regionMatches(true, 0, "http://", 0, 7) && !t.regionMatches(true, 0, "https://", 0, 8))
+            t = (Romm.isLocalUrl("http://" + t) ? "http://" : "https://") + t;
         return one(t, false);
     }
 

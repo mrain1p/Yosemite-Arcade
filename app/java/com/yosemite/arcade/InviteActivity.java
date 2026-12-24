@@ -533,6 +533,10 @@ public class InviteActivity extends TvActivity {
         if (r != null && r.probe != null && r.probe.movedTo != null) { // (never followed: the host shown is the host used)
             return i.host() + " forwards to " + r.probe.movedTo + ", so it wasn't added. Ask for a link to " + r.probe.movedTo + ". Nothing was saved.";
         }
+        // a friend at their own home with the owner's home-network link: no retry can work (review 2026-12-24, 21)
+        if (Romm.isLocalUrl(i.base) && (r == null || r.probe == null || !r.probe.isRomm))
+            return i.host() + " is a home-network address: it only answers on the Wi-Fi the server is on. "
+                    + "If that isn't your Wi-Fi, ask for a link that starts with https://. Nothing was saved.";
         return i.host() + " didn't answer as a RomM server. " + (r != null && r.error != null ? r.error.trim() + " " : "")
                 + "Check the link, or try again later. Nothing was saved.";
     }
