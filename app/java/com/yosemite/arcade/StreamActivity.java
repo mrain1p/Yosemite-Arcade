@@ -1462,10 +1462,25 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         String o = p == null || p.address == null || p.probe == null || p.probe.base == null ? null : Romm.origin(p.probe.base);
         if (o == null || o.equals(apiOrigin)) return false;
         DebugLog.add(this, DebugLog.NETWORK, "Native stream: RomM answers at the " + (p.home ? "home" : "away") + " address now");
+        final String was = apiOrigin;
         apiOrigin = o;
         Library.answered(sv, p); // the app's address and home/away follow (the hangout, covers, the start rate's kind)
         session.api = o;
-        main.post(() -> { if (!game.ending() && !isDestroyed()) Hangout.hold(this, this, o); }); // (the hangout moves when the address differs)
+        main.post(() -> {
+            if (game.ending() || isDestroyed()) return;
+            // a stream that went to "the address in use" (the away address isn't https) follows it, by the same rule
+            // that picked it at the start; else every reconnect went to the address that no longer answers
+            // (review 2026-12-24, 32). An https away address was the stream's from the start and stays.
+            if (was != null && was.equals(streamOrigin)) {
+                String so = Library.streamOrigin(sv, o);
+                if (!so.equals(streamOrigin)) {
+                    DebugLog.add(this, DebugLog.NETWORK, "Native stream: the stream's address follows (the next connect goes to the " + (p.home ? "home" : "away") + " address)");
+                    streamOrigin = so;
+                    directHost = null;
+                }
+            }
+            Hangout.hold(this, this, o); // (the hangout moves when the address differs)
+        });
         return true;
     }
 
