@@ -7,6 +7,16 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Save pictures on a device signed in long ago.** A TV or phone that was signed in before save pictures existed was refused when adding one, so its saves showed no picture. It now renews its own sign-in once and adds it.
 
+## 0.27.92 · 2026-12-24
+
+**Saves get their picture again on an older sign-in.** A TV or phone signed in before save pictures existed was refused when it added one. Its sign-in now renews itself once when that happens, as long as it was signed in with a password.
+
+**"Closed to free memory" is no longer an error.** When Android closes the app in the background to make room, Recent errors & events lists it as an event. The ones already listed stop counting too, so a phone that said "31 errors" for this says "No errors".
+
+**The first check doesn't say "ready to play" when games can't stream yet.** When your server's address goes straight to RomM, the check now says the TV or phone is almost ready, and that it plays smaller consoles until the address is fixed.
+
+**If Google Play Protect asks about the app.** The install guide now says what its questions mean and what to press.
+
 ## 0.27.91 · 2026-12-23
 
 **Your mic and camera start off.** In every new party and every new game they are off until you switch one on, on a phone too. What you switched stays between a party and its games, and is off again the next time. A phone controller from a TV's code no longer turns its mic on by itself.
