@@ -3,10 +3,6 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
-## Next
-
-**Save pictures on a device signed in long ago.** A TV or phone that was signed in before save pictures existed was refused when adding one, so its saves showed no picture. It now renews its own sign-in once and adds it.
-
 ## 0.27.92 · 2026-12-24
 
 **Saves get their picture again on an older sign-in.** A TV or phone signed in before save pictures existed was refused when it added one. Its sign-in now renews itself once when that happens, as long as it was signed in with a password.
