@@ -82,6 +82,10 @@ final class RommApi {
     private static Reply callOnce(String method, String url, String json, int readTimeoutMs) {
         HttpURLConnection c = null;
         try {
+            if ("GET".equals(method) && json == null) {
+                c = get(url, 5000, readTimeoutMs, x -> x.setRequestProperty("Accept", "application/json"));
+                return answer(c, url);
+            }
             c = open(url, 5000, readTimeoutMs);
             c.setRequestMethod(method);
             c.setRequestProperty("Accept", "application/json");
@@ -154,7 +158,7 @@ final class RommApi {
     static boolean download(String url, java.io.File to, int readMs) {
         HttpURLConnection c = null;
         try {
-            c = open(url, 5000, readMs);
+            c = get(url, 5000, readMs, null);
             if (c.getResponseCode() != 200) return false;
             long want = c.getContentLengthLong(), got = 0;
             try (InputStream in = c.getInputStream(); OutputStream o = new java.io.FileOutputStream(to)) {
@@ -181,8 +185,7 @@ final class RommApi {
     static Object[] range(String url, String range, int maxBytes) {
         HttpURLConnection c = null;
         try {
-            c = open(url, 5000, 15_000);
-            c.setRequestProperty("Range", range);
+            c = get(url, 5000, 15_000, x -> x.setRequestProperty("Range", range));
             int code = c.getResponseCode();
             long total;
             if (code == 206) {
@@ -339,9 +342,37 @@ final class RommApi {
         HttpURLConnection c = (HttpURLConnection) new URL(url.replace(" ", "%20")).openConnection();
         c.setConnectTimeout(connectMs);
         c.setReadTimeout(readMs);
+        // never followed by Android itself: it sends the Cookie and x-csrftoken set here on to whatever host a
+        // forward names (only Authorization is taken off), and the sign-in goes to the server's own addresses
+        // only (rule 2; review 2026-12-24, 17). A GET follows by hand (get); anything else takes the 30x as its answer.
+        c.setInstanceFollowRedirects(false);
         Auth.apply(c, url);
         return c;
     }
+
+    /** What a GET puts on its connection before it is sent (Accept, Range, If-None-Match); may be null. */
+    interface Prep { void on(HttpURLConnection c) throws java.io.IOException; }
+
+    /**
+     * A GET that follows forwards by hand, at most 4: each hop is a new connection signed by Auth.apply for the
+     * address it goes to, so another host gets none of this server's sign-in. Returns the answered connection
+     * (the caller disconnects it); a forward with no address, or the fifth, is returned as it is.
+     */
+    static HttpURLConnection get(String url, int connectMs, int readMs, Prep prep) throws java.io.IOException {
+        String u = url;
+        for (int hop = 0; ; hop++) {
+            HttpURLConnection c = open(u, connectMs, readMs);
+            if (prep != null) prep.on(c);
+            int code = c.getResponseCode();
+            String to = forward(code) && hop < 4 ? c.getHeaderField("Location") : null;
+            if (to == null || to.isEmpty()) return c;
+            c.disconnect();
+            u = new URL(new URL(u.replace(" ", "%20")), to).toString();
+        }
+    }
+
+    /** An answer that names another address for the same GET. */
+    static boolean forward(int code) { return code == 301 || code == 302 || code == 303 || code == 307 || code == 308; }
 
     /** Who a code sign-in belongs to: asked with that token alone, without the website sign-in this TV may also
      *  hold (RomM goes by the website sign-in first). null when RomM doesn't say.

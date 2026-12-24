@@ -100,9 +100,14 @@ final class CoreCache {
 
         HttpURLConnection c = null;
         try {
-            c = ours ? RommApi.open(url, 8000, 30000) : plain(url);
-            if (have && !m[1].isEmpty()) c.setRequestProperty("If-None-Match", m[1]);
-            if (have && !m[2].isEmpty()) c.setRequestProperty("If-Modified-Since", m[2]);
+            final boolean cond = have;
+            final String[] mm = m;
+            RommApi.Prep prep = x -> {
+                if (cond && !mm[1].isEmpty()) x.setRequestProperty("If-None-Match", mm[1]);
+                if (cond && !mm[2].isEmpty()) x.setRequestProperty("If-Modified-Since", mm[2]);
+            };
+            if (ours) c = RommApi.get(url, 8000, 30000, prep);
+            else { c = plain(url); prep.on(c); }
             int code = c.getResponseCode();
             if (code == 304 && have) return open(body, m);
             if (code != 200) return have ? open(body, m) : null;

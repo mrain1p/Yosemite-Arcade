@@ -134,7 +134,7 @@ final class ImageCache {
         HttpURLConnection c = null;
         try {
             // the sign-in (cookies, or a code sign-in's token) and the encoded spaces of a cover's ?ts= date
-            c = RommApi.open(url, 8000, 15000);
+            c = RommApi.get(url, 8000, 15000, null); // (a forward is followed by hand, signed only for our own addresses)
             if (c.getResponseCode() != 200) { android.util.Log.w("ArcadeTV", "picture: " + c.getResponseCode() + " for " + url); return null; }
             String type = c.getContentType();
             if (type == null || !type.toLowerCase(Locale.US).startsWith("image/")) return null;
