@@ -118,7 +118,7 @@ final class SelkiesSocket {
                 if (net != null) try { net.bindSocket(s); } catch (IOException gone) { net = null; network = null; }
                 s.connect(net != null ? new InetSocketAddress(net.getByName(connectHost), port) // (its own DNS too)
                         : new InetSocketAddress(connectHost, port), 5000);
-                s.setSoTimeout(10_000); // the TLS and websocket handshakes can't hang forever
+                s.setSoTimeout(HANDSHAKE_MS); // the TLS and websocket handshakes can't hang forever
                 if (tlsHost != null) {
                     SSLSocket ssl = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault())
                             .createSocket(s, tlsHost, port, true);
@@ -131,7 +131,11 @@ final class SelkiesSocket {
                 }
                 socket = s;
                 if (closed) { s.close(); return; }
-                InputStream in = new BufferedInputStream(s.getInputStream(), 1 << 16);
+                final Socket made = s;
+                InputStream in = new BufferedInputStream(new QuietRead(s.getInputStream(), new QuietRead.Limit() {
+                    @Override public int ms() { return limit(); }
+                    @Override public void waitFor(int ms) throws IOException { made.setSoTimeout(ms); }
+                }), 1 << 16);
                 OutputStream out = new BufferedOutputStream(s.getOutputStream(), 1 << 14);
                 String protocol = handshake(in, out, hostHeader, path, protocols, origin);
                 s.setSoTimeout(silenceTimeoutMs);
@@ -176,11 +180,69 @@ final class SelkiesSocket {
         outbox.offerFirst(f);
     }
 
-    /** A new silence limit, also on a connection already open (silenceTimeoutMs alone is read at the handshake). */
+    /**
+     * A new silence limit, also on a connection already open. The read already waiting keeps the wait it began with
+     * (a socket's timeout counts only for reads begun after it was set): when that one runs out, QuietRead asks the
+     * limit again, so a limit lifted meanwhile is never "the server went silent".
+     */
     void setSilence(int ms) {
         silenceTimeoutMs = ms;
         Socket s = socket;
         if (s != null) try { s.setSoTimeout(ms); } catch (IOException ignored) { }
+    }
+
+    private static final int HANDSHAKE_MS = 10_000;
+
+    /** The silence limit in force now (ms; 0: none), asked on the reading thread. */
+    private int limit() { return !open ? HANDSHAKE_MS : alive ? aliveMs : silenceTimeoutMs; }
+
+    /**
+     * The socket's bytes for the reading thread. A read that ran out of time is not yet a silent server: the wait it
+     * ran out of may be older than the limit in force (setSilence from another thread). It asks the limit again and
+     * ends only when that much time has really passed since the last byte; otherwise it waits for what is left. It
+     * sits under the buffer, so a frame half read loses nothing.
+     */
+    static class QuietRead extends java.io.FilterInputStream {
+        interface Limit {
+            /** The limit in force now (ms; 0: none). */
+            int ms();
+            /** The longest the next read may wait (the socket's timeout; 0: forever). */
+            void waitFor(int ms) throws IOException;
+        }
+
+        private final Limit limit;
+        private long lastMs;
+        private final byte[] one = new byte[1];
+
+        QuietRead(InputStream in, Limit limit) { super(in); this.limit = limit; lastMs = now(); }
+
+        /** Uptime in ms (a test's own clock). */
+        long now() { return System.nanoTime() / 1_000_000; }
+
+        /** How long the next read may still wait: 0 forever, -1 not at all (the limit has passed). */
+        static long left(int limitMs, long silentMs) {
+            if (limitMs <= 0) return 0;
+            return silentMs >= limitMs ? -1 : limitMs - silentMs;
+        }
+
+        @Override public int read() throws IOException {
+            int n = read(one, 0, 1);
+            return n < 0 ? -1 : one[0] & 0xFF;
+        }
+
+        @Override public int read(byte[] b, int off, int len) throws IOException {
+            for (;;) {
+                try {
+                    int n = in.read(b, off, len);
+                    lastMs = now();
+                    return n;
+                } catch (java.net.SocketTimeoutException e) {
+                    long left = left(limit.ms(), now() - lastMs);
+                    if (left < 0) throw e;
+                    limit.waitFor((int) left);
+                }
+            }
+        }
     }
 
     /** Told (on the writing thread) the uptime in ms when a marked message went out: a delay measurement. */
