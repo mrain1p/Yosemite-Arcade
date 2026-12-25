@@ -36,7 +36,7 @@ try {
   const js = async expr => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result.value;
   await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
   await js(`new Promise(r => document.readyState === 'complete' ? r() : addEventListener('load', r))`);
-  await js(`Promise.all(Array.from(document.images).map(i => i.decode().catch(() => {}))).then(() => 1)`);
+  await js(`Promise.all(Array.from(document.images).concat(window.PRE || []).map(i => i.decode().catch(() => {}))).then(() => 1)`);
   to = to === null ? await js('END') : +to;
 
   const step = sheet ? 1.25 : 1 / fps, n = Math.round((to - from) / step);
@@ -46,7 +46,7 @@ try {
        '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out],
     { stdio: ['pipe', 'inherit', 'inherit'] });
   for (let i = 0; i < n; i++) {
-    await js(`seek(${(from + (sheet ? i + 0.8 : i) * step).toFixed(4)})`);
+    await js(`seek(${(from + (sheet ? i + 0.8 : i) * step).toFixed(4)}); Promise.all(Array.from(document.querySelectorAll('img[data-clip]')).map(i => i.decode().catch(() => {}))).then(() => 1)`);
     const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 95, clip: { x: 0, y: 0, width: 1920, height: 1080, scale: 1 } });
     if (!ff.stdin.write(Buffer.from(shot.data, 'base64'))) await new Promise(r => ff.stdin.once('drain', r));
     if (i % 150 === 0) console.log(`frame ${i} of ${n}`);

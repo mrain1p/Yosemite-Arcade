@@ -23,6 +23,27 @@ CUTS = {'1a': 0, '1b': 2.2, '2a': 5, '2b': 8.7, '3a': 12, '3b': 16, '4a': 20, '4
 END = 50
 assert [n for _, n in frames] == list(CUTS)
 
+# the two library shots play a recording of the app (an emulator with the made-up library, tests/device/demolib.py)
+# in place of their still picture: clips/<name>.mp4 is cut into frames here, and seek() shows the frame of the moment
+import subprocess
+CLIPS = {'2a': ('home.png', 'home'), '2b': ('game.png', 'page')}
+counts = {}
+for n, (pic, clip) in CLIPS.items():
+    d = os.path.join(HERE, 'clips', 'frames', clip)
+    os.makedirs(d, exist_ok=True)
+    for f in os.listdir(d):
+        os.remove(os.path.join(d, f))
+    subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', os.path.join(HERE, 'clips', clip + '.mp4'), '-vf', 'scale=1600:-1',
+                    '-q:v', '3', os.path.join(d, '%03d.jpg')], check=True)
+    counts[clip] = len(os.listdir(d))
+def with_clip(n, h):
+    if n not in CLIPS:
+        return h
+    pic, clip = CLIPS[n]
+    assert h.count('docs/img/' + pic) == 1, n
+    return h.replace('<img src="../../docs/img/' + pic + '"', '<img data-clip="%s" data-frames="%d" src="clips/frames/%s/001.jpg"' % (clip, counts[clip], clip))
+frames = [(with_clip(n, h), n) for h, n in frames]
+
 shots = ''.join('<div class="frame shotv" data-n="%s">%s</div>\n' % (n, h.replace('../../docs/img/', '../../docs/img/')) for h, n in frames)
 page = '''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Yosemite Arcade video (recorded by render.mjs)</title>
@@ -83,6 +104,11 @@ function seek(t) {
     if (!on) return;
     var local = t - s.start, dur = s.end - s.start;
     s.el.querySelectorAll('.floor').forEach(function (f) { f.style.backgroundPosition = '0 ' + (t * 26) + 'px, 0 0'; });
+    s.el.querySelectorAll('img[data-clip]').forEach(function (im) {
+      var k = Math.max(1, Math.min(+im.dataset.frames, Math.floor((local - 0.9) * 30) + 1));
+      var src = 'clips/frames/' + im.dataset.clip + '/' + ('00' + k).slice(-3) + '.jpg';
+      if (im.getAttribute('src') !== src) im.setAttribute('src', src);
+    });
     s.parts.forEach(function (p) {
       var x = (local - p.at) / p.len, e = ease(x), st = p.el.style;
       if (p.kind === 'rise') { st.opacity = e; st.transform = 'translateY(' + ((1 - e) * 34) + 'px)'; }
@@ -96,6 +122,9 @@ function seek(t) {
     });
   });
 }
+document.querySelectorAll('img[data-clip]').forEach(function (im) {      // have every frame in memory before the first shot
+  for (var k = 1; k <= +im.dataset.frames; k++) { var pre = new Image(); pre.src = 'clips/frames/' + im.dataset.clip + '/' + ('00' + k).slice(-3) + '.jpg'; (window.PRE = window.PRE || []).push(pre); }
+});
 window.seek = seek; window.END = END;
 seek(+(new URLSearchParams(location.search).get('t') || 0));
 </script></body></html>

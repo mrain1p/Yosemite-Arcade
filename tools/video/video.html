@@ -114,13 +114,13 @@
         <div class="night"></div><div class="floor"></div>
         <div class="hl">Your collection, <em>TV-sized.</em></div>
         <div class="sub">Every console and every game on your own RomM server, made for a remote or a controller</div>
-        <div class="stage"><div class="tvc"><img src="../../docs/img/home.png" alt="Home: continue playing, jump back in, your consoles"></div></div>
+        <div class="stage"><div class="tvc"><img data-clip="home" data-frames="52" src="clips/frames/home/001.jpg" alt="Home: continue playing, jump back in, your consoles"></div></div>
       </div>
 <div class="frame shotv" data-n="2b">
         <div class="night"></div><div class="floor"></div>
         <div class="hl">Every game, <em>one press from play.</em></div>
         <div class="sub">Saves, screenshots, manuals and achievements on its page</div>
-        <div class="stage"><div class="tvc"><img src="../../docs/img/game.png" alt="A game page: play, who can join, save states and screenshots"></div></div>
+        <div class="stage"><div class="tvc"><img data-clip="page" data-frames="82" src="clips/frames/page/001.jpg" alt="A game page: play, who can join, save states and screenshots"></div></div>
       </div>
 <div class="frame shotv" data-n="3a">
         <div class="night"></div><div class="floor"></div>
@@ -249,6 +249,11 @@ function seek(t) {
     if (!on) return;
     var local = t - s.start, dur = s.end - s.start;
     s.el.querySelectorAll('.floor').forEach(function (f) { f.style.backgroundPosition = '0 ' + (t * 26) + 'px, 0 0'; });
+    s.el.querySelectorAll('img[data-clip]').forEach(function (im) {
+      var k = Math.max(1, Math.min(+im.dataset.frames, Math.floor((local - 0.9) * 30) + 1));
+      var src = 'clips/frames/' + im.dataset.clip + '/' + ('00' + k).slice(-3) + '.jpg';
+      if (im.getAttribute('src') !== src) im.setAttribute('src', src);
+    });
     s.parts.forEach(function (p) {
       var x = (local - p.at) / p.len, e = ease(x), st = p.el.style;
       if (p.kind === 'rise') { st.opacity = e; st.transform = 'translateY(' + ((1 - e) * 34) + 'px)'; }
@@ -262,6 +267,9 @@ function seek(t) {
     });
   });
 }
+document.querySelectorAll('img[data-clip]').forEach(function (im) {      // have every frame in memory before the first shot
+  for (var k = 1; k <= +im.dataset.frames; k++) { var pre = new Image(); pre.src = 'clips/frames/' + im.dataset.clip + '/' + ('00' + k).slice(-3) + '.jpg'; (window.PRE = window.PRE || []).push(pre); }
+});
 window.seek = seek; window.END = END;
 seek(+(new URLSearchParams(location.search).get('t') || 0));
 </script></body></html>
