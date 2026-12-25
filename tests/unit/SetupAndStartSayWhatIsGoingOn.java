@@ -57,7 +57,7 @@ public final class SetupAndStartSayWhatIsGoingOn {
         String page = read("app/assets/call.html");
         T.yes(page.contains("(tries[o.key] || 0) >= 3 || (o.offers || 0) >= 4"), "three fresh starts without a connection, on either side");
         T.yes(page.contains("o.offers = 0; delete tries[key];"), "a connection clears it");
-        T.yes(page.contains("stuck: stuck(o)"), "told to the app with who is heard");
+        T.yes(page.contains("stuck: stuck(o) && !rl"), "told to the app with who is heard, unless their voice comes through the hangout");
         T.yes(read("PartyActivity.java").contains("if (stuck) bits.add(\"Voice can't connect\");"), "their tile says so");
         T.yes(read("PartyActivity.java").contains("t.sub.setMaxLines(stuck ? 2 : 1);"), "and has room to say it whole");
         String call = read("PartyCall.java");

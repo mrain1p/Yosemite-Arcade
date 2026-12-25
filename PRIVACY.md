@@ -42,7 +42,9 @@ developer.
 - **Other people's devices, directly, in a party's call.** Voice and camera between games go from device
   to device where the network allows it, so those devices see each other's IP address. To find each
   other they use the connection helpers your server names; when it names none, Google's public STUN
-  servers. A helper of that kind sees your IP address and never your voice or picture.
+  servers. A helper of that kind sees your IP address and never your voice or picture. Where two
+  devices can't reach each other that way, their voices go through your RomM server instead, as in a
+  game; it passes them on and keeps nothing.
 - **YouTube**, only when you play a game's trailer: the video plays in YouTube's own player
   (`youtube-nocookie.com`), so YouTube sees your IP address and which video you watch.
 - **The EmulatorJS project's download server** (`cdn.emulatorjs.org`), when you start an in-browser game:

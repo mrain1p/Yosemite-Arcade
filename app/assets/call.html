@@ -32,6 +32,7 @@
   body.cards .cm.on { background: #3DDC97; }
 </style></head>
 <body><div id="tiles"></div>
+<script src="call_relay.js"></script>
 <script>
 'use strict';
 var me = '', ice = [], peers = {}, audioTrack = null, videoTrack = null, wantMic = false, wantCam = false;
@@ -48,6 +49,7 @@ window.callPeers = function (list) {
   var want = {};
   list.forEach(function (p) { want[p.key] = p; });
   Object.keys(peers).forEach(function (k) { if (!want[k]) hang(k); });
+  Object.keys(far).forEach(function (k) { if (!want[k]) delete far[k]; });
   list.forEach(function (p) { if (!peers[p.key]) connect(p.key, p.name, me < p.key); });
 };
 
@@ -62,7 +64,7 @@ window.callMedia = function (mic, cam) {
   media();
 };
 
-window.callEnd = function () { Object.keys(peers).forEach(hang); window.callMedia(false, false); };
+window.callEnd = function () { Object.keys(peers).forEach(hang); far = {}; capStop(); window.callMedia(false, false); };
 
 // people you muted for yourself in this party (lower-case names): their voice stays off on this device
 window.callMuted = function (list) { muted = list || []; };
@@ -111,7 +113,8 @@ async function media() {
 }
 
 // A line without a microphone looks the same to the other side as a quiet one: say which it is.
-function tell(o) { send(o.key, { kind: 'media', mic: !!audioTrack }); }
+// (relay: this device can also send and play voice through the hangout, see below)
+function tell(o) { send(o.key, { kind: 'media', mic: !!audioTrack, relay: 1 }); }
 
 function tracks(o) {
   o.pc.getTransceivers().forEach(function (t) {
@@ -126,6 +129,7 @@ function connect(key, name, offerer) {
   var pc = new RTCPeerConnection({ iceServers: ice });
   var o = { pc: pc, key: key, name: name, offerer: offerer, timer: 0, an: null, talk: false };
   peers[key] = o;
+  if (far[key] && far[key].mic !== undefined) o.mic = far[key].mic; // (a fresh start of the call keeps what they said)
   pc.onicecandidate = function (e) { if (e.candidate) send(key, { kind: 'cand', c: e.candidate.toJSON() }); };
   pc.ontrack = function (e) {
     if (e.track.kind === 'audio') {
@@ -148,7 +152,7 @@ function connect(key, name, offerer) {
     pc.addTransceiver('audio', { direction: 'sendrecv' });
     pc.addTransceiver('video', { direction: 'sendrecv' });
     tracks(o);
-    offer(o);
+    offer(o).then(function () { if (peers[key] === o) tell(o); }); // (told before any connection: the hangout voice needs it)
     // nobody answered (their call wasn't on yet, or a signal was lost): try again
     o.timer = setTimeout(function () { if (peers[key] === o && pc.connectionState !== 'connected') retry(o); }, 10000);
   }
@@ -180,7 +184,8 @@ function retry(o) {
 
 async function onSignal(o, m) {
   var pc = o.pc;
-  if (m.kind === 'media') { o.mic = !!m.mic; return; }
+  if (m.kind === 'media') { o.mic = !!m.mic; var f = farOf(o.key); f.mic = o.mic; if (m.relay) f.relay = true; return; }
+  if (m.kind === 'va') { relayIn(o, m); return; }
   if (m.kind === 'sdp') {
     if (m.d.type === 'offer' && o.offerer) {
       // both offered at once (shouldn't happen: the lower key offers); the higher key gives way
@@ -193,6 +198,7 @@ async function onSignal(o, m) {
       tracks(o);
       await pc.setLocalDescription(await pc.createAnswer());
       send(o.key, { kind: 'sdp', d: pc.localDescription.toJSON() });
+      tell(o);
     }
     (o.pending || []).forEach(function (c) { pc.addIceCandidate(c).catch(function () { }); });
     o.pending = null;
@@ -213,6 +219,88 @@ function hang(key) {
   try { o.pc.close(); } catch (e) { }
   if (o.audio) { o.audio.srcObject = null; }
   drop(key);
+}
+
+// ---- voice through the hangout ---------------------------------------------------------------------------
+// Two devices that can't reach each other directly (a phone on mobile data, a strict router: no relay on the
+// server) still hear each other: once a call was started again without connecting, each side sends its microphone
+// as small packets through the hangout (the same private line the call's set-up uses, RomM passes them on) and
+// plays the other's (call_relay.js). Voice only: cameras need the direct call. The direct call keeps being tried,
+// and the moment it connects this stops. Only towards a device that said it can (tell's relay).
+var far = {}; // by their key, kept across fresh starts of the call to them: { relay, mic, clock, heardUntil, said, heard, got, late }
+function farOf(key) { return far[key] || (far[key] = {}); }
+function relayOn(o) {
+  return o.pc.connectionState !== 'connected' && !!(far[o.key] && far[o.key].relay) && ((tries[o.key] || 0) >= 1 || (o.offers || 0) >= 2);
+}
+var cap = null;
+function capStop() {
+  if (!cap) return;
+  try { cap.sp.onaudioprocess = null; cap.src.disconnect(); cap.sp.disconnect(); cap.z.disconnect(); } catch (e) { }
+  cap = null;
+}
+function capStart() {
+  try {
+    if (!actx) actx = new AudioContext();
+    if (actx.state === 'suspended') actx.resume();
+    var src = actx.createMediaStreamSource(new MediaStream([audioTrack]));
+    var sp = actx.createScriptProcessor(1024, 1, 1), z = actx.createGain();
+    z.gain.value = 0; // (a processor only runs while it leads to the output: silently)
+    var down = CallRelay.down(actx.sampleRate), st = { p: 0, i: 0 }, speaking = CallRelay.gate(400, 6);
+    var buf = new Int16Array(CallRelay.PACKET), n = 0, t = Math.round(performance.now());
+    sp.onaudioprocess = function (e) {
+      down(e.inputBuffer.getChannelData(0), function (v) {
+        buf[n++] = v;
+        if (n < buf.length) return;
+        n = 0; t += 60;
+        if (!speaking(buf)) return; // quiet: nothing sent
+        var d = null;
+        Object.keys(peers).forEach(function (k) {
+          if (!relayOn(peers[k])) return;
+          if (d === null) d = CallRelay.b64(CallRelay.enc(buf, st));
+          send(k, { kind: 'va', t: t, d: d });
+        });
+      });
+    };
+    src.connect(sp); sp.connect(z); z.connect(actx.destination);
+    cap = { tr: audioTrack, src: src, sp: sp, z: z };
+  } catch (e) { log('hangout voice ' + e); }
+}
+// which calls go through the hangout now (looked at with the people, every 300 ms)
+function relayTick() {
+  var any = false;
+  Object.keys(peers).forEach(function (k) {
+    var o = peers[k], f = farOf(k), on = relayOn(o);
+    if (on && !f.said) log(o.name + ': no direct connection, voice goes through the hangout');
+    if (!on && f.said && o.pc.connectionState === 'connected') { log(o.name + ': connected directly, the hangout voice stopped'); f.heard = false; }
+    if (on || o.pc.connectionState === 'connected') f.said = on;
+    any = any || on;
+  });
+  if (cap && (!any || cap.tr !== audioTrack)) capStop();
+  if (!cap && any && audioTrack) capStart();
+}
+function relayIn(o, m) {
+  if (o.pc.connectionState === 'connected' || typeof m.t !== 'number') return;
+  var f = farOf(o.key);
+  f.relay = true; // (who sends it can play it)
+  var pcm = CallRelay.dec(CallRelay.unb64(m.d));
+  if (!pcm.length || pcm.length > CallRelay.PACKET * 4) return;
+  try {
+    if (!actx) actx = new AudioContext();
+    if (actx.state === 'suspended') actx.resume();
+    if (!f.clock) f.clock = CallRelay.clock();
+    var at = f.clock(m.t, actx.currentTime);
+    // for the event log, after the first quarter minute of their speech and now and then: how well it comes through
+    f.got = (f.got || 0) + (at < 0 ? 0 : 1); f.late = (f.late || 0) + (at < 0 ? 1 : 0);
+    if (f.got + f.late === 250 || (f.got + f.late) % 3000 === 0) log(o.name + ': hangout voice, ' + f.got + ' packets played, ' + f.late + ' too late');
+    if (at < 0) return; // too late to play in its place
+    f.heardUntil = Date.now() + (at - actx.currentTime) * 1000 + 300;
+    if (!f.heard) { f.heard = true; log(o.name + ' is heard through the hangout'); }
+    if (muted.indexOf(String(o.name || '').toLowerCase()) >= 0) return;
+    var b = actx.createBuffer(1, pcm.length, CallRelay.RATE), ch = b.getChannelData(0);
+    for (var k = 0; k < pcm.length; k++) ch[k] = pcm[k] / 32768;
+    var s = actx.createBufferSource();
+    s.buffer = b; s.connect(actx.destination); s.start(at);
+  } catch (e) { log('hangout voice in ' + e); }
 }
 
 // ---- tiles -------------------------------------------------------------------------------------------------
@@ -350,13 +438,16 @@ var meMeter = null, lastPeople = null; // (null: nothing told yet; '': told "alo
 setInterval(function () {
   // nothing to look at with nobody in the call and no microphone (a game, or alone): review L18, it ticked all game
   if (!Object.keys(peers).length && !audioTrack && !document.getElementById('t-me') && lastPeople === '') return;
+  relayTick();
   var out = [];
   Object.keys(peers).forEach(function (k) {
     var o = peers[k];
     if (o.audio) o.audio.muted = muted.indexOf(String(o.name || '').toLowerCase()) >= 0;
     var tr = o.audio && o.audio.srcObject ? o.audio.srcObject.getAudioTracks()[0] : null;
     var mic = !!(tr && tr.readyState === 'live' && !tr.muted) && o.mic !== false;
-    out.push({ n: String(o.name || ''), mic: mic, cam: !!document.getElementById('t-' + k), talk: mic && !!o.talk, stuck: stuck(o) });
+    var rl = relayOn(o); // their voice comes through the hangout: what they said of their mic, and talking while packets play
+    if (rl) { mic = o.mic === true; o.talk = Date.now() < (farOf(k).heardUntil || 0); }
+    out.push({ n: String(o.name || ''), mic: mic, cam: !!document.getElementById('t-' + k), talk: mic && !!o.talk, stuck: stuck(o) && !rl, relay: rl });
   });
   if (audioTrack && (!meMeter || meMeter.tr !== audioTrack)) meMeter = meter(audioTrack);
   var me = document.getElementById('t-me'), mt = !!audioTrack && meMeter.peak() > 10;

@@ -1379,13 +1379,22 @@ public class PartyActivity extends TvActivity {
 
     /** The phones' code: scan to play or talk (lost the page? scan again). */
     private View phoneCodeBox(String url) {
-        if (phoneCode == null || !url.equals(phoneCodeUrl)) { phoneCode = Ui.qr(url, 420); phoneCodeUrl = url; }
         LinearLayout pc = new LinearLayout(this);
         pc.setGravity(Gravity.CENTER_VERTICAL);
         pc.setBackground(ui.round(Look.RAISED, 18));
         pc.setPadding(ui.px(14), ui.px(14), ui.px(14), ui.px(14));
         android.widget.ImageView q = new android.widget.ImageView(this);
-        q.setImageBitmap(phoneCode);
+        // made off the main thread: the first code of a run loads its maker too, and a slow device took over 5 s
+        // of the main thread for it (Android closed the app on both test emulators, 2026-12-25)
+        if (phoneCode != null && url.equals(phoneCodeUrl)) q.setImageBitmap(phoneCode);
+        else Work.SOON.execute(() -> {
+            final android.graphics.Bitmap made = Ui.qr(url, 420);
+            runOnUiThread(() -> {
+                phoneCode = made;
+                phoneCodeUrl = url;
+                if (Ui.alive(this)) q.setImageBitmap(made);
+            });
+        });
         q.setBackground(ui.round(Look.WHITE, 10));
         q.setPadding(ui.px(6), ui.px(6), ui.px(6), ui.px(6));
         pc.addView(q, new LinearLayout.LayoutParams(ui.px(132), ui.px(132)));

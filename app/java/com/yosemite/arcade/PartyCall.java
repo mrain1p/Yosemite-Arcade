@@ -35,8 +35,10 @@ import java.util.Map;
  * from an https app address, which counts as a secure page: the microphone and camera work without any server. It
  * shows only the camera tiles, top right, on whichever of our screens is in front. ICE servers are RomM's own
  * netplay setting (EJS_NETPLAY_ICE_SERVERS); RomM's default is none, and then the call uses public STUN servers (PUBLIC_ICE)
- * so devices in different homes find each other with nothing set up on the server. A TURN relay in that setting would
- * also help phones on mobile data.
+ * so devices in different homes find each other with nothing set up on the server. Two devices that still can't reach
+ * each other (a phone on mobile data, a strict router: no TURN relay in that setting) send their voices through the
+ * hangout instead, as small packets on the same private line the call is set up over (call.html, call_relay.js;
+ * measured 2026-12-25: 50 a second with none lost, about 10 ms). Voice only: cameras need the direct call.
  * In a game the call steps aside: the game's room carries voices and cameras (LocalMedia / RoomMedia).
  */
 final class PartyCall {

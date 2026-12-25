@@ -266,7 +266,8 @@ How these work together, with the measurements behind them: `docs/streaming.md`.
 - `Hangout` (a RomM netplay room used as the message bus between devices), `Kinds` (rule 11), `Messages`.
 - `Party`, `PartyActivity`, `PartyService` (keeps a party alive in the background; on a phone it also holds the
   running game or the controller screen's seat; the screen that held last owns it, `KeeperOwner`), `PartyCall` +
-  `assets/call.html` (voice and video between games). The party's hooks into a running game have one owner, the
+  `assets/call.html` (voice and video between games; `assets/call_relay.js`: voice through the hangout while the
+  direct call hasn't connected, tried by `tests/call/relay.mjs`). The party's hooks into a running game have one owner, the
   game screen that set them (`Party.gameScreenIn` / `gameScreenOut`).
 - `TogetherActivity`, `TogetherData`, `TogetherUi`, `JoinActivity` (join with a link; on a phone Paste instead of
   the code to scan).
