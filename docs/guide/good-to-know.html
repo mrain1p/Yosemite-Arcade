@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Good to know · Yosemite Arcade guide</title>
+<meta name="description" content="Small things worth knowing, and the limits of the beta.">
+<link rel="icon" type="image/png" href="../img/favicon.png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<!-- Made by tools/guide/build.py from the guide's source. Change the source, not this file. -->
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html" aria-label="Yosemite Arcade, home"><svg viewBox="0 0 108 108" aria-hidden="true"><defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="23.67" y1="-11.04" x2="84.33" y2="119.04"><stop offset="0" stop-color="#B13BFF"/><stop offset=".45" stop-color="#9205F2"/><stop offset="1" stop-color="#5E06A8"/></linearGradient><clipPath id="lc"><rect width="108" height="108" rx="24"/></clipPath></defs><g clip-path="url(#lc)"><rect width="108" height="108" fill="url(#lg)"/><path d="M-30 152V100L12 66 24 78 60 110V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 152V104L98 62 112 76V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 30V11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M60 11.8C64.6 9.6 69 15 75.6 12.6V22C69 24.4 64.6 19 60 21.2Z" fill="#FFB86B"/><path d="M-14 116L60 30 74 52 82 44 126 116Z" fill="#D7C2FB" stroke="#D7C2FB" stroke-width="3" stroke-linejoin="round"/><path d="M-14 116L60 30 61 52 66 68 61 116Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="30" cy="92" r="6.2" fill="#F08A24"/><circle cx="37" cy="79" r="6.2" fill="#1FA97A"/><circle cx="44" cy="66" r="6.2" fill="#2F7BF6"/><circle cx="51" cy="53" r="6.2" fill="#9205F2"/></g></svg><span>Yosemite Arcade</span></a>
+    <nav class="toc" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="index.html" class="on">Guide</a>
+      <a href="../controllers/index.html">Controllers</a>
+    </nav>
+    <form class="find" role="search" action="index.html"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide"></form>
+    <a class="btn primary small" href="https://github.com/mrain1p/Yosemite-Arcade/releases/latest">Download</a>
+  </div>
+</header>
+<div class="wrap shell">
+  <nav class="menu" aria-label="Guide pages"><a href="start.html">Start here</a><a href="phones.html">Phones</a><a href="together.html">Parties</a><a href="playing.html">Playing</a><a href="players.html">Four players</a><a href="library.html">Library</a><a href="profiles.html">Profiles</a><a href="latency.html">Latency</a><a href="server.html">Your server</a><a href="install.html">Install</a><a href="good-to-know.html" class="on" aria-current="page">Good to know</a><a href="safety.html">Safety &amp; rights</a><a href="project.html">The project</a><a href="troubleshooting.html">Troubleshooting</a></nav>
+  <main>
+<h1>Good to know</h1>
+<span id="good-to-know"></span>
+<ul><li><strong>Limits to know.</strong> One game per seat, and one per person per console. In-browser games are for the people in front of that TV. A phone on mobile data may not get through.</li><li><strong>Touch from a phone beside the TV.</strong> DS touch works for every player on any TV. 3DS, Switch and Vita touch works from the TV that started the game.</li><li><strong>A stream has no pause.</strong> The game runs on the server; Save and quit keeps your place.</li><li><strong>Sound late or choppy?</strong> Set the TV box's sound to Stereo or PCM instead of surround / Dolby, and switch on the TV's Game mode. Settings › Streaming & picture has a 720p stream for slow connections.</li><li><strong>A few consoles have no save states.</strong> A closed game there can't be opened to others afterwards.</li><li><strong>Something wrong?</strong> <strong>Settings › Updates & about › Recent errors & events</strong> shows what the app noticed.</li></ul>
+<p>More, with what to try: <a href="troubleshooting.html">docs/troubleshooting.md</a>.</p>
+<h2 id="beta-known-limits">Beta: known limits</h2>
+<p>Yosemite Arcade is in beta. It was built and tested on one server and a handful of devices, so your setup may show something new: <a href="https://github.com/mrain1p/Yosemite-Arcade/issues/new/choose">tell us</a>. Known today:</p>
+<ul><li><strong>Hidden hides you in the app only.</strong> RomM's own website still shows a streamed game you are playing to the people on your server.</li><li><strong>Party voice between two phones on mobile data may not connect</strong> unless your server names a relay (TURN) in <code>EJS_NETPLAY_ICE_SERVERS</code>. One side on mobile data has worked without one.</li><li><strong>A slow guest can make the host's picture stutter.</strong> Everyone in a joined game shares one picture, so a device that keeps asking for it again is felt by all.</li><li><strong>RomM keeps a game's newest 50 save states.</strong> Older ones are removed by your server, not by the app.</li><li><strong>Not tested yet:</strong> a server that signs in only through single sign-on, a certificate you made yourself, a TV on a network cable, Android 7.0 itself (the oldest device tested runs 7.1), and RomM older than 5.4.1.</li></ul>
+<nav class="pager" aria-label="Before and next"><a class="prev" href="install.html"><small>Before</small>Install and first launch</a><a class="next" href="safety.html"><small>Next</small>Safety, privacy and rights</a></nav>
+  </main>
+</div>
+<footer>
+  <div class="wrap">
+    <div>Yosemite Arcade · free and open source (GPL 3.0) · collects nothing, sends nothing to its developer.<br>
+      Console and game names are trademarks of their owners. Not affiliated with RomM or any console or game maker.</div>
+    <nav>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade">GitHub</a>
+      <a href="../controllers/index.html">Every controller</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/CHANGELOG.md">What's new</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/PRIVACY.md">Privacy</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/issues/new/choose">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="search-index.js"></script>
+<script src="search.js"></script>
+</body>
+</html>

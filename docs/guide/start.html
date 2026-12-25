@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start here · Yosemite Arcade guide</title>
+<meta name="description" content="What the app is, and what you need before you install.">
+<link rel="icon" type="image/png" href="../img/favicon.png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<!-- Made by tools/guide/build.py from the guide's source. Change the source, not this file. -->
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html" aria-label="Yosemite Arcade, home"><svg viewBox="0 0 108 108" aria-hidden="true"><defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="23.67" y1="-11.04" x2="84.33" y2="119.04"><stop offset="0" stop-color="#B13BFF"/><stop offset=".45" stop-color="#9205F2"/><stop offset="1" stop-color="#5E06A8"/></linearGradient><clipPath id="lc"><rect width="108" height="108" rx="24"/></clipPath></defs><g clip-path="url(#lc)"><rect width="108" height="108" fill="url(#lg)"/><path d="M-30 152V100L12 66 24 78 60 110V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 152V104L98 62 112 76V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 30V11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M60 11.8C64.6 9.6 69 15 75.6 12.6V22C69 24.4 64.6 19 60 21.2Z" fill="#FFB86B"/><path d="M-14 116L60 30 74 52 82 44 126 116Z" fill="#D7C2FB" stroke="#D7C2FB" stroke-width="3" stroke-linejoin="round"/><path d="M-14 116L60 30 61 52 66 68 61 116Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="30" cy="92" r="6.2" fill="#F08A24"/><circle cx="37" cy="79" r="6.2" fill="#1FA97A"/><circle cx="44" cy="66" r="6.2" fill="#2F7BF6"/><circle cx="51" cy="53" r="6.2" fill="#9205F2"/></g></svg><span>Yosemite Arcade</span></a>
+    <nav class="toc" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="index.html" class="on">Guide</a>
+      <a href="../controllers/index.html">Controllers</a>
+    </nav>
+    <form class="find" role="search" action="index.html"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide"></form>
+    <a class="btn primary small" href="https://github.com/mrain1p/Yosemite-Arcade/releases/latest">Download</a>
+  </div>
+</header>
+<div class="wrap shell">
+  <nav class="menu" aria-label="Guide pages"><a href="start.html" class="on" aria-current="page">Start here</a><a href="phones.html">Phones</a><a href="together.html">Parties</a><a href="playing.html">Playing</a><a href="players.html">Four players</a><a href="library.html">Library</a><a href="profiles.html">Profiles</a><a href="latency.html">Latency</a><a href="server.html">Your server</a><a href="install.html">Install</a><a href="good-to-know.html">Good to know</a><a href="safety.html">Safety &amp; rights</a><a href="project.html">The project</a><a href="troubleshooting.html">Troubleshooting</a></nav>
+  <main>
+<h1>Start here</h1>
+<p><strong>Your game collection on the TV, your friends in the room, and a controller in every pocket.</strong></p>
+<p>Yosemite Arcade connects to your own self-hosted <a href="https://github.com/rommapp/romm">RomM</a> server and puts your personal game collection on the TV, made for a remote or a game controller. Phones join in as controllers or as a whole handheld, and friends on other TVs play in your game, talk and see each other. For <strong>Android TV, Google TV, Fire TV</strong>, and <strong>Android phones and tablets</strong>.</p>
+<p>Yosemite Arcade is a client for a RomM server you run yourself, the way a Plex or Jellyfin app is a client for a media server: the library and the games are on your server, and this is the screen in front of it. It is a library browser and a stream player. <strong>It is not an emulator and contains none.</strong> It ships with no games, no system files, no catalogue and no store, and it keeps no games on the device: it starts empty and shows only what is on the server whose address you enter. An unofficial community app, not affiliated with the RomM project or with any console maker.</p>
+<div class="note"><h3 id="-before-you-install-what-you-need">⚠️ Before you install: what you need</h3>
+<div class="tablewrap"><table><thead><tr><th></th><th>Needed for</th><th></th></tr></thead><tbody><tr><td><strong>A <a href="https://github.com/rommapp/romm">RomM</a> server</strong> you run yourself (5.4.1 or newer; 5.5 for everything), with your own games in it</td><td>Everything. Without it the app shows nothing.</td><td><strong>Required</strong></td></tr><tr><td><strong>A RomM account for each person</strong></td><td>Signing in, and playing together: RomM never lets one account join its own game</td><td><strong>Required</strong></td></tr><tr><td><strong>An Android TV, Google TV or Fire TV</strong> (Android 7 or newer), <strong>or an Android phone or tablet</strong></td><td>Running the app</td><td><strong>Required</strong></td></tr><tr><td><strong>Stream seats on the server</strong> (RomM's game streaming, set up on the server; see <a href="server.html#what-streaming-needs">below</a>)</td><td>Streamed games (on the TV and on a phone), joining a friend's game, voice and cameras during a game</td><td><strong>Needed for most of the app</strong></td></tr><tr><td><strong>A reverse proxy</strong> in front of RomM and its stream seats, and for use away from home <strong>an https address</strong> (a domain with a certificate)</td><td>Streaming (the proxy; plain http is fine at home), anything from outside your home (https)</td><td>Needed for streaming</td></tr><tr><td>A game controller, or any phone with a browser</td><td>Playing (the TV remote only works the menus)</td><td>Recommended</td></tr><tr><td>5 GHz Wi-Fi or a network cable for the TV</td><td>Smooth streams</td><td>Recommended</td></tr></tbody></table></div>
+<p><strong>No stream seats?</strong> You still get the whole library, and the games RomM's own browser player can run on the TV, with controllers and phones. Every other console shows <strong>Can't play here yet</strong>. <a href="server.html#without-stream-seats">What works without one</a>.</p></div>
+<p class="pics"><img src="../img/home.png" alt="Home: continue playing, jump back in, your consoles" width="100%"></p>
+<p class="cap">Every game, cover, studio, console name and person in these pictures is made up for the pictures. The phone, party and in-game pictures are drawn from the app's own screens and controllers.</p>
+<nav class="pager" aria-label="Before and next"><span></span><a class="next" href="phones.html"><small>Next</small>Phones</a></nav>
+  </main>
+</div>
+<footer>
+  <div class="wrap">
+    <div>Yosemite Arcade · free and open source (GPL 3.0) · collects nothing, sends nothing to its developer.<br>
+      Console and game names are trademarks of their owners. Not affiliated with RomM or any console or game maker.</div>
+    <nav>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade">GitHub</a>
+      <a href="../controllers/index.html">Every controller</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/CHANGELOG.md">What's new</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/PRIVACY.md">Privacy</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/issues/new/choose">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="search-index.js"></script>
+<script src="search.js"></script>
+</body>
+</html>

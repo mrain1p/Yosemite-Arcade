@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What your server needs · Yosemite Arcade guide</title>
+<meta name="description" content="RomM, stream seats, the reverse proxy and the phone page.">
+<link rel="icon" type="image/png" href="../img/favicon.png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<!-- Made by tools/guide/build.py from the guide's source. Change the source, not this file. -->
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html" aria-label="Yosemite Arcade, home"><svg viewBox="0 0 108 108" aria-hidden="true"><defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="23.67" y1="-11.04" x2="84.33" y2="119.04"><stop offset="0" stop-color="#B13BFF"/><stop offset=".45" stop-color="#9205F2"/><stop offset="1" stop-color="#5E06A8"/></linearGradient><clipPath id="lc"><rect width="108" height="108" rx="24"/></clipPath></defs><g clip-path="url(#lc)"><rect width="108" height="108" fill="url(#lg)"/><path d="M-30 152V100L12 66 24 78 60 110V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 152V104L98 62 112 76V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 30V11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M60 11.8C64.6 9.6 69 15 75.6 12.6V22C69 24.4 64.6 19 60 21.2Z" fill="#FFB86B"/><path d="M-14 116L60 30 74 52 82 44 126 116Z" fill="#D7C2FB" stroke="#D7C2FB" stroke-width="3" stroke-linejoin="round"/><path d="M-14 116L60 30 61 52 66 68 61 116Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="30" cy="92" r="6.2" fill="#F08A24"/><circle cx="37" cy="79" r="6.2" fill="#1FA97A"/><circle cx="44" cy="66" r="6.2" fill="#2F7BF6"/><circle cx="51" cy="53" r="6.2" fill="#9205F2"/></g></svg><span>Yosemite Arcade</span></a>
+    <nav class="toc" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="index.html" class="on">Guide</a>
+      <a href="../controllers/index.html">Controllers</a>
+    </nav>
+    <form class="find" role="search" action="index.html"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide"></form>
+    <a class="btn primary small" href="https://github.com/mrain1p/Yosemite-Arcade/releases/latest">Download</a>
+  </div>
+</header>
+<div class="wrap shell">
+  <nav class="menu" aria-label="Guide pages"><a href="start.html">Start here</a><a href="phones.html">Phones</a><a href="together.html">Parties</a><a href="playing.html">Playing</a><a href="players.html">Four players</a><a href="library.html">Library</a><a href="profiles.html">Profiles</a><a href="latency.html">Latency</a><a href="server.html" class="on" aria-current="page">Your server</a><a href="install.html">Install</a><a href="good-to-know.html">Good to know</a><a href="safety.html">Safety &amp; rights</a><a href="project.html">The project</a><a href="troubleshooting.html">Troubleshooting</a></nav>
+  <main>
+<h1>What your server needs</h1>
+<h2 id="what-you-need">What you need</h2>
+<p>The short version: a RomM server with your own games gets you the library, RomM's web player, and phones as controllers. A stream seat behind a reverse proxy gets you streamed games, joining each other's games, and playing on a phone. An https address adds all of that away from home. A phone with the app gets you a microphone and a camera.</p>
+<h3 id="the-server-step-by-step">The server, step by step</h3>
+<p>Each step adds to the one before.</p>
+<div class="tablewrap"><table><thead><tr><th>Your server has</th><th>What works in Yosemite Arcade</th></tr></thead><tbody><tr><td><strong>1. RomM, reachable at home</strong> (a plain <code>http://</code> address is fine) and an account</td><td>The whole library: Home, Consoles, Collections, Search, favourites, game pages.<br>In-browser games, for the systems RomM's web player covers.<br>Up to four players with controllers and phones.<br>Profiles. Messages, invites and parties between the TVs on your server.</td></tr><tr><td><strong>2. An https address</strong> (a domain with a certificate, usually through a reverse proxy)</td><td>Everything above from outside your home.<br>A few bigger systems in the browser (see the note below).</td></tr><tr><td><strong>3. One stream seat</strong> (RomM's game streaming, with one streaming container), reached through a reverse proxy (see <a href="#what-streaming-needs">What streaming needs</a>)</td><td>Streamed games: the server runs the game, the TV or phone shows it.<br>Joining: a friend on their own TV or phone plays in your game.<br>Voice and cameras during a game.<br><strong>One game at a time on the whole server.</strong> The next person sees "The console is in use".</td></tr><tr><td><strong>4. More stream seats</strong></td><td>One game per seat at the same time: two TVs can play two different games. Each seat is set up the same way.</td></tr></tbody></table></div>
+<ul><li><strong>RomM version.</strong> Built and tested against RomM 5.4.1 to 5.5.x. Messages to someone whose app is closed, "Because you played" and the library filters need 5.5. Signing in with a code needs 5.4 or newer.</li><li><strong>A certificate you made yourself</strong> works once it is installed on the TV or phone.</li><li>More detail on streaming: <a href="#what-streaming-needs">What streaming needs</a>.</li><li><strong>A few bigger systems in the browser</strong> (PSP, DOS and 3DS at the time of writing) need three things together: an https address, a recent Android System WebView on the TV (version 156 or newer), and a <code>Document-Isolation-Policy</code> header that your proxy adds to RomM's player pages. Without them the app streams these if your server does, or says they can't run here.</li><li><strong>Account.</strong> An ordinary RomM user is enough for everything on this page. One thing needs an administrator account: a message to someone whose app is closed. Each person who plays together needs <strong>their own RomM account</strong>.</li></ul>
+<h3 id="what-streaming-needs">What streaming needs</h3>
+<p>Streaming is RomM's feature, not this app's. Yosemite Arcade has no emulator; it shows what your server's stream seats send and sends your controller back.</p>
+<ul><li><strong>A stream seat</strong> is a container next to RomM that runs the emulators and streams the picture and sound. The app is built and tested against the <code>ghcr.io/romm-streaming/romm-webstation</code> image (Selkies streaming). Set it up with <a href="https://docs.romm.app">RomM's documentation</a>: which consoles stream, and which emulator runs each, is set in RomM's <code>config.yml</code> and on the seat.</li><li><strong>A reverse proxy in front.</strong> The app finds each seat at your server's address plus the seat's path (<code>/streaming</code>, for example). RomM's own port doesn't serve those paths: it answers with its website. So put RomM and its seats behind one reverse proxy and give the app the proxy's address. At home that can be plain <code>http://</code> with no certificate; away from home it has to be https.</li><li><strong>One seat runs one game at a time.</strong> One seat: one game on the whole server. Two seats: two games at once, and so on. RomM also runs at most one game per person on each console.</li><li><strong>Your server does the work.</strong> The games run on the server, so it needs the power for them. Older consoles need little; GameCube, Wii, PS2, Switch and the like need a strong processor, more so with several seats.</li><li><strong>Only what the seats are set up for.</strong> A console streams when its emulator is installed and set up on the seat, with any system files it needs. Some (PS Vita, for one) need an emulator the image doesn't bring.</li><li>The app reads from RomM which consoles stream and gives those games a <strong>Play</strong> button. Nothing to set in the app.</li></ul>
+<h3 id="without-stream-seats">Without stream seats</h3>
+<div class="tablewrap"><table><thead><tr><th>Works</th><th>Doesn't</th></tr></thead><tbody><tr><td>The whole library: Home, Consoles, Collections, Search, game pages, favourites</td><td>Consoles RomM's browser player doesn't cover: they show <strong>Can't play here yet</strong></td></tr><tr><td>Games RomM's browser player covers (mostly older consoles), on the TV or on a phone with the app</td><td>Joining a friend's game from another TV or phone: in-browser games are for the people in front of that screen</td></tr><tr><td>Up to four players on one TV, with controllers and phones</td><td>Bigger consoles (GameCube, PS2, Switch and the like)</td></tr><tr><td>Profiles, messages, invites, parties and party calls</td><td></td></tr></tbody></table></div>
+<p>A console that can't play says so on its tile and its games, and Play explains why ("your server doesn't stream it and there's no browser player for it"). The app doesn't walk you through setting up streaming: that's done on the server, with RomM's documentation.</p>
+<h3 id="the-phone-page-on-your-server">The phone page on your server</h3>
+<p>Optional. A phone that scans the code gets its controller from the TV itself. That page has no microphone and no camera, because a browser only allows those on an https address. To give phone controllers Mic and Camera buttons, serve a copy of the app's phone page from your RomM server's https address:</p>
+<ul><li>Copy <code>app/assets/phone.html</code> and every <code>app/assets/pad_*</code> file from this repository (same version as the app) so that your reverse proxy serves them at <code>https://your-romm-address/arcade-tv/</code>.</li><li>That's all: the app looks for <code>/arcade-tv/phone.html</code> on its own and, when it is there, the codes it shows point to it. Copy the files again when you update the app.</li><li>RomM 5.5 switches scripts off in its own resources folder, so serve the files from your proxy, not from there.</li></ul>
+<h3 id="the-tv">The TV</h3>
+<ul><li>Android TV, Google TV or Fire TV with <strong>Android 7 or newer</strong> (Fire OS 6 and up).</li><li>On the same network as the server, or anywhere once the server has an https address.</li><li>For streams: <strong>5 GHz Wi-Fi or a network cable.</strong> 2.4 GHz Wi-Fi stalls now and then.</li><li>A TV box that runs 32-bit apps only (the Google TV Streamer is one) has less room for the bigger systems in its browser. Stream those instead. <strong>Settings › Updates & about › This TV</strong> tells you what your device can do.</li></ul>
+<nav class="pager" aria-label="Before and next"><a class="prev" href="latency.html"><small>Before</small>Latency</a><a class="next" href="install.html"><small>Next</small>Install and first launch</a></nav>
+  </main>
+</div>
+<footer>
+  <div class="wrap">
+    <div>Yosemite Arcade · free and open source (GPL 3.0) · collects nothing, sends nothing to its developer.<br>
+      Console and game names are trademarks of their owners. Not affiliated with RomM or any console or game maker.</div>
+    <nav>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade">GitHub</a>
+      <a href="../controllers/index.html">Every controller</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/CHANGELOG.md">What's new</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/PRIVACY.md">Privacy</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/issues/new/choose">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="search-index.js"></script>
+<script src="search.js"></script>
+</body>
+</html>

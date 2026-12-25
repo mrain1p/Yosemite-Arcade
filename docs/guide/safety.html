@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Safety, privacy and rights · Yosemite Arcade guide</title>
+<meta name="description" content="What the app can reach, what it keeps, and whose games these are.">
+<link rel="icon" type="image/png" href="../img/favicon.png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<!-- Made by tools/guide/build.py from the guide's source. Change the source, not this file. -->
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html" aria-label="Yosemite Arcade, home"><svg viewBox="0 0 108 108" aria-hidden="true"><defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="23.67" y1="-11.04" x2="84.33" y2="119.04"><stop offset="0" stop-color="#B13BFF"/><stop offset=".45" stop-color="#9205F2"/><stop offset="1" stop-color="#5E06A8"/></linearGradient><clipPath id="lc"><rect width="108" height="108" rx="24"/></clipPath></defs><g clip-path="url(#lc)"><rect width="108" height="108" fill="url(#lg)"/><path d="M-30 152V100L12 66 24 78 60 110V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 152V104L98 62 112 76V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 30V11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M60 11.8C64.6 9.6 69 15 75.6 12.6V22C69 24.4 64.6 19 60 21.2Z" fill="#FFB86B"/><path d="M-14 116L60 30 74 52 82 44 126 116Z" fill="#D7C2FB" stroke="#D7C2FB" stroke-width="3" stroke-linejoin="round"/><path d="M-14 116L60 30 61 52 66 68 61 116Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="30" cy="92" r="6.2" fill="#F08A24"/><circle cx="37" cy="79" r="6.2" fill="#1FA97A"/><circle cx="44" cy="66" r="6.2" fill="#2F7BF6"/><circle cx="51" cy="53" r="6.2" fill="#9205F2"/></g></svg><span>Yosemite Arcade</span></a>
+    <nav class="toc" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="index.html" class="on">Guide</a>
+      <a href="../controllers/index.html">Controllers</a>
+    </nav>
+    <form class="find" role="search" action="index.html"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide"></form>
+    <a class="btn primary small" href="https://github.com/mrain1p/Yosemite-Arcade/releases/latest">Download</a>
+  </div>
+</header>
+<div class="wrap shell">
+  <nav class="menu" aria-label="Guide pages"><a href="start.html">Start here</a><a href="phones.html">Phones</a><a href="together.html">Parties</a><a href="playing.html">Playing</a><a href="players.html">Four players</a><a href="library.html">Library</a><a href="profiles.html">Profiles</a><a href="latency.html">Latency</a><a href="server.html">Your server</a><a href="install.html">Install</a><a href="good-to-know.html">Good to know</a><a href="safety.html" class="on" aria-current="page">Safety &amp; rights</a><a href="project.html">The project</a><a href="troubleshooting.html">Troubleshooting</a></nav>
+  <main>
+<h1>Safety, privacy and rights</h1>
+<h2 id="safety-and-privacy">Safety and privacy</h2>
+<ul><li>The app only opens your RomM server's own pages (plus a single sign-on provider while signing in). Links that lead elsewhere are blocked.</li><li>Web pages get no access to the device's files or to other apps' data.</li><li>No backups of app data leave the device (<code>allowBackup</code> is off).</li><li>An update is installed only if the download is Yosemite Arcade, newer than the installed version, <strong>signed with the same key</strong> as the installed app, and matches the SHA-256 checksum published with the release. Android's own installer then checks the signature again and asks you to confirm.</li><li><strong>Yosemite Arcade collects nothing and sends nothing to its developer.</strong> Voice, cameras and messages go between your own devices, through your server and the connection helpers it is set up with (public ones when it names none). A game's trailer plays from YouTube. Who the app talks to, in full: <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/PRIVACY.md">PRIVACY.md</a>.</li><li><strong>Opening your server to the internet is your call and your risk.</strong> Everything works on a plain <code>http://</code> address at home (streaming through a proxy, see <a href="server.html#what-streaming-needs">What streaming needs</a>). Only give RomM an internet-facing https address if you know how to run one safely: a reverse proxy with a real certificate, strong passwords, and RomM and the proxy kept up to date.</li><li>Is it safe to run? What the app can use on your device, what it protects, and how to report a problem: <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/SECURITY.md">SECURITY.md</a>.</li></ul>
+<h2 id="content-and-rights">Content and rights</h2>
+<p>Yosemite Arcade supplies no games and no way to obtain any. It has no catalogue, no store, no search beyond your own server and no download: nothing is saved on the device. On first launch it is empty.</p>
+<p>It is meant for a library that is yours: games you own and have backed up yourself, homebrew, and games that are free to share. What is in a RomM library, and the right to have it there, is the responsibility of whoever runs that server.</p>
+<p>It is not an emulator and does not include one. A streamed game runs on your server, with the software you installed there; the app shows the picture and sends your controller. An in-browser game opens in RomM's own web player, which your server provides. The app brings neither.</p>
+<p>This project does not condone or assist copyright infringement, and the app is not built in a way that would help: there is nothing to search, nothing to download and nothing to share.</p>
+<p>Console and game names are trademarks of their owners and appear only where needed to say what works. Yosemite Arcade is not affiliated with or endorsed by RomM or by any console or game maker.</p>
+<nav class="pager" aria-label="Before and next"><a class="prev" href="good-to-know.html"><small>Before</small>Good to know</a><a class="next" href="project.html"><small>Next</small>The project</a></nav>
+  </main>
+</div>
+<footer>
+  <div class="wrap">
+    <div>Yosemite Arcade · free and open source (GPL 3.0) · collects nothing, sends nothing to its developer.<br>
+      Console and game names are trademarks of their owners. Not affiliated with RomM or any console or game maker.</div>
+    <nav>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade">GitHub</a>
+      <a href="../controllers/index.html">Every controller</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/CHANGELOG.md">What's new</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/PRIVACY.md">Privacy</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/issues/new/choose">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="search-index.js"></script>
+<script src="search.js"></script>
+</body>
+</html>

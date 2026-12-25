@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latency · Yosemite Arcade guide</title>
+<meta name="description" content="Measured delay per device, and how the app keeps it low.">
+<link rel="icon" type="image/png" href="../img/favicon.png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<!-- Made by tools/guide/build.py from the guide's source. Change the source, not this file. -->
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html" aria-label="Yosemite Arcade, home"><svg viewBox="0 0 108 108" aria-hidden="true"><defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="23.67" y1="-11.04" x2="84.33" y2="119.04"><stop offset="0" stop-color="#B13BFF"/><stop offset=".45" stop-color="#9205F2"/><stop offset="1" stop-color="#5E06A8"/></linearGradient><clipPath id="lc"><rect width="108" height="108" rx="24"/></clipPath></defs><g clip-path="url(#lc)"><rect width="108" height="108" fill="url(#lg)"/><path d="M-30 152V100L12 66 24 78 60 110V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 152V104L98 62 112 76V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 30V11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M60 11.8C64.6 9.6 69 15 75.6 12.6V22C69 24.4 64.6 19 60 21.2Z" fill="#FFB86B"/><path d="M-14 116L60 30 74 52 82 44 126 116Z" fill="#D7C2FB" stroke="#D7C2FB" stroke-width="3" stroke-linejoin="round"/><path d="M-14 116L60 30 61 52 66 68 61 116Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="30" cy="92" r="6.2" fill="#F08A24"/><circle cx="37" cy="79" r="6.2" fill="#1FA97A"/><circle cx="44" cy="66" r="6.2" fill="#2F7BF6"/><circle cx="51" cy="53" r="6.2" fill="#9205F2"/></g></svg><span>Yosemite Arcade</span></a>
+    <nav class="toc" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="index.html" class="on">Guide</a>
+      <a href="../controllers/index.html">Controllers</a>
+    </nav>
+    <form class="find" role="search" action="index.html"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide"></form>
+    <a class="btn primary small" href="https://github.com/mrain1p/Yosemite-Arcade/releases/latest">Download</a>
+  </div>
+</header>
+<div class="wrap shell">
+  <nav class="menu" aria-label="Guide pages"><a href="start.html">Start here</a><a href="phones.html">Phones</a><a href="together.html">Parties</a><a href="playing.html">Playing</a><a href="players.html">Four players</a><a href="library.html">Library</a><a href="profiles.html">Profiles</a><a href="latency.html" class="on" aria-current="page">Latency</a><a href="server.html">Your server</a><a href="install.html">Install</a><a href="good-to-know.html">Good to know</a><a href="safety.html">Safety &amp; rights</a><a href="project.html">The project</a><a href="troubleshooting.html">Troubleshooting</a></nav>
+  <main>
+<h1>Latency</h1>
+<span id="latency"></span>
+<p>Button press to picture, the full round trip: the press goes to the server, the game reacts, the new picture comes back and shows on the screen. Milliseconds, lower is better, measured 2026-12-23:</p>
+<div class="tablewrap"><table><thead><tr><th>App</th><th>TV Streamer<br><sub>5 GHz Wi-Fi</sub></th><th>Fire TV Stick<br><sub>2.4 GHz Wi-Fi</sub></th><th>Phone<br><sub>home Wi-Fi</sub></th><th>Phone<br><sub>away, mobile data</sub></th></tr></thead><tbody><tr><td><strong>Yosemite Arcade</strong></td><td><strong>about 80</strong></td><td><strong>about 100</strong></td><td><strong>about 75</strong></td><td><strong>about 115</strong></td></tr><tr><td>Moonlight</td><td>level</td><td>16 slower</td><td>7 slower</td><td>–¹</td></tr><tr><td>Artemis</td><td>–</td><td>–</td><td>6 slower</td><td>–¹</td></tr><tr><td>Steam Link</td><td>26 slower</td><td>–²</td><td>6 slower</td><td>14 slower</td></tr><tr><td>RomM web player</td><td>–</td><td>–</td><td>5 slower</td><td>14 slower</td></tr></tbody></table></div>
+<p class="cap">Level: within 3 ms. Gaps under about 10 ms are too small to feel and close to run-to-run noise. TV Streamer: Google TV Streamer; phone: Galaxy Z Fold. ¹ Needs a VPN away from home; not timed. ² The Fire TV can't record Steam Link's picture.</p>
+<p><strong>How it was measured</strong></p>
+<ul><li><strong>Yosemite Arcade's numbers:</strong> a controller press, timed by the app itself (20 presses a run, two runs or more) plus the device's own record of when each picture reaches its screen.</li><li><strong>The other apps:</strong> they have no timer of their own, so every app, ours included, was tested from outside the same way: the device pressed a button 80 times and recorded its own screen. That test reads 35 to 50 ms high for every app alike, so the table shows only how far each app's median is from ours in it.</li></ul>
+<p><strong>Conditions</strong></p>
+<ul><li><strong>All apps:</strong> same server, graphics card and emulator (RetroArch, Mupen64Plus-Next); Mario Kart 64 running with RetroArch's Quick Menu open over it; 1080p, 60 fps, H.264; nothing else streaming. Our runs, Moonlight's and Artemis's alternated; the rest followed the same night.</li><li><strong>The press:</strong> on home Wi-Fi the device sends every app's press to the server the same way. On 5G that can't reach the server, so each app makes its own: taps on our pad, arrow keys in Steam Link, a pretend gamepad inside the web page (that page is timed this way on Wi-Fi too).</li><li><strong>Yosemite Arcade:</strong> Lowest delay, stats line and Debug mode off; the https address.</li><li><strong>Moonlight, Artemis:</strong> Sunshine in a test container beside the seats; frame pacing "lowest latency"; Artemis with Ultra Low Latency on.</li><li><strong>Steam Link:</strong> Steam in the same container; client on Fast, 1080p, H.264 (with H.265, its default on the Streamer, 162); on 5G through Steam's own relay.</li><li><strong>RomM web player:</strong> RomM's own stream page in Chrome, same seat as ours.</li></ul>
+<p><strong>Caveats</strong></p>
+<ul><li>The game is most of each number. The table is a quick-reacting screen (the emulator's menu, about 45 ms on the server alone). A slow-reacting game adds its own time: Mario Kart 64's pause menu reads about 130 on the Streamer, 150 on the Fire TV, 110 on the phone at home and 145 on mobile data.</li><li>The TV's own processing and a controller's radio delay come on top.</li><li>Setup matters more than the app: 5 GHz Wi-Fi or a cable, the TV's Game mode, stereo sound.</li></ul>
+<p>The raw numbers of both tests, their spread and the method: <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/docs/latency.md">docs/latency.md</a>.</p>
+<h3 id="how-yosemite-arcade-cuts-delay">How Yosemite Arcade cuts delay</h3>
+<p><strong>Picture</strong></p>
+<ul><li>Its own player: the hardware decoder in low-latency mode, drawn straight to the screen.</li><li>Each frame is shown as soon as it's decoded (Lowest delay, the default). Smooth holds 1–2 frames for bunchy Wi-Fi.</li><li>On a phone or tablet with a 120 Hz screen, the screen runs at 120: about 15 ms sooner on a Galaxy Z Fold.</li><li>Asks the TV to switch to game mode by itself, and matches the screen's frame rate to the game.</li><li>Tells the server how fast it really decodes, so a slow TV gets fewer frames instead of a queue.</li></ul>
+<p><strong>Controls</strong></p>
+<ul><li>Controller presses skip Android's usual wait for the next screen refresh.</li><li>Presses leave at once instead of being bundled with other network traffic.</li></ul>
+<p><strong>Sound</strong></p>
+<ul><li>Android's fast sound output, straight to the sound hardware where the device allows it.</li><li>The sound queue grows only after a dropout, then shrinks back.</li></ul>
+<p><strong>Device</strong></p>
+<ul><li>Marked as a game, so a phone's own Game mode or Game Booster treats it as one.</li><li>Holds Wi-Fi in low-latency mode while a game runs.</li><li>The stream's network, picture and sound work run at the highest priority Android gives an app.</li></ul>
+<p><strong>On the server</strong></p>
+<ul><li>Run-ahead on 8- and 16-bit consoles.</li><li>GameCube draws each frame at once (Dolphin's Immediate XFB): about 10 ms less on Mario Kart: Double Dash.</li></ul>
+<h3 id="tried-and-dropped">Tried and dropped</h3>
+<ul><li><strong>H.265:</strong> no faster on the Streamer, twice as slow to decode on the Fire TV.</li><li><strong>Turbo encoding, a lower-quality encode, fewer swapchain images, smaller sound buffers or packets:</strong> no gain.</li><li><strong>UDP instead of the websocket:</strong> every server owner would have to open ports.</li><li><strong>N64 run-ahead, frame delay, fewer swapchain images, another graphics driver:</strong> no change. Run-ahead can't work there: RetroArch turns it off because the N64 core's save states aren't exact enough.</li><li><strong>Switch (Eden) vsync Immediate instead of Mailbox, 3DS (Azahar) vsync off:</strong> no change.</li></ul>
+<nav class="pager" aria-label="Before and next"><a class="prev" href="profiles.html"><small>Before</small>Profiles and sign-in</a><a class="next" href="server.html"><small>Next</small>What your server needs</a></nav>
+  </main>
+</div>
+<footer>
+  <div class="wrap">
+    <div>Yosemite Arcade · free and open source (GPL 3.0) · collects nothing, sends nothing to its developer.<br>
+      Console and game names are trademarks of their owners. Not affiliated with RomM or any console or game maker.</div>
+    <nav>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade">GitHub</a>
+      <a href="../controllers/index.html">Every controller</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/CHANGELOG.md">What's new</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/PRIVACY.md">Privacy</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/issues/new/choose">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="search-index.js"></script>
+<script src="search.js"></script>
+</body>
+</html>

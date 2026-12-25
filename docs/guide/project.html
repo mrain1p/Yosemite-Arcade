@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The project · Yosemite Arcade guide</title>
+<meta name="description" content="Report a problem, build it yourself, licence and support.">
+<link rel="icon" type="image/png" href="../img/favicon.png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<!-- Made by tools/guide/build.py from the guide's source. Change the source, not this file. -->
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html" aria-label="Yosemite Arcade, home"><svg viewBox="0 0 108 108" aria-hidden="true"><defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="23.67" y1="-11.04" x2="84.33" y2="119.04"><stop offset="0" stop-color="#B13BFF"/><stop offset=".45" stop-color="#9205F2"/><stop offset="1" stop-color="#5E06A8"/></linearGradient><clipPath id="lc"><rect width="108" height="108" rx="24"/></clipPath></defs><g clip-path="url(#lc)"><rect width="108" height="108" fill="url(#lg)"/><path d="M-30 152V100L12 66 24 78 60 110V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 152V104L98 62 112 76V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 30V11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M60 11.8C64.6 9.6 69 15 75.6 12.6V22C69 24.4 64.6 19 60 21.2Z" fill="#FFB86B"/><path d="M-14 116L60 30 74 52 82 44 126 116Z" fill="#D7C2FB" stroke="#D7C2FB" stroke-width="3" stroke-linejoin="round"/><path d="M-14 116L60 30 61 52 66 68 61 116Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="30" cy="92" r="6.2" fill="#F08A24"/><circle cx="37" cy="79" r="6.2" fill="#1FA97A"/><circle cx="44" cy="66" r="6.2" fill="#2F7BF6"/><circle cx="51" cy="53" r="6.2" fill="#9205F2"/></g></svg><span>Yosemite Arcade</span></a>
+    <nav class="toc" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="index.html" class="on">Guide</a>
+      <a href="../controllers/index.html">Controllers</a>
+    </nav>
+    <form class="find" role="search" action="index.html"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide"></form>
+    <a class="btn primary small" href="https://github.com/mrain1p/Yosemite-Arcade/releases/latest">Download</a>
+  </div>
+</header>
+<div class="wrap shell">
+  <nav class="menu" aria-label="Guide pages"><a href="start.html">Start here</a><a href="phones.html">Phones</a><a href="together.html">Parties</a><a href="playing.html">Playing</a><a href="players.html">Four players</a><a href="library.html">Library</a><a href="profiles.html">Profiles</a><a href="latency.html">Latency</a><a href="server.html">Your server</a><a href="install.html">Install</a><a href="good-to-know.html">Good to know</a><a href="safety.html">Safety &amp; rights</a><a href="project.html" class="on" aria-current="page">The project</a><a href="troubleshooting.html">Troubleshooting</a></nav>
+  <main>
+<h1>The project</h1>
+<h2 id="problems-and-ideas">Problems and ideas</h2>
+<p><a href="https://github.com/mrain1p/Yosemite-Arcade/issues/new/choose">Open an issue</a>. The form asks for the app version, the device and the RomM version, because every setup is different. Problems with the library itself, scanning, metadata or the stream server belong to <a href="https://github.com/rommapp/romm/issues">RomM</a>.</p>
+<h2 id="build">Build</h2>
+<p>No Gradle: Java and the Android SDK command-line tools.</p>
+<pre><code>.\build.ps1          # Windows</code></pre>
+<pre><code>./build.sh           # Linux</code></pre>
+<p>Needs exactly the tools <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/tools/versions.txt">tools/versions.txt</a> names (the build stops on any other version): JDK 17, Android SDK build-tools 35.0.0 and <code>platforms;android-34</code> (and NDK 30.0.16248370 for the native sound library; without one the app uses Java's audio). On the first run the build downloads its few libraries (androidx webkit/core, zxing; listed with their SHA-256 in <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/libs.txt">libs.txt</a>) from Google's and Maven Central's repositories into <code>libs/</code>, and refuses a file whose checksum doesn't match. Signing uses a keystore you provide (<code>arcadetv-test.keystore</code> + <code>.keystore-pass</code>, both git-ignored); a build signed with another key can't install over a published copy. <code>./build.sh --unsigned</code> builds without a key.</p>
+<p>Checks: <code>tests/ci.sh</code> runs every check (compile, old-Android API use, unit tests, the generated controllers, Android Lint, an unsigned build); GitHub runs it on every push. On Windows, <code>tests\precommit.ps1</code> runs the same checks before each commit.</p>
+<p>The on-screen controllers (<code>app/assets/pad_*.html</code> and <code>.json</code>) are generated, not hand-written: change their generator in <code>tools/pads/</code> and run it (<code>tests/pads/regen.py</code> checks the files are what it writes).</p>
+<p>Contributing: <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> says how to build, check and send a change, and the rules every change keeps.</p>
+<p>Releasing: <code>.\release.ps1</code> builds, writes <code>YosemiteArcade.apk.sha256</code>, and publishes the version in <code>app/AndroidManifest.xml</code> as an early version (a GitHub pre-release, offered only to copies with Early versions on); <code>.\release.ps1 -Promote</code> later makes it the release everyone gets. It refuses unless CI passed on that exact commit. The checklist: <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/RELEASING.md">RELEASING.md</a> (needs the GitHub CLI, <code>gh</code>).</p>
+<p>How the code is put together: <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/docs/architecture.md">docs/architecture.md</a>. What the app learned about RomM's API and its stream server: <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/docs/romm-api.md">docs/romm-api.md</a>, <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/docs/stream-protocol.md">docs/stream-protocol.md</a>.</p>
+<h2 id="made-with-ai">Made with AI</h2>
+<p>This project was made possible with AI. Its code, tests and documentation were written with an AI coding assistant and directed, reviewed and tested on real TVs and phones by its maintainer.</p>
+<h2 id="license">License</h2>
+<p>GNU General Public License, version 3 (GPL 3.0). See <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/LICENSE">LICENSE</a>. Copyright (C) 2026 Yosemite Arcade contributors. You may use, change and share the app; a changed copy you pass on must come with its source under the same license. Versions up to and including 0.27.20 were published under the MIT license and stay under it.</p>
+<p>The app includes androidx.webkit, androidx.core and ZXing, under the Apache License 2.0: see <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/THIRD-PARTY-NOTICES">THIRD-PARTY-NOTICES</a>. The app shows the same notices under Settings, Updates & about, Third-party licenses.</p>
+<p>RomM is a separate project with its own license; Yosemite Arcade contains none of its code.</p>
+<h2 id="support">Support</h2>
+<p>Yosemite Arcade is free. If it's useful to you, you can <a href="https://ko-fi.com/mrain1p">buy me a coffee on Ko-fi</a> ☕</p>
+<nav class="pager" aria-label="Before and next"><a class="prev" href="safety.html"><small>Before</small>Safety, privacy and rights</a><a class="next" href="troubleshooting.html"><small>Next</small>When something doesn&#x27;t work</a></nav>
+  </main>
+</div>
+<footer>
+  <div class="wrap">
+    <div>Yosemite Arcade · free and open source (GPL 3.0) · collects nothing, sends nothing to its developer.<br>
+      Console and game names are trademarks of their owners. Not affiliated with RomM or any console or game maker.</div>
+    <nav>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade">GitHub</a>
+      <a href="../controllers/index.html">Every controller</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/CHANGELOG.md">What's new</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/PRIVACY.md">Privacy</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/issues/new/choose">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="search-index.js"></script>
+<script src="search.js"></script>
+</body>
+</html>

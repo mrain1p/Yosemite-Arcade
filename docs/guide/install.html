@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install and first launch · Yosemite Arcade guide</title>
+<meta name="description" content="Google TV, Fire TV, phones, and the first five minutes.">
+<link rel="icon" type="image/png" href="../img/favicon.png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<!-- Made by tools/guide/build.py from the guide's source. Change the source, not this file. -->
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html" aria-label="Yosemite Arcade, home"><svg viewBox="0 0 108 108" aria-hidden="true"><defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="23.67" y1="-11.04" x2="84.33" y2="119.04"><stop offset="0" stop-color="#B13BFF"/><stop offset=".45" stop-color="#9205F2"/><stop offset="1" stop-color="#5E06A8"/></linearGradient><clipPath id="lc"><rect width="108" height="108" rx="24"/></clipPath></defs><g clip-path="url(#lc)"><rect width="108" height="108" fill="url(#lg)"/><path d="M-30 152V100L12 66 24 78 60 110V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 152V104L98 62 112 76V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 30V11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M60 11.8C64.6 9.6 69 15 75.6 12.6V22C69 24.4 64.6 19 60 21.2Z" fill="#FFB86B"/><path d="M-14 116L60 30 74 52 82 44 126 116Z" fill="#D7C2FB" stroke="#D7C2FB" stroke-width="3" stroke-linejoin="round"/><path d="M-14 116L60 30 61 52 66 68 61 116Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="30" cy="92" r="6.2" fill="#F08A24"/><circle cx="37" cy="79" r="6.2" fill="#1FA97A"/><circle cx="44" cy="66" r="6.2" fill="#2F7BF6"/><circle cx="51" cy="53" r="6.2" fill="#9205F2"/></g></svg><span>Yosemite Arcade</span></a>
+    <nav class="toc" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="index.html" class="on">Guide</a>
+      <a href="../controllers/index.html">Controllers</a>
+    </nav>
+    <form class="find" role="search" action="index.html"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide"></form>
+    <a class="btn primary small" href="https://github.com/mrain1p/Yosemite-Arcade/releases/latest">Download</a>
+  </div>
+</header>
+<div class="wrap shell">
+  <nav class="menu" aria-label="Guide pages"><a href="start.html">Start here</a><a href="phones.html">Phones</a><a href="together.html">Parties</a><a href="playing.html">Playing</a><a href="players.html">Four players</a><a href="library.html">Library</a><a href="profiles.html">Profiles</a><a href="latency.html">Latency</a><a href="server.html">Your server</a><a href="install.html" class="on" aria-current="page">Install</a><a href="good-to-know.html">Good to know</a><a href="safety.html">Safety &amp; rights</a><a href="project.html">The project</a><a href="troubleshooting.html">Troubleshooting</a></nav>
+  <main>
+<h1>Install and first launch</h1>
+<h2 id="install">Install</h2>
+<p>You install the file from this page once, and from then on the app updates itself.</p>
+<p><strong>The download link</strong> (always the newest version): <code>https://github.com/mrain1p/Yosemite-Arcade/releases/latest/download/YosemiteArcade.apk</code></p>
+<h3 id="google-tv-and-android-tv">Google TV and Android TV</h3>
+<ol><li>Install <strong>Downloader</strong> (by AFTVnews) from the Play Store on the TV.</li><li>Allow it to install apps: <strong>Settings › Apps › Security & restrictions › Unknown sources</strong>, switch on Downloader. (On some TVs: Settings › Device preferences › Security & restrictions.)</li><li>Open Downloader, type the download link above, and install.</li></ol>
+<h3 id="fire-tv">Fire TV</h3>
+<ol><li>Install <strong>Downloader</strong> from the Amazon Appstore (search "Downloader").</li><li><strong>Settings › My Fire TV › Developer options › Install unknown apps</strong>, switch on Downloader. No Developer options? Go to <strong>Settings › My Fire TV › About</strong>, select your device's name seven times, then go back.</li><li>Open Downloader, type the download link above, and install.</li></ol>
+<h3 id="android-phone-or-tablet">Android phone or tablet</h3>
+<ol><li>Open the download link in the phone's browser.</li><li>Open the downloaded file. The first time, Android asks to allow your browser to install apps: allow it.</li><li>Install. On a phone the app is a handheld: the library by finger, streamed games with the controller on screen, and your voice, camera and messages in the party.</li></ol>
+<h3 id="if-google-play-protect-asks-about-it">If Google Play Protect asks about it</h3>
+<p>Yosemite Arcade is not in an app store yet, so Google has never seen it and may ask before or after the install. This is Android checking an app it doesn't know, not a fault it found.</p>
+<ul><li><strong>"Scan app?"</strong> or <strong>"App scan recommended"</strong>: choose <strong>Scan app</strong>. It takes a few seconds, then <strong>Install</strong>. (The scan sends the app file to Google. <strong>Install without scanning</strong> works too.)</li><li><strong>"Unsafe app blocked"</strong> or <strong>"Blocked by Play Protect"</strong>: open <strong>More details</strong>, then <strong>Install anyway</strong>.</li><li>A Fire TV has no Play Protect and doesn't ask.</li></ul>
+<p>Not sure the file is the real one? <a href="#check-the-download-optional">Check the download</a> against the release page first. Updates from inside the app are checked for you: same signing key and a matching checksum, or they are refused.</p>
+<h3 id="from-a-computer">From a computer</h3>
+<p>With the TV or phone in developer mode and on the same network:</p>
+<pre><code>adb connect &lt;device-address&gt;
+adb install YosemiteArcade.apk</code></pre>
+<h3 id="check-the-download-optional">Check the download (optional)</h3>
+<p>Each release has <code>YosemiteArcade.apk.sha256</code> next to the app. To compare on a computer:</p>
+<pre><code>Get-FileHash YosemiteArcade.apk -Algorithm SHA256</code></pre>
+<h2 id="first-launch">First launch</h2>
+<ol><li><strong>Find your server.</strong> The app looks for RomM on your network. If it doesn't find it, type the address, with the port if RomM has one (<code>http://192.168.x.x:8080</code>), or your https address.</li><li><strong>Sign in.</strong> Scan the code with your phone and type your password there (the phone must be on the same Wi-Fi), or type on the TV.</li><li><strong>Check and make it yours.</strong> A new TV or phone runs a quick check (server, streamed games, this device, Wi-Fi, and on a TV the picture, sound and controllers), then asks the few choices that matter: Visibility, who can join, accent color, cover shape, menu sounds. Skip it any time.</li><li><strong>Add players.</strong> <strong>Players & controllers</strong> (the controller button at the top) pairs controllers and shows the code for phones.</li><li><strong>More people on this TV?</strong> Each one adds their own RomM account as a profile, and the TV asks "Who's playing?".</li><li><strong>Play together.</strong> In the top bar: who is playing, invites, messages and parties.</li></ol>
+<p><strong>Got an invite to a friend's server?</strong> On an Android phone or tablet: copy the invite link from their message, open Yosemite Arcade and press <strong>Got an invite?</strong> (or Settings › Server & sign-in › Add a server › <strong>Use an invite</strong>, or share the message to Yosemite Arcade). The app shows the server's address large: only add servers from people you know. Press <strong>Add this server</strong>, then make your account right there (a username and a password; email optional), or sign in if you have one. On a TV, <strong>Got an invite?</strong> shows a code: scan it with your phone, paste the invite on the page that opens, check the server on the TV, and make your account on the phone. Your friend's address on its own works too.</p>
+<p><strong>Updating:</strong> the app looks every few hours. When a new version is out it says so once, and an <strong>Update</strong> chip stays in the library until you install it. <strong>Settings › Updates & about</strong> checks again every time you open it. It shows what's new before you install. With <strong>Early versions</strong> on, it also offers each new version before it goes to everyone.</p>
+<p><strong>Removing:</strong> uninstall it like any other app. Nothing else is left on the device: games, saves and favourites live on your RomM server.</p>
+<nav class="pager" aria-label="Before and next"><a class="prev" href="server.html"><small>Before</small>What your server needs</a><a class="next" href="good-to-know.html"><small>Next</small>Good to know</a></nav>
+  </main>
+</div>
+<footer>
+  <div class="wrap">
+    <div>Yosemite Arcade · free and open source (GPL 3.0) · collects nothing, sends nothing to its developer.<br>
+      Console and game names are trademarks of their owners. Not affiliated with RomM or any console or game maker.</div>
+    <nav>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade">GitHub</a>
+      <a href="../controllers/index.html">Every controller</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/CHANGELOG.md">What's new</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/PRIVACY.md">Privacy</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/issues/new/choose">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="search-index.js"></script>
+<script src="search.js"></script>
+</body>
+</html>
