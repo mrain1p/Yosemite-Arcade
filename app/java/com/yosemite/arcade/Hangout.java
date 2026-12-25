@@ -87,6 +87,7 @@ final class Hangout {
     /** A screen (or a game) that wants the hangout while it is up. base: the server's address that answered. */
     static void hold(Context c, Object who, String b) {
         app = c.getApplicationContext();
+        LocalMedia.warmCamera(app); // (asked in the background before a party or a game's menu draws with it)
         MAIN.removeCallbacks(closeLater);
         holders.add(who);
         wanted = true;
@@ -309,9 +310,9 @@ final class Hangout {
 
     /** Our "here": whether we ask the others to answer, whether we are hidden, our version, and "beats": our beacon
      *  comes privately to each connection (so a room "here" under our connection is not ours, TG-D10); "got": we say
-     *  "got" to a message that asks (Outbox, TG-D5). */
+     *  "got" to a message that asks (Outbox, TG-D5); "probes": we answer a "here" that says "again" (probe). */
     private static JSONObject hereBody(boolean ask) throws org.json.JSONException {
-        JSONObject b = new JSONObject().put("ask", ask).put("hidden", isHidden()).put("v", BuildInfo.VERSION).put("beats", true).put("got", true);
+        JSONObject b = new JSONObject().put("ask", ask).put("hidden", isHidden()).put("v", BuildInfo.VERSION).put("beats", true).put("got", true).put("probes", true);
         // a device that knows this server by its home address only says so: one of the person's own devices, or an
         // admin's, then hands the away address over through RomM's notifications (Library.tellAway), never in here
         if (lacksAway()) b.put("noaway", true);
@@ -404,6 +405,16 @@ final class Hangout {
      * gets the sender RomM names for it, not one written in the message: game-over, party-closed. Any thread.
      */
     static boolean sendEach(String type, JSONObject body) { return send(type, body, null, true); }
+
+    /** Hangout thread: one message to one connection, privately (a probe and its answer). */
+    private static void sendKey(String type, JSONObject body, String toKey) throws org.json.JSONException {
+        SelkiesSocket so = sock;
+        String sid = sidByKey.get(toKey), n = inRoom.get(toKey);
+        if (so == null || room == null || sid == null || n == null) return;
+        JSONObject m = new JSONObject(body.toString()).put("arcade", 1).put("id", token(10)).put("type", type).put("from", me)
+                .put("fromKey", key).put("at", System.currentTimeMillis()).put("to", new JSONArray().put(n));
+        so.sendText("42" + new JSONArray().put("webrtc-signal").put(new JSONObject().put("target", sid).put("offer", m)));
+    }
 
     private static boolean send(String type, JSONObject body, List<String> to, final boolean each) {
         if (room == null) return false;
@@ -533,6 +544,8 @@ final class Hangout {
         gameAt.clear();
         beatsPrivately.clear();
         receiptsFrom.clear();
+        probesFrom.clear();
+        probing.clear();
         SelkiesSocket s = sock;
         sock = null;
         if (s != null) s.close();
@@ -570,6 +583,8 @@ final class Hangout {
         gameAt.clear();
         beatsPrivately.clear();
         receiptsFrom.clear();
+        probesFrom.clear();
+        probing.clear();
         setPeople(new ArrayList<>());
         work.removeCallbacks(recheck);
         work.removeCallbacks(beacon);
@@ -734,6 +749,8 @@ final class Hangout {
                 players(args.optJSONObject(1));
                 here(true);
                 if (!was) log("Hangout: in (" + inRoom.size() + " other" + (inRoom.size() == 1 ? "" : "s") + " listed)");
+                // our connection is a new one: a party tells the others which it is now, the call says it is on again
+                MAIN.post(() -> { for (Runnable r : watchers) r.run(); });
             });
         } catch (Exception e) {
             log("Hangout: couldn't ask to join (" + e.getClass().getSimpleName() + ")");
@@ -776,6 +793,42 @@ final class Hangout {
     private static final Map<String, String> inRoom = new HashMap<>(); // player key -> name, as RomM lists them
     private static final Map<String, Long> heard = new HashMap<>();    // player key -> last "here"
     private static final long HERE_MS = 60_000, GONE_MS = 150_000;
+
+    // ---- is that connection really still there? ----------------------------------------------------
+    // RomM recycles a worker now and then: every socket on it drops, each device comes back as a new connection, and
+    // RomM goes on listing the old ones. An old one was heard seconds before, so it counted as here for up to
+    // GONE_MS, and a party took the device's new connection for a second device of that person: its call and its
+    // party went nowhere (seen 2026-12-25). A connection in doubt is asked privately; one that answers such
+    // questions ("probes" in its "here") and stays silent for PROBE_MS no longer counts. A device that is there
+    // answers within milliseconds, so nobody can talk a live one out of its place.
+    static final long PROBE_MS = 4000;
+    private static final Set<String> probesFrom = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    private static final Map<String, Long> probing = new HashMap<>(); // player key -> asked at (hangout thread)
+
+    /** Plain rule (tested): asked at `asked`, last heard at `heardAt` (null: never): did it answer? */
+    static boolean answered(Long heardAt, long asked) { return heardAt != null && heardAt >= asked; }
+
+    /** Asks that connection whether it is still there; watchers run if it turns out gone. Any thread. */
+    static void probe(final String k) {
+        if (k == null || k.isEmpty() || room == null) return;
+        thread().post(() -> {
+            if (room == null || !probesFrom.contains(k) || !heard.containsKey(k) || probing.containsKey(k)) return;
+            final long asked = System.currentTimeMillis();
+            probing.put(k, asked);
+            try { sendKey("here", hereBody(false).put("again", true), k); } catch (Exception e) { probing.remove(k); return; }
+            thread().postDelayed(() -> {
+                Long a = probing.get(k);
+                if (a == null || a != asked) return;
+                probing.remove(k);
+                if (answered(heard.get(k), asked)) return;
+                String n = inRoom.get(k);
+                heard.remove(k);
+                log("Hangout: a connection RomM still lists didn't answer and no longer counts" + (n == null ? "" : " (" + n + ")"));
+                present();
+                MAIN.post(() -> { for (Runnable r : watchers) r.run(); });
+            }, PROBE_MS);
+        });
+    }
 
     private static void players(JSONObject p) {
         inRoom.clear();
@@ -995,6 +1048,7 @@ final class Hangout {
         boolean fresh = !heard.containsKey(k);
         if (direct && m.optBoolean("beats")) beatsPrivately.add(k);
         if (direct && m.optBoolean("got")) receiptsFrom.add(k);
+        if (direct && m.optBoolean("probes")) probesFrom.add(k);
         // a room "here" under a connection that beacons privately is someone else's copy: it keeps nothing alive
         if (direct || !beatsPrivately.contains(k)) heard.put(k, System.currentTimeMillis());
         if (takesWord(direct, vouched.contains(k))) {
@@ -1023,6 +1077,8 @@ final class Hangout {
         boolean mine = from.equalsIgnoreCase(me);
         { final String b = base; if (m.optBoolean("noaway") && b != null && Auth.ours(b)) Library.tellAway(app, from, b); }
         if (direct && mine && m.has("game")) gameAt.put(k, m.optInt("game"));
+        // someone asks whether this connection is still there (probe): always answered, to that connection only
+        if (direct && m.optBoolean("again")) { try { sendKey("here", hereBody(false), k); } catch (Exception ignored) { } }
         // answered privately once per connection: to a newcomer's question, and to anyone's first private word
         // (so both sides know each other after one round)
         if ((m.optBoolean("ask") && fresh || direct) && told.add(k)) {

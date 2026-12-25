@@ -79,13 +79,50 @@ final class LocalMedia {
         return null;
     }
 
+    /**
+     * Has this device a camera? Asked by screens while they draw (a party tile, the game menu), and the answer comes
+     * from Android's camera service, which can take seconds on a slow or busy device: Android closed the app on the
+     * party screen that way (2026-12-25). So the last answer is given at once and asked again in the background when
+     * it is older than CAMERA_FRESH_MS (a webcam plugged into a TV shows up within that); only the very first
+     * question of a run waits, and the hangout asks that one in the background as soon as a screen holds it (warmCamera).
+     */
     static boolean hasCamera(Context c) {
-        try {
-            CameraManager cm = (CameraManager) c.getSystemService(Context.CAMERA_SERVICE);
-            return cm != null && cm.getCameraIdList().length > 0;
-        } catch (Exception e) {
-            return false;
+        final Context app = c.getApplicationContext();
+        Boolean known = cameraKnown;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (known == null) return askCamera(app);
+        if (now - cameraAskedAt > CAMERA_FRESH_MS && !cameraAsking) {
+            cameraAsking = true;
+            Work.SOON.execute(() -> askCamera(app));
         }
+        return known;
+    }
+
+    /** In the background, once: the first screen that asks finds the answer there. */
+    static void warmCamera(Context c) {
+        if (cameraKnown != null || cameraAsking) return;
+        cameraAsking = true;
+        final Context app = c.getApplicationContext();
+        Work.SOON.execute(() -> askCamera(app));
+    }
+
+    private static final long CAMERA_FRESH_MS = 30_000;
+    private static volatile Boolean cameraKnown;
+    private static volatile long cameraAskedAt;
+    private static volatile boolean cameraAsking;
+
+    private static boolean askCamera(Context app) {
+        boolean has;
+        try {
+            CameraManager cm = (CameraManager) app.getSystemService(Context.CAMERA_SERVICE);
+            has = cm != null && cm.getCameraIdList().length > 0;
+        } catch (Exception e) {
+            has = false;
+        }
+        cameraKnown = has;
+        cameraAskedAt = android.os.SystemClock.uptimeMillis();
+        cameraAsking = false;
+        return has;
     }
 
     static boolean allowed(Context c, String permission) {

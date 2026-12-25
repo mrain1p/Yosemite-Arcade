@@ -771,6 +771,7 @@ final class Party {
                     // their connection in the party is still here: another one under their name doesn't replace it
                     // (a copied name, or another device of theirs). It counts once that one is gone (people()).
                     joinedLater.put(k, fk);
+                    Hangout.probe(at.get(k)); // (is the known one really still there? gone: people() takes this one)
                     // (said, so a second device of theirs isn't left with "No answer"; their own reconnect ignores it)
                     try { Hangout.send("party-refused", new JSONObject().put("pid", pid).put("elsewhere", true), from); } catch (Exception ignored) { }
                     return true;
@@ -781,7 +782,7 @@ final class Party {
                     java.util.Set<String> seen = new java.util.HashSet<>();
                     seen.add(m.optString("fromKey"));
                     conns.put(from.toLowerCase(java.util.Locale.ROOT), seen);
-                    at.put(from.toLowerCase(java.util.Locale.ROOT), m.optString("fromKey"));
+                    movedTo(from, at.put(from.toLowerCase(java.util.Locale.ROOT), m.optString("fromKey")), m.optString("fromKey"));
                     doubt.remove(from.toLowerCase(java.util.Locale.ROOT));
                     missing.remove(from.toLowerCase(java.util.Locale.ROOT));
                 }
@@ -826,7 +827,7 @@ final class Party {
                 boolean on = m.optBoolean("on");
                 // only the device each member is in the party from (another of theirs, or a copied name, gets no call)
                 String theirs = at.get(from.toLowerCase(java.util.Locale.ROOT));
-                if (theirs != null && !theirs.isEmpty() && !theirs.equals(m.optString("fromKey"))) return true;
+                if (theirs != null && !theirs.isEmpty() && !theirs.equals(m.optString("fromKey"))) { Hangout.probe(theirs); return true; }
                 PartyCall.heard(m.optString("fromKey"), from, on);
                 if (on && m.optBoolean("ask") && PartyCall.active()) { // they just came: we're on too
                     try { to(from, "party-call", new JSONObject().put("on", true).put("ask", false)); } catch (Exception ignored) { }
@@ -843,7 +844,7 @@ final class Party {
                 // the host's connection: only it speaks for the party. Known once, it changes only when that one is
                 // gone (the host's reconnect), never to another connection under the host's name that is here too.
                 String fk = m.optString("fromKey");
-                if (!takesOver(hostKey, fk, Hangout.alive(hostKey))) return true;
+                if (!takesOver(hostKey, fk, Hangout.alive(hostKey))) { Hangout.probe(hostKey); return true; }
                 hostKey = fk;
                 if (!endFrom.isEmpty()) { // a party-end came before we knew the host's connection: was it from it?
                     boolean ended = endFrom.equals(hostKey);
@@ -936,6 +937,7 @@ final class Party {
     private static final long ANSWER_MS = 20_000;
     private static final Runnable NO_ANSWER = () -> {
         if (id == null || hosting || synced || !Hangout.online(host)) return;
+        if (app != null) TogetherData.partyOver(app, id); // (its invite stops offering Join: nothing answers there)
         endedBy("No answer from " + host + "'s party");
     };
 
@@ -950,7 +952,7 @@ final class Party {
     private static boolean theirOwn(final String name, final String fromKey, boolean stray) {
         final String k = name.toLowerCase(java.util.Locale.ROOT), theirs = at.get(k);
         if (theirs == null || theirs.equals(fromKey)) return true;
-        if (Hangout.alive(theirs)) return false; // another device of theirs; the one in the party is still here
+        if (Hangout.alive(theirs)) { Hangout.probe(theirs); return false; } // another device of theirs; the one in the party is still here
         if (!stray) return true;                 // they pressed Leave (on a connection newer than the one we knew)
         // Their connection is gone and another one of theirs isn't in the party: a restart (they are out), or the
         // same moment's reconnect of the device that is in (its party-join is on the way). Wait and see.
@@ -1064,11 +1066,17 @@ final class Party {
                 hostSeats.add(s.length() > 24 ? s.substring(0, 24) : s);
             }
         } else if (hostPlays) hostSeats.add(""); // (a host on an older version)
+        final java.util.Map<String, String> before = new java.util.HashMap<>(at);
         at.clear(); // (a member: everyone's connection in the party, as the host knows it)
         JSONObject ks = m.optJSONObject("keys");
         if (ks != null) for (java.util.Iterator<String> it = ks.keys(); it.hasNext() && at.size() < 16; ) {
             String k = it.next();
             if (has(k)) at.put(k.toLowerCase(java.util.Locale.ROOT), ks.optString(k));
+        }
+        // someone is in the party from another connection than before (their reconnect): the call goes there now
+        for (java.util.Map.Entry<String, String> e : at.entrySet()) {
+            String was = before.get(e.getKey());
+            if (was != null && !e.getKey().equalsIgnoreCase(Hangout.me())) movedTo(e.getKey(), was, e.getValue());
         }
         phones.clear();
         JSONObject ph = m.optJSONObject("phones");
@@ -1174,6 +1182,7 @@ final class Party {
             }
             else if (now - since >= GRACE_MS) {
                 String h = host.isEmpty() ? "the host" : host;
+                if (app != null) TogetherData.partyOver(app, id); // (its invite stops offering Join)
                 endedBy("The party ended: the connection to " + h + " was lost");
                 touch();
             }
@@ -1192,7 +1201,7 @@ final class Party {
             String theirs = at.get(k); // (the connection they're in the party from; another device of theirs doesn't count)
             String later = joinedLater.get(k);
             if (later != null && (theirs == null || !Hangout.alive(theirs)) && Hangout.alive(later)) {
-                at.put(k, theirs = later); // the one in the party is gone and they joined again on this one
+                movedTo(n, at.put(k, theirs = later), later); // the one in the party is gone and they joined again on this one
                 joinedLater.remove(k);
                 doubt.remove(k);
                 back = true;
@@ -1216,6 +1225,22 @@ final class Party {
     }
 
     /** Our party call on or off (PartyCall), to the others in the party; on = also "who else is on?". */
+    /**
+     * That person is in the party from another connection than the one known (was; null or the same: nothing moved):
+     * the call to the old one ends and is set up with the new one. Their "my call is on" came while the old
+     * connection still counted and was dropped, and nobody said it again, so they stayed "Voice can't connect".
+     */
+    private static void movedTo(String name, String was, String now) {
+        if (!callMoves(was, now)) return;
+        PartyCall.heard(was, name, false);
+        if (PartyCall.active()) try { to(name, "party-call", new JSONObject().put("on", true).put("ask", true)); } catch (Exception ignored) { }
+    }
+
+    /** Plain rule (tested): a connection was known and it is another one now. */
+    static boolean callMoves(String was, String now) {
+        return was != null && !was.isEmpty() && now != null && !now.isEmpty() && !was.equals(now);
+    }
+
     static void callState(boolean on) {
         if (id == null) return;
         try { to(others(), "party-call", new JSONObject().put("on", on).put("ask", on)); } catch (Exception ignored) { }

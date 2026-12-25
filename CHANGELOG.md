@@ -31,6 +31,10 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **More small fixes.** Stepping away from a quiet game on a phone no longer shows a lost connection. A save, disc or save state you pick right after changing the server is kept when the game starts. When your server doesn't hand over a game's saves at the start, the app asks before it starts without them. On an https server, RomM's pages load nothing over plain http.
 
+**A party and its call survive a dropped connection.** When RomM replaced a device's connection (it does this now and then), the others could go on calling the old one: "Voice can't connect" until both apps were restarted. A device now notices within a few seconds and the call is set up again.
+
+**An invite to a party that is gone stops offering Join** once joining it got no answer.
+
 ## 0.27.92 · 2026-12-24
 
 **Saves get their picture again on an older sign-in.** A TV or phone signed in before save pictures existed was refused when it added one. Its sign-in now renews itself once when that happens, as long as it was signed in with a password.

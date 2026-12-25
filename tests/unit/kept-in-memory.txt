@@ -79,6 +79,8 @@ Hangout.lastBase | kept: the room's game on one server; Hangout.start asks again
 Hangout.listeners | kept: the screens and games that hold or hear it now
 Hangout.me | kept: cleared by Hangout.start on another server and by Hangout.whoChanged on another person (not in forgetKept: whoChanged compares it to tell the same person)
 Hangout.people | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
+Hangout.probesFrom | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
+Hangout.probing | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
 Hangout.receiptsFrom | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
 Hangout.refused | kept: cleared by Hangout.start on another server and by Hangout.whoChanged on another person
 Hangout.retries | kept: set again by Hangout.start at every server or person change
@@ -134,6 +136,9 @@ LibraryFeed.gen | forgotten: LibraryFeed.forgetAll
 LibraryFeed.kept | forgotten: LibraryFeed.forgetAll
 LibraryFetch.ROWS | kept: a fixed list
 Listeners.NONE | kept: an empty array
+LocalMedia.cameraAskedAt | kept: the device's own (when its camera was last asked for)
+LocalMedia.cameraAsking | kept: the device's own (a camera question is on its way)
+LocalMedia.cameraKnown | kept: the device's own (has it a camera), asked again every 30 s of use
 Lockout.ALIAS | kept: which console name RomM files a console's claims under, the server's, about no one
 Lockout.ending | kept: by claim, while an end is under way or a minute old; left on purpose (Who's class comment)
 Lockout.over | kept: by claim, while an end is under way or a minute old; left on purpose (Who's class comment)
