@@ -614,10 +614,10 @@ public class StartActivity extends TvActivity {
             waitSub.setText((scanning ? scanPct + "% searched. " : "") + "Pick it when it shows up, or type an address.");
         } else if (scanNote != null) {
             waitTitle.setText("No RomM server found");
-            waitSub.setText(scanNote + " Type your server's address instead, like 192.168.1.20:8080.");
+            waitSub.setText(scanNote + " Type your server's address instead, like romm.example.com or 192.168.1.20:8080.");
         } else {
-            waitTitle.setText("No RomM server answered");
-            waitSub.setText("Nothing answered on the usual ports. Type its address instead, like 192.168.1.20:8080.");
+            waitTitle.setText("No RomM server on this network");
+            waitSub.setText("Nothing answered on the usual ports. Type its address instead, like romm.example.com or 192.168.1.20:8080.");
         }
     }
 
