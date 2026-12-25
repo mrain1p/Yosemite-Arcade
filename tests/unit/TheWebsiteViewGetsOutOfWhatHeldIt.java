@@ -21,6 +21,16 @@ public final class TheWebsiteViewGetsOutOfWhatHeldIt {
         T.yes(after.contains("stopImmediatePropagation"), "and never reaches the cover, which would only turn");
     }
 
+    public static void testAGamesCanvasIsNoLargerThanTheScreen() throws Exception {
+        String js = read("app/assets/tv.js");
+        int at = js.indexOf("Object.defineProperty(window, 'devicePixelRatio'");
+        T.yes(at > 0, "the page layer answers for the pixel ratio EmulatorJS sizes its canvas by");
+        String body = js.substring(at, Math.min(js.length(), at + 1400));
+        T.yes(body.contains("Math.min(r, MAX / w)"), "a full-width canvas is 1920 wide at most, and never larger than the device's own");
+        T.yes(body.contains("'devicePixelContentBoxSize'") && body.contains("t.tagName !== 'CANVAS'"), "the size RetroArch really reads is held too, for a canvas only");
+        T.yes(js.substring(at - 700, at).contains("if (cfg.width > 0) (function () {"), "on a TV only: a phone's page keeps its own");
+    }
+
     public static void testAHungPagesProcessGoesWithIt() throws Exception {
         String src = read("app/java/com/yosemite/arcade/MainActivity.java");
         int ask = src.indexOf("private void pageHung()");

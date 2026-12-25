@@ -5,6 +5,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+**Smoother games that play on the TV itself.** A game RomM's own player runs on the TV was drawn far larger than the screen shows, which cost a Fire TV a quarter of its frames. It is drawn at the screen's size now.
+
 **Away from home, the app stops waiting on your home address.** A phone or TV that knows both addresses asked the home one first, once a minute, and everything paused for a few seconds. Away last time, it now asks the away address first.
 
 **A dropped game comes back the way it started.** At home, a reconnect after a Wi-Fi blip goes straight to your server again. On a server with a plain away address, a phone that leaves Wi-Fi mid-game takes the stream along.

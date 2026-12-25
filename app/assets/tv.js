@@ -180,6 +180,36 @@
     whenParsed(setViewport);
   }
 
+  /* ---- 1b. An in-browser game's picture size -------------------------------- */
+  // RetroArch in EmulatorJS makes its canvas as many pixels as the browser says the canvas covers on the device
+  // (ResizeObserver's devicePixelContentBoxSize; without that, its size times devicePixelRatio). Under the wide
+  // viewport that is 3200x1800 on a Fire TV and 2560x1440 on a Google TV, more than the 1080p these boxes draw
+  // their apps at, and the Fire TV then showed a NES game at 46 frames a second (60 at 1920x1080, measured
+  // 2026-12-25; the emulator itself needed 9 ms a frame either way). So on a TV both answers are held to a canvas
+  // 1920 wide at most. A phone's page (no wide viewport) keeps its own.
+  if (cfg.width > 0) (function () {
+    var MAX = 1920;
+    var own = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    var real = function () { try { return (own && own.get ? own.get.call(window) : 0) || 1; } catch (e) { return 1; } };
+    var first = real();
+    try {
+      Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () {
+        var r = own && own.get ? real() : first, w = window.innerWidth || cfg.width || 0;
+        return w > 0 ? Math.min(r, MAX / w) : r;
+      } });
+    } catch (e) {}
+    try {
+      var proto = window.ResizeObserverEntry && window.ResizeObserverEntry.prototype;
+      var box = proto && Object.getOwnPropertyDescriptor(proto, 'devicePixelContentBoxSize');
+      if (box && box.get) Object.defineProperty(proto, 'devicePixelContentBoxSize', { configurable: true, get: function () {
+        var b = box.get.call(this), t = this.target;
+        if (!b || !b[0] || !t || t.tagName !== 'CANVAS' || b[0].inlineSize <= MAX) return b;
+        var k = MAX / b[0].inlineSize;
+        return [{ inlineSize: Math.round(b[0].inlineSize * k), blockSize: Math.round(b[0].blockSize * k) }];
+      } });
+    } catch (e) {}
+  })();
+
   /* ---- 2 + 3. performance mode and focus highlight ------------------------ */
   /* RomM 5.5 keeps each person's settings under "user:<id>:settings...." and moves a plain "settings...." there as it
      loads; older RomM reads the plain name. Both are written: the plain one (older RomM, and a person RomM has no
