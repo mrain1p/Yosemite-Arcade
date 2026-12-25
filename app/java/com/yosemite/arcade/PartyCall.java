@@ -64,6 +64,25 @@ final class PartyCall {
         boolean mic, cam, talk;
         /** The call to them was started several times and never connected (call.html, stuck). */
         boolean stuck;
+        /** No direct call to them: their voice comes through the hangout, and no camera picture goes either way. */
+        boolean relay;
+        /** Their name as they write it (the map's key is lower case). */
+        String name;
+    }
+
+    /**
+     * The words on your own tile while your camera is on and somebody's call goes through the hangout (voice only
+     * there): who can't see you. null when everyone can.
+     */
+    static String unseenBy(java.util.Map<String, Person> all) {
+        String one = null;
+        int n = 0;
+        for (java.util.Map.Entry<String, Person> e : all.entrySet()) {
+            if ("@me".equals(e.getKey()) || e.getValue() == null || !e.getValue().relay) continue;
+            n++;
+            one = e.getValue().name != null ? e.getValue().name : e.getKey();
+        }
+        return n == 0 ? null : n == 1 ? one + " can't see it" : n + " people can't see it";
     }
     /** The one note about a call that can't connect was shown for this call (once: the tile keeps saying it). */
     private static boolean stuckTold;
@@ -603,6 +622,8 @@ final class PartyCall {
                         p.cam = o.optBoolean("cam");
                         p.talk = o.optBoolean("talk");
                         p.stuck = o.optBoolean("stuck");
+                        p.relay = o.optBoolean("relay");
+                        p.name = o.optString("n");
                         if (p.stuck && !stuckTold && on != null) {
                             stuckTold = true;
                             DebugLog.add(on, DebugLog.EVENT, "Party call: no connection to " + o.optString("n") + " after several tries (no relay on the server?)");

@@ -914,6 +914,13 @@ public class PartyActivity extends TvActivity {
         else if (talk) bits.add("Talking");
         else if (cam) bits.add("Camera on");
         else if (mic) bits.add("Mic on");
+        // their call goes through the hangout (voice only): no picture of theirs can come, and yours doesn't reach
+        // them. Said on their tile, and on yours while your camera is on, or a black tile looks like a fault
+        boolean voiceOnly = !t.me && p != null && p.relay && !stuck;
+        String unseen = t.me && cam ? PartyCall.unseenBy(PartyCall.people) : null;
+        if (voiceOnly) bits.add("Voice only");
+        if (unseen != null) bits.add(unseen);
+        if (voiceOnly || unseen != null) { t.sub.setSingleLine(false); t.sub.setMaxLines(2); }
         if (Party.game != null && t.name.equalsIgnoreCase(Party.host)) bits.add("playing");
         String withPhones = noTile.get(t.name.toLowerCase(java.util.Locale.ROOT));
         if (withPhones != null) bits.add("+ " + withPhones + " on a phone");
