@@ -382,6 +382,9 @@ final class Party {
         hostKey = "";
         endFrom = "";
         joinedLater.clear();
+        owed.clear();
+        lastInvitedAt = 0;
+        MAIN.removeCallbacks(OWED);
         asKey = "";
         open = false;
         MAIN.removeCallbacks(AD);
@@ -396,10 +399,52 @@ final class Party {
     static boolean invite(List<String> names) {
         if (id == null || names.isEmpty()) return false;
         touched = true;
-        if (!Hangout.on()) { toast("Not sent: reconnecting to the others. Try again in a moment."); return false; } // (SA-D2)
+        if (!Hangout.on()) { // between connections (SA-D2): it goes by itself once we are back (owed)
+            for (String n : names) if (!owes(n)) owed.add(n);
+            toast("Reconnecting to the others. The invite goes as soon as you're back.");
+            return false;
+        }
         allow(names); // (before the invite: the host knows them by the time they say yes)
         try { to(names, "party-invite", new JSONObject().put("host", host)); } catch (Exception ignored) { } // anyone in it may invite
+        lastInvited = new ArrayList<>(names);
+        lastInvitedAt = System.currentTimeMillis();
         return true;
+    }
+
+    // Invites that didn't go, or went into a connection that was lost in the same moment (RomM recycles a worker: the
+    // invite of 2026-12-25 16:22 never arrived and nothing said so). They go once this device is back, a few seconds
+    // in, so the other side's new connection is listed too (the same recycle often takes both).
+    private static final List<String> owed = new ArrayList<>(); // main thread
+    private static List<String> lastInvited = new ArrayList<>();
+    private static long lastInvitedAt;
+    static final long OWED_WAIT_MS = 4000, LOST_WITH_MS = 5000;
+
+    private static boolean owes(String n) {
+        for (String o : owed) if (o.equalsIgnoreCase(n)) return true;
+        return false;
+    }
+
+    /** Plain rule (tested): an invite sent at `sent` went down with a connection lost at `lost` (0: none lost). */
+    static boolean lostWith(long sent, long lost) { return lost > 0 && sent > 0 && sent <= lost && lost - sent <= LOST_WITH_MS; }
+
+    private static final Runnable OWED = () -> {
+        if (id == null || owed.isEmpty() || !Hangout.on()) return; // (still away: people() comes again when back)
+        List<String> names = new ArrayList<>(owed);
+        owed.clear();
+        allow(names);
+        try { to(names, "party-invite", new JSONObject().put("host", host)); } catch (Exception ignored) { }
+        if (app != null) DebugLog.add(app, DebugLog.EVENT, "Party: sent " + names.size() + " invite" + (names.size() == 1 ? "" : "s") + " that waited for the connection");
+    };
+
+    /** Back in the hangout (people()): what is owed goes, and so does an invite the lost connection took with it. */
+    private static void sendOwed() {
+        if (lostWith(lastInvitedAt, Hangout.lostAt())) {
+            for (String n : lastInvited) if (!owes(n) && !has(n)) owed.add(n);
+            lastInvitedAt = 0;
+        }
+        if (owed.isEmpty()) return;
+        MAIN.removeCallbacks(OWED);
+        MAIN.postDelayed(OWED, OWED_WAIT_MS);
     }
 
     // ---- who may come in -------------------------------------------------------------------------
@@ -1164,6 +1209,7 @@ final class Party {
      */
     private static void people() {
         if (id == null || !Hangout.on()) return;
+        sendOwed();
         long now = System.currentTimeMillis();
         if (!hosting) { // a member: the party ends when the host's Yosemite Arcade is gone for good
             String k = host.toLowerCase(java.util.Locale.ROOT);

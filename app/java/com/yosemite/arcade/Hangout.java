@@ -568,8 +568,13 @@ final class Hangout {
     }
 
     /** The connection is gone (hangout thread): nobody is here any more, and the next try is planned. */
+    /** When this device's connection to the hangout was last lost (0: never in this run). */
+    static long lostAt() { return lostAt; }
+    private static volatile long lostAt;
+
     private static void lost(String why) {
         sock = null;
+        if (room != null) lostAt = System.currentTimeMillis();
         if (room != null) log("Hangout: connection lost (" + why + ")");
         room = null;
         unlisted = false;
@@ -1012,6 +1017,9 @@ final class Hangout {
         final String from = senderName(direct, type, k, inRoom);
         if (from == null) return;
         try {
+            // when it came, by this device's clock: the sender's may be hours off (a TV fresh from the box, an emulator),
+            // and an open party older than 150 s by it was never listed (Party.openList)
+            m.put("at", System.currentTimeMillis());
             m.put("from", from);
             if (kind.hostIsSender) m.put("host", from); // (an invite's host is who sent it, never a name written in it)
         } catch (Exception e) { return; }

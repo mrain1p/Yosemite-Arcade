@@ -411,12 +411,23 @@ final class TogetherData {
             Entry o = all.get(i);
             if (o.kind.equals(e.kind) && o.from.equalsIgnoreCase(e.from) && o.romId == e.romId && o.pid.equals(e.pid)
                     && o.text.equals(e.text) && Math.abs(o.at - e.at) < 10 * 60_000L) all.remove(i);
+            else if (replaces(e, o)) all.remove(i);
         }
         all.add(0, e);
         JSONArray out = new JSONArray();
         for (int i = 0; i < all.size() && i < 12; i++) out.put(all.get(i).json());
         prefs(c).edit().putString(KEY, out.toString()).apply();
         Listeners.run(changed);
+    }
+
+    /**
+     * A new party invite replaces older ones to another party of the same host: a host has one party at a time, so
+     * the older one is over (its host's app was closed without a goodbye) and its Join would go nowhere.
+     */
+    static boolean replaces(Entry fresh, Entry old) {
+        if (!"party".equals(fresh.kind) || !"party".equals(old.kind) || fresh.pid.isEmpty() || fresh.pid.equals(old.pid)) return false;
+        String a = fresh.host.isEmpty() ? fresh.from : fresh.host, b = old.host.isEmpty() ? old.from : old.host;
+        return !a.isEmpty() && a.equalsIgnoreCase(b);
     }
 
     /** Play together, told when something new reached the inbox (main thread). */

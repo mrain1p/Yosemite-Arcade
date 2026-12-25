@@ -941,9 +941,11 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             go = () -> { if (on) PlayingWatch.join(this, e.playing(), base); else write(who, false); };
         } else if ("party".equals(e.kind)) {
             boolean mine = Party.in() && e.pid.equals(Party.id);
-            live = mine || System.currentTimeMillis() - e.at < 3 * 3600_000L;
-            head = "Party";
             String host = e.host.isEmpty() ? who : e.host;
+            // Join only while its host is here: a host whose app was closed takes the party with it and can't say so
+            // (while this device is itself between connections nobody counts as here: the button stays)
+            live = mine || System.currentTimeMillis() - e.at < 3 * 3600_000L && (!Hangout.on() || Hangout.online(host));
+            head = "Party";
             sub = (host.equalsIgnoreCase(who) ? who + " invited you" : who + " invited you to " + host + "’s party") + "  ·  " + TogetherData.ago(e.at, true);
             act = mine ? "Open" : live ? "Join" : "Message";
             final boolean on = live;
