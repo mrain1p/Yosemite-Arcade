@@ -422,6 +422,7 @@ final class RoomLink implements SelkiesSocket.Listener {
             main.removeCallbacks(again);
             retries = 0;
             events.log("Stream room: the network changed to " + to + ", joining again now");
+            { WsRoute w = route; if (w != null) w.networkChanged("mobile data".equals(to)); }
             start(); // (it closes the old socket as its owner: no onClosed, no second join)
         });
     }

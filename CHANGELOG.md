@@ -33,6 +33,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **A party and its call survive a dropped connection.** When RomM replaced a device's connection (it does this now and then), the others could go on calling the old one: "Voice can't connect" until both apps were restarted. A device now notices within a few seconds and the call is set up again.
 
+**A game stays on the fast home route after a Wi-Fi blip.** At home, a short loss of Wi-Fi could leave the rest of the game going the long way round through your server's web address. It goes straight to your server again as soon as Wi-Fi is back.
+
 **Party invites are more dependable.** An invite pressed in a moment without connection is sent by itself once the connection is back, instead of asking you to try again. An invite stops offering Join when its host has closed the app, when a newer invite from the same host arrives, or when joining got no answer. A TV whose clock is wrong no longer hides its open party from others.
 
 ## 0.27.92 · 2026-12-24

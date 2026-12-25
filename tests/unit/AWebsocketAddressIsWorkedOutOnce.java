@@ -78,6 +78,23 @@ public final class AWebsocketAddressIsWorkedOutOnce {
         T.eq(8080, r.tcpPort(), "its port");
     }
 
+    /** A Wi-Fi blip: the one direct try fails with no network at all; back on Wi-Fi it is tried again (2026-12-25). */
+    public static void testBackOnANetworkTheHomeRouteGetsOneMoreTry() {
+        WsRoute r = WsRoute.of("https://romm.example.com", "192.168.0.10");
+        r.next();
+        r.opened();
+        T.eq("192.168.0.10", r.next(), "the reconnect: direct, and it fails (no network)");
+        T.eq("romm.example.com", r.next(), "so the name");
+        r.networkChanged(true);
+        T.eq("romm.example.com", r.next(), "mobile data came up: the home machine isn't there, no 5 s wasted");
+        r.networkChanged(false);
+        T.eq("192.168.0.10", r.next(), "Wi-Fi is back: straight to the NAS again");
+        T.eq("romm.example.com", r.next(), "once: a Wi-Fi that isn't home falls to the name as a first connect does");
+        WsRoute plain = WsRoute.of("http://nas.local:8080", "192.168.0.10");
+        plain.networkChanged(false);
+        T.eq("nas.local", plain.next(), "plain http never had a direct route");
+    }
+
     public static void testAnAddressWithoutAHostIsNoRoute() {
         T.eq(null, WsRoute.of(null, null), "nothing");
         T.eq(null, WsRoute.of("https://", null), "no host");

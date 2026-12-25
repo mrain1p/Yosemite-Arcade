@@ -3688,6 +3688,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         DebugLog.add(this, DebugLog.EVENT, "Native stream: " + to + " came up while reconnecting: trying on it now");
         reconnects = 0;
         main.removeCallbacks(connectTask);
+        { WsRoute w = route; if (w != null) w.networkChanged("mobile data".equals(to)); } // (home Wi-Fi again: the home route again)
         connect();
         RoomLink r = party.room;
         if (r != null) r.networkMoved(to, false);
@@ -3703,6 +3704,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (s == null || game.ending()) return;
         netSwitch.moved(android.os.SystemClock.uptimeMillis());
         DebugLog.add(this, DebugLog.EVENT, "Native stream: the network changed (" + from + " to " + to + ")" + why + ": reconnecting on " + to + " now");
+        { WsRoute w = route; if (w != null) w.networkChanged("mobile data".equals(to)); }
         pads.setDirect(null);
         outage.mark(System.nanoTime());
         s.close(); // (it stays in the slot, closed, until connect replaces it)

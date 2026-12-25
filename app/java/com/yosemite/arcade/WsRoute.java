@@ -61,6 +61,18 @@ final class WsRoute {
     /** The latest connect opened (its owner's onOpen): the direct route, when it went there, is good for the next one. */
     synchronized void opened() { if (lastDirect) directOpened = true; }
 
+    /**
+     * The device is on another network (or its network came back): the direct route gets one more try, unless that
+     * network is mobile data, where the home machine can't be reached and the try would only cost its 5 s. A Wi-Fi
+     * blip fails the one direct try while there is no network at all (ENETUNREACH); without this the rest of the
+     * game went through the web address though the phone was back on home Wi-Fi (seen 2026-12-25: 19 ms for 8).
+     */
+    synchronized void networkChanged(boolean mobile) {
+        if (mobile) return;
+        triedDirect = false;
+        directOpened = false;
+    }
+
     /** The latest connect went to the direct route (its failure is that route refused, not a drop). */
     boolean lastWasDirect() { return lastDirect; }
 }
