@@ -81,7 +81,48 @@ final class StreamInput implements PadBridge.Direct {
         return m;
     }
 
-    private boolean active(int s) { return external[s] || (lastPads != null && lastPads.present(s)); }
+    /** Plays here: a phone on the slot or a controller, and never while the people here chose to watch (sitOut). */
+    private boolean active(int s) { return !out && (external[s] || (lastPads != null && lastPads.present(s))); }
+
+    /**
+     * The people at this device chose to watch (sitOut): its controllers, phones and finger pad are not players, the
+     * remote moves nothing in the game, no seat is asked for and every slot of this connection goes back
+     * (OwnSlots.sitOut). The pads stay known, so Take a seat puts them back without anyone pressing.
+     */
+    private boolean out;
+
+    /**
+     * Watch (true) or play again (false). Watching: everything held goes up on its seat, each pad leaves the game, and
+     * only then do the slots go back (OwnSlots.OUT_MS later, by the room: the seat sees the buttons up first). Playing
+     * again: the pads here are players again and take our seats or ask for one, as when they first came.
+     */
+    synchronized void sitOut(boolean on) {
+        if (out == on) return;
+        if (on) {
+            for (int s = 0; s < PadBridge.SLOTS; s++) {
+                if (!announced[s]) continue;
+                for (int i = 0; i < BUTTONS; i++) if (sentB[s][i] != 0f) { sentB[s][i] = 0f; send("js,b," + s + "," + i + ",0"); }
+                for (int i = 0; i < AXES; i++) if (sentA[s][i] != 0f) { sentA[s][i] = 0f; send("js,a," + s + "," + i + ",0"); }
+                send("js,d," + s);
+                announced[s] = false;
+            }
+            dropFallback();
+            releaseRemoteMenuKeys();
+            releaseKeysAndMouse();
+            probeSlot = -1;
+        }
+        out = on;
+        own.sitOut(on);
+        remap();
+        if (on) return;
+        // playing again: the controllers through the usual way, a phone whose seat did not move (no seat list) by name
+        if (lastPads != null) onPadsChanged(lastPads);
+        for (int s = 0; s < PadBridge.SLOTS; s++) {
+            if (external[s] && !announced[s]) announce(s, "Phone: " + (extName[s] == null ? "phone" : extName[s]));
+        }
+    }
+
+    synchronized boolean sittingOut() { return out; }
 
     /**
      * A reconnect: this new input takes over the one before's seat map, last player numbers and slot books, so every
@@ -95,6 +136,7 @@ final class StreamInput implements PadBridge.Direct {
             map = before.map.clone();
             System.arraycopy(before.lastSeat, 0, lastSeat, 0, lastSeat.length);
             own = before.own;
+            out = before.out; // (watching is the device's choice, not a connection's)
         }
     }
 
@@ -204,10 +246,10 @@ final class StreamInput implements PadBridge.Direct {
         boolean any = false;
         java.util.Set<Integer> used = new java.util.HashSet<>();
         for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) { any = true; if (m[s] >= 0) used.add(m[s] + 1); }
-        if (!any && a.length > 0) m[0] = a[0];
+        if (!any && a.length > 0 && !out) m[0] = a[0]; // (watching: no seat is this device's, the remote's fallback neither)
         // the host's TV with no seat at all and nobody here (a phone by this TV had player 1 and left): it asks for its
         // own seat back, the one the remote's fallback pad moves; not while someone in the room holds player 1
-        if (waiting == null && !any && a.length == 0 && !guestP1 && ownRoom != null && !ownRoom.asksHost()) waiting = OWN_SEAT;
+        if (waiting == null && !any && a.length == 0 && !guestP1 && !out && ownRoom != null && !ownRoom.asksHost()) waiting = OWN_SEAT;
         if (ownRoom != null && !closed) {
             long now = android.os.SystemClock.uptimeMillis();
             own.seen(a, used, now);
@@ -327,7 +369,7 @@ final class StreamInput implements PadBridge.Direct {
         remap();
         for (int s = 0; s < PadBridge.SLOTS; s++) {
             if (external[s]) continue; // a phone plays this slot
-            boolean here = p.present(s);
+            boolean here = !out && p.present(s); // (watching: a controller here is nobody's pad in the game)
             if (!here) {
                 if (announced[s]) { send("js,d," + s); announced[s] = false; }
                 continue;
@@ -374,7 +416,7 @@ final class StreamInput implements PadBridge.Direct {
             case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: i = 8; break;
             default: return false;
         }
-        if (!seated) return true; // no seat yet: the key is ours, but nothing goes to the game
+        if (!seated || out) return true; // no seat yet, or watching: the key is ours, but nothing goes to the game
         if (repeat > 0) return true;
         float v = down ? 1f : 0f;
         // a plain pad, lazily, on this TV's own seat: never named or counted as a player (no seat list shows it)
@@ -417,7 +459,7 @@ final class StreamInput implements PadBridge.Direct {
      * no seat yet, or no seat for player 1 here.
      */
     synchronized boolean probeButton(int button, boolean down, SelkiesSocket.Sent sent) {
-        if (!seated || closed || button < 0 || button >= BUTTONS) return false;
+        if (!seated || closed || out || button < 0 || button >= BUTTONS) return false;
         int s;
         if (down) {
             s = -1;
@@ -496,6 +538,7 @@ final class StreamInput implements PadBridge.Direct {
         extName[s] = name;
         extHeld[s] = held;
         external[s] = true;
+        if (out) return; // watching: known, and announced when the people here take a seat (sitOut)
         if (remap()) { if (lastPads != null) onPadsChanged(lastPads); return; }
         java.util.Arrays.fill(sentB[s], 0f);
         java.util.Arrays.fill(sentA[s], 0f);
@@ -515,7 +558,7 @@ final class StreamInput implements PadBridge.Direct {
     private SelkiesSocket.Sent mark;
 
     synchronized void externalInput(int s, boolean button, int i, float v) {
-        if (!external[s]) return;
+        if (!external[s] || out) return;
         // what a phone sends is cut to what a pad can send: 0..1 for a button, -1..1 for a stick
         if (v != v) v = 0f;
         v = Math.max(button ? 0f : -1f, Math.min(1f, v));
@@ -529,7 +572,7 @@ final class StreamInput implements PadBridge.Direct {
             long wait = MIN_PRESS_MS - (now - extDownAt[s][i]);
             final int slot = s, b = i;
             if (wait <= 0) send("js,b," + s + "," + i + ",0");
-            else main.postDelayed(() -> { synchronized (this) { if (external[slot] && sentB[slot][b] == 0f) send("js,b," + slot + "," + b + ",0"); } }, wait);
+            else main.postDelayed(() -> { synchronized (this) { if (external[slot] && !out && sentB[slot][b] == 0f) send("js,b," + slot + "," + b + ",0"); } }, wait);
         } else {
             if (i < 0 || i >= AXES || sentA[s][i] == v) return;
             sentA[s][i] = v;
@@ -668,7 +711,7 @@ final class StreamInput implements PadBridge.Direct {
     synchronized void externalGone(int s) {
         if (!external[s]) return;
         releaseKeysAndMouse();
-        send("js,d," + s);
+        if (announced[s]) send("js,d," + s); // (not while watching: it left the game then)
         external[s] = false;
         extHeld[s] = null;
         announced[s] = false;
