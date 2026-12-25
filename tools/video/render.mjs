@@ -1,10 +1,11 @@
 // Records tools/video/video.html into a video, frame by frame, with Chrome and ffmpeg (both must be installed).
 //
+//   python tools/video/build_video.py; python tools/video/music.py
 //   node tools/video/render.mjs [out.mp4] [--fps 30] [--from 0] [--to 50] [--sheet sheet.png]
 //
 // --sheet writes a contact sheet (one picture every 1.25 s) instead of a video, for a quick look.
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -15,6 +16,7 @@ const opt = (n, d) => { const i = args.indexOf('--' + n); return i < 0 ? d : arg
 const fps = +opt('fps', 30), from = +opt('from', 0), sheet = opt('sheet', null);
 let to = opt('to', null);
 const out = args[0] || path.join(here, '..', '..', 'docs', 'video', 'yosemite-arcade.mp4');
+const music = existsSync(path.join(here, 'music.wav')) ? path.join(here, 'music.wav') : null;   // made by music.py; without it the video is silent
 const chrome = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const port = 9300 + Math.floor(Math.random() * 500);
 
@@ -43,6 +45,7 @@ try {
   const ff = spawn('ffmpeg', sheet
     ? ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-i', '-', '-vf', `scale=480:-1,tile=5x${Math.ceil(n / 5)}`, '-frames:v', '1', sheet]
     : ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-',
+       ...(music ? ['-ss', String(from), '-i', music, '-c:a', 'aac', '-b:a', '160k', '-shortest'] : []),
        '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out],
     { stdio: ['pipe', 'inherit', 'inherit'] });
   for (let i = 0; i < n; i++) {

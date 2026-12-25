@@ -118,7 +118,7 @@
       from friends to your TV) and brings it up to date: today's name and logo, today's screens, phones, parties and phone mode.
       Nothing is rendered yet: this page is what gets approved first.</p>
     <ul class="facts">
-      <li>About 50 s</li><li>1920 × 1080, 16:9</li><li>On-screen words on every frame; music optional</li>
+      <li>About 50 s</li><li>1920 × 1080, 16:9</li><li>On-screen words on every frame; original chiptune music</li>
       <li><span class="tag drawn" style="border:0;padding:0;background:none">Drawn</span>: made for the video</li>
       <li><span class="tag real" style="border:0;padding:0;background:none">App screen</span>: the pictures the site already uses</li>
     </ul>
@@ -340,7 +340,7 @@
     <li>The drawn scenes are animated as a web page in this look and recorded at 1920 × 1080.</li>
     <li>What changes from the earlier trailers: the name (Arcade TV then), the logo, every screen, and three things they did not have: phones as controllers drawn per console, the party room, and phone mode.</li>
     <li>The two library shots (2a, 2b) play recordings of the app itself, taken on an emulator with the made-up library (<code>tests/device/demolib.py</code>), so no real cover, name or server appears; the cut clips are in <code>tools/video/clips/</code>. The other app screens are the site's pictures, moved with a slow push-in.</li>
-    <li>Made with <code>python tools/video/build_video.py</code>, then <code>node tools/video/render.mjs</code>: the full cut, <code>docs/video/yosemite-arcade.mp4</code>, no sound. Not made yet: a silent loop of about 10 seconds (scenes 3 to 5) for the top of the README.</li>
+    <li>Made with <code>python tools/video/build_video.py</code>, then <code>node tools/video/render.mjs</code>: the full cut, <code>docs/video/yosemite-arcade.mp4</code>. The music is made by <code>python tools/video/music.py</code>: an original tune from square and triangle waves, nothing sampled, so there is nothing to license. Not made yet: a silent loop of about 10 seconds (scenes 3 to 5) for the top of the README.</li>
   </ol>
 </section>
 

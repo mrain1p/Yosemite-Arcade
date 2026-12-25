@@ -18,8 +18,8 @@ frames = re.findall(r'<div class="frame">(.*?)</div>\s*<figcaption>.*?<span clas
 assert len(frames) == 14, len(frames)
 
 # when each shot starts (seconds); the last number is the end
-CUTS = {'1a': 0, '1b': 2.2, '2a': 5, '2b': 8.7, '3a': 12, '3b': 16, '4a': 20, '4b': 25.5, '5a': 30, '5b': 34,
-        '6a': 38, '6b': 41.5, '7a': 45, '7b': 47.3}
+CUTS = {'1a': 0, '1b': 2, '2a': 5, '2b': 8.5, '3a': 12, '3b': 16, '4a': 20, '4b': 25.5, '5a': 30, '5b': 34,
+        '6a': 38, '6b': 41.5, '7a': 45, '7b': 47.5}
 END = 50
 assert [n for _, n in frames] == list(CUTS)
 
