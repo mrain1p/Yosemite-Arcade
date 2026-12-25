@@ -1,0 +1,60 @@
+// Records tools/video/video.html into a video, frame by frame, with Chrome and ffmpeg (both must be installed).
+//
+//   node tools/video/render.mjs [out.mp4] [--fps 30] [--from 0] [--to 50] [--sheet sheet.png]
+//
+// --sheet writes a contact sheet (one picture every 1.25 s) instead of a video, for a quick look.
+import { spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+const opt = (n, d) => { const i = args.indexOf('--' + n); return i < 0 ? d : args.splice(i, 2)[1]; };
+const fps = +opt('fps', 30), from = +opt('from', 0), sheet = opt('sheet', null);
+let to = opt('to', null);
+const out = args[0] || path.join(here, '..', '..', 'docs', 'video', 'yosemite-arcade.mp4');
+const chrome = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const port = 9300 + Math.floor(Math.random() * 500);
+
+const browser = spawn(chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1',
+  '--window-size=1920,1080', '--remote-debugging-port=' + port, '--user-data-dir=' + mkdtempSync(path.join(tmpdir(), 'ya-video-')),
+  pathToFileURL(path.join(here, 'video.html')).href], { stdio: 'ignore' });
+try {
+  let page;
+  for (let i = 0; i < 60 && !page; i++) {
+    await new Promise(r => setTimeout(r, 250));
+    try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(p => p.type === 'page'); } catch {}
+  }
+  if (!page) throw new Error('Chrome did not start');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
+  let id = 0; const waiting = new Map();
+  ws.onmessage = m => { const d = JSON.parse(m.data); if (waiting.has(d.id)) { waiting.get(d.id)(d); waiting.delete(d.id); } };
+  const send = (method, params = {}) => new Promise((ok, no) => { waiting.set(++id, d => d.error ? no(new Error(d.error.message)) : ok(d.result)); ws.send(JSON.stringify({ id, method, params })); });
+  const js = async expr => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result.value;
+  await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+  await js(`new Promise(r => document.readyState === 'complete' ? r() : addEventListener('load', r))`);
+  await js(`Promise.all(Array.from(document.images).map(i => i.decode().catch(() => {}))).then(() => 1)`);
+  to = to === null ? await js('END') : +to;
+
+  const step = sheet ? 1.25 : 1 / fps, n = Math.round((to - from) / step);
+  const ff = spawn('ffmpeg', sheet
+    ? ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-i', '-', '-vf', `scale=480:-1,tile=5x${Math.ceil(n / 5)}`, '-frames:v', '1', sheet]
+    : ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-',
+       '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out],
+    { stdio: ['pipe', 'inherit', 'inherit'] });
+  for (let i = 0; i < n; i++) {
+    await js(`seek(${(from + (sheet ? i + 0.8 : i) * step).toFixed(4)})`);
+    const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 95, clip: { x: 0, y: 0, width: 1920, height: 1080, scale: 1 } });
+    if (!ff.stdin.write(Buffer.from(shot.data, 'base64'))) await new Promise(r => ff.stdin.once('drain', r));
+    if (i % 150 === 0) console.log(`frame ${i} of ${n}`);
+  }
+  ff.stdin.end();
+  await new Promise(r => ff.on('close', r));
+  console.log('wrote ' + (sheet || out));
+  ws.close();
+} finally {
+  browser.kill();
+}
