@@ -14,6 +14,9 @@ package com.yosemite.arcade;
  *   nobody plays here one slot stays, the lowest: it is this TV's own seat, which the remote's fallback pad moves
  *   until a guest is given it (RoomLink.guestSlot); a guest's, the seat the host gave it.
  * - **Which slot**: the lowest that nobody in the room holds or is being given (next; the host picks a guest's).
+ * - **Sitting out** (sitOut: the people here chose to watch): no slot is kept, and each goes back OUT_MS after its
+ *   player stopped, so the seat is free for someone else at once. OUT_MS, not 0: the buttons held go up on the
+ *   stream's own socket first, and the give-back travels on the room's.
  *
  * Slots are 1-based here (the room's numbers); the stream's gamepad index is slot - 1. Not thread-safe: StreamInput
  * calls it holding its own lock.
@@ -26,6 +29,8 @@ final class OwnSlots {
     static final long RELEASE_WAIT_MS = 5_000;
     /** Asks in a row that brought no new seat list: the next waits NONE_WAIT_MS (nobody answers them). */
     static final int TRIES = 3;
+    /** Sitting out: how long after its player stopped a slot goes back (see the class's notes). */
+    static final long OUT_MS = 250;
 
     /** Per slot we hold: since when no player here uses it (absent: in use). */
     private final java.util.Map<Integer, Long> idleSince = new java.util.HashMap<>();
@@ -34,6 +39,16 @@ final class OwnSlots {
     private java.util.Set<Integer> held = new java.util.TreeSet<>(), used = new java.util.HashSet<>();
     private long askedAt = -1, noneUntil;
     private int unanswered; // asks that went out since our seat list last changed
+    private boolean out;    // sitting out: nothing is kept, and a slot goes back OUT_MS after its player stopped
+
+    /** The people here watch (true) or play again (false). Playing again asks at once, whatever was refused before. */
+    void sitOut(boolean on) {
+        if (out == on) return;
+        out = on;
+        if (!on) { noneUntil = 0; askedAt = -1; unanswered = 0; }
+    }
+
+    boolean sittingOut() { return out; }
 
     /**
      * The slot to ask for (taken: every slot the room lists, ours included). The one asked for a moment ago and not
@@ -65,14 +80,14 @@ final class OwnSlots {
 
     /** The slot kept while nobody plays here (the lowest we hold), else 0. */
     private int kept() {
-        if (!used.isEmpty() || held.isEmpty()) return 0;
+        if (out || !used.isEmpty() || held.isEmpty()) return 0;
         return held.iterator().next();
     }
 
-    /** When slot s (idle since `since`) is due to go back: LET_GO_MS unused, or RELEASE_WAIT_MS after a give-back the server didn't take. */
+    /** When slot s (idle since `since`) is due to go back: LET_GO_MS unused (OUT_MS sitting out), or RELEASE_WAIT_MS after a give-back the server didn't take. */
     private long due(int s, long since) {
         Long r = releasing.get(s);
-        return r == null ? since + LET_GO_MS : r + RELEASE_WAIT_MS;
+        return r == null ? since + (out ? OUT_MS : LET_GO_MS) : r + RELEASE_WAIT_MS;
     }
 
     /** Slots to give back now: unused for LET_GO_MS, not the one kept, not just given back. Marks them. */
