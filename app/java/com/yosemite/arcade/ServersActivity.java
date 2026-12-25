@@ -728,7 +728,7 @@ public class ServersActivity extends TvActivity {
 
             @Override public void onDone(int n, String note) {
                 if (note != null) foundStatus.setText(note);
-                else if (n == 0) foundStatus.setText("No RomM server answered on the usual ports. Type its address below, for example 192.168.1.20:8080.");
+                else if (n == 0) foundStatus.setText("No RomM server on this network. Type its address below, like romm.example.com or 192.168.1.20:8080.");
                 else foundStatus.setText(n == 1 ? Device.say(ServersActivity.this, "Found one. OK on it fills in the form.", "Found one. Tap it to fill in the form.")
                         : "Found " + n + ". " + Device.say(ServersActivity.this, "OK on one fills in the form.", "Tap one to fill in the form."));
                 TextView again = ui.button(LibraryUi.TERTIARY, "Look again", null, () -> {
