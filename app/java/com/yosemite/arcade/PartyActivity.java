@@ -902,13 +902,18 @@ public class PartyActivity extends TvActivity {
         List<String> bits = new ArrayList<>();
         bits.add(t.host ? "Host" : "Member");
         if (t.me) bits.add(Device.here(this));
-        if (muted) bits.add("Muted for you");
+        // the call to them never connected (two networks with no relay between them): said here, or they would
+        // look like a member with the mic off while nobody hears anybody (review 2026-12-24, 38). It stands in
+        // for their mic and camera words (nothing of those arrives here) and may take a second line: beside a
+        // "Not ready" chip one line cut it to "Voice can't…" on a TV and on a phone (seen 2026-12-25)
+        boolean stuck = !t.me && p != null && p.stuck;
+        t.sub.setSingleLine(!stuck);
+        t.sub.setMaxLines(stuck ? 2 : 1);
+        if (stuck) bits.add("Voice can't connect");
+        else if (muted) bits.add("Muted for you");
         else if (talk) bits.add("Talking");
         else if (cam) bits.add("Camera on");
         else if (mic) bits.add("Mic on");
-        // the call to them never connected (two networks with no relay between them): said here, or they would
-        // look like a member with the mic off while nobody hears anybody (review 2026-12-24, 38)
-        if (!t.me && p != null && p.stuck) bits.add("Voice can't connect");
         if (Party.game != null && t.name.equalsIgnoreCase(Party.host)) bits.add("playing");
         String withPhones = noTile.get(t.name.toLowerCase(java.util.Locale.ROOT));
         if (withPhones != null) bits.add("+ " + withPhones + " on a phone");

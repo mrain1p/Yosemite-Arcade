@@ -58,7 +58,8 @@ public final class SetupAndStartSayWhatIsGoingOn {
         T.yes(page.contains("(tries[o.key] || 0) >= 3 || (o.offers || 0) >= 4"), "three fresh starts without a connection, on either side");
         T.yes(page.contains("o.offers = 0; delete tries[key];"), "a connection clears it");
         T.yes(page.contains("stuck: stuck(o)"), "told to the app with who is heard");
-        T.yes(read("PartyActivity.java").contains("if (!t.me && p != null && p.stuck) bits.add(\"Voice can't connect\");"), "their tile says so");
+        T.yes(read("PartyActivity.java").contains("if (stuck) bits.add(\"Voice can't connect\");"), "their tile says so");
+        T.yes(read("PartyActivity.java").contains("t.sub.setMaxLines(stuck ? 2 : 1);"), "and has room to say it whole");
         String call = read("PartyCall.java");
         T.yes(call.contains("\"Voice couldn't connect between your networks. It works once the game starts.\""), "one note says what still works");
         T.yes(call.contains("if (p.stuck && !stuckTold && on != null)") && call.contains("stuckTold = false;"), "once per call");
