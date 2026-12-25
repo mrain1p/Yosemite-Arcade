@@ -906,6 +906,9 @@ public class PartyActivity extends TvActivity {
         else if (talk) bits.add("Talking");
         else if (cam) bits.add("Camera on");
         else if (mic) bits.add("Mic on");
+        // the call to them never connected (two networks with no relay between them): said here, or they would
+        // look like a member with the mic off while nobody hears anybody (review 2026-12-24, 38)
+        if (!t.me && p != null && p.stuck) bits.add("Voice can't connect");
         if (Party.game != null && t.name.equalsIgnoreCase(Party.host)) bits.add("playing");
         String withPhones = noTile.get(t.name.toLowerCase(java.util.Locale.ROOT));
         if (withPhones != null) bits.add("+ " + withPhones + " on a phone");

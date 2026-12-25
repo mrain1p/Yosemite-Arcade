@@ -169,7 +169,33 @@ final class SavePictureUpload {
             say(app, "not added to " + fresh.name + " (" + (r.signedOut() ? "signed out of RomM"
                     : r.forbidden() ? "RomM refused: this sign-in may not change saves (" + r.code + ")"
                     : r.code == 0 ? "RomM didn't answer" : "RomM answered " + r.code) + ")");
+            if (r.forbidden()) oldSignIn(app);
         }
+    }
+
+    /** One sign-in on one server, without keeping the sign-in itself. */
+    static String signInKey(String serverId, String token) {
+        return serverId + "|" + (token == null ? 0 : token.hashCode());
+    }
+
+    static String oldSignInWords(Context c) {
+        return Device.hereCap(c) + "'s sign-in is too old to add pictures to your saves. Sign out and in again (Settings › Server & sign-in). Your saves are fine.";
+    }
+
+    /**
+     * RomM refused the picture and the sign-in could not be renewed (Auth.renewToken: RomM goes by the web sign-in
+     * first, so a device with a live one is never refused, and one without has nothing to renew with). Every save
+     * would stay without a picture with only a line in the log, so the player is told, once per sign-in: signing in
+     * again is the one thing that helps (review 2026-12-24, 18).
+     */
+    private static void oldSignIn(Context app) {
+        Store st = new Store(app);
+        Store.Server s = st.active();
+        if (s == null) return;
+        String key = signInKey(s.id, st.token(s.id));
+        if (key.equals(st.oldSignInTold())) return;
+        st.setOldSignInTold(key);
+        Toasts.show(app, oldSignInWords(app), Toasts.WARN, 9000);
     }
 
     private static void say(Context app, String what) {

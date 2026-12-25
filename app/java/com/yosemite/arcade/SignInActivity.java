@@ -214,6 +214,10 @@ public class SignInActivity extends TvActivity {
             content.addView(sect, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         final Store.Server s = store.active();
+        // the page is built once the server said what it allows (up to some seconds on a slow link or away from
+        // home): until then one line says what is going on (review 2026-12-24, 27)
+        final TextView checking = t.ui.text("Checking " + serverName() + "…", firstTv() ? 24 : 22, Look.MUTED, 400);
+        sect.addView(checking);
         // what the server allows decides the first screen; the code is the fallback for everything
         Work.NET.execute(() -> {
             String base = s == null ? null : Library.base(s);
@@ -224,6 +228,7 @@ public class SignInActivity extends TvActivity {
                     : PasswordSignIn.inviteState(base, invite, p == null ? null : p.version);
             runOnUiThread(() -> {
                 if (!alive()) return;
+                sect.removeView(checking);
                 if (p != null && p.isRomm) { passwords = p.passwordLogin; oidc = p.oidc; }
                 if (st != null) {
                     inviteState = st;
@@ -347,6 +352,9 @@ public class SignInActivity extends TvActivity {
             f.requestRectangleOnScreen(r);
         });
     }
+
+    /** For someone a friend sent here: an account is the server owner's to make (the app makes none without an invite). */
+    private static final String NO_ACCOUNT = "No account yet? Ask whoever runs the server.";
 
     private String serverName() {
         Store.Server s = store.active();
@@ -670,9 +678,9 @@ public class SignInActivity extends TvActivity {
                             "That's it: " + here + " signs in by itself")
                     : page("Sign in", "Sign in with\nyour phone",
                             "Type your name and password on your phone instead of with the remote. " + Device.hereCap(this)
-                                    + " signs itself in the moment you're done.",
+                                    + " signs itself in the moment you're done." + (invite == null ? " " + NO_ACCOUNT : ""),
                             "Scan the code with your phone's camera",
-                            "Type your " + serverName() + " name and password there",
+                            "Type the user name and password of your " + serverName() + " account there",
                             "That's it: " + here + " signs in by itself");
             statusCard(left, "Waiting for your phone", "Your password goes from your phone to " + here + " only");
             String typeHere = "Type on " + here + " instead";
@@ -831,7 +839,8 @@ public class SignInActivity extends TvActivity {
     private void typeFirst(boolean make) {
         boolean live = invite != null && !"used".equals(inviteState);
         LinearLayout left = page("Your account", make ? "Make your account" : "Sign in",
-                (make ? "Pick a name and password for " : "Type your name and password for ") + serverName() + ". "
+                (make ? "Pick a name and password for " + serverName() + ". "
+                        : "Type the user name and password of your account on " + serverName() + ". " + (live ? "" : NO_ACCOUNT + " "))
                         + Device.hereCap(this) + " stays signed in." + plainWords());
         int in = t.ui.inset();
         userField = field("", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, EditorInfo.IME_ACTION_NEXT);
@@ -1013,7 +1022,8 @@ public class SignInActivity extends TvActivity {
         final EditText pass = Ui.input(this, "Password", "");
         pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         LinearLayout box = Ui.dialogBox(this);
-        box.addView(Ui.text(this, "Your RomM username and password. " + goesTo(), 15, Look.MUTED));
+        // (who makes an account is on the page behind this form; here it would be a fifth line over two fields)
+        box.addView(Ui.text(this, "The user name and password of your account on " + serverName() + ". " + goesTo(), 15, Look.MUTED));
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         fl.topMargin = Look.px(this, 14);
         box.addView(user, fl);

@@ -11,6 +11,12 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Clearer words when a game can't start or end.** A server address that doesn't pass streams says so, instead of asking you to check your network. A save and quit your server refused says to sign in again. A home-network invite opened somewhere else says to ask for an https link.
 
+**Setting up as a friend reads clearer.** With no server found on your network, "Type an address" starts with the internet address. Sign-in says it wants your account on that server, and to ask whoever runs it if you have none. The sign-in screen says "Checking" instead of sitting empty.
+
+**The app says so when something quietly didn't work.** Party voice that can't connect between two homes shows "Voice can't connect" on that person's tile, and a note says voice works once the game starts. A sign-in too old to add pictures to your saves tells you once to sign in again. Saves your server didn't hand over at a start are asked about on every console, not only GameCube.
+
+**A link sent from a phone asks first.** "Join with a link" shows where the game is and waits for Join on the TV.
+
 **The first check waits before it says ready.** It says "Checking" until every card has answered, and its summary no longer counts a quiet card as a problem.
 
 **Smaller fixes.** Leaving a game is half a second quicker. Resume keeps the save you picked after a refresh that got no answer. On GameCube, a save state whose memory card couldn't be looked up asks before it starts. Pressing Back right after signing in stays back. A wrong-PIN wait can't be skipped by changing the date. The sign-in never travels to another address a server forwards to.

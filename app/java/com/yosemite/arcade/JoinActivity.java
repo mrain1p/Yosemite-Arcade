@@ -133,7 +133,7 @@ public class JoinActivity extends TvActivity {
         link.setGravity(Gravity.CENTER_VERTICAL);
         Look.noShadow(link);
 
-        join = ui.button(LibraryUi.PRIMARY, "Join", null, LibraryUi.S_76, () -> join(link.getText().toString()));
+        join = ui.button(LibraryUi.PRIMARY, "Join", null, LibraryUi.S_76, () -> join(link.getText().toString(), false));
         status = ui.text("", 20, Look.MUTED, 400);
 
         ui.mountHints(root, page, "OK", "Join", "Back", "Play together");
@@ -282,7 +282,16 @@ public class JoinActivity extends TvActivity {
     }
 
     /** Checks the link and starts the game as a guest. Returns an error for the phone page, or null. */
-    private String join(String raw) {
+    /**
+     * fromPhone: the link came in through the page a phone opened from this screen's code. Whoever holds that code
+     * could send any server's link, so the host is shown here with Join / Cancel before any game opens from it
+     * (review 2026-12-24, 9). A link typed or pasted on this device was read by its own user: no question.
+     * Returns an error for the phone page, null when it is on its way, ASKED when this screen asks first.
+     */
+    private static final String ASKED = "";
+    private volatile boolean asking;
+
+    private String join(String raw, final boolean fromPhone) {
         if (Device.touch(this) && ServerInvite.find(raw) != null) { main.post(() -> serverInvite(raw)); return null; }
         if (controller(raw) != null) {
             if (!started.compareAndSet(false, true)) return null;
@@ -306,17 +315,31 @@ public class JoinActivity extends TvActivity {
             main.post(() -> { status.setTextColor(Look.AMBER); status.setText(msg); });
             return msg;
         }
-        if (!started.compareAndSet(false, true)) return null; // (two phones' links at once start one game, TG-D11)
+        // (two phones' links at once start one game, TG-D11; a second one while the question is up is told the same)
+        if (!started.compareAndSet(false, true)) return asking ? ASKED : null;
         final String link = s;
-        main.post(() -> {
+        final Runnable go = () -> {
             if (!alive()) return; // (the TV left "Join with a link" meanwhile: no game screen opens over what is there now, L12)
             status.setTextColor(Look.GREEN);
             status.setText("Joining…");
             DebugLog.add(this, DebugLog.EVENT, "Join a friend's game: invite from " + Uri.parse(link).getHost());
             startActivity(new Intent(this, StreamActivity.class).putExtra(StreamActivity.EXTRA_INVITE, link));
             finish();
+        };
+        if (!fromPhone) { main.post(go); return null; }
+        main.post(() -> {
+            if (!alive()) return;
+            DebugLog.add(this, DebugLog.EVENT, "Join with a link: a link from the phone page, asked before joining");
+            asking = true;
+            final Runnable no = () -> { asking = false; started.set(false); }; // (another link may come)
+            Ui.dialog(this, "Join a game at " + Uri.parse(link).getHost() + "?")
+                    .setMessage("Sent from a phone on your Wi-Fi.")
+                    .setPositiveButton("Join", (d, w) -> { asking = false; go.run(); })
+                    .setNegativeButton("Cancel", (d, w) -> no.run())
+                    .setOnCancelListener(d -> no.run())
+                    .show();
         });
-        return null;
+        return ASKED;
     }
 
     /** The tiny page on this TV's Wi-Fi where a phone pastes the link (random secret in the path, like PhoneHub). */
@@ -380,8 +403,11 @@ public class JoinActivity extends TvActivity {
                 while (body.size() < len && (c = in.read()) >= 0) body.write(c);
                 String form = body.toString("UTF-8"), link = "";
                 for (String kv : form.split("&")) if (kv.startsWith("link=")) link = java.net.URLDecoder.decode(kv.substring(5), "UTF-8");
-                String err = join(link);
-                reply(out, 200, "text/html; charset=utf-8", page(err == null ? "Sent to the " + Device.kind(JoinActivity.this) + ". Have fun!" : err, err == null));
+                String err = join(link, true);
+                String kind = Device.kind(JoinActivity.this);
+                boolean sent = err == null || err == ASKED;
+                reply(out, 200, "text/html; charset=utf-8", page(err == null ? "Sent to the " + kind + ". Have fun!"
+                        : err == ASKED ? "Sent to the " + kind + ". Pick Join there." : err, sent));
                 return;
             }
             reply(out, 200, "text/html; charset=utf-8", page(null, false));

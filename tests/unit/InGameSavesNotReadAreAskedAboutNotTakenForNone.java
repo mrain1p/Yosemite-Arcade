@@ -90,7 +90,7 @@ public final class InGameSavesNotReadAreAskedAboutNotTakenForNone {
         String body = s.substring(at, s.indexOf("\n    }", at));
         T.yes(body.contains("cardMatters = !session.savePicker && cont != null && !cardAnyway"),
                 "only where a save state starts with a memory card of its own, and not after Start anyway");
-        int read = body.indexOf("cardMatters ? session.savesRead() : session.savesList()"), ask = body.indexOf("start.cardFailed(this::prepare, this::prepare)"),
+        int read = body.indexOf("cardMatters || (session.savePicker && !start.savesAnyway) ? session.savesRead() : session.savesList()"), ask = body.indexOf("start.cardFailed(this::prepare, this::prepare)"),
                 straight = body.indexOf("start.claim(cont.stateId, null, null)");
         T.yes(read >= 0 && ask > read, "not read asks (Try again reads once more)");
         T.yes(straight > ask, "before Resume goes straight to the save state");

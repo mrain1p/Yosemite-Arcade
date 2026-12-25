@@ -235,6 +235,7 @@ PartyCall.people | kept: the party's call; PartyCall.end empties it when the par
 PartyCall.peopleChanged | kept: listeners of the screens up now
 PartyCall.shrink | kept: the screen in front (where the call's tiles are drawn)
 PartyCall.strangers | kept: what the event log said once this run
+PartyCall.stuckTold | kept: the party's call; PartyCall.end empties it when the party is left, and every change of person or server leaves the party first
 PartyCall.tiles | kept: the party's call; PartyCall.end empties it when the party is left, and every change of person or server leaves the party first
 PartyCall.web | kept: the party's call; PartyCall.end empties it when the party is left, and every change of person or server leaves the party first
 PartyCall.wrap | kept: the party's call; PartyCall.end empties it when the party is left, and every change of person or server leaves the party first

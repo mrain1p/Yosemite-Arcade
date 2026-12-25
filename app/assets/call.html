@@ -141,7 +141,7 @@ function connect(key, name, offerer) {
   };
   pc.onconnectionstatechange = function () {
     log(name + ' ' + pc.connectionState);
-    if (pc.connectionState === 'connected') { clearTimeout(o.timer); o.timer = 0; tell(o); }
+    if (pc.connectionState === 'connected') { clearTimeout(o.timer); o.timer = 0; o.offers = 0; delete tries[key]; tell(o); }
     if (pc.connectionState === 'failed' && o.offerer) retry(o);
   };
   if (offerer) {
@@ -162,9 +162,19 @@ async function offer(o) {
   } catch (e) { log('offer ' + e); }
 }
 
+// How often a call to someone was started again without ever connecting (by their key; gone once it connects or
+// they leave). Three times is about half a minute: two networks that can't reach each other without a relay never
+// get further, and the app then says so on their tile (people's "stuck") instead of showing a quiet member.
+var tries = {};
+function stuck(o) {
+  return o.pc.connectionState !== 'connected' && ((tries[o.key] || 0) >= 3 || (o.offers || 0) >= 4);
+}
+
 function retry(o) {
   if (peers[o.key] !== o) return;
+  var n = (tries[o.key] || 0) + 1;
   hang(o.key);
+  tries[o.key] = n;
   connect(o.key, o.name, true);
 }
 
@@ -178,6 +188,7 @@ async function onSignal(o, m) {
     }
     await pc.setRemoteDescription(m.d);
     if (m.d.type === 'offer') {
+      o.offers = (o.offers || 0) + 1; // (the other side starting again: counted until it connects, see stuck)
       pc.getTransceivers().forEach(function (t) { t.direction = 'sendrecv'; });
       tracks(o);
       await pc.setLocalDescription(await pc.createAnswer());
@@ -195,6 +206,7 @@ function hang(key) {
   var o = peers[key];
   if (!o) return;
   delete peers[key];
+  delete tries[key];
   clearTimeout(o.timer);
   if (o.an) clearInterval(o.an.iv);
   if (o.fr) clearInterval(o.fr);
@@ -344,7 +356,7 @@ setInterval(function () {
     if (o.audio) o.audio.muted = muted.indexOf(String(o.name || '').toLowerCase()) >= 0;
     var tr = o.audio && o.audio.srcObject ? o.audio.srcObject.getAudioTracks()[0] : null;
     var mic = !!(tr && tr.readyState === 'live' && !tr.muted) && o.mic !== false;
-    out.push({ n: String(o.name || ''), mic: mic, cam: !!document.getElementById('t-' + k), talk: mic && !!o.talk });
+    out.push({ n: String(o.name || ''), mic: mic, cam: !!document.getElementById('t-' + k), talk: mic && !!o.talk, stuck: stuck(o) });
   });
   if (audioTrack && (!meMeter || meMeter.tr !== audioTrack)) meMeter = meter(audioTrack);
   var me = document.getElementById('t-me'), mt = !!audioTrack && meMeter.peak() > 10;

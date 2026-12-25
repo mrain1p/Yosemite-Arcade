@@ -657,6 +657,9 @@ final class Store {
      */
     int firstRunOwed() { return p.getInt("firstRunOwed", 0); }
     void setFirstRunOwed(int step) { p.edit().putInt("firstRunOwed", step).commit(); }
+    /** The sign-in (SavePictureUpload.signInKey) the "too old to add pictures" note was shown for: once per sign-in. */
+    String oldSignInTold() { return p.getString("oldSignInTold", ""); }
+    void setOldSignInTold(String key) { p.edit().putString("oldSignInTold", key).apply(); }
     /** The first run was finished or skipped on this device once: it is never owed again (until a Reset). */
     boolean firstRunDone() { return p.getBoolean("firstRunDone", false); }
     void setFirstRunDone() { p.edit().putBoolean("firstRunDone", true).commit(); }

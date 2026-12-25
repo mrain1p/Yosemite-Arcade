@@ -808,8 +808,14 @@ public class StartActivity extends TvActivity {
         LinearLayout box = Ui.dialogBox(this);
         box.addView(Ui.text(this, "Fill in one or both. At home Yosemite Arcade uses the home address whenever it answers. "
                 + "Without http:// or https:// it tries both.", 15, Look.MUTED));
-        final Addr home = addressRow(box, "Home-network address", 0, "192.168.1.20:8080");
-        final Addr away = addressRow(box, "Away address (on the internet)", 1, "romm.example.com");
+        // no server found on this network: whoever types is most likely somewhere else (a friend with the address
+        // they were sent), so the internet address comes first and gets the cursor (review 2026-12-24, 28)
+        final boolean elsewhere = found == 0;
+        final Addr first = elsewhere ? addressRow(box, "Address on the internet", 1, "romm.example.com")
+                : addressRow(box, "Home-network address", 0, "192.168.1.20:8080");
+        final Addr second = elsewhere ? addressRow(box, "Home-network address (optional)", 0, "192.168.1.20:8080")
+                : addressRow(box, "Away address (on the internet)", 1, "romm.example.com");
+        final Addr home = elsewhere ? second : first, away = elsewhere ? first : second;
         LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nl.topMargin = Look.px(this, 14);
         box.addView(Ui.text(this, "Name (optional)", 13, Look.MUTED), nl);
@@ -820,9 +826,9 @@ public class StartActivity extends TvActivity {
                 .setView(box)
                 .setPositiveButton("Check", (dlg, w) -> check(home.target(), away.target(), name.getText().toString()))
                 .setNegativeButton("Cancel", null));
-        // Done on the keyboard in the home address: most servers have just that one, so it checks at once
-        home.rest.setImeOptions(EditorInfo.IME_ACTION_DONE | home.rest.getImeOptions());
-        home.rest.setOnEditorActionListener((v, action, e) -> {
+        // Done on the keyboard in the first address: most people have just that one, so it checks at once
+        first.rest.setImeOptions(EditorInfo.IME_ACTION_DONE | first.rest.getImeOptions());
+        first.rest.setOnEditorActionListener((v, action, e) -> {
             boolean done = action == EditorInfo.IME_ACTION_DONE
                     || (e != null && e.getKeyCode() == KeyEvent.KEYCODE_ENTER && e.getAction() == KeyEvent.ACTION_UP);
             if (!done) return false;
@@ -830,8 +836,8 @@ public class StartActivity extends TvActivity {
             check(home.target(), away.target(), name.getText().toString());
             return true;
         });
-        // the keyboard comes up at once for the home address: typing is the main thing to do here
-        home.rest.post(() -> Ui.press(home.rest));
+        // the keyboard comes up at once for the first address: typing is the main thing to do here
+        first.rest.post(() -> Ui.press(first.rest));
     }
 
     /**

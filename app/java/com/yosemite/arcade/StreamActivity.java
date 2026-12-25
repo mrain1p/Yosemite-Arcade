@@ -818,10 +818,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         // memory card would not be offered and Resume would go to the older state, so the player is asked as for a
         // card that couldn't be set (StreamStart.cardFailed; review 2026-12-24, 30). Nothing is claimed yet.
         final boolean cardMatters = !session.savePicker && cont != null && !cardAnyway;
-        org.json.JSONArray saves = cardMatters ? session.savesRead() : session.savesList();
+        // a console with a save picker (N64, PlayStation, ...): not read is not "none" there either. A newer save of
+        // the game's own would not be offered, and a state would start without the save from its own quit, so the
+        // player is asked in that question's own words (StreamStart.savesUnread). "Start anyway" reads them as none.
+        org.json.JSONArray saves = cardMatters || (session.savePicker && !start.savesAnyway) ? session.savesRead() : session.savesList();
         if (saves == null) {
             DebugLog.add(this, DebugLog.ERROR, "Native stream: the in-game saves couldn't be read, asked before starting");
-            start.cardFailed(this::prepare, this::prepare);
+            if (session.savePicker) start.savesUnread(this::prepare, this::prepare);
+            else start.cardFailed(this::prepare, this::prepare);
             return;
         }
         JSONObject paired = cont == null ? null : SaveArchives.pairedWith(stateJson.get(cont.stateId), saves);

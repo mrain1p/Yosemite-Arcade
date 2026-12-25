@@ -47,8 +47,8 @@ final class StreamStart {
      * seconds later). Without it RomM restores the NEWEST in-game save, and a state older than that save leaves
      * the game with a stale picture of its memory card: GameCube games (Pikmin 2) then hang on their next save.
      */
-    private Integer pairedSave(int stateId) {
-        JSONObject sv = SaveArchives.pairedWith(a.session.state(stateId), a.session.savesList());
+    private Integer pairedSave(int stateId, org.json.JSONArray saves) {
+        JSONObject sv = SaveArchives.pairedWith(a.session.state(stateId), saves);
         return sv == null ? null : sv.optInt("id");
     }
 
@@ -119,6 +119,17 @@ final class StreamStart {
     private static final int CARD_OK = 0, CARD_REFUSED = 1, CARD_FAILED = 2;
     /** "Start anyway" after the save states could not be read: this start goes on as if there were none. */
     volatile boolean statesAnyway;
+    /** The same for the game's own saves on a console with a save picker (savesUnread). */
+    volatile boolean savesAnyway;
+
+    /**
+     * A console with a save picker (N64, PlayStation, ...): RomM didn't answer for the game's own saves. Starting would
+     * offer no newer save and pair a save state with none: Try again, Start anyway (as if there were none), Back.
+     */
+    void savesUnread(Runnable again, Runnable go) {
+        savesAsk("Couldn't read this game's saves", "Your server didn't hand over this game's saves, so a newer save may be missing here.",
+                again, () -> { savesAnyway = true; go.run(); });
+    }
 
     /**
      * The save's own memory card could not be set (not a refusal), or the in-game saves it is found among could not be
@@ -207,7 +218,14 @@ final class StreamStart {
                 || (a.store.playWithOthers() && !a.getIntent().getBooleanExtra(StreamActivity.EXTRA_CLOSED, false));
         // only where RomM lets a game boot from a chosen save: elsewhere (GameCube) it refuses save_id with a 400
         if (stateId != null && pickedSave == null && a.session.savePicker) {
-            pickedSave = pairedSave(stateId);
+            // (the start screen read them a moment ago; a read that fails only now is asked about just the same)
+            org.json.JSONArray saves = savesAnyway ? a.session.savesList() : a.session.savesRead();
+            if (saves == null) {
+                DebugLog.add(a, DebugLog.ERROR, "Native stream: the in-game saves couldn't be read, asked before starting from state " + stateId);
+                savesUnread(() -> claim(stateId, null, cardImport), () -> claim(stateId, null, cardImport));
+                return;
+            }
+            pickedSave = pairedSave(stateId, saves);
             if (pickedSave != null) DebugLog.add(a, DebugLog.EVENT, "Native stream: state " + stateId + " starts with the in-game save " + pickedSave + " from the same quit");
         }
         int card = stateId != null && pickedSave == null && !a.session.savePicker && !a.cardAnyway ? cardForState(stateId) : CARD_OK;

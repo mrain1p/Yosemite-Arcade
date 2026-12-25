@@ -58,7 +58,14 @@ final class PartyCall {
     // ---- the party screen: camera pictures inside the member cards ---------------------------------------
 
     /** Who is heard / seen / talking in the call, by lower-case name ("@me": this device). Main thread. */
-    static final class Person { boolean mic, cam, talk; }
+    static final class Person {
+        boolean mic, cam, talk;
+        /** The call to them was started several times and never connected (call.html, stuck). */
+        boolean stuck;
+    }
+    /** The one note about a call that can't connect was shown for this call (once: the tile keeps saying it). */
+    private static boolean stuckTold;
+    static final String STUCK_NOTE = "Voice couldn't connect between your networks. It works once the game starts.";
     static final Map<String, Person> people = new HashMap<>();
     /** The party screen, told when people changed (main thread). */
     static final Listeners<Runnable> peopleChanged = new Listeners<>();
@@ -186,6 +193,7 @@ final class PartyCall {
         people.clear();
         mark();
         muted.clear();
+        stuckTold = false;
         // the next party asks RomM again: maybe on another server (a server switch ends the party first), or this
         // one answers now where it didn't
         ice = null;
@@ -592,6 +600,12 @@ final class PartyCall {
                         p.mic = o.optBoolean("mic");
                         p.cam = o.optBoolean("cam");
                         p.talk = o.optBoolean("talk");
+                        p.stuck = o.optBoolean("stuck");
+                        if (p.stuck && !stuckTold && on != null) {
+                            stuckTold = true;
+                            DebugLog.add(on, DebugLog.EVENT, "Party call: no connection to " + o.optString("n") + " after several tries (no relay on the server?)");
+                            Toasts.show(on, STUCK_NOTE, Toasts.WARN, 8000);
+                        }
                         people.put(o.optString("n").toLowerCase(java.util.Locale.ROOT), p);
                     }
                 } catch (Exception ignored) { }
