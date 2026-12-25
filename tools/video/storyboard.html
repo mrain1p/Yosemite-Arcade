@@ -44,62 +44,46 @@
            container-type: inline-size; background: #0C0A10; isolation: isolate; }
   .frame > * { position: absolute; }
   .bg-purple { inset: 0; background: radial-gradient(ellipse at 30% 20%, #B13BFF 0%, #9205F2 38%, #5E06A8 100%); }
-  .bg-dark   { inset: 0; background: radial-gradient(ellipse at 50% 0%, rgba(146,5,242,.34), transparent 62%), #0C0A10; }
-  .tint { inset: 0; background: radial-gradient(ellipse at 20% 50%, var(--c, #9205F2), transparent 68%); opacity: .34; }
 
-  /* the wall of tilted screens behind a title card */
-  .wall { inset: -22% -12%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.6cqw; transform: rotate(-9deg) scale(1.12); opacity: .62; filter: saturate(.9); }
-  .wall img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 1cqw; display: block; }
-  .veil { inset: 0; background: linear-gradient(90deg, rgba(12,10,16,.95) 0%, rgba(12,10,16,.7) 44%, rgba(12,10,16,.12) 100%); }
-
-  /* a title card: the site's own heading (small label, a sentence, its end in the purple fade) */
-  .eyebrow { left: 7cqw; top: 15.5cqw; font-size: 1.3cqw; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--lav); }
-  .hl { left: 7cqw; top: 18.6cqw; font-size: 5.2cqw; font-weight: 850; letter-spacing: -.01em; line-height: 1.1; max-width: 45cqw; }
-  .hl em { font-style: normal; background: linear-gradient(90deg, #E2CCFF, #B13BFF); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .sub  { left: 7.2cqw; top: 35.5cqw; font-size: 2.5cqw; font-weight: 600; color: #EDE7F5; max-width: 56cqw; line-height: 1.25; }
-  .line { left: 7cqw; bottom: 9.4cqw; font-size: 3.4cqw; font-weight: 800; letter-spacing: -.01em; line-height: 1.12; max-width: 36cqw; }
-  .line small { display: block; font-size: 1.75cqw; font-weight: 500; color: #CFC8DA; margin-top: 1cqw; letter-spacing: 0; line-height: 1.35; }
-  .pill { left: 7cqw; top: 9cqw; font-size: 1.15cqw; font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
-          color: var(--c, #D7C2FB); border: .14cqw solid currentColor; border-radius: 99cqw; padding: .45cqw 1.2cqw; }
-
-
-  /* a TV and a phone to put a screen in */
-  .tv { right: 5cqw; top: 9.5cqw; width: 45cqw; }
-  .tv.big { right: auto; left: 50%; top: 5.5cqw; width: 66cqw; transform: translateX(-50%); }
-  .tv img { display: block; width: 100%; border: .7cqw solid #000; border-radius: 1.1cqw; box-shadow: 0 2.4cqw 6cqw rgba(0,0,0,.6); }
-  .tv::after { content: ""; display: block; width: 24%; height: .7cqw; margin: 0 auto; background: #1b1722; border-radius: 0 0 .6cqw .6cqw; }
-  .pic { right: 5cqw; top: 50%; transform: translateY(-54%); }
-  .pic img { display: block; width: 100%; filter: drop-shadow(0 2cqw 4cqw rgba(0,0,0,.6)); }
-  .cap-bar { left: 0; right: 0; bottom: 0; height: 8.6cqw; background: linear-gradient(180deg, transparent, rgba(12,10,16,.96) 46%); }
-  .cap { left: 50%; bottom: 7.2cqw; transform: translateX(-50%); width: 80cqw; text-align: center; font-size: 2.3cqw; font-weight: 800; letter-spacing: -.005em; }
-
-  .num { left: 7cqw; top: 15cqw; font-size: 11cqw; font-weight: 900; line-height: 1; color: var(--c); letter-spacing: -.03em; }
-  .num + .sub { top: 27.5cqw; max-width: 30cqw; }
+  /* night: the trailers' dark room, a purple glow above and a grid floor running to the horizon */
+  .night { inset: 0; background: radial-gradient(ellipse at 50% -10%, rgba(146,5,242,.42), transparent 58%), #0B0612; }
+  .floor { left: -30%; right: -30%; bottom: 0; height: 30cqw; transform: perspective(34cqw) rotateX(64deg); transform-origin: 50% 100%;
+           background: linear-gradient(rgba(177,59,255,.3) .14cqw, transparent .14cqw) 0 0 / 100% 3.4cqw,
+                       linear-gradient(90deg, rgba(177,59,255,.3) .14cqw, transparent .14cqw) 0 0 / 6.5cqw 100%;
+           -webkit-mask-image: linear-gradient(transparent, #000 75%); mask-image: linear-gradient(transparent, #000 75%); opacity: .55; }
+  /* the heading of a frame: centred, bold, its last words in the purple fade, one grey line under it */
+  .hl { left: 0; right: 0; top: 4.2cqw; text-align: center; font-size: 4.3cqw; font-weight: 850; letter-spacing: -.02em; line-height: 1.1; color: #EDE7F5; }
+  .hl em { font-style: normal; background: linear-gradient(90deg, #C9A2FF, #9205F2); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { left: 12cqw; right: 12cqw; top: 10.1cqw; text-align: center; font-size: 1.75cqw; font-weight: 500; color: #B7A8D1; line-height: 1.3; }
+  .stage { left: 0; right: 0; top: 14.6cqw; bottom: 3.4cqw; display: grid; place-items: center; }
+  .stage > img { border-radius: 1.2cqw; max-height: 100%; max-width: 62cqw; display: block; filter: drop-shadow(0 2cqw 4cqw rgba(0,0,0,.6)); }
+  .tvc { width: 56cqw; }
+  .tvc img { display: block; width: 100%; border: .16cqw solid #2A1846; border-radius: 1.5cqw; box-shadow: 0 0 0 .7cqw #0B0612, 0 0 7cqw rgba(146,5,242,.4); }
 
   /* drawn pieces */
   .seats { display: flex; gap: 1.4cqw; }
   .seat { width: 5.2cqw; height: 5.2cqw; border-radius: 50%; display: grid; place-items: center; font-size: 1.5cqw; font-weight: 900; color: #fff; box-shadow: 0 .8cqw 2cqw rgba(0,0,0,.45); }
   .seat.s1 { background: var(--p1); } .seat.s2 { background: var(--p2); } .seat.s3 { background: var(--p3); } .seat.s4 { background: var(--p4); color: #2a1a05; }
-  .seat.free { background: transparent; color: rgba(245,243,248,.5); box-shadow: inset 0 0 0 .2cqw rgba(245,243,248,.3); }
-  .home { width: 30cqw; top: 9cqw; text-align: center; }
-  .home .set { aspect-ratio: 16/9; border: .6cqw solid #000; border-radius: 1cqw; background: #17131F; display: grid; place-items: center; box-shadow: 0 2cqw 5cqw rgba(0,0,0,.55); overflow: hidden; }
-  .home .set img { width: 100%; height: 100%; object-fit: cover; opacity: .9; }
-  .home .couch { height: 3.2cqw; margin: 2.2cqw 3cqw 0; border-radius: 1.6cqw 1.6cqw .5cqw .5cqw; background: #2A2435; position: relative; }
-  .home .couch .seats { position: absolute; left: 50%; top: -3.6cqw; transform: translateX(-50%); gap: .9cqw; }
-  .home .couch .seat { width: 4.2cqw; height: 4.2cqw; font-size: 1.25cqw; }
-  .home .where { margin-top: 1.4cqw; font-size: 1.35cqw; font-weight: 700; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; }
-  .home.a { left: 9cqw; } .home.b { right: 9cqw; }
-  .wire { left: 39cqw; right: 39cqw; top: 17.4cqw; height: 0; border-top: .32cqw dashed rgba(215,194,251,.7); }
-  .wire::after { content: "one game"; position: absolute; left: 50%; top: -3.4cqw; transform: translateX(-50%); font-size: 1.3cqw; font-weight: 800; color: var(--lav); white-space: nowrap; letter-spacing: .1em; text-transform: uppercase; }
-
-  .phone { width: 15cqw; aspect-ratio: 9 / 18.5; border-radius: 2cqw; background: #0A080D; border: .5cqw solid #2A2435; box-shadow: 0 2cqw 5cqw rgba(0,0,0,.6); display: grid; place-items: center; }
-  .qr { width: 9cqw; aspect-ratio: 1; border-radius: .8cqw; background:
-        conic-gradient(#fff 25%, #0A080D 0 50%, #fff 0 75%, #0A080D 0) 0 0 / 1.5cqw 1.5cqw; border: .7cqw solid #fff; }
-  .beam { width: 20cqw; height: 0; border-top: .3cqw dashed var(--p2); }
-
-  .row5 { left: 5cqw; right: 5cqw; top: 27.5cqw; display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.4cqw; }
-  .row5 img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: .9cqw; border: .12cqw solid #2E2839; box-shadow: 0 1.6cqw 4cqw rgba(0,0,0,.55); }
-
+  .pair { display: flex; align-items: center; gap: 2.4cqw; }
+  .phone { width: 12cqw; aspect-ratio: 9 / 18; border-radius: 1.8cqw; background: #0A080D; border: .45cqw solid #2A2435; box-shadow: 0 0 5cqw rgba(47,123,246,.35); display: grid; place-items: center; }
+  .beam { width: 15cqw; height: 0; border-top: .3cqw dashed var(--p2); }
+  .qrbox { text-align: center; font-size: 1.2cqw; font-weight: 700; color: #B7A8D1; letter-spacing: .1em; text-transform: uppercase; }
+  .qr { width: 10cqw; aspect-ratio: 1; border-radius: .8cqw; border: .8cqw solid #fff; margin-bottom: 1.2cqw;
+        background: conic-gradient(#fff 25%, #0A080D 0 50%, #fff 0 75%, #0A080D 0) 0 0 / 1.68cqw 1.68cqw; }
+  .homes { display: flex; align-items: flex-start; gap: 4cqw; }
+  .home { width: 27cqw; text-align: center; }
+  .home .set { aspect-ratio: 16/9; border: .5cqw solid #000; border-radius: 1cqw; overflow: hidden; box-shadow: 0 0 5cqw rgba(146,5,242,.35); }
+  .home .set img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .home .couch { height: 2.8cqw; margin: 4.6cqw 3cqw 0; border-radius: 1.4cqw 1.4cqw .5cqw .5cqw; background: #2A2435; position: relative; }
+  .home .couch .seats { position: absolute; left: 50%; top: -3.3cqw; transform: translateX(-50%); gap: .9cqw; }
+  .home .couch .seat { width: 4cqw; height: 4cqw; font-size: 1.2cqw; }
+  .home .where { margin-top: 1.2cqw; font-size: 1.25cqw; font-weight: 700; color: #B7A8D1; letter-spacing: .12em; text-transform: uppercase; }
+  .wire { align-self: flex-start; margin-top: 7.4cqw; width: 9cqw; border-top: .3cqw dashed rgba(215,194,251,.75); position: relative; }
+  .wire::after { content: "one game"; position: absolute; left: 50%; top: -3cqw; transform: translateX(-50%); font-size: 1.15cqw; font-weight: 800; color: var(--lav); white-space: nowrap; letter-spacing: .1em; text-transform: uppercase; }
+  .net { width: 84cqw; height: auto; display: block; overflow: visible; }
+  .net text { font-family: inherit; fill: #F5F3F8; }
+  .row5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.4cqw; width: 90cqw; }
+  .row5 img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: .9cqw; border: .12cqw solid #2A1846; box-shadow: 0 0 3cqw rgba(146,5,242,.35); }
   .lock { inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.4cqw; text-align: center; }
   .lock svg { width: 9cqw; height: 9cqw; border-radius: 2cqw; box-shadow: 0 2cqw 5cqw rgba(0,0,0,.4); }
   .lock .name { font-size: 5.2cqw; font-weight: 900; letter-spacing: -.02em; line-height: 1; }
@@ -129,10 +113,12 @@
 <header class="intro">
   <div class="wrap">
     <h1>Video storyboard</h1>
-    <p class="lead">Still frames for the Yosemite Arcade video: about 50 seconds, seven scenes, fifteen frames. It is built from the app's and the site's own look:
-      the purple, the four player colours, the site's headings and its screens in device frames. Nothing is rendered yet: this page is what gets approved first.</p>
+    <p class="lead">Still frames for the Yosemite Arcade video: about 50 seconds, seven scenes, fourteen frames. It keeps the look of the earlier
+      Arcade TV trailers (a centred heading that ends in purple, one grey line under it, the night room with its grid floor, coloured lines
+      from friends to your TV) and brings it up to date: today's name and logo, today's screens, phones, parties and phone mode.
+      Nothing is rendered yet: this page is what gets approved first.</p>
     <ul class="facts">
-      <li>About 50 s</li><li>1920 × 1080, 16:9</li><li>Silent with on-screen words; music optional</li>
+      <li>About 50 s</li><li>1920 × 1080, 16:9</li><li>On-screen words on every frame; music optional</li>
       <li><span class="tag drawn" style="border:0;padding:0;background:none">Drawn</span>: made for the video</li>
       <li><span class="tag real" style="border:0;padding:0;background:none">App screen</span>: the pictures the site already uses</li>
     </ul>
@@ -141,17 +127,11 @@
 
 <main class="wrap">
 
-<!-- 1 -->
 <section class="scene">
   <div class="scene-head"><h2>1 · Opening</h2><span class="t">0:00 – 0:05</span></div>
   <div class="frames">
     <figure class="shot">
-      <div class="frame">
-        <div class="bg-purple"></div>
-        <div class="seats" style="left:50%;top:50%;transform:translate(-50%,-50%)">
-          <div class="seat s1">P1</div><div class="seat s2">P2</div><div class="seat s3">P3</div><div class="seat s4">P4</div>
-        </div>
-      </div>
+      <div class="frame"><div class="bg-purple"></div><div class="seats" style="left:50%;top:50%;transform:translate(-50%,-50%)"><div class="seat s1">P1</div><div class="seat s2">P2</div><div class="seat s3">P3</div><div class="seat s4">P4</div></div></div>
       <figcaption><div class="meta"><span class="n">1a</span><span class="tag drawn">Drawn</span></div>
         <p class="move">Four player dots drop in one by one on the purple, with one soft tick each.</p></figcaption>
     </figure>
@@ -163,69 +143,51 @@
   </div>
 </section>
 
-<!-- 2 -->
 <section class="scene">
-  <div class="scene-head"><h2>2 · Your library on the TV</h2><span class="t">0:05 – 0:13</span></div>
+  <div class="scene-head"><h2>2 · Your library on the TV</h2><span class="t">0:05 – 0:12</span></div>
   <div class="frames">
     <figure class="shot">
-      <div class="frame" style="--c:#B13BFF">
-        <div class="wall">
-          <img src="../../docs/img/home.png" alt=""><img src="../../docs/img/console.png" alt=""><img src="../../docs/img/game.png" alt=""><img src="../../docs/img/players.png" alt="">
-          <img src="../../docs/img/game.png" alt=""><img src="../../docs/img/home.png" alt=""><img src="../../docs/img/players.png" alt=""><img src="../../docs/img/console.png" alt="">
-          <img src="../../docs/img/console.png" alt=""><img src="../../docs/img/players.png" alt=""><img src="../../docs/img/home.png" alt=""><img src="../../docs/img/game.png" alt="">
-          <img src="../../docs/img/players.png" alt=""><img src="../../docs/img/game.png" alt=""><img src="../../docs/img/console.png" alt=""><img src="../../docs/img/home.png" alt="">
-        </div>
-        <div class="veil"></div>
-        <div class="eyebrow">Library</div>
-        <div class="hl">Your collection, <em>TV-sized.</em></div>
-      </div>
-      <figcaption><div class="meta"><span class="n">2a</span><span class="tag drawn">Drawn</span></div>
-        <p class="move">Title card. The heading fades up over a slowly drifting wall of the app's screens.</p></figcaption>
-    </figure>
-    <figure class="shot">
       <div class="frame">
-        <div class="bg-dark"></div>
-        <div class="tv big"><img src="../../docs/img/home.png" alt="Home: continue playing, jump back in, your consoles"></div>
-        <div class="cap-bar"></div><div class="cap">Continue playing. Jump back in.</div>
+        <div class="night"></div><div class="floor"></div>
+        <div class="hl">Your collection, <em>TV-sized.</em></div>
+        <div class="sub">Every console and every game on your own RomM server, made for a remote or a controller</div>
+        <div class="stage"><div class="tvc"><img src="../../docs/img/home.png" alt="Home: continue playing, jump back in, your consoles"></div></div>
       </div>
-      <figcaption><div class="meta"><span class="n">2b</span><span class="tag real">App screen</span></div>
+      <figcaption><div class="meta"><span class="n">2a</span><span class="tag real">App screen</span></div>
         <p class="move">Home on a TV. The focus ring moves along the row with a remote; covers slide.</p></figcaption>
     </figure>
     <figure class="shot">
-      <div class="frame" style="--c:#B13BFF">
-        <div class="bg-dark"></div><div class="tint"></div>
-        <div class="pill">Made for the couch</div>
-        <div class="line">Every game, one press from play.<small>Saves, screenshots, manuals and achievements on its page.</small></div>
-        <div class="tv"><img src="../../docs/img/game.png" alt="A game page: play, who can join, save states and screenshots"></div>
+      <div class="frame">
+        <div class="night"></div><div class="floor"></div>
+        <div class="hl">Every game, <em>one press from play.</em></div>
+        <div class="sub">Saves, screenshots, manuals and achievements on its page</div>
+        <div class="stage"><div class="tvc"><img src="../../docs/img/game.png" alt="A game page: play, who can join, save states and screenshots"></div></div>
       </div>
-      <figcaption><div class="meta"><span class="n">2c</span><span class="tag real">App screen</span></div>
+      <figcaption><div class="meta"><span class="n">2b</span><span class="tag real">App screen</span></div>
         <p class="move">A cover opens into its game page; Play is in focus.</p></figcaption>
     </figure>
   </div>
 </section>
 
-<!-- 3 -->
 <section class="scene">
-  <div class="scene-head"><h2>3 · A phone becomes the controller</h2><span class="t">0:13 – 0:21</span></div>
+  <div class="scene-head"><h2>3 · A phone becomes the controller</h2><span class="t">0:12 – 0:20</span></div>
   <div class="frames">
     <figure class="shot">
-      <div class="frame" style="--c:#2F7BF6">
-        <div class="bg-dark"></div><div class="tint"></div>
-        <div class="eyebrow">Phones</div>
+      <div class="frame">
+        <div class="night"></div><div class="floor"></div>
         <div class="hl">A controller in <em>every pocket.</em></div>
-        <div class="phone" style="right:30cqw;top:12cqw"><div class="seat s2" style="width:6cqw;height:6cqw">P2</div></div>
-        <div class="beam" style="right:11.5cqw;top:28cqw;width:17cqw"></div>
-        <div class="qr" style="right:5.5cqw;top:22.4cqw"></div>
+        <div class="sub">Scan the code on the TV and any phone is a controller. Nothing to install</div>
+        <div class="stage"><div class="pair"><div class="phone"><div class="seat s2" style="width:5cqw;height:5cqw">P2</div></div><div class="beam"></div><div class="qrbox"><div class="qr"></div>On the TV</div></div></div>
       </div>
       <figcaption><div class="meta"><span class="n">3a</span><span class="tag drawn">Drawn</span></div>
-        <p class="move">Title card. A phone points at the TV's code, a dashed line connects, and the phone lights up as <b>Player 2</b>.</p></figcaption>
+        <p class="move">A phone points at the TV's code, a dashed line connects, and the phone lights up as <b>Player 2</b>.</p></figcaption>
     </figure>
     <figure class="shot">
-      <div class="frame" style="--c:#2F7BF6">
-        <div class="bg-dark"></div><div class="tint"></div>
-        <div class="num">58</div>
-        <div class="sub">controllers, one drawn for each console. Nothing to install.</div>
-        <div class="pic" style="width:50cqw"><img src="../../docs/img/phone-controller.png" alt="A phone as a GameCube-style controller in its browser: Player 2, Mic on, Camera on, Chat with two new messages"></div>
+      <div class="frame">
+        <div class="night"></div><div class="floor"></div>
+        <div class="hl">58 controllers, <em>one for each console.</em></div>
+        <div class="sub">A Genesis pad for Genesis, an N64 pad for N64, upright or sideways</div>
+        <div class="stage"><img src="../../docs/img/phone-controller.png" alt="A phone as a GameCube-style controller in its browser: Player 2, Mic on, Camera on, Chat with two new messages" style="max-width:52cqw"></div>
       </div>
       <figcaption><div class="meta"><span class="n">3b</span><span class="tag real">App screen</span></div>
         <p class="move">The real controller page. It flips through three faces (N64, Genesis, GameCube), a thumb presses, the phone buzzes.</p></figcaption>
@@ -233,84 +195,101 @@
   </div>
 </section>
 
-<!-- 4 -->
 <section class="scene">
-  <div class="scene-head"><h2>4 · Friends join</h2><span class="t">0:21 – 0:31</span></div>
+  <div class="scene-head"><h2>4 · Friends join</h2><span class="t">0:20 – 0:30</span></div>
   <div class="frames">
     <figure class="shot">
-      <div class="frame" style="--c:#1FA97A">
-        <div class="bg-dark"></div><div class="tint"></div>
-        <div class="eyebrow">Playing together</div>
-        <div class="hl">Couch co-op, even when the couch is <em>in another town.</em></div>
-        <div class="seats" style="right:8cqw;top:23cqw">
-          <div class="seat s1">P1</div><div class="seat s2">P2</div><div class="seat free">P3</div><div class="seat free">P4</div>
-        </div>
+      <div class="frame">
+        <div class="night"></div>
+        <div class="hl">Play together, <em>from anywhere.</em></div>
+        <div class="sub">Friends join your game from their own TV or phone, wherever they are</div>
+        <div class="stage"><svg class="net" viewBox="0 0 1000 400" role="img" aria-label="Your TV in the middle; Sam's phone, Alex's TV and Jo's phone joined to it by coloured lines, each with a player seat">
+  <g fill="none" stroke-width="4" stroke-linecap="round">
+    <path d="M440 250C360 110 250 90 190 110" stroke="#2F7BF6"/><path d="M560 250C640 110 750 90 810 110" stroke="#1FA97A"/><path d="M572 300C680 300 730 330 790 330" stroke="#FFB86B"/>
+  </g>
+  <g>
+    <rect x="440" y="230" width="120" height="120" rx="26" fill="#9205F2"/><rect x="468" y="262" width="64" height="42" rx="6" fill="none" stroke="#fff" stroke-width="5"/><path d="M484 318h32" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+    <text x="500" y="382" text-anchor="middle" font-size="22" font-weight="800">Your TV</text>
+    <rect x="452" y="186" width="96" height="30" rx="15" fill="#9205F2"/><text x="500" y="207" text-anchor="middle" font-size="15" font-weight="800">P1 · you</text>
+  </g>
+  <g>
+    <rect x="110" y="60" width="92" height="92" rx="22" fill="#0B0612" stroke="#2F7BF6" stroke-width="4"/><rect x="141" y="78" width="30" height="56" rx="6" fill="none" stroke="#fff" stroke-width="4"/>
+    <text x="156" y="184" text-anchor="middle" font-size="22" font-weight="800">Sam</text><text x="156" y="208" text-anchor="middle" font-size="15" style="fill:#B7A8D1">a phone, 400 miles away</text>
+    <rect x="113" y="220" width="86" height="28" rx="14" fill="#2F7BF6"/><text x="156" y="240" text-anchor="middle" font-size="14" font-weight="800">P2 · playing</text>
+  </g>
+  <g>
+    <rect x="798" y="60" width="92" height="92" rx="22" fill="#0B0612" stroke="#1FA97A" stroke-width="4"/><rect x="820" y="84" width="48" height="32" rx="5" fill="none" stroke="#fff" stroke-width="4"/><path d="M832 128h24" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+    <text x="844" y="184" text-anchor="middle" font-size="22" font-weight="800">Alex</text><text x="844" y="208" text-anchor="middle" font-size="15" style="fill:#B7A8D1">their own TV, across town</text>
+    <rect x="801" y="220" width="86" height="28" rx="14" fill="#1FA97A"/><text x="844" y="240" text-anchor="middle" font-size="14" font-weight="800">P3 · playing</text>
+  </g>
+  <g>
+    <rect x="790" y="296" width="68" height="68" rx="18" fill="#0B0612" stroke="#FFB86B" stroke-width="4"/><rect x="813" y="310" width="22" height="40" rx="5" fill="none" stroke="#fff" stroke-width="4"/>
+    <text x="874" y="326" font-size="20" font-weight="800">Jo</text><text x="874" y="348" font-size="14" style="fill:#B7A8D1">a phone on your couch</text>
+    <rect x="874" y="356" width="86" height="26" rx="13" fill="#FFB86B"/><text x="917" y="374" text-anchor="middle" font-size="13" font-weight="800" style="fill:#2a1a05">P4 · playing</text>
+  </g>
+</svg></div>
       </div>
       <figcaption><div class="meta"><span class="n">4a</span><span class="tag drawn">Drawn</span></div>
-        <p class="move">Title card. Two of the four seats are taken; two wait, pulsing.</p></figcaption>
+        <p class="move">The earlier trailer's picture, brought up to date. The lines draw out from your TV one at a time; each friend lands with a seat.</p></figcaption>
     </figure>
     <figure class="shot">
       <div class="frame">
-        <div class="bg-dark"></div>
-        <div class="home a"><div class="set"><img src="../../docs/img/tv-game.png" alt=""></div>
-          <div class="couch"><div class="seats"><div class="seat s1">P1</div><div class="seat s2">P2</div></div></div><div class="where">Your place</div></div>
-        <div class="wire"></div>
-        <div class="home b"><div class="set"><img src="../../docs/img/tv-game.png" alt=""></div>
-          <div class="couch"><div class="seats"><div class="seat s3">P3</div><div class="seat s4">P4</div></div></div><div class="where">A friend's place</div></div>
-        <div class="cap">Two couches. Four seats. One game.</div>
+        <div class="night"></div>
+        <div class="hl">Two couches. Four seats. <em>One game.</em></div>
+        <div class="sub">Couch co-op, even when the couch is in another town</div>
+        <div class="stage"><div class="homes"><div class="home"><div class="set"><img src="../../docs/img/tv-game.png" alt=""></div><div class="couch"><div class="seats"><div class="seat s1">P1</div><div class="seat s2">P2</div></div></div><div class="where">Your place</div></div><div class="wire"></div><div class="home"><div class="set"><img src="../../docs/img/tv-game.png" alt=""></div><div class="couch"><div class="seats"><div class="seat s3">P3</div><div class="seat s4">P4</div></div></div><div class="where">A friend's place</div></div></div></div>
       </div>
       <figcaption><div class="meta"><span class="n">4b</span><span class="tag drawn">Drawn</span></div>
-        <p class="move">The two free seats fly to a second living room and land on its couch as P3 and P4. Both TVs show the same game.</p></figcaption>
+        <p class="move">Two living rooms side by side, both TVs on the same game. The seats fill in order, P1 to P4.</p></figcaption>
     </figure>
   </div>
 </section>
 
-<!-- 5 -->
 <section class="scene">
-  <div class="scene-head"><h2>5 · The party</h2><span class="t">0:31 – 0:39</span></div>
+  <div class="scene-head"><h2>5 · The party</h2><span class="t">0:30 – 0:38</span></div>
   <div class="frames">
     <figure class="shot">
-      <div class="frame" style="--c:#FFB86B">
-        <div class="bg-dark"></div><div class="tint"></div>
-        <div class="eyebrow">Parties</div>
-        <div class="hl">See each other before, between and <em>during games.</em></div>
-        <div class="tv" style="width:40cqw;top:11cqw"><img src="../../docs/img/party.png" alt="The party screen on the TV: three friends on camera in their seats, seat 4 free, and the chat"></div>
+      <div class="frame">
+        <div class="night"></div><div class="floor"></div>
+        <div class="hl">Talk, see and chat, <em>right over the game.</em></div>
+        <div class="sub">Friends' cameras in the corner, their voices on your TV, messages as they come in</div>
+        <div class="stage"><div class="tvc"><img src="../../docs/img/tv-game.png" alt="A game on the TV with the party in it: friends on camera in the corner and a message in a card"></div></div>
       </div>
       <figcaption><div class="meta"><span class="n">5a</span><span class="tag real">App screen</span></div>
-        <p class="move">Title card with the party room. Cameras pop into the seats one after another; a reaction floats up.</p></figcaption>
+        <p class="move">The earlier trailer's line, on today's screen. The talking friend's camera gets its ring; a message slides in as a corner card.</p></figcaption>
     </figure>
     <figure class="shot">
       <div class="frame">
-        <div class="bg-dark"></div>
-        <div class="tv big"><img src="../../docs/img/tv-game.png" alt="A game on the TV with the party in it: friends on camera in the corner and a message in a card"></div>
-        <div class="cap-bar"></div><div class="cap">Voice, cameras and chat, right in the game.</div>
+        <div class="night"></div><div class="floor"></div>
+        <div class="hl">Between games, <em>the party stays together.</em></div>
+        <div class="sub">Four seats, everyone on camera, the chat, and the host's pick up next</div>
+        <div class="stage"><div class="tvc"><img src="../../docs/img/party.png" alt="The party screen on the TV: three friends on camera in their seats, seat 4 free, and the chat"></div></div>
       </div>
       <figcaption><div class="meta"><span class="n">5b</span><span class="tag real">App screen</span></div>
-        <p class="move">The game runs; the talking friend's camera gets its ring, and a message slides in as a corner card.</p></figcaption>
+        <p class="move">Save and quit drops everyone back in the party room. A reaction floats up; the host picks the next game.</p></figcaption>
     </figure>
   </div>
 </section>
 
-<!-- 6 -->
 <section class="scene">
-  <div class="scene-head"><h2>6 · Play on the phone itself</h2><span class="t">0:39 – 0:45</span></div>
+  <div class="scene-head"><h2>6 · Play on the phone itself</h2><span class="t">0:38 – 0:45</span></div>
   <div class="frames">
     <figure class="shot">
-      <div class="frame" style="--c:#D7C2FB">
-        <div class="bg-dark"></div><div class="tint" style="--c:#9205F2"></div>
-        <div class="eyebrow">Phone mode</div>
-        <div class="hl">Install the app and <em>the phone is the console.</em></div>
-        <div class="pic" style="width:17.5cqw;right:14cqw;transform:translateY(-52%)"><img src="../../docs/img/phone-mode.png" alt="Phone mode held upright: three friends on camera above the game, the controller below"></div>
+      <div class="frame">
+        <div class="night"></div><div class="floor"></div>
+        <div class="hl">Or make the phone <em>the console.</em></div>
+        <div class="sub">Install the app on an Android phone or tablet and play right there</div>
+        <div class="stage"><img src="../../docs/img/phone-mode.png" alt="Phone mode held upright: three friends on camera above the game, the controller below" style="max-width:18cqw"></div>
       </div>
       <figcaption><div class="meta"><span class="n">6a</span><span class="tag real">App screen</span></div>
-        <p class="move">Title card with phone mode upright: friends on camera above, the game in the middle, the controller under the thumbs.</p></figcaption>
+        <p class="move">Phone mode upright: friends on camera above, the game in the middle, the controller under the thumbs.</p></figcaption>
     </figure>
     <figure class="shot">
-      <div class="frame" style="--c:#D7C2FB">
-        <div class="bg-dark"></div><div class="tint" style="--c:#9205F2"></div>
-        <div class="pill">DS and 3DS</div>
-        <div class="line">The top screen on the TV. The touch screen in your hand.</div>
-        <div class="pic" style="width:36cqw;right:7cqw;transform:translateY(-53%)"><img src="../../docs/img/second-screen.png" alt="A DS game in two pieces: the TV shows the top screen, a phone held sideways is the console's lower half"></div>
+      <div class="frame">
+        <div class="night"></div><div class="floor"></div>
+        <div class="hl">A DS <em>in two pieces.</em></div>
+        <div class="sub">The top screen on the TV, the touch screen in your hand</div>
+        <div class="stage"><img src="../../docs/img/second-screen.png" alt="A DS game in two pieces: the TV shows the top screen, a phone held sideways is the console's lower half" style="max-width:38cqw"></div>
       </div>
       <figcaption><div class="meta"><span class="n">6b</span><span class="tag real">App screen</span></div>
         <p class="move">The two screens of a DS game split apart: one rises to the TV, one settles into the phone. A finger taps the map.</p></figcaption>
@@ -318,31 +297,21 @@
   </div>
 </section>
 
-<!-- 7 -->
 <section class="scene">
   <div class="scene-head"><h2>7 · Close</h2><span class="t">0:45 – 0:50</span></div>
   <div class="frames">
     <figure class="shot">
       <div class="frame">
-        <div class="bg-dark"></div>
-        <div class="hl" style="left:0;right:0;top:16cqw;max-width:none;text-align:center;font-size:4.2cqw">One app, on <em>every screen in the house.</em></div>
-        <div class="row5">
-          <img src="../../docs/img/home.png" alt=""><img src="../../docs/img/console.png" alt=""><img src="../../docs/img/game.png" alt=""><img src="../../docs/img/party.png" alt=""><img src="../../docs/img/tv-game.png" alt="">
-        </div>
+        <div class="night"></div><div class="floor"></div>
+        <div class="hl">One app, on <em>every screen in the house.</em></div>
+        <div class="sub">Android TV, Google TV, Fire TV, and Android phones and tablets</div>
+        <div class="stage"><div class="row5"><img src="../../docs/img/home.png" alt=""><img src="../../docs/img/console.png" alt=""><img src="../../docs/img/game.png" alt=""><img src="../../docs/img/party.png" alt=""><img src="../../docs/img/tv-game.png" alt=""></div></div>
       </div>
       <figcaption><div class="meta"><span class="n">7a</span><span class="tag drawn">Drawn</span></div>
         <p class="move">The screens seen so far line up in one row and slide past under the line.</p></figcaption>
     </figure>
     <figure class="shot">
-      <div class="frame">
-        <div class="bg-purple"></div>
-        <div class="lock">
-          <svg aria-hidden="true"><use href="#logo"/></svg>
-          <div class="name">Yosemite Arcade</div>
-          <div class="tagl">Your games. Your server. Everyone in.</div>
-          <div class="plats"><span>Android TV</span><span>Google TV</span><span>Fire TV</span><span>Android phones &amp; tablets</span><span>Free &amp; open source</span></div>
-        </div>
-      </div>
+      <div class="frame"><div class="bg-purple"></div><div class="lock"><svg aria-hidden="true"><use href="#logo"/></svg><div class="name">Yosemite Arcade</div><div class="tagl">Your games. Your server. Everyone in.</div><div class="plats"><span>Android TV</span><span>Google TV</span><span>Fire TV</span><span>Android phones &amp; tablets</span><span>Free &amp; open source</span></div></div></div>
       <figcaption><div class="meta"><span class="n">7b</span><span class="tag drawn">Drawn</span></div>
         <p class="move">The row closes into the purple; the mark, the name and the line hold for two seconds. For your own RomM server.</p></figcaption>
     </figure>
@@ -355,12 +324,12 @@
   <table>
     <tr><th>Scene</th><th>Time</th><th>Words on screen</th><th>Made from</th></tr>
     <tr><td>1 Opening</td><td>5 s</td><td>Yosemite Arcade</td><td>Drawn</td></tr>
-    <tr><td>2 Library</td><td>8 s</td><td>Your collection, TV-sized. · Continue playing. Jump back in. · Every game, one press from play.</td><td>Drawn title, two app screens</td></tr>
-    <tr><td>3 Phones</td><td>8 s</td><td>A controller in every pocket. · 58 controllers, one drawn for each console. Nothing to install.</td><td>Drawn title, the controller page</td></tr>
-    <tr><td>4 Together</td><td>10 s</td><td>Couch co-op, even when the couch is in another town. · Two couches. Four seats. One game.</td><td>Drawn</td></tr>
-    <tr><td>5 Party</td><td>8 s</td><td>See each other before, between and during games. · Voice, cameras and chat, right in the game.</td><td>Two app screens</td></tr>
-    <tr><td>6 Handheld</td><td>6 s</td><td>Install the app and the phone is the console. · The top screen on the TV. The touch screen in your hand.</td><td>Two app screens</td></tr>
-    <tr><td>7 Close</td><td>5 s</td><td>Your games. Your server. Everyone in.</td><td>Drawn, with app screens</td></tr>
+    <tr><td>2 Library</td><td>7 s</td><td>Your collection, TV-sized. · Every game, one press from play.</td><td>Two app screens</td></tr>
+    <tr><td>3 Phones</td><td>8 s</td><td>A controller in every pocket. · 58 controllers, one for each console.</td><td>Drawn, then the controller page</td></tr>
+    <tr><td>4 Together</td><td>10 s</td><td>Play together, from anywhere. · Two couches. Four seats. One game.</td><td>Drawn</td></tr>
+    <tr><td>5 Party</td><td>8 s</td><td>Talk, see and chat, right over the game. · Between games, the party stays together.</td><td>Two app screens</td></tr>
+    <tr><td>6 Handheld</td><td>7 s</td><td>Or make the phone the console. · A DS in two pieces.</td><td>Two app screens</td></tr>
+    <tr><td>7 Close</td><td>5 s</td><td>One app, on every screen in the house. · Your games. Your server. Everyone in.</td><td>Drawn, with app screens</td></tr>
   </table>
   </div>
 </section>
@@ -369,6 +338,7 @@
   <h2>How it gets made, once approved</h2>
   <ol>
     <li>The drawn scenes are animated as a web page in this look and recorded at 1920 × 1080.</li>
+    <li>What changes from the earlier trailers: the name (Arcade TV then), the logo, every screen, and three things they did not have: phones as controllers drawn per console, the party room, and phone mode.</li>
     <li>The app screens are recorded moving, on an emulator with the made-up library, so no real cover, name or server appears. The stills here are the site's existing pictures standing in for those recordings.</li>
     <li>Two files come out: the full cut for the site's front page, and a silent loop of about 10 seconds (scenes 3 to 5) for the top of the README.</li>
   </ol>
