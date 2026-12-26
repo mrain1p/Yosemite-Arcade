@@ -383,6 +383,7 @@ final class Party {
         endFrom = "";
         joinedLater.clear();
         owed.clear();
+        owedFrom = 0;
         lastInvitedAt = 0;
         MAIN.removeCallbacks(OWED);
         asKey = "";
@@ -412,12 +413,18 @@ final class Party {
     }
 
     // Invites that didn't go, or went into a connection that was lost in the same moment (RomM recycles a worker: the
-    // invite of 2026-12-25 16:22 never arrived and nothing said so). They go once this device is back, a few seconds
-    // in, so the other side's new connection is listed too (the same recycle often takes both).
+    // invite of 2026-12-25 16:22 never arrived and nothing said so). They go once this device is back and that person
+    // has a connection that spoke since the loss (the same recycle often takes both, and theirs may come back later
+    // than ours: sent sooner, it reaches only the dead one RomM still lists). After a minute it goes regardless.
     private static final List<String> owed = new ArrayList<>(); // main thread
     private static List<String> lastInvited = new ArrayList<>();
     private static long lastInvitedAt;
-    static final long OWED_WAIT_MS = 4000, LOST_WITH_MS = 5000;
+    static final long OWED_WAIT_MS = 4000, OWED_STEP_MS = 2000, OWED_LAST_MS = 60_000, LOST_WITH_MS = 5000;
+    private static long owedFrom; // main thread: when we were back with invites owed
+
+    /** Plain rule (tested): an owed invite goes when that person was heard since the loss and we are a few seconds
+     *  back, or as a last try after a minute. `waited`: since we were back. */
+    static boolean owedGoes(boolean heardSince, long waited) { return heardSince && waited >= OWED_WAIT_MS || waited >= OWED_LAST_MS; }
 
     private static boolean owes(String n) {
         for (String o : owed) if (o.equalsIgnoreCase(n)) return true;
@@ -427,14 +434,21 @@ final class Party {
     /** Plain rule (tested): an invite sent at `sent` went down with a connection lost at `lost` (0: none lost). */
     static boolean lostWith(long sent, long lost) { return lost > 0 && sent > 0 && sent <= lost && lost - sent <= LOST_WITH_MS; }
 
-    private static final Runnable OWED = () -> {
+    private static final Runnable OWED = Party::owedNow;
+
+    private static void owedNow() {
         if (id == null || owed.isEmpty() || !Hangout.on()) return; // (still away: people() comes again when back)
-        List<String> names = new ArrayList<>(owed);
-        owed.clear();
-        allow(names);
-        try { to(names, "party-invite", new JSONObject().put("host", host)); } catch (Exception ignored) { }
-        if (app != null) DebugLog.add(app, DebugLog.EVENT, "Party: sent " + names.size() + " invite" + (names.size() == 1 ? "" : "s") + " that waited for the connection");
-    };
+        long waited = System.currentTimeMillis() - owedFrom, lost = Hangout.lostAt();
+        List<String> names = new ArrayList<>();
+        for (String n : owed) if (owedGoes(Hangout.heardSince(n, lost), waited)) names.add(n);
+        if (!names.isEmpty()) {
+            owed.removeAll(names);
+            allow(names);
+            try { to(names, "party-invite", new JSONObject().put("host", host)); } catch (Exception ignored) { }
+            if (app != null) DebugLog.add(app, DebugLog.EVENT, "Party: sent " + names.size() + " invite" + (names.size() == 1 ? "" : "s") + " that waited for the connection");
+        }
+        if (!owed.isEmpty()) MAIN.postDelayed(OWED, OWED_STEP_MS); // (their connection isn't back yet)
+    }
 
     /** Back in the hangout (people()): what is owed goes, and so does an invite the lost connection took with it. */
     private static void sendOwed() {
@@ -443,8 +457,9 @@ final class Party {
             lastInvitedAt = 0;
         }
         if (owed.isEmpty()) return;
+        if (owedFrom == 0 || owedFrom < Hangout.lostAt()) owedFrom = System.currentTimeMillis();
         MAIN.removeCallbacks(OWED);
-        MAIN.postDelayed(OWED, OWED_WAIT_MS);
+        MAIN.postDelayed(OWED, OWED_STEP_MS);
     }
 
     // ---- who may come in -------------------------------------------------------------------------

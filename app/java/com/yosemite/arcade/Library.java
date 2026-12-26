@@ -562,7 +562,12 @@ final class Library {
 
     private static final Set<String> AWAY_TRIED = new HashSet<>();
 
-    private static final Set<String> AWAY_TOLD = new HashSet<>();
+    private static final java.util.Map<String, Long> AWAY_TOLD = new java.util.HashMap<>(); // server|name -> last try, or AWAY_SENT
+    static final long AWAY_SENT = Long.MAX_VALUE, AWAY_AGAIN_MS = 60_000;
+
+    /** Plain rule (tested): handed over once a run; a try that didn't get through (this admin's rights not read
+     *  yet, RomM didn't answer) is made again on a later beacon, a minute on at the soonest. */
+    static boolean tellsAway(Long last, long now) { return last == null || last != AWAY_SENT && now - last >= AWAY_AGAIN_MS; }
 
     /**
      * Someone's app in the hangout says it knows this server by its home address only. When this device knows the
@@ -570,14 +575,19 @@ final class Library {
      * name is theirs, to that person's when this person is an admin who may notify others, else not at all. RomM
      * lets nobody else write there, so the device that reads it (Presence.awayNamed) has RomM's word for who sent it.
      * The name in the hangout only picks whose account gets it: a made-up name gets the true address sent to the real
-     * person. Once per name a run. Any thread.
+     * person. Once per name a run (tellsAway). Any thread.
      */
     static void tellAway(Context c, final String from, final String base) {
         if (c == null || from == null || from.isEmpty() || base == null) return;
         final Store.Server sv = new Store(c).active();
         final String o = sv == null || !sv.sure(sv.remote) ? null : Romm.origin(sv.remote);
         if (o == null || !o.startsWith("https://")) return;
-        synchronized (AWAY_TOLD) { if (!AWAY_TOLD.add(sv.id + "|" + from.toLowerCase(java.util.Locale.ROOT))) return; }
+        final String told = sv.id + "|" + from.toLowerCase(java.util.Locale.ROOT);
+        synchronized (AWAY_TOLD) {
+            long now = System.currentTimeMillis();
+            if (!tellsAway(AWAY_TOLD.get(told), now)) return;
+            AWAY_TOLD.put(told, now);
+        }
         final Context app = c.getApplicationContext();
         Work.SLOW.execute(() -> {
             boolean mine = from.equalsIgnoreCase(Presence.me(base));
@@ -588,6 +598,7 @@ final class Library {
             RommApi.Reply r = Presence.send(base, java.util.Collections.singletonList(to), Presence.AWAY_TITLE, o, null, Presence.awayData(o));
             DebugLog.add(app, DebugLog.EVENT, "Library: " + (mine ? "one of my own devices" : from + "'s app") + " knows only this server's home address: the away address "
                     + (r.ok() ? "sent through RomM's notifications" : "not sent (" + r.code + ")"));
+            if (r.ok()) synchronized (AWAY_TOLD) { AWAY_TOLD.put(told, AWAY_SENT); }
             // my own: read at once, so RomM's website shows no new notice for it (the other device reads it either way)
             org.json.JSONArray made = mine && r.ok() ? r.array() : null;
             for (int i = 0; made != null && i < made.length(); i++) {

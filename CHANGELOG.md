@@ -37,6 +37,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Party invites are more dependable.** An invite pressed in a moment without connection is sent by itself once the connection is back, instead of asking you to try again. An invite stops offering Join when its host has closed the app, when a newer invite from the same host arrives, or when joining got no answer. A TV whose clock is wrong no longer hides its open party from others.
 
+**Parties hold up better when the server swaps connections.** If your device and a friend's were both reconnected at the same moment, the party and its voice now pick up again in seconds instead of minutes, and an invite sent in that moment waits until your friend is really back.
+
 ## 0.27.92 · 2026-12-24
 
 **Saves get their picture again on an older sign-in.** A TV or phone signed in before save pictures existed was refused when it added one. Its sign-in now renews itself once when that happens, as long as it was signed in with a password.

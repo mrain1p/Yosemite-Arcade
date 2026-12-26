@@ -588,7 +588,8 @@ final class Hangout {
         gameAt.clear();
         beatsPrivately.clear();
         receiptsFrom.clear();
-        probesFrom.clear();
+        // (probesFrom stays: a connection RomM goes on listing after the recycle that took ours too still has to
+        // answer, or the party waits GONE_MS for it. players() drops the ones RomM no longer lists.)
         probing.clear();
         setPeople(new ArrayList<>());
         work.removeCallbacks(recheck);
@@ -796,7 +797,7 @@ final class Hangout {
     // RomM keeps a room's player list in Redis: after a RomM restart it can still list TVs that are long gone.
     // So a TV counts as here only while it says so: "here" on arrival (the others answer) and every minute.
     private static final Map<String, String> inRoom = new HashMap<>(); // player key -> name, as RomM lists them
-    private static final Map<String, Long> heard = new HashMap<>();    // player key -> last "here"
+    private static final Map<String, Long> heard = new java.util.concurrent.ConcurrentHashMap<>(); // player key -> last "here" (written on the hangout thread, read from any: heardSince)
     private static final long HERE_MS = 60_000, GONE_MS = 150_000;
 
     // ---- is that connection really still there? ----------------------------------------------------
@@ -871,6 +872,7 @@ final class Hangout {
         gameAt.keySet().retainAll(inRoom.keySet());
         beatsPrivately.retainAll(inRoom.keySet());
         receiptsFrom.retainAll(inRoom.keySet());
+        probesFrom.retainAll(inRoom.keySet());
         // beacons heard before RomM listed their connection count now (under the name RomM lists)
         for (String k : new ArrayList<>(unlistedHere.keySet())) if (inRoom.containsKey(k)) hereFrom(k, unlistedHere.remove(k), false);
         present();
@@ -904,6 +906,16 @@ final class Hangout {
     /** That one connection is in the hangout and says so (RomM alone may list one that is long gone). A person
      *  can have several: one per device signed in as them. */
     static boolean alive(String key) { return key != null && aliveKeys.contains(key); }
+
+    /** One of that person's connections is here and said so after `t` (so it is not one a lost connection left
+     *  behind in RomM's list). Any thread. */
+    static boolean heardSince(String name, long t) {
+        for (String k : keysOf(name)) {
+            Long a = heard.get(k);
+            if (a != null && a > t && alive(k)) return true;
+        }
+        return false;
+    }
 
     /** Our own player key in the hangout ("" when not in it). Messages carry it as fromKey. */
     static String myKey() { return room == null ? "" : key; }

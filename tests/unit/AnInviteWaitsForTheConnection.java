@@ -32,7 +32,20 @@ public class AnInviteWaitsForTheConnection {
         T.no(body.contains("Try again in a moment"), "nobody is asked to press again");
         int p = s.indexOf("private static void people()");
         T.yes(s.substring(p, p + 160).contains("sendOwed();"), "sent when the hangout is back");
-        T.eq(Party.OWED_WAIT_MS, 4000L, "a few seconds in: the other side's new connection is listed by then");
+    }
+
+    /** Review of 2026-12-25: sent once 4 s in, an invite reached only the dead connection of someone who came back later. */
+    public static void testAnOwedInviteWaitsForThatPersonsConnection() throws Exception {
+        T.no(Party.owedGoes(true, 1000), "heard, but we are only just back");
+        T.yes(Party.owedGoes(true, 4000), "heard since the loss, a few seconds in: it goes");
+        T.no(Party.owedGoes(false, 4000), "not heard since: their old connection is all RomM lists");
+        T.no(Party.owedGoes(false, 30_000), "still waiting for them");
+        T.yes(Party.owedGoes(false, 60_000), "after a minute it goes as a last try");
+        String s = read("Party.java");
+        int i = s.indexOf("private static void owedNow()");
+        String body = s.substring(i, s.indexOf("\n    }", i));
+        T.yes(body.contains("owedGoes(Hangout.heardSince(n, lost), waited)"), "each name by its own connection");
+        T.yes(body.contains("if (!owed.isEmpty()) MAIN.postDelayed(OWED, OWED_STEP_MS);"), "the rest is asked about again");
     }
 
     public static void testAMessagesAgeIsReadByThisDevicesClock() throws Exception {

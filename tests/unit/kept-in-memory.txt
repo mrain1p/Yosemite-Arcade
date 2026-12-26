@@ -216,6 +216,7 @@ Party.open | kept: the party you are in; every change of person or server leaves
 Party.openChanged | kept: listeners of the screens up now
 Party.openParties | forgotten: Who.forgetKept
 Party.owed | kept: the party's own; Party.over empties it
+Party.owedFrom | kept: the party's own; Party.over sets it to 0
 Party.phones | kept: the party you are in; every change of person or server leaves it first (Party.leave, rule 12), which empties it
 Party.ready | kept: the party you are in; every change of person or server leaves it first (Party.leave, rule 12), which empties it
 Party.seatsChanged | kept: listeners of the screens up now
