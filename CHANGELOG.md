@@ -3,6 +3,10 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
+## Next
+
+**Picking people looks like people.** "Invite who?" and "Message who?" now show each person as a row with their face, their name and what they are doing ("Playing Mario Kart 64", "On Yosemite Arcade now"). A picked row is filled, and the button says who you picked: "Invite Sam", "Invite 2 people".
+
 ## 0.27.94 · 2026-12-26
 
 **Watch or play, and switch any time.** Joining someone's game now asks "Join as a player" or "Watch". Watching gives you the picture and takes no player seat, so the seat stays free for someone else. In the game menu's Party tab, "Just watch" gives your seat back and "Take a seat" gets you one again, as often as you like; the host can do the same on their own TV. In a party your choice carries over to the next game.

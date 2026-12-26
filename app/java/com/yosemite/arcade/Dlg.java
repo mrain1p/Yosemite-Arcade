@@ -785,8 +785,12 @@ final class Dlg extends Dialog {
         /** A person's row as it is ticked or not: the chosen fill and lavender name, the round tick at its end. */
         private void personLook(LinearLayout r, TextView name, ImageView mark, boolean on) {
             int fill = LibraryUi.onFill();
-            GradientDrawable off = round(on ? fill : 0, 16);
-            r.setBackground(Look.control(c, off, round(on ? Look.blend(fill, Look.LAVENDER, .12f) : Look.RAISED, 16), 16, Look.CARD, px(3), px(3)));
+            r.setBackground(Look.control(c, round(on ? fill : 0, 16), round(on ? Look.blend(fill, Look.LAVENDER, .12f) : Look.RAISED, 16),
+                    16, Look.CARD, px(3), px(3)));
+            // a new background on the row that has the focus starts its fade before the view is its callback, and
+            // then never ends it: the ring stayed away (seen on the TV emulator, 2026-12-26). So no fade here.
+            // (Recolouring the old background's faces does nothing: a state list draws copies of them.)
+            r.getBackground().jumpToCurrentState();
             name.setTextColor(on ? Look.LAVENDER : Look.TEXT);
             name.setTypeface(Look.font(on ? 700 : 500));
             mark.setImageDrawable(tickRound(on));
@@ -834,9 +838,7 @@ final class Dlg extends Dialog {
             r.setOnClickListener(v -> {
                 if (ticks == null || i >= ticks.length) return;
                 ticks[i] = !ticks[i];
-                boolean had = r.isFocused();
                 personLook(r, name, mark, ticks[i]);
-                if (had) r.refreshDrawableState();
                 if (tickListener != null) tickListener.onClick(d, i, ticks[i]);
                 relabel(d);
             });
