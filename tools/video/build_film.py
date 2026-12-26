@@ -3,7 +3,7 @@
 
     python tools/video/build_film.py      then   python tools/video/music.py   and   node tools/video/render.mjs
 
-One continuous piece, 52 seconds: the four players become the logo, the logo lands in the TV's corner, and from
+One continuous piece, 64 seconds: the four players become the logo, the logo lands in the TV's corner, and from
 then on one TV stays on screen while the story happens in and around it (browse, pick a game, a phone becomes a
 controller, friends join from elsewhere, the party in the game, the game on a phone, the logo again).
 Every game, cover and person is made up. The page has no clock: seek(t) draws second t, so each run is the same.
@@ -86,10 +86,51 @@ heroes = ''.join('''<div class="hero" data-i="%d"><div class="hcv">%s</div><div 
     GAMES[i][0].replace("'", '&#39;'), GAMES[i][4], GAMES[i][5], GAMES[i][6], GAMES[i][7], 'Play' if i == 0 else 'Resume') for i in range(4))
 backs = ''.join('<div class="back" data-i="%d" style="background:linear-gradient(120deg,%s,%s)"></div>' % (i, GAMES[i][2], GAMES[i][3]) for i in range(4))
 people = {n: person(n, uid='v' + n, wide=True) for n in ['Sam', 'Alex', 'Jo']}
+people2 = {n: person(n, uid='w' + n, wide=True) for n in ['Sam', 'Alex', 'Jo']}
+
+
+# The controller faces are the app's own: the files the controller gallery serves (docs/controllers/faces, written by
+# tests/pads/make_gallery.py from app/assets). Nothing here redraws them.
+FACES = os.path.join(ROOT, 'docs', 'controllers', 'faces')
+_n = [0]
+
+
+def face(name, tall=True, scale=1.0, extra=''):
+    """One face, at its own size, scaled: its ids get a tail so two copies never share a gradient."""
+    f = os.path.join(FACES, 'pad_%s%s' % (name, '_tall' if tall else ''))
+    html, d = open(f + '.html', encoding='utf-8').read(), json.load(open(f + '.json', encoding='utf-8'))
+    w, h = (d.get('w', 390), d['h']) if tall else (844, 390)
+    _n[0] += 1
+    ids = set(re.findall(r'\sid="([^"]+)"', html))
+    html = re.sub(r'(\sid="|url\(#|href="#)([^")]+)', lambda m: m.group(1) + m.group(2) + ('_v%d' % _n[0] if m.group(2) in ids else ''), html)
+    return ('<div class="fbox" style="width:%.1fpx;height:%.1fpx"%s><div class="face" style="width:%dpx;height:%dpx;transform:scale(%.4f)">%s</div></div>'
+            % (w * scale, h * scale, extra, w, h, scale, html)), d
+
+
+PS = 280 / 390                                                         # a tall face on the phone's 280-wide screen
+pad_snes, dj = face('SNES', True, PS)
+pad_a = next([c['x'] * PS, c['y'] * PS] for c in dj['controls'] if c.get('label') == 'A')
+show = ''
+for nm in ['SNES', 'N64', 'Genesis', 'PlayStation', 'GameCube']:
+    h, d = face(nm, True, PS)
+    show += '<div class="sf" data-n="%s" data-c="%s">%s</div>' % (d['name'], d['shell'], h)
+rows = [''.join(face(nm, False, 0.36)[0] for nm in grp) for grp in (
+    ['NES', 'N64', 'GameCube', 'Switch', 'GameBoy', 'GBA', 'DS', 'Wii', 'SNES'],
+    ['Genesis', 'Saturn', 'Dreamcast', 'PlayStation', 'PSP', 'Xbox', 'Arcade', 'NeoGeo', 'Atari'])]
+jo_pad = face('Genesis', True, 84 / 390)[0]
+kit = open(os.path.join(FACES, 'pad_kit.css'), encoding='utf-8').read()
+CONSOLES = [('NES', 212, '#C8102E'), ('SNES', 187, '#7B6FD6'), ('Nintendo 64', 96, '#1FA97A'), ('GameCube', 74, '#6A5ACD'), ('Wii', 58, '#3FA9F5'), ('Switch', 41, '#E8336D'),
+            ('Game Boy', 143, '#8BAC0F'), ('Game Boy Advance', 165, '#5B5BD6'), ('Nintendo DS', 88, '#9AA4B2'), ('Nintendo 3DS', 37, '#D7263D'), ('Genesis', 174, '#2F7BF6'), ('Saturn', 52, '#8D99AE'),
+            ('Dreamcast', 63, '#F08A24'), ('Master System', 77, '#C0392B'), ('PlayStation', 131, '#8E9AAF'), ('PlayStation 2', 119, '#2B4C9B'), ('PSP', 68, '#555B6E'), ('Xbox', 34, '#3DBB5E'),
+            ('Arcade', 240, '#FFB000'), ('Neo Geo', 46, '#D4A017'), ('Atari 2600', 92, '#B5651D'), ('PC Engine', 59, '#E76F51'), ('MS-DOS', 81, '#6C757D'), ('Amiga', 44, '#E63946')]
+cons = ''.join('<div class="ct" style="--c:%s"><b>%s</b><span>%d games</span></div>' % (c, n, g) for n, g, c in CONSOLES)
+people['Riley'] = person('Riley', uid='vRiley', wide=True)
+tiles2 = ''.join('<div class="cv2">%s</div>' % covers[i] for i in [1, 2, 4, 5, 6, 7, 0])
 
 page = open(os.path.join(HERE, 'film.template.html'), encoding='utf-8').read()
-for key, val in [('__TILES__', tiles), ('__HEROES__', heroes), ('__BACKS__', backs), ('__COVER3__', covers[3]),
-                 ('__SAM__', people['Sam']), ('__ALEX__', people['Alex']), ('__JO__', people['Jo'])]:
+for key, val in [('__KIT__', kit), ('__PAD__', pad_snes), ('__PADA__', json.dumps(pad_a)), ('__SHOW__', show), ('__WALL1__', rows[0]), ('__WALL2__', rows[1]), ('__JOPAD__', jo_pad),
+                 ('__CONS__', cons), ('__RILEY__', people['Riley']), ('__TILES2__', tiles2), ('__TILES__', tiles), ('__HEROES__', heroes), ('__BACKS__', backs), ('__COVER3__', covers[3]),
+                 ('__SAM2__', people2['Sam']), ('__ALEX2__', people2['Alex']), ('__JO2__', people2['Jo']), ('__SAM__', people['Sam']), ('__ALEX__', people['Alex']), ('__JO__', people['Jo'])]:
     assert key in page, key
     page = page.replace(key, val)
 open(os.path.join(HERE, 'video.html'), 'w', encoding='utf-8', newline='\n').write(page)

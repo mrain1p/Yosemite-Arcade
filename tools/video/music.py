@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the video's music, tools/video/music.wav: 52 seconds, original, made here from nothing but maths.
+"""Writes the video's music, tools/video/music.wav: 64 seconds, original, made here from nothing but maths.
 
     python tools/video/music.py          (needs numpy)
 
@@ -11,7 +11,21 @@ left ringing under the name at the end. The same on every run.
 import os, wave
 import numpy as np
 
-SR, END, BEAT, BAR = 44100, 52.0, 0.5, 2.0
+SR, END, BEAT, BAR = 44100, 64.0, 0.5, 2.0
+INS = [(10, 4), (23.4, 6), (37.3, 4)]          # the same added scenes as film.template.html: the film waits there
+
+
+def M(t):                                      # the video's clock -> the film's
+    for c, l in INS:
+        if t <= c:
+            break
+        t = c if t < c + l else t - l
+    return t
+
+
+def R(m):                                      # the film's clock -> the video's
+    return m + sum(l for c, l in INS if c < m)
+
 N = int(SR * END)
 rng = np.random.default_rng(7)
 BUS = {k: np.zeros((N, 2)) for k in ['pad', 'bass', 'arp', 'lead', 'kick', 'drums', 'fx']}
@@ -126,7 +140,7 @@ def impact(at, vol=1.0):
 
 KICKS = []
 CH = {'Am': ('A', ['A', 'C', 'E']), 'F': ('F', ['F', 'A', 'C']), 'C': ('C', ['C', 'E', 'G']), 'G': ('G', ['G', 'B', 'D'])}
-PROG = ['Am', 'F', 'C', 'G'] * 5 + ['Am', 'F', 'F', 'G', 'C', 'C']          # 26 bars; the last two hold the home chord
+PROG = ['Am', 'F', 'C', 'G'] * 7 + ['Am', 'F', 'G', 'C']                    # 32 bars; the last holds the home chord
 MEL = [[('E5', 0, 2), ('A5', 2, 2), ('G5', 4, 1), ('E5', 5, 3)],
        [('F5', 0, 2), ('A5', 2, 2), ('C6', 4, 2), ('A5', 6, 2)],
        [('G5', 0, 2), ('E5', 2, 2), ('G5', 4, 2), ('C6', 6, 2)],
@@ -144,8 +158,9 @@ def octv(note, base):                      # put a chord tone in the octave that
 for bar, name in enumerate(PROG):
     t0 = bar * BAR
     root, tones = CH[name]
-    last = bar >= 24
-    dur = BAR + 0.5 if not last else (END - t0 if bar == 24 else 0)
+    last = bar >= 31
+    tm = M(t0)
+    dur = BAR + 0.5 if not last else END - t0
     # pad: a soft wide chord, one per bar
     if dur:
         for nn in [root + '2'] + [octv(x, 3) for x in tones] + [octv(tones[0], 4)]:
@@ -155,15 +170,15 @@ for bar, name in enumerate(PROG):
             BUS['pad'][i:i + len(s)] += (s * e[:, None])[:N - i]
     if last:
         continue
-    quiet, game, build = 38 <= t0 < 44, 16 <= t0 < 38, 44 <= t0 < 48
+    quiet, game, build = 38 <= tm < 44, 16 <= tm < 38, 44 <= tm < 48
     # the running notes: chord tones, sixteen to a bar, left and right in turn
     seq = [octv(tones[0], 4), octv(tones[1], 4), octv(tones[2], 4), octv(tones[0], 5), octv(tones[1], 5), octv(tones[0], 5), octv(tones[2], 4), octv(tones[1], 4)]
     for k in range(16):
         t = t0 + k * BEAT / 4
         if t < 4 and k % 2:
             continue
-        level = 1.0 if t < 6 else 0.7 if t < 16 else 0.75 if quiet else 1.0
-        pluck(hz(seq[k % 8]), t, level * (1.0 if k % 4 == 0 else 0.7), -0.55 if k % 2 else 0.55, 0.15 if t < 6 else 0.45 if t < 16 else 0.3 if quiet else 0.8)
+        level = 1.0 if t < 6 else 0.7 if tm < 16 else 0.75 if quiet else 1.0
+        pluck(hz(seq[k % 8]), t, level * (1.0 if k % 4 == 0 else 0.7), -0.55 if k % 2 else 0.55, 0.15 if t < 6 else 0.45 if tm < 16 else 0.3 if quiet else 0.8)
     if t0 < 6:
         continue
     # bass
@@ -184,7 +199,7 @@ for bar, name in enumerate(PROG):
             kick(t, 0.8)
         if (game or build) and b in (1, 3):
             snare(t, 1.0)
-        elif 12 <= t0 < 16 and b in (1, 3):
+        elif 12 <= tm < 16 and b in (1, 3):
             snare(t, 0.45)
     for k in range(16 if (game or build) else 8):
         step = BEAT / 4 if (game or build) else BEAT / 2
@@ -192,8 +207,8 @@ for bar, name in enumerate(PROG):
             continue
         hat(t0 + k * step, (1.0 if k % (2 if step < 0.2 else 1) == (1 if step > 0.2 else 2) else 0.55) * (0.6 if quiet else 1), open_=(game and k == 14))
     # the tune
-    if 24 <= t0 < 38 or build:
-        for nn, k, ln in MEL[(bar - 12) % 8 if not build else bar - 22 + 2]:
+    if 24 <= tm < 38 or build:
+        for nn, k, ln in MEL[bar % 8]:
             lead(hz(nn), t0 + k * BEAT / 2, ln * BEAT / 2 * 0.96, 1.0)
 
 # sounds that belong to moments on screen
@@ -201,18 +216,20 @@ for i, nn in enumerate(['E5', 'G5', 'A5', 'C6']):                      # the fou
     put('fx', bell(hz(nn), 0.9), 0.5 + i * 0.5, 0.95, (i - 1.5) * 0.3)
 riser(2.4, 3.95, 0.5)
 impact(3.95, 1.0)                                                      # the logo is whole
-for at, a, b in [(18.5, 'E6', 'A6'), (25.5, 'G6', 'C7'), (27.0, 'A6', 'E7')]:   # a friend joins
+for at, a, b in [(R(18.5), 'E6', 'A6'), (R(25.5), 'G6', 'C7'), (R(27.0), 'A6', 'E7')]:   # a friend joins
     put('fx', bell(hz(a), 0.5), at, 0.32, -0.3)
     put('fx', bell(hz(b), 0.8), at + 0.11, 0.32, 0.3)
 for i, nn in enumerate(['C6', 'E6', 'G6', 'C7']):                      # four seats fill
-    put('fx', bell(hz(nn), 0.6), 28 + i * 0.5, 0.3, (i - 1.5) * 0.35)
-riser(45.0, 47.98, 0.75)
+    put('fx', bell(hz(nn), 0.6), R(28) + i * 0.5, 0.3, (i - 1.5) * 0.35)
+for i, nn in enumerate(['A5', 'C6', 'E6', 'G6', 'A6']):                # one real controller face after another
+    put('fx', bell(hz(nn), 0.7), 28 + i, 0.34, (i % 2 - 0.5) * 0.6)
+riser(R(45.0), R(47.98), 0.75)
 for k in range(16):                                                    # a roll into the close
-    snare(47 + k * BEAT / 8, 0.35 + 0.045 * k)
-impact(48.0, 1.0)
-kick(48.0, 1.0)
+    snare(R(47) + k * BEAT / 8, 0.35 + 0.045 * k)
+impact(R(48.0), 1.0)
+kick(R(48.0), 1.0)
 for i, nn in enumerate(['C5', 'E5', 'G5', 'C6', 'E6', 'G6', 'C7']):
-    put('fx', bell(hz(nn), 2.4), 48.0 + i * 0.09, 0.3, (i % 2 - 0.5) * 0.9)
+    put('fx', bell(hz(nn), 2.4), R(48.0) + i * 0.09, 0.3, (i % 2 - 0.5) * 0.9)
 
 # balance: each part to a known level, the chords and bass duck under the kick, a room around everything
 duck = np.ones(N)
@@ -221,7 +238,7 @@ for at, vol in KICKS:
     n = min(N - i, int(SR * 0.3))
     duck[i:i + n] = np.minimum(duck[i:i + n], 1 - 0.6 * vol * np.exp(-np.arange(n) / (SR * 0.085)))
 BUS['pad'] = flt(BUS['pad'], 120, 2600)
-ramp = np.interp(np.arange(N) / SR, [0, 4, 6, 16, 38, 44, 48, 52], [1.7, 2.0, 0.8, 0.85, 0.85, 1.0, 1.1, 1.1])
+ramp = np.interp(np.arange(N) / SR, [0, 4, 6, R(16), R(38), R(44), R(48), END], [1.7, 2.0, 0.8, 0.85, 0.85, 1.0, 1.1, 1.1])
 LEVEL = {'pad': 0.26, 'bass': 0.42, 'arp': 0.2, 'lead': 0.27, 'kick': 0.8, 'drums': 0.36, 'fx': 0.5}
 for k in BUS:
     BUS[k] *= LEVEL[k] / np.max(np.abs(BUS[k]))
