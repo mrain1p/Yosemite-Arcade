@@ -61,6 +61,9 @@ final class Kinds {
         put(k, "ask", PRIVATE, KEEPS, Sender.ANYONE, false);           // may I join your game?
         put(k, "answer", PRIVATE, KEEPS, Sender.ANYONE, false);        // yes / no to an ask
         put(k, "invite", PRIVATE, KEEPS, Sender.ANYONE, true);         // into my game: only a game's host invites to it
+        // from a friend on another server, by its invite link (never through this server's room: Friends hands it on,
+        // from a connection that proved to be that friend). Its host is that friend.
+        put(k, "friend-invite", PRIVATE, KEEPS, Sender.ANYONE, true);
         // a game's end, said by its host to each guest (the game screen checks it is its host)
         put(k, "game-over", PRIVATE, AT_ONCE, Sender.ANYONE, false);
         put(k, "game-moved", PRIVATE, AT_ONCE, Sender.ANYONE, false);  // to my own other devices: I went on there

@@ -582,6 +582,13 @@ final class Notify {
                 e.pid = m.optString("pid");
                 e.host = m.optString("host", from);
                 return e;
+            case "friend-invite": // from a friend on another server: the game's invite link (FriendKinds)
+                e.kind = "friend-invite";
+                e.game = m.optString("rom_name");
+                e.platform = m.optString("platform");
+                e.link = m.optString("link");
+                e.host = from;
+                return e;
             default:
                 return null;
         }

@@ -32,8 +32,11 @@ final class Prefs {
     /** The first-run tips already shown (SetupTips). */
     static final String SETUP_TIPS = "setup_tips";
 
+    /** Friends on other servers, the keys to them and what they see of you, per server and person (Friends, FriendBook). */
+    static final String FRIENDS = "friends";
+
     /** Every file: Reset empties each one. A new file is added here. */
-    static final String[] FILES = {MAIN, GAME_COUNTS, PLAYED, PARTY, OUTBOX, SETUP_TIPS};
+    static final String[] FILES = {MAIN, GAME_COUNTS, PLAYED, PARTY, OUTBOX, SETUP_TIPS, FRIENDS};
 
     static SharedPreferences file(Context c, String name) {
         return c.getApplicationContext().getSharedPreferences(name, Context.MODE_PRIVATE);
@@ -115,7 +118,7 @@ final class Prefs {
         SharedPreferences.Editor e = main.edit();
         for (String k : main.getAll().keySet()) if (serverKey(k, id)) e.remove(k);
         e.commit();
-        String[][] perServer = {{GAME_COUNTS, id + ":"}, {PLAYED, id + "|"}}; // (GameCounts.key, LibraryActivity.playedKey)
+        String[][] perServer = {{GAME_COUNTS, id + ":"}, {PLAYED, id + "|"}, {FRIENDS, id + "|"}}; // (GameCounts.key, LibraryActivity.playedKey, Friends.save)
         for (String[] f : perServer) {
             SharedPreferences sp = file(c, f[0]);
             SharedPreferences.Editor ed = sp.edit();

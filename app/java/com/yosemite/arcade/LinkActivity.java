@@ -45,6 +45,11 @@ public class LinkActivity extends Activity {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             return;
         }
+        if (FriendLinks.find(text) != null) { // a friend's link (alone or in the message it was sent in): Play together asks
+            DebugLog.add(this, DebugLog.EVENT, "Friend link " + (tapped ? "opened" : "shared") + " from another app: " + FriendLinks.find(text).host());
+            startActivity(FriendsUi.intent(this, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
         String link = InviteLinks.find(text);
         if (link == null && !tapped && PadLink.controllerCode(text) != null) link = text.trim(); // a TV's code: Join makes a controller
         if (link == null) {

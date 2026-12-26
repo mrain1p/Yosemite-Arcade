@@ -9,7 +9,7 @@ public final class EachSettingHasOneOwner {
 
     public static void testResetKnowsEveryFile() {
         java.util.List<String> f = java.util.Arrays.asList(Prefs.FILES);
-        for (String n : new String[]{"arcade", "game_counts", "played_per_console", "party", "outbox", "setup_tips"})
+        for (String n : new String[]{"arcade", "game_counts", "played_per_console", "party", "outbox", "setup_tips", "friends"})
             T.yes(f.contains(n), n + " is emptied by Reset");
     }
 

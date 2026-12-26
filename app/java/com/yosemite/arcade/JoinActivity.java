@@ -33,6 +33,14 @@ public class JoinActivity extends TvActivity {
 
     /** A link to put in the field (a phone: shared to Yosemite Arcade from another app, LinkActivity). */
     static final String EXTRA_LINK = "link";
+    /** With EXTRA_LINK from a screen of ours (a friend's invite): the link is filled in on a TV too. */
+    static final String EXTRA_OURS = "ours";
+
+    /** Join with a link, the link filled in: a friend on another server invited to their game with it. */
+    static void open(android.app.Activity a, String link) {
+        if (a == null || InviteLinks.find(link) == null) return;
+        a.startActivity(new Intent(a, JoinActivity.class).putExtra(EXTRA_LINK, link).putExtra(EXTRA_OURS, true));
+    }
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private Inbox inbox;
@@ -120,7 +128,7 @@ public class JoinActivity extends TvActivity {
         or = ui.eyebrow("");
 
         // the board's field: a card (r24) with a 3 px purple line along its bottom, 24 px words
-        String given = hand ? getIntent().getStringExtra(EXTRA_LINK) : null;
+        String given = hand || getIntent().getBooleanExtra(EXTRA_OURS, false) ? getIntent().getStringExtra(EXTRA_LINK) : null;
         link = Ui.input(this, "https://arcade.example/streaming/?invite=…", given == null ? "" : given);
         link.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(24));
         link.setTypeface(Look.font(400));

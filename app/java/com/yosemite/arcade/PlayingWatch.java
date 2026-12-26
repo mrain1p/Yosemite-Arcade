@@ -186,7 +186,9 @@ final class PlayingWatch {
         if (!Ui.alive(a)) return false; // waits for the next of our screens
         Store.Server s = new Store(a).active();
         final String base = s == null ? null : Library.known(s);
-        String who = from.isEmpty() ? "Someone" : from;
+        // (a friend on another server comes as "name@host": the card says the name and that it is another server)
+        final boolean friend = Friends.is(from);
+        String who = from.isEmpty() ? "Someone" : FriendLinks.shown(from);
         final Kept k = kept;
         // waits until the dialog is closed (we asked to join and they said yes: that one goes straight in)
         boolean auto = "invite".equals(type) && m.optBoolean("auto") && askedFor(k, from, m.optInt("rom_id"));
@@ -195,10 +197,10 @@ final class PlayingWatch {
             case "msg": {
                 TogetherData.Entry e = new TogetherData.Entry();
                 e.kind = "msg";
-                e.from = who;
+                e.from = friend ? from : who;
                 e.text = m.optString("text");
                 TogetherData.record(a, e);
-                card(a, "MESSAGE", who, who, Messages.shown(m.optString("text")), "Hold OK to reply", null, 20_000,
+                card(a, friend ? "MESSAGE  ·  OTHER SERVER" : "MESSAGE", who, who, Messages.shown(m.optString("text")), "Hold OK to reply", null, 20_000,
                         () -> { if (Device.touch(a)) ChatActivity.open(a, from); else Messages.reply(a, base, from); }); // (a phone: the chat screen)
                 return true;
             }
@@ -222,6 +224,14 @@ final class PlayingWatch {
                 TogetherData.record(a, e);
                 artCard(a, "INVITE", who, p.romId, p.game, p.platform, base, who + " invites you to play", gameLine(p.romId, p.game.isEmpty() ? "a game" : p.game, p.platform),
                         "Hold OK to join  ·  or hold Select", null, 25_000, () -> join(a, p, base));
+                return true;
+            }
+            case "friend-invite": { // a friend's game on another server: joined with its invite link (Join with a link)
+                final String link = m.optString("link");
+                TogetherData.record(a, Notify.entry("friend-invite", from, m));
+                String game = m.optString("rom_name");
+                card(a, "INVITE  ·  OTHER SERVER", who, who + " invites you to play", game.isEmpty() ? "a game on their server" : game,
+                        Device.say(a, "Hold OK to join  ·  or hold Select", "Tap to join"), null, 25_000, () -> JoinActivity.open(a, link));
                 return true;
             }
             case "answer":

@@ -55,6 +55,10 @@ Dlg.SHOWING | kept: the dialogs up now
 FaceArt.PARSED | kept: a fixed table (the drawings' paths, parsed once)
 Faces.kept | forgotten: Faces.forget
 Favorites.kept | forgotten: Favorites.forget via QuickActions.forget
+FriendKinds.ALL | kept: a fixed table
+Friends.app | kept: the application context
+Friends.kept | forgotten: Friends.forget
+Friends.work | kept: its thread
 GameCounts.ONCE | kept: keyed by server id and console; only what is being asked now
 GameCounts.rounds | kept: keyed by server id; only while a count runs
 GameData.config | kept: checked against the server's address at each read, three minutes at most; the same for each person

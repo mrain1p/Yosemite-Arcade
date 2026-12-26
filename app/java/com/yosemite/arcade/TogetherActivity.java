@@ -741,18 +741,21 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     }
 
     private void friendsMenu() {
-        String[] items = {"Invite people", Party.in() ? "Back to the party" : "Start a party", "Join with a link"};
-        Icons.Icon[] icons = {Icons.I.PEOPLE, Icons.I.CHAT, Icons.I.PLAY};
-        String about = "Someone who is playing is under Playing now. A link is for a game on another server.";
+        // (Friends and Add friend: people on other servers too, FriendsUi)
+        String[] items = {"Invite people", Party.in() ? "Back to the party" : "Start a party", "Join with a link", "Friends", "Add friend"};
+        Icons.Icon[] icons = {Icons.I.PEOPLE, Icons.I.CHAT, Icons.I.PLAY, Icons.I.PEOPLE, Icons.I.PLUS};
+        String about = "Someone who is playing is under Playing now. A link is for a game on another server. A friend can be on any server.";
         if (Device.touch(this)) { // a phone or tablet: also the controller for a game on a TV, by its code
-            items = new String[]{items[0], items[1], items[2], "Use " + Device.here(this) + " as a controller"};
-            icons = new Icons.Icon[]{icons[0], icons[1], icons[2], Icons.I.PAD};
+            items = new String[]{items[0], items[1], items[2], items[3], items[4], "Use " + Device.here(this) + " as a controller"};
+            icons = new Icons.Icon[]{icons[0], icons[1], icons[2], icons[3], icons[4], Icons.I.PAD};
             about += " The code in a game's Players & invites makes " + Device.here(this) + " a controller in that game.";
         }
         Ui.dialog(this, "People").setSubtitle(about)
                 .setItems(items, icons, (d, w) -> {
                     d.dismiss();
-                    if (w == 3) { startActivity(new Intent(this, PadActivity.class)); return; } // (the scanner first)
+                    if (w == 5) { startActivity(new Intent(this, PadActivity.class)); return; } // (the scanner first)
+                    if (w == 4) { FriendsUi.add(this, false); return; }
+                    if (w == 3) { FriendsUi.list(this); return; }
                     if (w == 2) { startActivity(new Intent(this, JoinActivity.class)); return; }
                     if (!Party.in() && !Hangout.on() && Hangout.needsWebSignIn()) {
                         Toasts.show(this, "Parties need one sign-in with your password  ·  see “Turn on messages and parties”", Toasts.WARN, 3500);
@@ -928,17 +931,25 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     }
 
     private Inb describe(final TogetherData.Entry e) {
-        final String who = e.from.isEmpty() ? "Someone" : e.from;
+        final String from = e.from.isEmpty() ? "Someone" : e.from; // (a friend on another server: "name@host")
+        final String who = Friends.is(from) ? FriendLinks.shown(from) + "  ·  " + FriendBook.OTHER : from;
         boolean live = false;
         String head, sub, act;
         final Runnable go;
-        if ("invite".equals(e.kind)) {
+        if ("friend-invite".equals(e.kind)) { // a friend's game on another server: joined by its link, as Join with a link does
+            live = Hangout.online(from) && System.currentTimeMillis() - e.at < 3 * 3600_000L;
+            head = e.game.isEmpty() ? "A game" : e.game;
+            sub = who + " invited you  ·  " + (live ? TogetherData.ago(e.at, true) : "ended");
+            act = live ? "Join" : "Message";
+            final boolean on = live;
+            go = () -> { if (on) JoinActivity.open(this, e.link); else write(from, false); };
+        } else if ("invite".equals(e.kind)) {
             for (LibraryActivity.Playing p : playing) live |= p.joinable && p.romId == e.romId && p.host.equalsIgnoreCase(e.playing().host);
             head = e.game.isEmpty() ? "A game" : e.game;
             sub = who + " invited you  ·  " + (live ? TogetherData.ago(e.at, true) : "ended");
             act = live ? "Join" : "Message";
             final boolean on = live;
-            go = () -> { if (on) PlayingWatch.join(this, e.playing(), base); else write(who, false); };
+            go = () -> { if (on) PlayingWatch.join(this, e.playing(), base); else write(from, false); };
         } else if ("party".equals(e.kind)) {
             boolean mine = Party.in() && e.pid.equals(Party.id);
             String host = e.host.isEmpty() ? who : e.host;
@@ -951,7 +962,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             final boolean on = live;
             go = () -> {
                 if (mine) { startActivity(Party.screen(this)); return; }
-                if (!on) { write(who, false); return; }
+                if (!on) { write(from, false); return; }
                 // the host's connection from its own invite, while it is still here (an old one: the first party-state names it)
                 Runnable join = () -> { Party.join(this, e.pid, host, Hangout.alive(e.hostKey) ? e.hostKey : ""); startActivity(Party.screen(this)); };
                 Party.switchTo(this, e.pid, host, join);
@@ -961,10 +972,10 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             sub = who + "  ·  " + TogetherData.ago(e.at, true);
             act = "Reply";
             live = true;
-            go = () -> write(who, true);
+            go = () -> write(from, true);
         }
         Inb d = new Inb();
-        d.who = who;
+        d.who = FriendLinks.shown(from);
         d.head = head;
         d.sub = sub;
         d.act = act;
@@ -1446,7 +1457,22 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         Party.openChanged.add(refresh);
         TogetherData.changed.add(refresh);
         Hangout.retry(); // (back from a website sign-in: now this TV can open the hangout)
+        friendLink(getIntent());
         render(false); // back from the party or a game: the party card and who's on may have changed
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+    }
+
+    /** A friend link that was tapped or shared (LinkActivity): asked about once, here. */
+    private void friendLink(Intent i) {
+        String text = i == null ? null : i.getStringExtra(FriendsUi.EXTRA_LINK);
+        if (text == null) return;
+        i.removeExtra(FriendsUi.EXTRA_LINK);
+        FriendsUi.open(this, text, null);
     }
 
     @Override

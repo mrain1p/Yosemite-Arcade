@@ -42,7 +42,7 @@ players: Buttons ControllerTestActivity GameLayout Hinge Lan LanWords NoteQueue 
     SeatPointer Seats StreamTouchPad TouchFace
 
 # people, parties, messages, invites, notifications
-together: ChatActivity ChatLog ChatStore Hangout InviteActivity InviteLinks JoinActivity KeeperOwner Kinds
+together: ChatActivity ChatLog ChatStore FriendAdd FriendBook FriendKinds FriendLinks FriendOffers Friends FriendsUi Hangout InviteActivity InviteLinks JoinActivity KeeperOwner Kinds
     LinkActivity Messages Notify NotifyOpen NotifyReceiver Outbox OutboxQueue Party PartyActivity PartyCall
     PartyService PlayingWatch Presence ServerInvite TogetherActivity TogetherData TogetherUi
 

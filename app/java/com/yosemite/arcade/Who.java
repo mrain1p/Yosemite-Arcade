@@ -128,6 +128,7 @@ final class Who {
         LibraryActivity.forgetLast();
         IdleScreen.forget();
         Hangout.forgetKept();
+        Friends.forget(); // (friends on other servers are one person's on one server: the rooms close)
         Party.openParties.clear();
         Outbox.whoChanged(); // (the next person's waiting messages go when their people are on)
     }

@@ -71,6 +71,29 @@ final class Popups {
         l.add(new Sample("radio", DIALOGS, "Pick one", a -> Ui.dialog(a, "Status").setSubtitle("Super Mario Sunshine · only you see this")
                 .setSingleChoiceItems(new CharSequence[]{"Not set", "Now playing", "Backlog", "Finished", "100% done"}, 1, (d, w) -> d.dismiss())
                 .setFooter("Pick", "Keep as it is").show()));
+        // ---- friends on other servers (FriendsUi)
+        l.add(new Sample("friends", DIALOGS, "The friends list", a -> {
+            List<String> who = new ArrayList<>(java.util.Arrays.asList("sam@arcade.example.org", "Jo", "kim@games.example.net"));
+            FriendsUi.listCard(a, who, new String[]{"sam", "Jo", "kim"}, new CharSequence[]{"Other server  ·  Playing Mario Kart: Double Dash",
+                    "On Yosemite Arcade now", "Other server  ·  Not on now"}, java.util.Arrays.asList(true, true, false));
+        }));
+        l.add(new Sample("friends-none", DIALOGS, "The friends list, nobody yet", a -> FriendsUi.listCard(a, new ArrayList<String>(),
+                new String[0], new CharSequence[0], new ArrayList<Boolean>())));
+        l.add(new Sample("friend-menu", DIALOGS, "A friend on another server", a -> FriendsUi.friendMenu(a, "sam@arcade.example.org", "sam",
+                "arcade.example.org", "Online")));
+        l.add(new Sample("friend-add", DIALOGS, "Add friend: the link, counted down", a -> FriendsUi.addCard(a,
+                "https://arcade.example.org/arcade-tv/friend.html#n=sam&r=arcadefr-example&p=examplepassword&k=examplesecret&x=0",
+                System.currentTimeMillis() + 9 * 60_000L + 20_000L, null, -1)));
+        l.add(new Sample("friend-add-signin", DIALOGS, "Add friend on a code sign-in", a -> FriendsUi.addCard(a, null, 0, "signin", -1)));
+        l.add(new Sample("friend-expired", DIALOGS, "My friend link ran out", a -> FriendsUi.expired(a, null, true)));
+        l.add(new Sample("friend-expired-theirs", DIALOGS, "A friend's link ran out", a -> FriendsUi.expired(a, "sam", false)));
+        l.add(new Sample("friend-got-link", DIALOGS, "Got a link", a -> {
+            if (Device.touch(a)) FriendsUi.gotLink(a); else FriendsUi.gotLinkCard(a, "http://192.168.0.20:8123/example", null);
+        }));
+        l.add(new Sample("friend-ask", DIALOGS, "Add Sam as a friend?", a -> FriendsUi.askSample(a)));
+        l.add(new Sample("friend-adding", DIALOGS, "Adding a friend, waiting for their app", a -> FriendsUi.addingCard(a, "sam",
+                "Waiting for sam’s Yosemite Arcade. It has to be open to finish.", null, null)));
+        l.add(new Sample("friend-see", DIALOGS, "What friends see", a -> FriendsUi.see(a)));
         l.add(new Sample("people", DIALOGS, "Pick people (invite who?)", a -> Ui.dialog(a, "Invite who?")
                 .setSubtitle("They join your party: the group that stays together between games.")
                 .setPeople(new String[]{"Sam", "Alex", "Jo"}, new CharSequence[]{"Playing Mario Kart 64", "On Yosemite Arcade now", "On Yosemite Arcade now"},

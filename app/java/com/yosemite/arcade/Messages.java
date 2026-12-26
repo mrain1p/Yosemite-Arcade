@@ -58,10 +58,19 @@ final class Messages {
         Work.NET.execute(() -> {
             final List<Object[]> users = people(base);
             final boolean waits = invite == null && Device.touch(a); // a phone keeps a message for someone away (Outbox)
+            // friends on other servers who are on (a phone's message also waits for one who is away), under their
+            // handle "name@host": Hangout sends what is for them their own way
+            final java.util.Map<String, String> friendLine = new java.util.HashMap<>();
+            for (Friends.Row r : Friends.list()) {
+                if (!r.online && !waits) continue;
+                users.add(new Object[]{r.handle, null, r.online});
+                friendLine.put(r.handle, FriendBook.OTHER + "  ·  " + (r.online ? r.line() : "Away  ·  it waits for them"));
+            }
             if (waits) {
                 for (String n : ChatStore.people(a)) { // people written with before, who aren't on now
                     boolean listed = false;
                     for (Object[] o : users) listed |= ((String) o[0]).equalsIgnoreCase(n);
+                    if (Friends.is(n)) continue; // (someone on another server who is no friend any more: no way to them)
                     if (!listed && !n.equalsIgnoreCase(Hangout.me())) users.add(new Object[]{n, null, false});
                 }
             }
@@ -76,8 +85,9 @@ final class Messages {
                 final boolean[] on = new boolean[users.size()];
                 for (int i = 0; i < names.length; i++) {
                     Object[] u = users.get(i);
-                    names[i] = (String) u[0];
-                    doing[i] = (Boolean) u[2] ? PlayingWatch.doing(names[i])
+                    names[i] = FriendLinks.shown((String) u[0]);
+                    doing[i] = friendLine.containsKey((String) u[0]) ? friendLine.get((String) u[0])
+                            : (Boolean) u[2] ? PlayingWatch.doing(names[i])
                             : waits && u[1] == null ? "Away  ·  it waits for them" : "Not on Yosemite Arcade now";
                 }
                 Ui.dialog(a, invite == null ? "Message who?" : "Invite who to " + invite.game + "?")
@@ -106,7 +116,7 @@ final class Messages {
         if (!Ui.alive(a) || name == null || name.isEmpty()) return;
         final List<Object[]> to = new ArrayList<>();
         to.add(new Object[]{name, null, true});
-        pickText(a, how + name, t -> send(a, base, to, t, null, null, null, null));
+        pickText(a, how + FriendLinks.shown(name), t -> send(a, base, to, t, null, null, null, null));
     }
 
     /** One message to several people at once (the end of a game: "Message the group"); each gets it as their own. */
@@ -191,7 +201,14 @@ final class Messages {
         sendInvite(a, base, to, v, known);
     }
 
-    private static void sendInvite(Activity a, String base, List<Object[]> to, Invite v, String me) {
+    private static void sendInvite(Activity a, String base, List<Object[]> all, Invite v, String me) {
+        // a friend on another server can't be told a game of this server by its number: they get its invite link
+        List<Object[]> to = new ArrayList<>();
+        for (Object[] u : all) {
+            if (Friends.is((String) u[0])) FriendsUi.invite(a, (String) u[0], FriendLinks.shown((String) u[0]));
+            else to.add(u);
+        }
+        if (to.isEmpty()) return;
         try {
             JSONObject inv = new JSONObject();
             inv.put("type", "invite");
@@ -208,7 +225,9 @@ final class Messages {
 
     /** "Sam isn't on Yosemite Arcade now. It goes to them when you're both on." (a phone's message that waits) */
     static String waits(List<String> who) {
-        return android.text.TextUtils.join(", ", who) + (who.size() == 1 ? " isn't" : " aren't")
+        List<String> shown = new ArrayList<>();
+        for (String n : who) shown.add(FriendLinks.shown(n));
+        return android.text.TextUtils.join(", ", shown) + (who.size() == 1 ? " isn't" : " aren't")
                 + " on Yosemite Arcade now. It goes to them when you're both on.";
     }
 
@@ -268,7 +287,7 @@ final class Messages {
             List<String> notifyNames = new ArrayList<>();
             for (Object[] u : to) {
                 String n = (String) u[0];
-                names.add(n);
+                names.add(FriendLinks.shown(n));
                 if (Hangout.online(n) && Hangout.tooOld(n)) old.add(n); // their Yosemite Arcade can't receive it
                 else if (Hangout.online(n)) direct.add(n);
                 else if (u[1] != null) { try { notify.add(Integer.parseInt((String) u[1])); notifyNames.add(n); } catch (Exception ignored) { } }

@@ -70,6 +70,14 @@ final class PhoneLogin {
      *  happened (DONE). */
     private volatile String note;
 
+    /** Stage PASTE's own words, for a page that takes something other than a server invite (a friend link):
+     *  {heading, what to paste, the field's example, what the page says while the device asks}. */
+    private volatile String[] pasteWords;
+
+    void setPasteWords(String heading, String lead, String example, String waitLine) {
+        pasteWords = new String[]{heading, lead, example, waitLine};
+    }
+
     PhoneLogin(android.content.Context context, Handler handler) {
         this.context = context.getApplicationContext();
         this.handler = handler;
@@ -266,7 +274,8 @@ final class PhoneLogin {
                 return;
             }
             // waiting first: the device may answer (on its own thread) before handler.invite returns
-            stage(WAIT, "Look at the " + kind() + ": check the server's address there, then add it.");
+            String[] words = pasteWords;
+            stage(WAIT, words != null ? words[3] : "Look at the " + kind() + ": check the server's address there, then add it.");
             why = handler.invite(text == null ? "" : text.trim());
             if (why != null) stage(PASTE, null);
         }
@@ -325,13 +334,15 @@ final class PhoneLogin {
     }
 
     private String pasteForm(String error) {
-        return page("Got an invite?", (error == null ? "" : "<p class=err>" + esc(error) + "</p>")
-                + "<p>Paste the invite link your friend sent you.</p>"
+        String[] words = pasteWords;
+        return page(words != null ? words[0] : "Got an invite?", (error == null ? "" : "<p class=err>" + esc(error) + "</p>")
+                + "<p>" + esc(words != null ? words[1] : "Paste the invite link your friend sent you.") + "</p>"
                 + "<form method=post action=\"/" + secret + "\" autocomplete=off><input type=hidden name=a value=invite>"
                 + "<textarea name=t rows=4 required autocapitalize=none spellcheck=false "
-                + "placeholder=\"https://romm.example.com/register?token=...\"></textarea>"
+                + "placeholder=\"" + esc(words != null ? words[2] : "https://romm.example.com/register?token=...") + "\"></textarea>"
                 + "<button type=submit>Next</button></form>"
-                + "<p class=note>Your phone must be on the same Wi-Fi as the " + kind() + ". A server's address works too.</p>");
+                + "<p class=note>Your phone must be on the same Wi-Fi as the " + kind() + "."
+                + (words != null ? "" : " A server's address works too.") + "</p>");
     }
 
     private String makeForm(String error, String user, String email) {

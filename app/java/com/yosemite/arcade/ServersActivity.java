@@ -674,6 +674,7 @@ public class ServersActivity extends TvActivity {
     private void forgetSignIns(Store.Server s) {
         boolean inUse = store.active() != null && s.id.equals(store.active().id);
         if (inUse && Party.in()) Party.leave();
+        Friends.leaving(this, s.id);
         Auth.replace(this, s, Auth.SignIn.nobody()); // (s still has the old addresses here)
         Profiles.forgetServer(this, s.id);
         Prefs.forgetServer(this, s.id);
@@ -700,6 +701,7 @@ public class ServersActivity extends TvActivity {
         Dlg.confirm(this, "Remove this server?", "Yosemite Arcade forgets its addresses and your sign-in there.",
                 "Cancel", "Remove", true, () -> {
                     if (inUse && Party.in()) Party.leave();
+                    Friends.leaving(this, s.id); // (friends on other servers were this server's people's: my keys there go)
                     Auth.endAtServer(this, s, true); // RomM is told each of them ends there too (Phase 5 X10)
                     // "your sign-in there": this TV's code sign-in for it and RomM's website sign-in on its addresses,
                     Auth.replace(this, s, Auth.SignIn.nobody());

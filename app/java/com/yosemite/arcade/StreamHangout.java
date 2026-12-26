@@ -49,7 +49,7 @@ final class StreamHangout {
         // a phone's player stepped away: it waits for them (an ask to join becomes a notification with Allow / Not now)
         // (a game gone on to another of my devices lets go here too, or the end of the wait would end it there)
         if (a.away() && !"game-over".equals(type) && !"ask".equals(type) && !"game-moved".equals(type) && !"game-ended".equals(type)) return false;
-        String who = from.isEmpty() ? "Someone" : from;
+        String who = from.isEmpty() ? "Someone" : Hangout.shown(from); // (a friend on another server: without the "@host")
         switch (type) {
             case "ask":
                 // not ours to open (or another game: one of my other devices runs the one asked for): they hear "not
@@ -104,6 +104,10 @@ final class StreamHangout {
             case "invite":
                 a.card("INVITE", who, who + " invites you to play", m.optString("rom_name", "A game"), "It waits for you after this game", 10_000);
                 return false; // the card comes up again on the next of our screens
+            case "friend-invite": // (from a friend on another server, by its link)
+                a.card("INVITE  ·  OTHER SERVER", who, who + " invites you to play",
+                        m.optString("rom_name", "A game"), "It waits for you after this game", 10_000);
+                return false;
             case "party-invite":
                 a.card("PARTY", who, who + " invites you to a party", "", "It waits for you after this game", 10_000);
                 return false;

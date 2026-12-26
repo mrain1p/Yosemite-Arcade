@@ -91,7 +91,7 @@ final class Hangout {
         MAIN.removeCallbacks(closeLater);
         holders.add(who);
         wanted = true;
-        if (who instanceof StreamActivity) MAIN.post(Hangout::tellMine); // (a game screen: my other devices hear of its game)
+        if (who instanceof StreamActivity) { MAIN.post(Hangout::tellMine); Friends.stateChanged(); } // (a game screen: my other devices hear of its game, friends what my setting shows)
         if (b == null) return;
         thread().post(() -> start(b));
     }
@@ -108,7 +108,7 @@ final class Hangout {
     }
 
     static void release(Object who) {
-        if (holders.remove(who) && who instanceof StreamActivity) tellMine(); // (its game is no longer run here)
+        if (holders.remove(who) && who instanceof StreamActivity) { tellMine(); Friends.stateChanged(); } // (its game is no longer run here)
         if (!holders.isEmpty()) return;
         MAIN.removeCallbacks(closeLater);
         MAIN.postDelayed(closeLater, 8000); // moving between our screens and games keeps it
@@ -118,6 +118,7 @@ final class Hangout {
         if (!holders.isEmpty()) return;
         wanted = false;
         thread().post(Hangout::stop);
+        Friends.down(); // (friends on other servers see me go too)
     };
 
     static void listen(Listener l) { if (!listeners.contains(l)) listeners.add(0, l); }
@@ -190,6 +191,7 @@ final class Hangout {
 
     static boolean online(String name) {
         if (name == null) return false;
+        if (Friends.is(name)) return Friends.online(name); // a friend on another server ("name@host")
         for (String n : people) if (n.equalsIgnoreCase(name)) return true;
         return false;
     }
@@ -255,6 +257,7 @@ final class Hangout {
 
     /** Every connection of theirs that is here says "got": a message to them that gets none did not arrive. */
     static boolean receipts(String name) {
+        if (Friends.is(name)) return Friends.online(name); // (a friend's app always says "got")
         boolean any = false;
         for (String k : keysOf(name)) {
             if (!alive(k)) continue;
@@ -343,6 +346,12 @@ final class Hangout {
         return 0;
     }
 
+    /** The game screen of a game this device runs as its host right now, or null. Any thread. */
+    static StreamActivity gameHere() {
+        for (Object h : holders) if (h instanceof StreamActivity && !((StreamActivity) h).guest() && ((StreamActivity) h).romId > 0) return (StreamActivity) h;
+        return null;
+    }
+
     /** Tells my other devices in the hangout which game this one runs (a private "here" with "game"). Any thread. */
     private static void tellMine() {
         String name = me;
@@ -424,6 +433,18 @@ final class Hangout {
     }
 
     private static boolean send(String type, JSONObject body, List<String> to, final boolean each) {
+        // friends on other servers ("name@host") are not in this room: what goes to them goes their own way (Friends),
+        // and only the kinds it carries. The rest of the list goes on here.
+        if (to != null) {
+            List<String> here = null;
+            boolean friends = false, ok = true;
+            for (String n : to) {
+                if (!Friends.is(n)) { if (here == null) here = new ArrayList<>(); here.add(n); continue; }
+                friends = true;
+                ok &= Friends.send(type, body, n);
+            }
+            if (friends) return here == null ? ok : ok & send(type, body, here, each);
+        }
         if (room == null) return false;
         try {
             final JSONObject m = body == null ? new JSONObject() : new JSONObject(body.toString());
@@ -535,6 +556,8 @@ final class Hangout {
         retries = 0;
         tried = false;
         connect();
+        Context c = app;
+        if (c != null && wanted) Friends.up(c, b); // (friends on other servers are looked for while the hangout is wanted)
     }
 
     private static void stop() {
@@ -891,6 +914,12 @@ final class Hangout {
     /** That person's connections in the hangout now (RomM may still list an old one for a while); a new one means
      *  their Yosemite Arcade restarted. */
     static Set<String> keysOf(String name) {
+        if (Friends.is(name)) { // a friend on another server: one connection, a new word each time they come back
+            Set<String> one = new LinkedHashSet<>();
+            String r = Friends.round(name);
+            if (!r.isEmpty()) one.add(r);
+            return one;
+        }
         Set<String> k = name == null ? null : keysByName.get(name.toLowerCase(java.util.Locale.ROOT));
         return k == null ? new LinkedHashSet<String>() : k;
     }
@@ -912,7 +941,17 @@ final class Hangout {
 
     /** That one connection is in the hangout and says so (RomM alone may list one that is long gone). A person
      *  can have several: one per device signed in as them. */
-    static boolean alive(String key) { return key != null && aliveKeys.contains(key); }
+    static boolean alive(String key) {
+        if (key != null && key.startsWith("friend:")) { // (keysOf's word for a friend on another server)
+            int hash = key.lastIndexOf('#');
+            return hash > 7 && key.equals(Friends.round(key.substring(7, hash)));
+        }
+        return key != null && aliveKeys.contains(key);
+    }
+
+    /** Whether a message could go to that person now: the hangout for someone on this server, their own way for a
+     *  friend on another one. */
+    static boolean reaches(String name) { return Friends.is(name) ? Friends.online(name) : on(); }
 
     /** One of that person's connections is here and said so after `t` (so it is not one a lost connection left
      *  behind in RomM's list). Any thread. */
@@ -1166,6 +1205,32 @@ final class Hangout {
         waiting.add(new Object[]{type, from, m, System.currentTimeMillis()});
         while (waiting.size() > 10) waiting.remove(0);
         Notify.waiting(app); // a phone with none of our screens up: an Android notification, a moment later
+    }
+
+    // ---- friends on other servers (Friends) --------------------------------------------------------------------
+    // Their messages come in their own rooms, each from a connection that proved to be that friend, and are handed on
+    // here so cards, the chat, the inbox and the outbox treat them as anyone's: under the friend's handle
+    // ("name@host"), which Friends gives and no message can write.
+
+    /** A message from an outside friend, of one of the kinds friends carry. Any thread. */
+    static void fromFriend(final String type, final String handle, final JSONObject m) {
+        final Kinds.Kind kind = Kinds.of(type);
+        if (kind == null || !FriendKinds.carries(type) || !Friends.is(handle)) return;
+        final Kept kp = kept;
+        try {
+            m.put("at", System.currentTimeMillis());
+            m.put("from", handle);
+            if (kind.hostIsSender) m.put("host", handle);
+        } catch (Exception e) { return; }
+        MAIN.post(() -> { if (kp == kept && Friends.ready()) deliver(type, handle, m); });
+    }
+
+    /** A person's name as cards and lines write it: a friend on another server without the "@host". */
+    static String shown(String name) { return FriendLinks.shown(name); }
+
+    /** A friend came on, went, or the list changed: the screens that watch who is here draw again. Any thread. */
+    static void friendsChanged() {
+        MAIN.post(() -> { for (Runnable r : watchers) r.run(); });
     }
 
     private static String token(int n) {

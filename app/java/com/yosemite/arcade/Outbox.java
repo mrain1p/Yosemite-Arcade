@@ -181,7 +181,7 @@ final class Outbox {
         long soonest = Long.MAX_VALUE;
         for (Map.Entry<String, String> r : OutboxQueue.recipients(q).entrySet()) {
             String k = r.getKey(), name = r.getValue();
-            if (!OutboxQueue.canDeliver(Hangout.on(), there(name), Hangout.tooOld(name)) || !answersNow(k, name)) { reachedAt.remove(k); continue; }
+            if (!OutboxQueue.canDeliver(Hangout.reaches(name), there(name), Hangout.tooOld(name)) || !answersNow(k, name)) { reachedAt.remove(k); continue; }
             Long since = reachedAt.get(k);
             if (since == null) reachedAt.put(k, since = now);
             long wait = SETTLE_MS - (now - since);

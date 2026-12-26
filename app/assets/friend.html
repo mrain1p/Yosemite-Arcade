@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0C0B0F">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Add a friend on Yosemite Arcade</title>
+<!-- What a friend link shows when no app opens it (FriendLinks, Friends.STEPS: keep the steps' words the same as the
+     app's). Everything of the link is after the # and never leaves this page: nothing is sent anywhere from here.
+     Served from the RomM server's resources folder, beside phone.html. -->
+<style>
+  :root { --page:#0C0B0F; --card:#18151D; --raised:#2A2534; --text:#F5F3F8; --muted:#ADA5BB; --dim:#8C8499; --lav:#C08CFF; --green:#3DDC97; --greenBg:#1C3A2E;
+    --primary:linear-gradient(135deg,#B13BFF 0%,#9205F2 55%,#7A03CF 100%); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; background: var(--page); color: var(--text); font-family: Roboto, system-ui, -apple-system, sans-serif; }
+  main { max-width: 560px; margin: 0 auto; padding: 32px 22px 40px; }
+  .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--lav); }
+  h1 { font-size: 30px; line-height: 1.15; margin: 10px 0 12px; }
+  p { font-size: 17px; line-height: 1.5; color: var(--muted); margin: 0 0 14px; }
+  .card { background: var(--card); border-radius: 22px; padding: 18px 20px; margin: 18px 0; }
+  .card h2 { font-size: 15px; letter-spacing: .04em; text-transform: uppercase; color: var(--dim); margin: 0 0 8px; }
+  .card p { color: var(--text); margin: 0; }
+  .steps { font-weight: 700; }
+  button { font: inherit; font-weight: 700; font-size: 18px; color: #fff; border: 0; border-radius: 18px; min-height: 56px; width: 100%; background: var(--primary); cursor: pointer; }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .note { font-size: 15px; color: var(--dim); }
+  .ok { color: var(--green); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Yosemite Arcade</div>
+  <h1 id="h">Add a friend</h1>
+  <p id="lead">This link adds you and a friend to each other's friends list on Yosemite Arcade.</p>
+  <div class="card">
+    <h2>On a phone with the app</h2>
+    <p>Copy the link, open Yosemite Arcade, then: <span class="steps">Play together --&gt; Add friend --&gt; Got a link</span></p>
+  </div>
+  <div class="card">
+    <h2>On a TV</h2>
+    <p>In the TV app: <span class="steps">open Play together --&gt; Add friend --&gt; Got a link</span>. The TV shows a code: scan it with this phone and paste the link there.</p>
+  </div>
+  <button id="copy" type="button">Copy link</button>
+  <p class="note" id="said" style="margin-top:14px">The link works once and for ten minutes after it was made. You become friends only: nobody gets an account or sees anyone's games.</p>
+</main>
+<script>
+(function () {
+  var q = {}, h = location.hash.replace(/^#/, '').split('&');
+  for (var i = 0; i < h.length; i++) { var kv = h[i].split('='); if (kv.length === 2) { try { q[kv[0]] = decodeURIComponent(kv[1]); } catch (e) { } } }
+  var name = (q.n || '').replace(/[^A-Za-z0-9_.\- ]/g, '').slice(0, 40);
+  if (name) {
+    document.getElementById('h').textContent = 'Add ' + name + ' as a friend';
+    document.getElementById('lead').textContent = 'This link adds you and ' + name + " to each other's friends list on Yosemite Arcade.";
+  }
+  var said = document.getElementById('said'), x = parseInt(q.x || '0', 10);
+  if (x && Date.now() / 1000 > x) said.textContent = 'This link has expired. Ask ' + (name || 'your friend') + ' for a new one.';
+  document.getElementById('copy').onclick = function () {
+    var done = function (ok) { said.className = 'note' + (ok ? ' ok' : ''); said.textContent = ok ? 'Copied. Now paste it in Yosemite Arcade.' : 'Copy the address of this page instead.'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(location.href).then(function () { done(true); }, function () { done(false); });
+    else done(false);
+  };
+})();
+</script>
+</body>
+</html>

@@ -354,6 +354,7 @@ final class TogetherData {
     static final class Entry {
         String kind = "", from = "", text = "", game = "", platform = "", container = "", host = "", pid = "";
         String hostKey = ""; // a party invite from its host: the host's connection then (RomM named it)
+        String link = "";    // kind friend-invite (a friend on another server): the game's invite link
         int romId;
         long at;
 
@@ -362,6 +363,7 @@ final class TogetherData {
             try {
                 o.put("kind", kind).put("from", from).put("text", text).put("game", game).put("platform", platform)
                         .put("container", container).put("host", host).put("pid", pid).put("hostKey", hostKey).put("rom", romId).put("at", at);
+                if (!link.isEmpty()) o.put("link", link);
             } catch (Exception ignored) { }
             return o;
         }
@@ -377,6 +379,7 @@ final class TogetherData {
             e.host = o.optString("host");
             e.pid = o.optString("pid");
             e.hostKey = o.optString("hostKey");
+            e.link = o.optString("link");
             e.romId = o.optInt("rom");
             e.at = o.optLong("at");
             return e;

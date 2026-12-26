@@ -303,6 +303,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="*" android:pathPrefix="/streaming" />
             </intent-filter>
+            <!-- a friend's link (FriendLinks): https://host/arcade-tv/friend.html#... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="*" android:pathPrefix="/arcade-tv/friend" />
+            </intent-filter>
         </activity>
 
         <activity android:name=".PopupsActivity" android:exported="false"

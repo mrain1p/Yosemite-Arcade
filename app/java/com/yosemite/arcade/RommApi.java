@@ -125,12 +125,15 @@ final class RommApi {
     }
 
     /** POST of plain form fields as multipart/form-data (RomM endpoints that take a form, like a new collection). */
-    static Reply form(String url, java.util.Map<String, String> fields) {
-        Reply r = formOnce(url, fields);
-        return freshCsrf("POST", url, r) ? formOnce(url, fields) : r;
+    static Reply form(String url, java.util.Map<String, String> fields) { return form("POST", url, fields); }
+
+    /** The same with PUT (RomM's own account settings: PUT /api/users/{id}). */
+    static Reply form(String method, String url, java.util.Map<String, String> fields) {
+        Reply r = formOnce(method, url, fields);
+        return freshCsrf(method, url, r) ? formOnce(method, url, fields) : r;
     }
 
-    private static Reply formOnce(String url, java.util.Map<String, String> fields) {
+    private static Reply formOnce(String method, String url, java.util.Map<String, String> fields) {
         HttpURLConnection c = null;
         try {
             String b = "arcadetv" + Long.toHexString(System.nanoTime());
@@ -141,7 +144,7 @@ final class RommApi {
             }
             sb.append("--").append(b).append("--\r\n");
             c = open(url, 5000, 15_000);
-            c.setRequestMethod("POST");
+            c.setRequestMethod(method);
             c.setRequestProperty("Accept", "application/json");
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + b);
@@ -463,6 +466,56 @@ final class RommApi {
             return new Reply(code, body);
         } catch (Exception e) {
             return new Reply(-1, "");
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    // ---- a friend's server (Friends) -----------------------------------------------------------------------------
+    // A friend on another RomM server gave this device a profile-only key on their account (FriendBook). It is a
+    // sign-in to someone else's server, so it never goes near Auth: this is the one place it is sent from, with
+    // nothing of this device's own sign-in beside it (no cookies, no CSRF pair, no token of ours), to the one origin
+    // it was given for, and no forward is ever followed. Rule 2; check: AFriendsKeyGoesOnlyToThatFriendsServer.
+
+    /**
+     * The address a call to a friend's server goes to, or null when it must not go: origin is that friend's server
+     * as kept (an origin in Romm.origin's spelling: https, or http for a home address), path one of RomM's API paths
+     * with nothing in it that could name another host. The address made is checked again to be of that origin.
+     */
+    static String friendUrl(String origin, String path) {
+        if (origin == null || path == null || !origin.equals(Romm.origin(origin))) return null;
+        if (!origin.startsWith("https://") && !(origin.startsWith("http://") && Romm.isLocalUrl(origin))) return null;
+        if (!path.startsWith("/api/") || !path.matches("[A-Za-z0-9/_.~?&=%-]+") || path.contains("//") || path.contains("..")) return null;
+        String url = origin + path;
+        return origin.equals(Romm.origin(url)) ? url : null;
+    }
+
+    /**
+     * One call to a friend's server: key (null: none, for collecting a pairing there) as its only sign-in.
+     * Code 0: no answer, or an address this may not go to. Never on the main thread.
+     */
+    static Reply friend(String origin, String key, String method, String path, String json) {
+        String url = friendUrl(origin, path);
+        if (url == null || key != null && !key.matches("[A-Za-z0-9_.~-]{8,512}")) return new Reply(0, "not a friend's address");
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(10_000);
+            c.setRequestMethod(method);
+            c.setRequestProperty("Accept", "application/json");
+            if (key != null) c.setRequestProperty("Authorization", "Bearer " + key);
+            if (json != null) {
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream o = c.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
+            }
+            int code = c.getResponseCode();
+            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            return new Reply(code, in == null ? "" : Romm.read(in));
+        } catch (Exception e) {
+            return new Reply(0, e.getMessage());
         } finally {
             if (c != null) c.disconnect();
         }

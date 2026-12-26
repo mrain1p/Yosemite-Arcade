@@ -68,11 +68,12 @@ shell -> TrailerPlayer
 shell -> Updates
 shell -> Who
 
-# auth (28)
+# auth (29)
 auth -> ChatStore
 auth -> CoreCache
 auth -> Covers
 auth -> FirstRun
+auth -> Friends
 auth -> Hangout
 auth -> IdleScreen
 auth -> InviteActivity
@@ -271,11 +272,12 @@ web -> TrailerPlayer
 web -> Updates
 web -> Who
 
-# settings (29)
+# settings (30)
 settings -> AppIcon
 settings -> Auth
 settings -> ControllerTestActivity
 settings -> CoreCache
+settings -> FriendsUi
 settings -> Hangout
 settings -> IdleWatch
 settings -> Library

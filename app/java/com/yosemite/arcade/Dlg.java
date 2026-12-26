@@ -312,6 +312,7 @@ final class Dlg extends Dialog {
         private int checked = -1;
         private boolean[] ticks;
         private boolean people;        // tick rows that are people: setPeople
+        private DialogInterface.OnClickListener personClick; // people rows that open instead: setPeopleMenu
         private CharSequence[] lines;  // the quieter line under each person's name
         private Picked picked;         // the main button's words follow the ticks
         private DialogInterface.OnMultiChoiceClickListener tickListener;
@@ -363,6 +364,14 @@ final class Dlg extends Dialog {
          */
         Builder setPeople(String[] names, CharSequence[] lines, boolean[] checked, DialogInterface.OnMultiChoiceClickListener l) {
             items = names; this.lines = lines; ticks = checked; tickListener = l; mode = 2; people = true; return this;
+        }
+
+        /**
+         * People to open, one at a time: the same rows without a tick; on[i] puts a green dot at the row's end (they
+         * are on now). A press tells the listener which one; the dialog stays up until the listener closes it.
+         */
+        Builder setPeopleMenu(String[] names, CharSequence[] lines, boolean[] on, DialogInterface.OnClickListener l) {
+            items = names; this.lines = lines; ticks = on; personClick = l; mode = 2; people = true; return this;
         }
 
         /** The main button's words follow the ticks ("Invite Sam", "Invite 2 people"); with nobody ticked it is dimmed. */
@@ -833,6 +842,16 @@ final class Dlg extends Dialog {
             LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(px(28), px(28));
             ml.leftMargin = px(16);
             r.addView(mark, ml);
+            if (personClick != null) { // a row that opens: no tick, a green dot for someone who is on now
+                boolean here = ticks != null && i < ticks.length && ticks[i];
+                ml.width = ml.height = px(12);
+                mark.setLayoutParams(ml);
+                mark.setImageDrawable(here ? Look.oval(Look.GREEN) : null);
+                r.setBackground(Look.control(c, Look.round(c, Look.CARD, 16), 16));
+                Look.lift(r, 1f);
+                r.setOnClickListener(v -> personClick.onClick(d, i));
+                return r;
+            }
             personLook(r, name, mark, ticks != null && i < ticks.length && ticks[i]);
             Look.lift(r, 1f);
             r.setOnClickListener(v -> {

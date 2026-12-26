@@ -7,7 +7,7 @@ package com.yosemite.arcade;
  */
 public class EachMessageKindHasOneRule {
     public static void testEveryKindTheAppSendsHasARow() {
-        String[] sent = {"here", "msg", "got", "ask", "answer", "invite", "game-over", "game-moved", "game-ended",
+        String[] sent = {"here", "msg", "got", "ask", "answer", "invite", "friend-invite", "game-over", "game-moved", "game-ended",
                 "party-open", "party-closed", "party-invite", "party-invited", "party-join", "party-refused",
                 "party-leave", "party-suggest", "party-ready", "party-phones", "party-chat", "party-call",
                 "party-state", "party-end"};
