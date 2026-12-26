@@ -5,6 +5,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+**A tip when a game runs slowly in the browser.** After an in-browser game that ran clearly below full speed on your TV or phone, the game's page says so and that streaming it is smoother, when your server streams that console.
+
 **Party voice gets through when two devices can't connect directly.** Before a game, two devices that couldn't reach each other directly (a phone on mobile data, a strict router) heard nothing, and the tile said "Voice can't connect". Their voices now go through your RomM server instead, with nothing to set up. Cameras still need the direct connection.
 
 **Smoother games that play on the TV itself.** A game RomM's own player runs on the TV was drawn far larger than the screen shows, which cost a Fire TV a quarter of its frames. It is drawn at the screen's size now.

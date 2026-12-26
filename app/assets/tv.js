@@ -1193,6 +1193,23 @@
   // but not when you only looked at RomM's launch screen and went back.
   // Kept in sessionStorage: RomM's own Quit reloads the page.
   var RAN = 'arcadeTv.gameRan', gameRan = false;
+  /* How fast the game really runs: the emulator's own frame count, read at each 2 s step. Steps where the game was
+     paused, fast-forwarded, in slow motion or hidden don't count. The app is told the middle value after each minute
+     of play ('speed:<frames a second x10>:<steps>'): the game's page then says when streaming would be smoother. */
+  var spFrames = -1, spAt = 0, spRates = [], spTold = 0;
+  var speedTick = function () {
+    var e = emulator(), g = e && e.gameManager, n = -1, now = performance.now();
+    try { if (g && typeof g.getFrameNum === 'function') n = g.getFrameNum(); } catch (x) { }
+    var idle = !e || e.paused || e.isFastForward || e.isSlowMotion || document.hidden || !(n >= 0);
+    if (!idle && spFrames >= 0 && n > spFrames && now - spAt > 1500 && now - spAt < 3000) spRates.push((n - spFrames) * 1000 / (now - spAt));
+    spFrames = idle ? -1 : n;
+    spAt = now;
+    if (spRates.length > 900) { spRates.shift(); spTold--; } // the last half hour
+    if (spRates.length - spTold < 30) return;
+    spTold = spRates.length;
+    var s = spRates.slice().sort(function (a, b) { return a - b; });
+    try { if (typeof ArcadeTV !== 'undefined') ArcadeTV.postMessage('speed:' + Math.round(s[s.length >> 1] * 10) + ':' + s.length); } catch (x) { }
+  };
   var noteGame = function () {
     if (gameRan || !emulator()) return;
     gameRan = true;
@@ -1214,6 +1231,7 @@
     }
     blindTicks = 0;
     gameTicks++;
+    if (gameTicks > 5) speedTick(); // (the first seconds are the core starting)
     if (gameTicks <= 15) noZipSave();
     if (gameTicks === 5) checkEmulator();
     if (gameTicks === 15) checkActivity();

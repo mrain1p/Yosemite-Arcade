@@ -40,6 +40,8 @@ public class GameActivity extends TvActivity {
     @Override protected boolean ofOneLibrary() { return true; }
 
     static final String EXTRA_ROM = "rom";
+    /** Back from an in-browser game that ran below full speed here (MainActivity): said once, when the game also streams. */
+    static final String EXTRA_RAN_SLOW = "ranSlow";
     /** The screen Back goes to, named for the hint ("GameCube", "Search", "Home"; TvActivity.placeName). */
     static final String EXTRA_BACK = "back";
 
@@ -88,6 +90,7 @@ public class GameActivity extends TvActivity {
         ui = new LibraryUi(this);
         in = ui.inset();
         romId = getIntent().getIntExtra(EXTRA_ROM, 0);
+        ranSlow = getIntent().getBooleanExtra(EXTRA_RAN_SLOW, false);
         root = new FrameLayout(this);
         root.setBackgroundColor(LibraryUi.BG);
         setContentView(root);
@@ -139,6 +142,15 @@ public class GameActivity extends TvActivity {
     }
 
     private boolean loadedOnce;
+    private boolean ranSlow; // an in-browser game just ran below full speed here: said once the page knows the game streams
+
+    /** The in-browser game ran below full speed and this game also streams: point at the stream. Nothing to offer otherwise. */
+    private void saySlow() {
+        if (!ranSlow || data == null) return;
+        ranSlow = false;
+        if (!streamed()) return;
+        Toasts.show(this, Device.hereCap(this) + " ran the game below full speed. Streaming it is smoother.", Toasts.INFO, 7000);
+    }
 
     @Override
     protected void onResume() {
@@ -152,7 +164,9 @@ public class GameActivity extends TvActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        ranSlow = intent.getBooleanExtra(EXTRA_RAN_SLOW, false);
         int id = intent.getIntExtra(EXTRA_ROM, 0);
+        if (id == romId) saySlow();
         if (id > 0 && id != romId) { // e.g. back from an in-browser game that was started from another game's page
             romId = id;
             refreshing = false; // (a refresh of the game before is nobody's now)
@@ -220,6 +234,7 @@ public class GameActivity extends TvActivity {
                 refreshing = false;
                 if (first) { similar.clear(); similar.addAll(d.similar); }
                 loadedOnce = true;
+                saySlow();
                 if (!first && trailer != null && trailer.showing()) pendingRender = true; // not under a playing trailer
                 else if (first) render(true);
                 else {

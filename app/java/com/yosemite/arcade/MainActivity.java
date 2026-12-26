@@ -719,6 +719,11 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                     if (r == null) { if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Bridge: a rumble that isn't one: " + m.text); return; }
                     pads.rumble((int) r[0], (int) r[1], r[2], r[3], 1f);
                 })
+                // how fast the in-browser game really runs (tv.js, after each minute of play): kept for when it ends
+                .on("speed", PageBridge.From.SERVER_MAIN_FRAME, m -> {
+                    int[] s = PageBridge.speed(m.text);
+                    if (s != null) { gameFps10 = s[0]; gameSpeedSteps = s[1]; }
+                })
                 // a core this device can't run in the browser: the stream offered instead
                 .on("toobig", PageBridge.From.SERVER_MAIN_FRAME, m -> {
                     String[] f = m.text.split(":", 2);
@@ -1042,6 +1047,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
      * reloads on the game's page, and the next game starts with all the memory there is.
      */
     private long gameLeftAt; // when the last in-browser game ended
+    private int gameFps10, gameSpeedSteps; // how fast the in-browser game runs (tv.js "speed"); 0 until a minute was played
 
     private void recyclePageProcess() {
         // RomM sends your play time with a keepalive request as you leave the game: never cut it off
@@ -1272,7 +1278,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                     libraryPage = null;
                     String b = base();
                     if (b != null) replaceHung(b); // a fresh page: the hung one is gone
-                    if (rom > 0) backToGamePage(rom); else goHome();
+                    if (rom > 0) backToGamePage(rom, false); else goHome();
                 })
                 .setNegativeButton("Keep waiting", null)
                 .show();
@@ -1282,8 +1288,8 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
      * An in-browser game the app's own game page started has ended: that game page again, and this web screen leaves
      * the back stack a few seconds later (RomM first sends its play time).
      */
-    private void backToGamePage(int rom) {
-        startActivity(new Intent(this, GameActivity.class).putExtra(GameActivity.EXTRA_ROM, rom)
+    private void backToGamePage(int rom, boolean ranSlow) {
+        startActivity(new Intent(this, GameActivity.class).putExtra(GameActivity.EXTRA_ROM, rom).putExtra(GameActivity.EXTRA_RAN_SLOW, ranSlow)
                 .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
         main.removeCallbacks(leaveStack);
         main.postDelayed(leaveStack, 5000);
@@ -1418,11 +1424,15 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
      * its memory back once it is safe.
      */
     private void gameEnded(boolean backToApp) {
+        boolean slow = PageBridge.belowFullSpeed(gameFps10, gameSpeedSteps);
+        if (gameSpeedSteps > 0) DebugLog.add(this, DebugLog.EVENT, "In-browser game: ran at " + (gameFps10 + 5) / 10
+                + " frames a second (the middle of " + gameSpeedSteps + " two-second steps)" + (slow ? ", below full speed" : ""));
+        gameFps10 = gameSpeedSteps = 0;
         if (backToApp) {
             int rom = libraryGame;
             libraryGame = 0;
             libraryPage = null;
-            backToGamePage(rom);
+            backToGamePage(rom, slow);
         }
         if (phones != null) phones.stop();
         String sound = pageAudio.summary();

@@ -125,6 +125,25 @@ final class PageBridge {
      * A rumble message's "slot:ms:strong:weak", or null when it isn't one (dropped; the caller may say so in the
      * event log rather than swallow it).
      */
+    /**
+     * tv.js's "speed" message ("<frames a second x10>:<steps>"): how fast an in-browser game really ran, the middle
+     * value of its 2 s steps. null when it isn't one.
+     */
+    static int[] speed(String text) {
+        String[] f = text == null ? new String[0] : text.split(":");
+        if (f.length != 2) return null;
+        try {
+            int fps10 = Integer.parseInt(f[0]), steps = Integer.parseInt(f[1]);
+            return fps10 > 0 && fps10 < 5000 && steps > 0 ? new int[] { fps10, steps } : null;
+        } catch (NumberFormatException e) { return null; }
+    }
+
+    /**
+     * The game ran below full speed on this device: under 45 frames a second over a minute of play or more. Consoles
+     * run at 60 or 50; between 45 and 60 a game may be a 50-a-second one at full speed, so nothing is said there.
+     */
+    static boolean belowFullSpeed(int fps10, int steps) { return steps >= 30 && fps10 > 0 && fps10 < 450; }
+
     static float[] rumble(String text) {
         String[] f = text == null ? new String[0] : text.split(":");
         if (f.length < 4) return null;
