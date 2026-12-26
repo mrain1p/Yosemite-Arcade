@@ -570,7 +570,7 @@ public class ChatActivity extends TvActivity {
             words.setOrientation(LinearLayout.VERTICAL);
             LinearLayout top = new LinearLayout(this);
             top.setGravity(Gravity.CENTER_VERTICAL);
-            TextView n = ui.line(b.title, narrow ? 30 : 24, Look.TEXT, false);
+            TextView n = ui.line(b.party ? b.title : Hangout.shown(b.title), narrow ? 30 : 24, Look.TEXT, false);
             n.setTypeface(Look.font(700));
             top.addView(n, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             TextView when = ui.text(ChatLog.listTime(b.at, now, tz, loc), 17, unread ? Look.LAVENDER : Look.DIM, unread ? 700 : 400);
@@ -718,7 +718,7 @@ public class ChatActivity extends TvActivity {
         }
         boolean party = party();
         talkHead.setVisibility(View.VISIBLE);
-        String head = party ? (livePartyOpen() ? (Party.hosting ? "Your party" : Party.host + "’s party") : titleOf(key, "The party")) : name;
+        String head = party ? (livePartyOpen() ? (Party.hosting ? "Your party" : Party.host + "’s party") : titleOf(key, "The party")) : Hangout.shown(name);
         title.setText(head);
         face.removeAllViews();
         View f = faceFor(party, head, party ? null : name, AVA);
@@ -729,7 +729,8 @@ public class ChatActivity extends TvActivity {
         quick.setVisibility(canWrite ? View.VISIBLE : View.GONE);
         quickLine.setVisibility(canWrite ? View.VISIBLE : View.GONE);
         // Invite to a party: someone on now (an invite goes through the hangout, so never to someone away or Hidden)
-        boolean canInvite = !party && Hangout.on() && Hangout.online(name) && !Hangout.hidden(name) && !Hangout.tooOld(name);
+        boolean canInvite = !party && Hangout.on() && Hangout.online(name) && !Hangout.hidden(name) && !Hangout.tooOld(name)
+                && !Friends.is(name); // (a party is a room on my server: a friend on another server can't be in it yet)
         invite.setVisibility(canInvite ? View.VISIBLE : View.GONE);
         invite.setText(Party.in() ? "Invite to the party" : "Invite to a party");
         bar.setVisibility(canWrite ? View.VISIBLE : View.GONE);
@@ -844,10 +845,10 @@ public class ChatActivity extends TvActivity {
             sub.setText(Messages.needsUpdate(one));
             sub.setTextColor(Look.AMBER);
         } else if (Hangout.online(n) && !Hangout.hidden(n)) {
-            sub.setText("On Yosemite Arcade now");
+            sub.setText(Hangout.shown(n).equals(n) ? "On Yosemite Arcade now" : FriendBook.OTHER + "  ·  Online");
             sub.setTextColor(Look.GREEN);
         } else {
-            sub.setText("Not on now  ·  what you write waits for them");
+            sub.setText((Hangout.shown(n).equals(n) ? "" : FriendBook.OTHER + "  ·  ") + "Not on now  ·  what you write waits for them");
             sub.setTextColor(Look.MUTED);
         }
     }

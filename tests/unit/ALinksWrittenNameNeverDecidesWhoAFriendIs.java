@@ -58,4 +58,11 @@ public class ALinksWrittenNameNeverDecidesWhoAFriendIs {
         a.fail("already");
         T.eq("sam is already your friend.", a.says(), "already");
     }
+
+    public static void testALinkFromMyOwnServerSaysSoAndAddsNobody() {
+        FriendAdd a = new FriendAdd(FriendLinks.find(FriendLinks.make("https://arcade.example.org", "kim", "arcadefr-abc123", "passwordpassword", SECRET, 0)), NONCE);
+        a.fail("same");
+        T.yes(a.over(), "over before anything is asked");
+        T.yes(a.says().startsWith("kim is on your own server"), "says why: " + a.says());
+    }
 }

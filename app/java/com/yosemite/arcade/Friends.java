@@ -971,6 +971,9 @@ final class Friends {
             if (!webSignedIn()) { add.fail("password"); tellAdd(k); k.adding = null; return; }
             if (!FriendLinks.allowed(k.pub)) { add.fail("address"); tellAdd(k); k.adding = null; return; } // (plain http, not a home address)
             if (k.offers.byId(add.offer) != null) { add.fail("own"); tellAdd(k); k.adding = null; return; }
+            // someone on my own server: they are one of its people already (on the list whenever they are on), and a
+            // friend made of them would be marked "Other server" (seen 2026-12-26)
+            if (Auth.ours(link.base)) { add.fail("same"); tellAdd(k); k.adding = null; return; }
             // on my list already: nothing is made, so nothing of the friendship there is can be undone by this
             if (k.book.byHandle(FriendLinks.handle(link.name, link.base)) != null) { add.fail("already"); tellAdd(k); k.adding = null; return; }
             tellAdd(k);

@@ -351,6 +351,16 @@ final class Hangout {
     }
 
     /** The game screen of a game this device runs as its host right now, or null. Any thread. */
+    /**
+     * A game screen's game got its name (the rom's details arrive after the screen opens): my other devices and the
+     * friends my setting shows it to are told again, since the first telling, at hold, had no name yet. Any thread.
+     */
+    static void gameKnown(StreamActivity s) {
+        if (!holders.contains(s)) return;
+        MAIN.post(Hangout::tellMine);
+        Friends.stateChanged();
+    }
+
     static StreamActivity gameHere() {
         for (Object h : holders) if (h instanceof StreamActivity && !((StreamActivity) h).guest() && ((StreamActivity) h).romId > 0) return (StreamActivity) h;
         return null;

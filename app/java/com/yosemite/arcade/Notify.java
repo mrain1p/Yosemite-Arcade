@@ -138,7 +138,7 @@ final class Notify {
 
     /** again: the same notification once more (its buttons changed), without a sound. */
     private static void post(Context c, String type, String from, JSONObject m, boolean again) {
-        String who = from == null || from.isEmpty() ? "Someone" : from;
+        String who = from == null || from.isEmpty() ? "Someone" : Hangout.shown(from);
         String tag = tag(type, from, m);
         if (tag == null) return;
         boolean join = game() == null; // with a game running, a tap only brings it back (see NotifyOpen)
@@ -195,13 +195,15 @@ final class Notify {
         String tag = "msg:" + low(from), key = ChatLog.personKey(from);
         String text = m == null ? "" : m.optString("text");
         Notification.Builder b = builder(c, CH_MSG, false, "New message");
-        b.setContentTitle(from).setCategory(Notification.CATEGORY_MESSAGE);
+        // (a friend on another server is "name@their server" inside the app: people are shown the name, and the mark)
+        final String who = Hangout.shown(from), named = who.equals(from) ? who : who + "  ·  " + FriendBook.OTHER;
+        b.setContentTitle(named).setCategory(Notification.CATEGORY_MESSAGE);
         if (note != null) b.setContentText(note).setStyle(new Notification.BigTextStyle().bigText(note));
         else b.setStyle(conversation(c, key, null, from, text)).setContentText(Messages.shown(text));
         int n = ChatStore.unread(c, key);
         if (n > 1 && note == null && !quiet) b.setNumber(n);
         b.setContentIntent(open(c, "msg", tag, ID_MSG, from, "", m, null));
-        b.addAction(reply(c, "msg", tag, ID_MSG, from, "", "Reply to " + from));
+        b.addAction(reply(c, "msg", tag, ID_MSG, from, "", "Reply to " + who));
         if (quiet) b.setOnlyAlertOnce(true);
         show(c, tag, ID_MSG, b);
     }
@@ -516,8 +518,8 @@ final class Notify {
             if (Build.VERSION.SDK_INT >= 28) st.setGroupConversation(true);
         }
         List<ChatLog.Line> ls = ChatStore.lines(c, key, 6);
-        if (ls.isEmpty()) st.addMessage(text, System.currentTimeMillis(), from);
-        for (ChatLog.Line l : ls) st.addMessage(l.text, l.at, l.mine ? null : l.from.isEmpty() ? "Party" : l.from);
+        if (ls.isEmpty()) st.addMessage(text, System.currentTimeMillis(), Hangout.shown(from));
+        for (ChatLog.Line l : ls) st.addMessage(l.text, l.at, l.mine ? null : l.from.isEmpty() ? "Party" : Hangout.shown(l.from));
         return st;
     }
 
@@ -562,7 +564,7 @@ final class Notify {
     /** An inbox entry for Play together, as the corner card records it (PlayingWatch.hangout). */
     static TogetherData.Entry entry(String type, String from, JSONObject m) {
         TogetherData.Entry e = new TogetherData.Entry();
-        String who = from == null || from.isEmpty() ? "Someone" : from;
+        String who = from == null || from.isEmpty() ? "Someone" : Hangout.shown(from);
         e.from = who;
         switch (type) {
             case "msg":

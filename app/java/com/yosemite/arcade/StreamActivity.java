@@ -641,6 +641,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         gameName = str(rom, "name");
         if (gameName.isEmpty()) gameName = str(rom, "fs_name_no_ext");
         if (gameName.isEmpty()) gameName = "Game";
+        Hangout.gameKnown(this); // (the name came after the screen took its hold: who is told what I play hears it now)
         platformName = str(rom, "platform_custom_name");
         if (platformName.isEmpty()) platformName = str(rom, "platform_display_name");
         session.loadConfig(str(rom, "platform_slug"));
