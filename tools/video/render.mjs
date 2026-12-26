@@ -46,13 +46,13 @@ try {
   const ff = spawn('ffmpeg', sheet
     ? ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-i', '-', '-vf', `scale=${wide}:-1,tile=${cols}x${Math.ceil(n / cols)}`, '-frames:v', '1', sheet]
     : ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-',
-       ...(music ? ['-ss', String(from), '-i', music, '-c:a', 'aac', '-b:a', '160k', '-shortest'] : []),
-       '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out],
+       ...(music ? ['-ss', String(from), '-i', music, '-c:a', 'aac', '-b:a', '256k', '-shortest'] : []),
+       '-vf', 'scale=in_range=full:out_range=tv:out_color_matrix=bt709', '-c:v', 'libx264', '-preset', 'slow', '-crf', '15', '-pix_fmt', 'yuv420p', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart', out],
     { stdio: ['pipe', 'inherit', 'inherit'] });
   await js(`seek(${from}); new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))).then(() => 1)`);   // the first picture can come out one step stale
   for (let i = 0; i < n; i++) {
     await js(`seek(${(from + i * step).toFixed(4)}); Promise.all(Array.from(document.querySelectorAll('img[data-clip]')).map(i => i.decode().catch(() => {}))).then(() => 1)`);
-    const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 95, clip: { x: 0, y: 0, width: 1920, height: 1080, scale: 1 } });
+    const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: sheet ? 90 : 100, clip: { x: 0, y: 0, width: 1920, height: 1080, scale: 1 } });
     if (!ff.stdin.write(Buffer.from(shot.data, 'base64'))) await new Promise(r => ff.stdin.once('drain', r));
     if (i % 150 === 0) console.log(`frame ${i} of ${n}`);
   }

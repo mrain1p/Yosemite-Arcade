@@ -23,7 +23,8 @@ html,body{margin:0;background:#0B0612;overflow:hidden}
 #places{position:absolute;inset:0;opacity:0}
 #places text{font-family:"Segoe UI",system-ui,sans-serif}
 #alex .nl,#jo .nl{display:none}
-#osub{width:1200px;text-align:center;font-size:42px;font-weight:700;color:#E2C4FF}
+#osub{width:1400px;text-align:center;font-size:62px;font-weight:900;letter-spacing:-.5px;color:#F5F3F8}
+#osub em{font-style:normal;color:#C79BFF}
 .capt.big{font-size:90px;top:914px}
 
 /* the logo, built from its own shapes so the pieces can move */
@@ -134,7 +135,7 @@ html,body{margin:0;background:#0B0612;overflow:hidden}
 #dsphone{width:800px;height:362px}
 #dsphone img{width:100%;height:100%;display:block;border-radius:38px;box-shadow:0 0 0 3px #3A3348,0 30px 80px rgba(0,0,0,.6),0 0 120px rgba(47,123,246,.35)}
 #dstap{position:absolute;left:400px;top:215px;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;border:4px solid #fff;opacity:0}
-#dslab{width:480px;white-space:nowrap;text-align:center;font-size:25px;font-weight:800;letter-spacing:.08em;padding:14px 0;border-radius:999px;background:rgba(12,10,16,.86);border:2px solid rgba(255,255,255,.3)}
+#dslab{width:450px;white-space:nowrap;line-height:1.35;border-radius:30px !important;text-align:center;font-size:25px;font-weight:800;letter-spacing:.08em;padding:14px 0;border-radius:999px;background:rgba(12,10,16,.86);border:2px solid rgba(255,255,255,.3)}
 #ecred{width:1500px;text-align:center;font-size:27px;font-weight:600;color:#ADA5BB}
 #ecred b{color:#E2C4FF;font-weight:800}
 #ptouch{background:#141A38;opacity:0}
@@ -317,9 +318,9 @@ html,body{margin:0;background:#0B0612;overflow:hidden}
     <div class="dot" id="d1" style="background:#9205F2"><span>P1</span></div><div class="dot" id="d2" style="background:#2F7BF6"><span>P2</span></div><div class="dot" id="d3" style="background:#1FA97A"><span>P3</span></div><div class="dot" id="d4" style="background:#F08A24"><span>P4</span></div>
   </div>
   <div id="oname" class="o">Yosemite Arcade</div>
-  <div id="osub" class="o">Couch co-op, from anywhere.</div>
+  <div id="osub" class="o">Couch co-op, <em>from anywhere.</em></div>
   <div id="dsphone" class="o"><img src="__DSIMG__" alt=""><div id="dstap"></div></div>
-  <div id="dslab" class="o">LOWER SCREEN &middot; IN YOUR HAND</div>
+  <div id="dslab" class="o">LOWER SCREEN &middot; IN YOUR HAND<br><span style="font-size:19px;color:#ADA5BB">WITH THE ANDROID APP</span></div>
   <div id="ecred" class="o">A third-party streaming client for your <b>RomM</b> library</div>
   <div id="ename" class="o">Yosemite Arcade</div>
   <div id="etag" class="o">Your games. Your server. Everyone in.</div>
@@ -383,7 +384,7 @@ for (const id of ['qr1', 'qr2']) {
 const INS = [[10, 4], [23.4, 6], [37.3, 4]];                           // scenes slotted into the film: [where, how long]; the film waits there meanwhile
 const M = t => { let m = t; for (const [c, l] of INS) { if (m <= c) break; m = m < c + l ? c : m - l; } return m; };
 const R = m => m + INS.reduce((a, [c, l]) => a + (c < m ? l : 0), 0);
-const CAPS = [[6.4, 9.9, 'Your whole library.', 'On your TV.'], [12.8, 15.5, 'Pick a game.', 'Press play.'], [17.5, 23.2, 'No controller?', 'Your phone is one.'],
+const CAPS = [[6.4, 9.9, 'Stream your whole library', 'to your TV.'], [12.8, 15.5, 'Pick a game.', 'Press play.'], [17.5, 20.3, 'No controller?', 'Your phone is one.'], [20.4, 23.2, 'iPhone or Android.', 'Nothing to install.'],
   [24.6, 27.7, 'Couch co-op,', 'from anywhere.', 'big'], [28.0, 31.3, 'Four seats.', 'One game.'], [32.5, 37.2, 'Voice, cameras and chat,', 'right over the game.'],
   [38.7, 40.9, 'Or play right on your phone,', 'cameras and all.'], [41.7, 43.9, 'A DS or 3DS,', 'in two pieces.'], [44.7, 46.5, 'One app.', 'Every screen in the house.']]
   .map(c => [R(c[0] + .01), R(c[0] + .01) + c[1] - c[0], c[2], c[3], c[4]])
@@ -469,7 +470,7 @@ function seek(T) {
     const e = $('d' + (i + 1)); e.style.transform = `translate(${x}px,${y}px) scale(${a * (1.7 - .925 * u)})`; e.firstChild.style.opacity = 1 - seg(u, .3, .8);
   });
   place('oname', 960, 840, 1, 0, io(t, 3.9, 4.9, .45, .3));
-  place('osub', 960, 924, 1, 0, io(t, 4.15, 4.9, .4, .3));
+  place('osub', 960, 950, 1, 0, io(t, 4.05, 6.3, .4, .3));      // stays while the logo becomes the app, so it can be read
   $('oname').style.letterSpacing = (-1 + (1 - EASE.out(seg(t, 3.9, 4.6))) * 14) + 'px';
 
   // Home: focus runs along the row, the backdrop follows
@@ -533,7 +534,7 @@ function seek(T) {
   { const a = EASE.out(seg(t, 41.3, 41.9)), b = EASE.in(seg(t, 44, 44.4)), u = ((t - 42) * 1.1) % 1;     // the app's own DS face, touch on: the console's lower half
     place('dsphone', 960, 694 + (1 - a) * 420 + b * 420, 1, (1 - a) * 6, t > 41.3 && t < 44.4 ? 1 : 0);
     S('dstap', t > 42 && t < 44 ? 1 - u : 0, 0, 0, .5 + u * 1.3);
-    place('dslab', 1630, 694, 1, 0, io(t, 41.9, 44, .3, .25));
+    place('dslab', 1625, 694, 1, 0, io(t, 41.9, 44, .3, .25));
     const d = seg(t, 41.2, 41.7) * (1 - seg(t, 44, 44.4)); $('dsbars').style.opacity = d; document.querySelector('.hud').style.transform = `translateX(${200 * d}px)`; }
   let rp = 0; for (const jt of JUMPS) { const u = (t - jt + .06) / .45; if (u > 0 && u < 1) rp = u; }
   S('prip', rp ? 1 - rp : 0, PADA[0], PADA[1], 1 + rp * 1.6); S('prip2', rp ? 1 - rp : 0, WIDEA[0], WIDEA[1], 1 + rp * 1.6); 
