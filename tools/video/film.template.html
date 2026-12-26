@@ -320,7 +320,7 @@ html,body{margin:0;background:#0B0612;overflow:hidden}
   <div id="osub" class="o">Couch co-op, from anywhere.</div>
   <div id="dsphone" class="o"><img src="__DSIMG__" alt=""><div id="dstap"></div></div>
   <div id="dslab" class="o">LOWER SCREEN &middot; IN YOUR HAND</div>
-  <div id="ecred" class="o">A community-made app for your <b>RomM</b> library &middot; unofficial, not affiliated with the RomM project</div>
+  <div id="ecred" class="o">A third-party streaming client for your <b>RomM</b> library</div>
   <div id="ename" class="o">Yosemite Arcade</div>
   <div id="etag" class="o">Your games. Your server. Everyone in.</div>
   <div id="echips" class="o"><span>Android TV</span><span>Google TV</span><span>Fire TV</span><span>Android phones &amp; tablets</span><span>Free &amp; open source</span></div>
@@ -383,7 +383,7 @@ for (const id of ['qr1', 'qr2']) {
 const INS = [[10, 4], [23.4, 6], [37.3, 4]];                           // scenes slotted into the film: [where, how long]; the film waits there meanwhile
 const M = t => { let m = t; for (const [c, l] of INS) { if (m <= c) break; m = m < c + l ? c : m - l; } return m; };
 const R = m => m + INS.reduce((a, [c, l]) => a + (c < m ? l : 0), 0);
-const CAPS = [[6.4, 9.9, 'Your whole RomM library.', 'On your TV.'], [12.8, 15.5, 'Pick a game.', 'Press play.'], [17.5, 23.2, 'No controller?', 'Your phone is one.'],
+const CAPS = [[6.4, 9.9, 'Your whole library.', 'On your TV.'], [12.8, 15.5, 'Pick a game.', 'Press play.'], [17.5, 23.2, 'No controller?', 'Your phone is one.'],
   [24.6, 27.7, 'Couch co-op,', 'from anywhere.', 'big'], [28.0, 31.3, 'Four seats.', 'One game.'], [32.5, 37.2, 'Voice, cameras and chat,', 'right over the game.'],
   [38.7, 40.9, 'Or play right on your phone,', 'cameras and all.'], [41.7, 43.9, 'A DS or 3DS,', 'in two pieces.'], [44.7, 46.5, 'One app.', 'Every screen in the house.']]
   .map(c => [R(c[0] + .01), R(c[0] + .01) + c[1] - c[0], c[2], c[3], c[4]])
