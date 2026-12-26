@@ -3,45 +3,29 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
-## Next
+## 0.27.93 · 2026-12-25
 
-**A tip when a game runs slowly in the browser.** After an in-browser game that ran clearly below full speed on your TV or phone, the game's page says so and that streaming it is smoother, when your server streams that console.
+**Party voice gets through when two devices can't connect directly.** Before a game, two devices that couldn't reach each other directly (a phone on mobile data, a strict router) heard nothing. Their voices now go through your RomM server instead, with nothing to set up. That person's tile says "Voice only", and with your camera on, your own tile says who can't see it: cameras still need the direct connection.
 
-**Party voice gets through when two devices can't connect directly.** Before a game, two devices that couldn't reach each other directly (a phone on mobile data, a strict router) heard nothing, and the tile said "Voice can't connect". Their voices now go through your RomM server instead, with nothing to set up. Cameras still need the direct connection.
+**Parties hold together when a connection drops.** RomM replaces a device's connection now and then. The others could go on calling the old one, with no voice until both apps were restarted. Devices now notice within seconds and the party and its call pick up again, also when both sides were reconnected at the same moment.
 
-**Smoother games that play on the TV itself.** A game RomM's own player runs on the TV was drawn far larger than the screen shows, which cost a Fire TV a quarter of its frames. It is drawn at the screen's size now.
+**Party invites are more dependable.** An invite pressed in a moment without connection is sent by itself once you and your friend are back, instead of asking you to try again. An invite stops offering Join when its host has closed the app, when a newer invite from the same host arrives, or when joining got no answer. A TV whose clock is wrong no longer hides its open party from others.
+
+**Smoother games that play on the TV itself.** A game RomM's own player runs on the TV was drawn far larger than the screen shows, which cost a Fire TV a quarter of its frames. It is drawn at the screen's size now. After an in-browser game that still ran clearly below full speed, the game's page says so and that streaming it is smoother, when your server streams that console.
+
+**A game stays on the fast home route.** At home, a short loss of Wi-Fi could leave the rest of the game going the long way round through your server's web address. It goes straight to your server again as soon as Wi-Fi is back. On a server with a plain away address, a phone that leaves Wi-Fi mid-game takes the stream along.
 
 **Away from home, the app stops waiting on your home address.** A phone or TV that knows both addresses asked the home one first, once a minute, and everything paused for a few seconds. Away last time, it now asks the away address first.
 
-**A dropped game comes back the way it started.** At home, a reconnect after a Wi-Fi blip goes straight to your server again. On a server with a plain away address, a phone that leaves Wi-Fi mid-game takes the stream along.
-
-**Clearer words when a game can't start or end.** A server address that doesn't pass streams says so, instead of asking you to check your network. A save and quit your server refused says to sign in again. A home-network invite opened somewhere else says to ask for an https link.
-
-**Setting up as a friend reads clearer.** With no server found on your network, "Type an address" starts with the internet address. Sign-in says it wants your account on that server, and to ask whoever runs it if you have none. The sign-in screen says "Checking" instead of sitting empty.
-
-**The app says so when something quietly didn't work.** Party voice that can't connect between two homes shows "Voice can't connect" on that person's tile, and a note says voice works once the game starts. A sign-in too old to add pictures to your saves tells you once to sign in again. Saves your server didn't hand over at a start are asked about on every console, not only GameCube.
-
-**A link sent from a phone asks first.** "Join with a link" shows where the game is and waits for Join on the TV.
-
-**The first check waits before it says ready.** It says "Checking" until every card has answered, and its summary no longer counts a quiet card as a problem.
-
-**Smaller fixes.** Leaving a game is half a second quicker. Resume keeps the save you picked after a refresh that got no answer. On GameCube, a save state whose memory card couldn't be looked up asks before it starts. Pressing Back right after signing in stays back. A wrong-PIN wait can't be skipped by changing the date. The sign-in never travels to another address a server forwards to.
-
 **A safer way to learn your server's away address.** A TV or phone that knows only the home address still gets the away one by itself, now through RomM: from another device signed in as you, or from the server owner's. Nobody else on the server can hand it one.
+
+**Setting up as a friend reads clearer.** With no server found on your network, "Type an address" starts with the internet address. Sign-in says it wants your account on that server, and to ask whoever runs it if you have none. The sign-in screen says "Checking" instead of sitting empty, and so does the first check until every card has answered. "Join with a link" shows where the game is and waits for Join on the TV.
+
+**Clearer words when something can't work.** A server address that doesn't pass streams says so, instead of asking you to check your network. A save and quit your server refused says to sign in again. A home-network invite opened somewhere else says to ask for an https link. A sign-in too old to add pictures to your saves tells you once to sign in again. When your server doesn't hand over a game's saves at the start, the app asks before it starts without them, on every console.
 
 **RomM's website on the TV gets unstuck.** On a game's page the remote no longer gets caught on the turning 3D cover. After "Close the game" on a game that stopped answering, RomM's pages open again instead of staying blank. Quitting a game on the TV itself no longer adds an error to Recent errors & events.
 
-**More small fixes.** Stepping away from a quiet game on a phone no longer shows a lost connection. A save, disc or save state you pick right after changing the server is kept when the game starts. When your server doesn't hand over a game's saves at the start, the app asks before it starts without them. On an https server, RomM's pages load nothing over plain http.
-
-**A party and its call survive a dropped connection.** When RomM replaced a device's connection (it does this now and then), the others could go on calling the old one: "Voice can't connect" until both apps were restarted. A device now notices within a few seconds and the call is set up again.
-
-**A game stays on the fast home route after a Wi-Fi blip.** At home, a short loss of Wi-Fi could leave the rest of the game going the long way round through your server's web address. It goes straight to your server again as soon as Wi-Fi is back.
-
-**Party invites are more dependable.** An invite pressed in a moment without connection is sent by itself once the connection is back, instead of asking you to try again. An invite stops offering Join when its host has closed the app, when a newer invite from the same host arrives, or when joining got no answer. A TV whose clock is wrong no longer hides its open party from others.
-
-**Parties hold up better when the server swaps connections.** If your device and a friend's were both reconnected at the same moment, the party and its voice now pick up again in seconds instead of minutes, and an invite sent in that moment waits until your friend is really back.
-
-**A party tile says when a call is voice only.** When someone's voice comes through your server instead of directly, their tile says "Voice only", and with your camera on your own tile says who can't see it.
+**Smaller fixes.** Leaving a game is half a second quicker. Resume keeps the save you picked after a refresh that got no answer, and a save, disc or save state picked right after changing the server is kept when the game starts. Stepping away from a quiet game on a phone no longer shows a lost connection. Pressing Back right after signing in stays back. A wrong-PIN wait can't be skipped by changing the date. The sign-in never travels to another address a server forwards to, and on an https server RomM's pages load nothing over plain http.
 
 ## 0.27.92 · 2026-12-24
 

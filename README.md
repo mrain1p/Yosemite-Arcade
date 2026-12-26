@@ -467,9 +467,11 @@ the app opens the TV's own Bluetooth settings.
   **Mic on** / **Camera on** mark stays at the top right of every screen.
 - Android asks for the microphone and camera the first time you switch them on.
 - Before and between games, the party's devices call each other directly. On the same network that just
-  works. Across the internet it uses the connection helpers set in RomM (`EJS_NETPLAY_ICE_SERVERS`); a
-  phone on mobile data may not get through. During a game, voice and cameras travel with the stream, so
-  they work wherever the stream works.
+  works. Across the internet it uses the connection helpers set in RomM (`EJS_NETPLAY_ICE_SERVERS`). Two
+  devices that still can't reach each other (a phone on mobile data, a strict router) send their voices
+  through your RomM server instead, with nothing to set up; the tile says "Voice only", since cameras
+  need the direct connection. During a game, voice and cameras travel with the stream, so they work
+  wherever the stream works.
 - In-browser games are for the people in front of that TV. Friends elsewhere can't join them.
 
 ### The phone page on your server
@@ -596,8 +598,9 @@ show something new: [tell us](../../issues/new/choose). Known today:
 
 - **Hidden hides you in the app only.** RomM's own website still shows a streamed game you are playing to the
   people on your server.
-- **Party voice between two phones on mobile data may not connect** unless your server names a relay (TURN) in
-  `EJS_NETPLAY_ICE_SERVERS`. One side on mobile data has worked without one.
+- **Party cameras between two phones on mobile data may not show.** Before a game, voices then go through
+  your RomM server and the tile says "Voice only"; a camera needs a direct connection, or a relay (TURN) named
+  in `EJS_NETPLAY_ICE_SERVERS`. During a game both travel with the stream.
 - **A slow guest can make the host's picture stutter.** Everyone in a joined game shares one picture, so a
   device that keeps asking for it again is felt by all.
 - **RomM keeps a game's newest 50 save states.** Older ones are removed by your server, not by the app.
