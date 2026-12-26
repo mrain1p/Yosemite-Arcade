@@ -95,4 +95,34 @@ public class AReconnectKeepsThePartyAndItsCall {
                 "each call is hung up, for callPeers to start it with today's keys; what was tried so far is kept");
         T.yes(new java.io.File(T.repo(), "tests/call/rekey.mjs").isFile(), "the node run that tries every order of the keys");
     }
+
+    /**
+     * Both devices of a party dropped at the same moment (the fault proxy in front of two emulators, 2026-12-25): the
+     * member came back first and sent its join to the host's old connection, where nobody was. It is said once per
+     * connection, so the host never learned the member's new one: it threw the member's "my call is on" away,
+     * dropped the member half a minute later, took it back in with no connection known before, and asked for no
+     * call. The party held, the voice never came back.
+     */
+    public static void testAMemberJoinsAgainWhenTheHostIsOnANewConnection() throws Exception {
+        T.yes(Party.joinsAgain("kim#a1", "kim#b2"), "the host speaks from another connection than the one known");
+        T.no(Party.joinsAgain("kim#a1", "kim#a1"), "the same one: the join it has stands");
+        T.no(Party.joinsAgain("", "kim#b2"), "none known yet: the first state of a party just joined");
+        T.no(Party.joinsAgain(null, "kim#b2"), "none known yet");
+        T.no(Party.joinsAgain("kim#a1", ""), "no connection named");
+        String s = read("Party.java");
+        T.yes(s.contains("boolean hostMoved = joinsAgain(hostKey, fk);"), "decided before the new one is taken as known");
+        T.yes(s.contains("if (hostMoved && sentAs.equals(asKey) && !asKey.isEmpty()) to(host, \"party-join\", null);"),
+                "sent again, unless this very state made us send it (our own connection was new too and unsaid)");
+    }
+
+    public static void testSomeoneBackWithNoConnectionKnownIsAskedForTheirCall() throws Exception {
+        T.yes(Party.callAsks("sam#a1", "sam#b2"), "another connection than the one known");
+        T.yes(Party.callAsks(null, "sam#b2"), "none known: taken for gone and back, their call was on all along");
+        T.yes(Party.callAsks("", "sam#b2"), "none known (empty)");
+        T.no(Party.callAsks("sam#a1", "sam#a1"), "the same one: nothing to ask");
+        T.no(Party.callAsks("sam#a1", ""), "no connection named");
+        String s = read("Party.java");
+        T.yes(s.contains("if (!callAsks(was, now)) return;"), "asked whenever the connection is news");
+        T.yes(s.contains("if (callMoves(was, now)) PartyCall.heard(was, name, false);"), "and the old call ends only where one was known");
+    }
 }

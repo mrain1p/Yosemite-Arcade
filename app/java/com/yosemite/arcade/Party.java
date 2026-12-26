@@ -905,6 +905,11 @@ final class Party {
                 // gone (the host's reconnect), never to another connection under the host's name that is here too.
                 String fk = m.optString("fromKey");
                 if (!takesOver(hostKey, fk, Hangout.alive(hostKey))) { Hangout.probe(hostKey); return true; }
+                // the host is on a new connection: a join we sent while it was coming back went to its old one, and
+                // nobody says it twice. Without it the host never learns which connection we are on now, takes us
+                // for gone after half a minute, and its call to us is never set up again (both dropped at the same
+                // moment, seen on two emulators 2026-12-25)
+                boolean hostMoved = joinsAgain(hostKey, fk);
                 hostKey = fk;
                 if (!endFrom.isEmpty()) { // a party-end came before we knew the host's connection: was it from it?
                     boolean ended = endFrom.equals(hostKey);
@@ -912,7 +917,9 @@ final class Party {
                     if (ended) { hostEnded(); break; }
                 }
                 missing.remove(host.toLowerCase(java.util.Locale.ROOT));
+                String sentAs = asKey;
                 rejoin(); // (the host should know the connection we're on now)
+                if (hostMoved && sentAs.equals(asKey) && !asKey.isEmpty()) to(host, "party-join", null);
                 if (m.optBoolean("dropped") && !listsMe(m) && System.currentTimeMillis() - cameBackAt > 20_000) {
                     // the host took us for gone after a connection gap, and we're here: back in (once; else it stands)
                     cameBackAt = System.currentTimeMillis();
@@ -1292,9 +1299,23 @@ final class Party {
      * connection still counted and was dropped, and nobody said it again, so they stayed "Voice can't connect".
      */
     private static void movedTo(String name, String was, String now) {
-        if (!callMoves(was, now)) return;
-        PartyCall.heard(was, name, false);
+        if (!callAsks(was, now)) return;
+        if (callMoves(was, now)) PartyCall.heard(was, name, false);
         if (PartyCall.active()) try { to(name, "party-call", new JSONObject().put("on", true).put("ask", true)); } catch (Exception ignored) { }
+    }
+
+    /** Plain rule (tested): a member hears the host from another connection than the one known: its join goes again. */
+    static boolean joinsAgain(String knownHost, String now) {
+        return knownHost != null && !knownHost.isEmpty() && now != null && !now.isEmpty() && !knownHost.equals(now);
+    }
+
+    /**
+     * Plain rule (tested): the call is asked for on that connection: it is another one than known, or none was known
+     * (someone the party took for gone after a drop and who is back: their call was on all along, so they never say
+     * it again by themselves).
+     */
+    static boolean callAsks(String was, String now) {
+        return now != null && !now.isEmpty() && !now.equals(was);
     }
 
     /** Plain rule (tested): a connection was known and it is another one now. */
