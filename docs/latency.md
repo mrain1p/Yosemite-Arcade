@@ -1,6 +1,6 @@
 # Latency: raw numbers and method
 
-The numbers, what the app does to cut delay and what was dropped are in the README: [Latency](../README.md#latency).
+The numbers, what the app does to cut delay and what was dropped are in the guide: [Latency](https://mrain1p.github.io/Yosemite-Arcade/guide/latency.html).
 The conditions and caveats are there too. This page is the rest of how they were measured (2026-12-23).
 
 ### The comparison test, raw

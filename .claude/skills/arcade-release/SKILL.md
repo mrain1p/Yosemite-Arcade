@@ -72,8 +72,9 @@ within hours of each other share one story: the newer entry absorbs the earlier 
 
 ## Traps already paid for
 
-- **The README and the landing page say what the app does.** `README.md` (feature tour, install) and
-  `docs/index.html` (the GitHub Pages site) describe what a release ships. A feature added, renamed or
+- **The guide and the landing page say what the app does.** `tools/guide/guide.md` (feature tour, install:
+  the guide's source; `python tools/guide/build.py` turns it into `docs/guide/`, and `README.md` is only a
+  short front page that links there) and `docs/index.html` (the GitHub Pages site) describe what a release ships. A feature added, renamed or
   dropped gets its line there in the same release. When a pictured screen or controller changes, make the
   pictures again with `python design/landing/build.py` (needs Chrome; people and games in them are made up).
   When a controller face changed, `python tests/pads/make_gallery.py` rebuilds the public controller gallery
