@@ -119,6 +119,8 @@ party and in-game pictures are drawn from the app's own screens and controllers.
 - **Join a friend's game from your own TV.** Their game, your controller, a real player seat. The host
   decides: Open lets friends straight in; Closed means they ask first, and the host gets a card to let
   them in.
+- **Watch or play.** Joining asks "Join as a player" or "Watch". Watching takes no player seat, and the
+  game menu's Party tab switches between "Just watch" and "Take a seat" at any time.
 - **Couch and far away in one game.** Each TV in a game can seat several of its own players: two on your
   couch and two at a friend's place play the same game, on the same four seats. A second controller or a
   phone at the friend's TV gets its seat from the host by itself.

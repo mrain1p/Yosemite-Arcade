@@ -3,7 +3,7 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
-## Next
+## 0.27.94 · 2026-12-26
 
 **Watch or play, and switch any time.** Joining someone's game now asks "Join as a player" or "Watch". Watching gives you the picture and takes no player seat, so the seat stays free for someone else. In the game menu's Party tab, "Just watch" gives your seat back and "Take a seat" gets you one again, as often as you like; the host can do the same on their own TV. In a party your choice carries over to the next game.
 
