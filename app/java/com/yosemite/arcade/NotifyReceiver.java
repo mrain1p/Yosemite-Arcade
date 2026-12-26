@@ -68,7 +68,7 @@ public class NotifyReceiver extends BroadcastReceiver {
     /** Not now on "Sam asks to join": Sam hears so from the game, which stops waiting on them. */
     private static void notNow(Context c, String name, String tag, int nid) {
         android.app.Activity g = Notify.game();
-        if (g instanceof StreamActivity) ((StreamActivity) g).notNow(name);
+        if (g instanceof StreamActivity) ((StreamActivity) g).hangout.notNow(name);
         Notify.cancel(c, tag, nid);
     }
 

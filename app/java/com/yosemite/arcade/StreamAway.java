@@ -60,7 +60,7 @@ final class StreamAway {
         if (allowPending != null) { // Allow on a phone's "can I join?" notification brought the game back: let them in now
             final String n = allowPending;
             allowPending = null;
-            a.main.post(() -> a.allowFromNotification(n));
+            a.main.post(() -> a.hangout.allowFromNotification(n));
         } else if (card && !a.asking.isEmpty() && !a.game.ending()) {
             String who = a.asking.get(0);
             a.card("ASK TO JOIN", who, who + " asks to join", a.openToOthers ? "Others can join your game" : "Your game is closed to others",

@@ -173,6 +173,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     final StreamMenu menu = new StreamMenu(this);
     /** The conversation during a game: the party's chat or the game's own, and who a line goes to. */
     final StreamChat chat = new StreamChat(this);
+    /** Other devices on the server: "can I join?", messages, letting someone in, opening the game to others. */
+    final StreamHangout hangout = new StreamHangout(this);
     /** A phone's player leaving or coming back while the game waits for them (the 5-minute wait). */
     final StreamAway stepAway = new StreamAway(this);
     /** The game menu's settings panels: Picture & sound, Others' cameras, Controller. */
@@ -306,7 +308,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         updateWifiLock(true);
         main.removeCallbacks(statsTick);
         main.postDelayed(statsTick, 1000);
-        Hangout.listen(hang);
+        Hangout.listen(hangout.hang);
         Party.gameLines.add(chat.partyLines);
         if (touchPad != null) touchPad.resume(); // (a folding phone's hinge is listened to while the game shows)
         stepAway.resumed(); // an Allow on the "can I join?" notification, or the ask card for one that came while away
@@ -323,32 +325,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         stepAway.intent(i);
     }
 
-    /** Allow, in front again: the same as the menu's "Let them in" (a closed game saves and opens to others). */
-    void allowFromNotification(String name) {
-        if (!phase().inGame() || !Ui.alive(this)) return;
-        String asked = asked(name);
-        if (asked == null) return; // answered meanwhile (the menu, Not now) or no longer waiting
-        DebugLog.add(this, DebugLog.EVENT, "Allow from a notification: " + asked);
-        letIn(asked);
-    }
-
-    /** The name a "can I join?" waits under, as it was asked (the last one that matches, any case); null when none. */
-    private String asked(String name) {
-        String asked = null;
-        for (String n : asking) if (n.equalsIgnoreCase(name)) asked = n;
-        return asked;
-    }
-
-    /** Not now on that notification (NotifyReceiver): they hear so, and the game stops waiting on them. Main thread. */
-    void notNow(String name) {
-        String asked = asked(name);
-        if (asked == null) return;
-        asking.remove(asked);
-        Notify.askDone(this, asked);
-        answer(asked, false, "can't let you in right now");
-        DebugLog.add(this, DebugLog.EVENT, "Not now from a notification: " + asked);
-    }
-
     /** Where a party line is answered, said on its card: by where the player is now (null: right there, on the open Party tab). */
     static String partyHint(boolean menuOpen, boolean onPartyTab) {
         return !menuOpen ? "Open the game menu to answer" : onPartyTab ? null : "Answer under Party";
@@ -359,7 +335,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         inFront = false;
         main.removeCallbacks(batteryWatch);
         Party.gameLines.remove(chat.partyLines);
-        Hangout.unlisten(hang);
+        Hangout.unlisten(hangout.hang);
         stopProbe("the app went to the background"); // (before the remote lets go: the probe lets go of its own press)
         pads.releaseAll();
         StreamInput in = input;
@@ -425,7 +401,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         MineControl mine = party.mine;
         if (mine != null) mine.away();
         if (party.roomMedia != null) party.roomMedia.pause(true);
-        Hangout.listen(hang); // only "game-over" acts while away: a guest still leaves when the host ends the game
+        Hangout.listen(hangout.hang); // only "game-over" acts while away: a guest still leaves when the host ends the game
     }
 
     /**
@@ -460,7 +436,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         endCard.gone();
         if (!game.ending()) endSession(true, "Closed");
         teardown();
-        for (String n : asking) { answer(n, false, "has ended their game"); Notify.askDone(this, n); }
+        for (String n : asking) { hangout.answer(n, false, "has ended their game"); Notify.askDone(this, n); }
         asking.clear();
         if (partyGame) {
             if (Party.hosting && !guest()) { // everyone in the party goes back to it, the host too (also when started from the library)
@@ -469,7 +445,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             }
             else Party.gameScreenOut(this); // (only while it's this screen's: a Try again's new one holds them now)
         }
-        Hangout.unlisten(hang);
+        Hangout.unlisten(hangout.hang);
         Hangout.release(this);
         if (touchPad != null) touchPad.stop();
         if (notes != null) notes.stop();
@@ -484,7 +460,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         super.onDestroy();
     }
 
-    private void teardown() { teardown(true); }
+    void teardown() { teardown(true); }
 
     /**
      * The decoders' release waits on locks held across a decoder's opening: about 0.1-0.5 s, seconds on a slow box
@@ -501,7 +477,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         LiveMark.show(this, !over && mineOn(false), !over && mineOn(true), Look.safeY(this, 32), Look.safeX(this, 40), false);
     }
 
-    private void teardown(boolean behind) {
+    void teardown(boolean behind) {
         LiveMark.hide(this);
         pads.setDirect(null);
         pads.stopRumble(); // the game is gone: no controller buzzes on into the library
@@ -1146,204 +1122,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     // ---- other Yosemite Arcade devices on the server (the hangout): "can I join?", messages, the party ------------
-
-    /** What an asker hears when the phone's player is away and Android can't ask them (notifications off). */
-    static final String AWAY_ANSWER = "is away from their game. They'll see your ask when they're back.";
-
-    final Hangout.Listener hang = (type, from, m) -> {
-        // a phone's player stepped away: it waits for them (an ask to join becomes a notification with Allow / Not now)
-        // (a game gone on to another of my devices lets go here too, or the end of the wait would end it there)
-        if (away() && !"game-over".equals(type) && !"ask".equals(type) && !"game-moved".equals(type) && !"game-ended".equals(type)) return false;
-        String who = from.isEmpty() ? "Someone" : from;
-        switch (type) {
-            case "ask":
-                // not ours to open (or another game: one of my other devices runs the one asked for): they hear "not
-                // now", unless that other device is in the hangout to answer itself (Hangout.deliver)
-                if (guest() || !phase().inGame() || m.optInt("rom_id") != romId) return false;
-                if (opennessUnknown) { // gone back into a game another device started: its joining can't be changed here
-                    answer(from, false, "can't open this game to others right now");
-                    DebugLog.add(this, DebugLog.EVENT, who + " asks to join (started on another device)");
-                    Overlays.person(this, root, who, who + " asks to join  ·  this game was started on another device, so it can't be opened to others from here");
-                    return true;
-                }
-                if (!openToOthers && !session.liveStates) { // opening a running game = save state, quit, start from it: not on this console
-                    answer(from, false, "can't open this game to others while it runs");
-                    DebugLog.add(this, DebugLog.EVENT, who + " asks to join (this console can't open a running game)");
-                    Overlays.person(this, root, who, who + " asks to join  ·  this console can't open a game that is already running. To let people in, start it with Others can join on.");
-                    return true;
-                }
-                if (!asking.contains(from)) asking.add(from);
-                DebugLog.add(this, DebugLog.EVENT, who + " asks to join");
-                if (away()) { // (a phone, the game waiting for its player): Android's notification asks them
-                    if (Notify.askToJoin(this, from, gameName, openToOthers, party.roomHasOthers())) return true;
-                    // notifications are off for the app: nobody can be asked now. They hear so at once (never left
-                    // waiting), and the ask stays: the game's card and menu offer it when the player is back, and a
-                    // yes then lets them in by themselves (later: their ask still stands)
-                    try {
-                        Hangout.send("answer", new JSONObject().put("rom_id", romId).put("ok", false).put("later", true)
-                                .put("text", AWAY_ANSWER), from);
-                    } catch (Exception ignored) { }
-                    DebugLog.add(this, DebugLog.EVENT, who + " asks to join: notifications are off, told they're seen on return");
-                    return true;
-                }
-                // (an ask can reach an open game: the asker's list of joinable games lags behind its start)
-                card("ASK TO JOIN", who, who + " asks to join", openToOthers ? "Others can join your game" : "Your game is closed to others",
-                        "Open the game menu to let them in", 12_000);
-                return true;
-            case "msg":
-                chat.lastFrom = from;
-                chat.lastText = m.optString("text");
-                this.chat.talk.add(new String[]{from, this.chat.lastText});
-                menu.unread = true;
-                this.menu.unreadFrom = true;
-                if (this.notes != null) this.notes.message(who, this.chat.lastText); // (a phone: the strip; the bar's chat answers)
-                else PlayingWatch.gameCard(this, "MESSAGE", who, who, Messages.shown(this.chat.lastText), "Open the game menu to reply",
-                        10_000 + 50L * Math.max(0, this.chat.lastText.length() - 60)); // (long enough to read it all)
-                if (panel != null && panel.top() == null) { // the menu is open: the Party tab shows it, or gets a dot
-                    if (this.menu.menuTab == 1) { menu.fillMenu(panel); panel.ready(); } else panel.dot(true);
-                }
-                return true;
-            case "answer":
-                Overlays.person(this, root, who, who + (m.optBoolean("ok") ? " said yes" : " " + m.optString("text", "can't let you in right now")));
-                return true;
-            case "invite":
-                card("INVITE", who, who + " invites you to play", m.optString("rom_name", "A game"), "It waits for you after this game", 10_000);
-                return false; // the card comes up again on the next of our screens
-            case "party-invite":
-                card("PARTY", who, who + " invites you to a party", "", "It waits for you after this game", 10_000);
-                return false;
-            case "game-over": return gameOver.hostSaysOver(from, m); // the host of the game we joined ended it
-            case "game-moved": return gameOver.moved(from, m); // I went back into this game on another of my devices
-            case "game-ended": return gameOver.savedOnAnother(from, m); // I saved and quit it on another of my devices
-            default:
-                return false;
-        }
-    };
-    void answer(String to, boolean ok, String text) {
-        try {
-            JSONObject b = new JSONObject().put("rom_id", romId).put("ok", ok);
-            if (text != null) b.put("text", text);
-            Hangout.send("answer", b, to);
-        } catch (Exception ignored) { }
-    }
-
-    /** An invite to this game; auto: they asked, so their TV joins without asking them again. */
-    private void inviteTo(java.util.List<String> names, boolean auto) {
-        if (names.isEmpty()) return;
-        try {
-            JSONObject b = new JSONObject().put("rom_id", romId).put("rom_name", gameName).put("platform", session.platform)
-                    .put("container", session.container).put("host", Hangout.me()).put("auto", auto);
-            Hangout.send("invite", b, names);
-        } catch (Exception ignored) { }
-    }
-
-    /** Someone asked to join: open the game to others if it isn't yet (a quick save and restart), then let them in. */
-    void letIn(String name) {
-        asking.remove(name);
-        Notify.askDone(this, name); // (a phone: its "can I join?" notification goes)
-        if (opennessUnknown) {
-            answer(name, false, "can't open this game to others right now");
-            Overlays.notice(this, root, "Started on another device: Others can join can't be changed here");
-            return;
-        }
-        if (!openToOthers && !session.liveStates) { // (see the "ask" handler: it would start the game from boot)
-            answer(name, false, "can't open this game to others while it runs");
-            Overlays.notice(this, root, "This console can't reopen a running game. Start it with Others can join on.");
-            return;
-        }
-        DebugLog.add(this, DebugLog.EVENT, "Letting " + name + " in");
-        answer(name, true, null);
-        if (openToOthers) {
-            menu.closeMenu();
-            inviteTo(java.util.Collections.singletonList(name), true);
-            Overlays.notice(this, root, "Letting " + name + " in…");
-            return;
-        }
-        java.util.ArrayList<String> in = new java.util.ArrayList<>(asking);
-        in.add(0, name);
-        asking.clear();
-        getIntent().putStringArrayListExtra(EXTRA_LET_IN, in);
-        reopenForOthers();
-    }
-
-    /** The game is up (the loading screen just went away). */
-    private void gameRuns() {
-        if (guest()) return;
-        if (partyGame && Party.hosting) Party.started(romId, gameName, session.platform, session.container);
-        java.util.ArrayList<String> waitingIn = getIntent().getStringArrayListExtra(EXTRA_LET_IN);
-        if (waitingIn != null && openToOthers) {
-            getIntent().removeExtra(EXTRA_LET_IN); // once
-            inviteTo(waitingIn, true);
-            Overlays.notice(this, root, "Letting " + android.text.TextUtils.join(", ", waitingIn) + " in…");
-        }
-        if (getIntent().getBooleanExtra(EXTRA_RESEAT, false)) { // phones that played from the old code scan the new one
-            getIntent().removeExtra(EXTRA_RESEAT); // once
-            if (inFront && panel == null) { menu.openMenu(); party.showInvites(); }
-        }
-    }
-
-    /**
-     * RomM decides "others can join" when a game starts and can't change it afterwards. So opening a running game
-     * to others is: quick save, end, and the same game again from that save with joining on. A few seconds.
-     */
-    void reopenForOthers() { restartJoinable(true); }
-
-    /**
-     * Others can join, Open or Closed, on a running game: RomM decides it at the claim, so save, quit and start
-     * again from that save with joining on (open) or off (closed: the people who joined drop out).
-     */
-    void restartJoinable(final boolean open) {
-        if (game.ending() || guest() || session.claimedAt == null || !session.liveStates) return;
-        menu.closeMenu();
-        game.end(phase());
-        stats.summary(open ? "Reopening for others, saved" : "Closing to others, saved");
-        if (!open && openToOthers) { // the people who joined leave at once (else they retry a while)
-            try { Hangout.sendEach("game-over", new JSONObject().put("rom_id", romId)); } catch (Exception ignored) { }
-        }
-        // everyone seated through the stream room (phones on the server's page, links) loses that seat with this
-        // session: they hear why, and the new code is on screen once the game is back (EXTRA_RESEAT)
-        boolean dropsRoom = open && party.roomHasOthers();
-        if (dropsRoom && party.room != null) {
-            party.room.chat("The game restarts to let someone in: scan its code again in a few seconds.");
-            // a guest TV in the room hears it is a restart, not the end (no "<host> ended the game" card)
-            try { party.room.sayEnding(gameOver.word().put("restart", true)); } catch (Exception ignored) { }
-        }
-        teardown(false); // (the game starts again in this screen: its decoders are let go first)
-        // said on the screen until the game is back (the save can take a while: a toast went and left a dead screen)
-        Overlays.notice(this, root, open ? "Saving, then opening your game to others. It starts again by itself…"
-                : "Saving, then closing your game to others. It starts again by itself…", 180_000);
-        final StreamSession s = session;
-        final String at = s.claimedAt;
-        Lockout.ending(at, s.platform);
-        new Thread(() -> {
-            final StreamSession.End e = endOnServer(s, true);
-            final boolean saved = e.saved;
-            final String notSaved = StreamSession.notSaved(true, e);
-            main.post(() -> {
-                // this game only: the setting for future games (Settings > Streaming) stays as it is
-                // start from that save: whatever the first launch was told to start from no longer applies
-                Intent again = new Intent(getIntent()).putExtra(EXTRA_NEWEST, saved).putExtra(EXTRA_OPEN, open).putExtra(EXTRA_CLOSED, !open).putExtra(EXTRA_SAME_GAME, true);
-                again.removeExtra(EXTRA_STATE);
-                again.removeExtra(EXTRA_SAVE);
-                again.removeExtra(EXTRA_FRESH);
-                again.removeExtra(EXTRA_PICK);
-                if (saved) again.removeExtra(EXTRA_DISC); // (not saved: it starts over, on the disc that was picked)
-                if (!open) again.removeExtra(EXTRA_LET_IN);
-                if (dropsRoom) again.putExtra(EXTRA_RESEAT, true); else again.removeExtra(EXTRA_RESEAT);
-                if (!Ui.alive(this) || stopped) { finish(); return; } // they left meanwhile (Home): saved, and it stays quit
-                if (notSaved != null) {
-                    // not saved: starting again would quietly begin from an older save. Say so and leave the choice
-                    // of where to start to the player, on the game's page.
-                    Toasts.show(getApplicationContext(), notSaved + " Your latest progress may not be stored. The game was not started again.", Toasts.WARN, 6000);
-                    finish();
-                    return;
-                }
-                restarting = true;
-                finish();
-                startActivity(again);
-            });
-        }, "arcade-stream-reopen").start();
-    }
 
     /** Start over: same game, a new claim. */
     private void retry() {
@@ -2478,7 +2256,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 if (gameRunsAt == 0) gameRunsAt = System.currentTimeMillis();
                 savePicture.start();
                 party.startPhoneHub();
-                gameRuns();
+                hangout.gameRuns();
                 launch.longWait(null); // (a reconnect later is no start: nothing about starts under its steps)
                 launch.setVisibility(View.GONE);
                 nobodyNote();
@@ -2613,7 +2391,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      * goes through (quit, save and quit, a problem, the restart that opens or closes it to others). Worker thread,
      * after Lockout.ending(claim) on the main thread. What follows what is StreamSession.end's (rule 8).
      */
-    private StreamSession.End endOnServer(StreamSession s, boolean save) {
+    StreamSession.End endOnServer(StreamSession s, boolean save) {
         final String at = s.claimedAt;
         final StreamSession.End e;
         try {

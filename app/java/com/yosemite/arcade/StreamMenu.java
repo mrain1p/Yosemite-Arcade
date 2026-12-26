@@ -221,9 +221,9 @@ final class StreamMenu {
         if (!a.asking.isEmpty() && host) {
             final String who = a.asking.get(0);
             start = m.row(Icons.I.PEOPLE, "Let " + who + " in", a.asking.size() > 1 ? "+" + (a.asking.size() - 1) + " more asking" : "asks to join",
-                    false, PlayMenu.ROW_GREEN, () -> a.letIn(who));
+                    false, PlayMenu.ROW_GREEN, () -> a.hangout.letIn(who));
             m.row(Icons.I.CLOCK, "Not now", "tells " + who, false, LibraryUi.ROW_PLAIN,
-                    () -> { a.asking.remove(who); Notify.askDone(a, who); a.answer(who, false, "can't let you in right now"); closeMenu(); });
+                    () -> { a.asking.remove(who); Notify.askDone(a, who); a.hangout.answer(who, false, "can't let you in right now"); closeMenu(); });
         }
 
         // always four lines, seat first: who holds it and with what, or a free seat (OK adds a player there)
@@ -393,13 +393,13 @@ final class StreamMenu {
         if (a.openToOthers) {
             Dlg.confirm(a, "Close your game to others?",
                     "Yosemite Arcade saves, then starts the game again with joining off. It takes about 10 seconds, and the people who joined drop out.",
-                    "Not now", "Save and restart", false, () -> a.restartJoinable(false));
+                    "Not now", "Save and restart", false, () -> a.hangout.restartJoinable(false));
             return;
         }
         Dlg.confirm(a, "Open your game to others?",
                 "Yosemite Arcade saves, then starts the game again with joining on. It takes about 10 seconds"
                         + (a.party.roomHasOthers() ? ", and phones playing from its code scan the new one." : "."),
-                "Not now", "Save and restart", false, a::reopenForOthers);
+                "Not now", "Save and restart", false, a.hangout::reopenForOthers);
     }
 
     /** From the game: the party's next game. The host picks (suggestions first), anyone else suggests. */
