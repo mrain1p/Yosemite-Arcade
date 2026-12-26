@@ -464,9 +464,9 @@ final class StreamParty {
             }
             @Override public void chat(String from, String text) {
                 a.main.post(() -> {
-                    if (!a.bridgesParty()) a.lineIn(from, text); // (else its party card)
+                    if (!a.chat.bridgesParty()) a.lineIn(from, text); // (else its party card)
                     rememberChat(from, text);
-                    a.heard(from, text, true);
+                    a.chat.heard(from, text, true);
                     if (room != null) room.chat(from + ": " + text);
                 });
             }
@@ -967,10 +967,10 @@ final class StreamParty {
                         // a TV in the party's game as a guest: the host's TV brings the room's lines into the party,
                         // which reaches us (and our phones) already
                         if (a.guest() && a.partyGame && Party.in()) return;
-                        if (!a.bridgesParty() || Party.has(from)) a.lineIn(from, text); // (else its party card)
+                        if (!a.chat.bridgesParty() || Party.has(from)) a.lineIn(from, text); // (else its party card)
                         rememberChat(from, text);
-                        a.heard(from, text);
-                        if (hub != null && !a.bridgesParty()) hub.broadcastChat(from, text); // (else as a party line, Phones.partyChat)
+                        a.chat.heard(from, text);
+                        if (hub != null && !a.chat.bridgesParty()) hub.broadcastChat(from, text); // (else as a party line, Phones.partyChat)
                     }
                     @Override public boolean isHost() { return !a.guest(); }
                     @Override public boolean padHasKeys() { return StreamParty.this.padHasKeys(); }

@@ -417,10 +417,10 @@ final class StreamTouchPad implements TouchFace.Sink {
         if (!face.ready() || !started) return;
         try {
             int s = slot;
-            boolean mic = a.mineOn(false), cam = a.mineOn(true), people = a.peopleHere();
+            boolean mic = a.mineOn(false), cam = a.mineOn(true), people = a.chat.peopleHere();
             face.bar(TouchFace.player(new JSONObject(), s < 0 ? 0 : a.seatOf(s), "")
                     .put("clock", TouchFace.clock(a))
-                    .put("chat", a.chatSomeone() || unread > 0).put("unread", unread)
+                    .put("chat", a.chat.chatSomeone() || unread > 0).put("unread", unread)
                     .put("mic", LocalMedia.hasMic(a) && (people || mic)).put("cam", LocalMedia.hasCamera(a) && (people || cam))
                     .put("micOn", mic).put("camOn", cam)
                     .put("touch", touchable()).put("touchOn", touchOn).put("menu", barOnly()));
@@ -695,10 +695,10 @@ final class StreamTouchPad implements TouchFace.Sink {
     @Override public void mic() { a.toggleMine(false); }
     @Override public void cam() { a.toggleMine(true); }
     @Override public String chat() {
-        try { return new JSONObject().put("to", a.chatTo() == null ? JSONObject.NULL : a.chatTo()).put("lines", new org.json.JSONArray(a.chatLines())).toString(); }
+        try { return new JSONObject().put("to", a.chat.chatTo() == null ? JSONObject.NULL : a.chat.chatTo()).put("lines", new org.json.JSONArray(a.chat.chatLines())).toString(); }
         catch (Exception e) { return "{}"; }
     }
-    @Override public void say(String text) { a.chatSay(text); }
+    @Override public void say(String text) { a.chat.chatSay(text); }
     @Override public void chatShown(boolean on) {
         a.chatShown(on);
         a.placePicture(); // the sheet's room (or the face's again), and what is placed around it

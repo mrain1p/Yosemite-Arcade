@@ -48,7 +48,7 @@ final class StreamMenu {
         final boolean host = !a.guest();
         // a message or someone asking to join is why the menu was opened: start on the Party tab, on the answer
         // (a chat line only when it is recent: an old one leaves the dot, not the opening tab)
-        boolean fresh = unreadFrom || System.currentTimeMillis() - a.chatAt < 120_000;
+        boolean fresh = unreadFrom || System.currentTimeMillis() - a.chat.chatAt < 120_000;
         menuTab = unread && fresh || host && !a.asking.isEmpty() ? 1 : 0;
         a.pads.setSuspended(true);
         fillMenu(m);
@@ -189,7 +189,7 @@ final class StreamMenu {
             // in a party the host's quit takes everyone back to the party room: the button says so
             boolean room = a.partyGame && Party.in() && Party.hosting;
             if (room) m.bottomNote("Back to the party: saves, and everyone comes with you");
-            else if (a.roomTalk()) m.bottomNote("Quitting ends the game for everyone in it");
+            else if (a.chat.roomTalk()) m.bottomNote("Quitting ends the game for everyone in it");
             m.whiteButton(room ? "Back to the party" : "Save and quit", a::saveAndQuit);
             m.quietDanger(room ? "Quit" : "Quit without saving", a::askQuit);
             m.hints("OK", "Choose", "LB RB", "Game / Party", "Back", "Resume");
@@ -245,46 +245,46 @@ final class StreamMenu {
         if (!a.watch.watching() && a.canWatch() && StreamActivity.playsHere(here) && (!host || !others.isEmpty() || a.openToOthers)) m.row(Icons.I.TV, "Just watch",
                 "gives your seat to someone else", false, LibraryUi.ROW_PLAIN, () -> { closeMenu(); a.justWatch(); });
         // the conversation as it went: the party's chat, else this game's (the room, and what was written to you)
-        final boolean room = a.roomTalk();
-        m.head(a.partyTalk() ? "Chat · the party" : room ? "Chat · everyone in this game" : "Chat");
+        final boolean room = a.chat.roomTalk();
+        m.head(a.chat.partyTalk() ? "Chat · the party" : room ? "Chat · everyone in this game" : "Chat");
         final String me = Hangout.me();
-        java.util.List<String[]> lines = a.partyTalk() ? Party.chat : a.talk;
+        java.util.List<String[]> lines = a.chat.partyTalk() ? Party.chat : a.chat.talk;
         for (int i = Math.max(0, lines.size() - 4); i < lines.size(); i++) {
             String from = lines.get(i)[0];
             boolean mine = from == null || "You".equals(from) || me != null && from.equalsIgnoreCase(me);
-            m.bubble(from, StreamActivity.said(from, lines.get(i)[1]), mine);
+            m.bubble(from, StreamChat.said(from, lines.get(i)[1]), mine);
         }
-        if (lines.isEmpty()) m.note(a.partyTalk() || a.roomChat() ? "Nothing said yet." : "Messages from people on your server show here.");
-        if (a.lastFrom != null && canWrite) {
-            final String who = a.lastFrom;
+        if (lines.isEmpty()) m.note(a.chat.partyTalk() || a.chat.roomChat() ? "Nothing said yet." : "Messages from people on your server show here.");
+        if (a.chat.lastFrom != null && canWrite) {
+            final String who = a.chat.lastFrom;
             PlayMenu.Row reply = m.row(Icons.I.CHAT, "Reply to " + who, null, false, LibraryUi.ROW_PLAIN,
                     () -> { closeMenu(); Messages.reply(a, a.apiOrigin, who); });
             if (start == null && unreadFrom) start = reply;
         }
         unreadFrom = false;
-        final boolean group = a.partyTalk() || a.roomChat(); // the party, or everyone in this game (on a phone alone too)
-        final String groupName = a.partyTalk() ? "the party" : "everyone in this game";
+        final boolean group = a.chat.partyTalk() || a.chat.roomChat(); // the party, or everyone in this game (on a phone alone too)
+        final String groupName = a.chat.partyTalk() ? "the party" : "everyone in this game";
         // where it lands, said plainly: a phone alone in its game is told nobody else is here yet (GameChat.roomName)
-        final String groupTo = a.partyTalk() ? groupName : GameChat.roomName(a.party.roomHasOthers());
+        final String groupTo = a.chat.partyTalk() ? groupName : GameChat.roomName(a.party.roomHasOthers());
         if (group || canWrite) {
             m.row(Icons.I.CHAT, "Message", group ? (canWrite ? groupName + " or one person" : groupTo) : "someone on your server", true,
                     LibraryUi.ROW_PLAIN, () -> {
-                        final Runnable toGroup = () -> { closeMenu(); Messages.pickText(a, "Say what to " + groupName + "?", a::chatSay); };
+                        final Runnable toGroup = () -> { closeMenu(); Messages.pickText(a, "Say what to " + groupName + "?", a.chat::chatSay); };
                         final Runnable toOne = () -> { closeMenu(); Messages.compose(a, a.apiOrigin, null); };
                         if (!group) toOne.run();
                         else if (!canWrite) toGroup.run();
-                        else Ui.dialog(a, "Message who?").setItems(new String[]{a.partyTalk() ? "The party" : "Everyone in this game", "One person…"},
+                        else Ui.dialog(a, "Message who?").setItems(new String[]{a.chat.partyTalk() ? "The party" : "Everyone in this game", "One person…"},
                                     new Icons.Icon[]{Icons.I.PEOPLE, Icons.I.USER}, (d, w) -> (w == 0 ? toGroup : toOne).run()).show();
                     });
         }
-        final String to = group ? null : a.lastFrom; // one press: to the party or this game, else to who wrote last
+        final String to = group ? null : a.chat.lastFrom; // one press: to the party or this game, else to who wrote last
         if (group || to != null && canWrite) {
             m.quick(Messages.REACTIONS, i -> {
                 String r = Messages.REACTIONS[i];
-                if (to == null) a.chatSay(r);
-                else { Messages.sendTo(a, a.apiOrigin, to, r); a.talk.add(new String[]{"You", r}); }
+                if (to == null) a.chat.chatSay(r);
+                else { Messages.sendTo(a, a.apiOrigin, to, r); a.chat.talk.add(new String[]{"You", r}); }
                 Overlays.notice(a, a.root, "Sent " + r + " to " + (to == null ? groupTo : to));
-                a.redrawChat(); // the chat list above shows it now, the focus kept on the reaction
+                a.chat.redrawChat(); // the chat list above shows it now, the focus kept on the reaction
             });
             m.note("One press sends it to " + (to == null ? groupTo : to) + ".");
         }

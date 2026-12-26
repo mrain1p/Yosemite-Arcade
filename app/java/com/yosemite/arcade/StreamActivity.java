@@ -171,6 +171,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     final StreamParty party = new StreamParty(this);
     /** The game menu: its Game and Party tabs and what their rows do. */
     final StreamMenu menu = new StreamMenu(this);
+    /** The conversation during a game: the party's chat or the game's own, and who a line goes to. */
+    final StreamChat chat = new StreamChat(this);
     /** A phone's player leaving or coming back while the game waits for them (the 5-minute wait). */
     final StreamAway stepAway = new StreamAway(this);
     /** The game menu's settings panels: Picture & sound, Others' cameras, Controller. */
@@ -305,7 +307,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         main.removeCallbacks(statsTick);
         main.postDelayed(statsTick, 1000);
         Hangout.listen(hang);
-        Party.gameLines.add(partyLines);
+        Party.gameLines.add(chat.partyLines);
         if (touchPad != null) touchPad.resume(); // (a folding phone's hinge is listened to while the game shows)
         stepAway.resumed(); // an Allow on the "can I join?" notification, or the ask card for one that came while away
     }
@@ -347,59 +349,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         DebugLog.add(this, DebugLog.EVENT, "Not now from a notification: " + asked);
     }
 
-    /** Party chat during the game: a notice over the picture (the game menu's Party button answers). */
-    private final Party.Lines partyLines = (from, text) -> {
-        card("PARTY", from.isEmpty() ? null : from, from.isEmpty() ? "Party" : from, text, partyHint(this.panel != null, this.menu.menuTab == 1), 8000);
-        if (from.isEmpty()) return; // news like "Sam joined the party"
-        // the party's game on the host's TV: the game's room reads the party too (not a line that came from it)
-        if (!this.bridgingIn && bridgesParty()) toRoom(from + ": " + text); // (this.: declared below)
-        main.post(() -> chatIn(from));
-    };
-
     /** Where a party line is answered, said on its card: by where the player is now (null: right there, on the open Party tab). */
     static String partyHint(boolean menuOpen, boolean onPartyTab) {
         return !menuOpen ? "Open the game menu to answer" : onPartyTab ? null : "Answer under Party";
-    }
-
-    private long chatDrawnAt;      // when chatIn last filled the open Party tab again
-    private boolean chatDrawWaits; // a refill is posted for after the 1.5 s gap
-    long chatAt;           // when the last chat line from someone else came in
-
-    /**
-     * A chat line from someone else (the party, or everyone in this game): like a message for the tab, but the focus
-     * stays put. Menu closed: the next one opens on Party. Open on Game: a dot on Party. Open on Party: the line
-     * shows, the focus where it was. A phone with its chat open shows the line there: seen, so nothing to open on.
-     * Main thread.
-     */
-    private void chatIn(String from) {
-        String me = Hangout.me();
-        if (from == null || from.isEmpty() || "You".equals(from) || me != null && from.equalsIgnoreCase(me)) return;
-        if (touchPad != null && touchPad.chatOpen()) { if (menu.menuTab == 1) redrawChat(); return; } // (read where it came in)
-        menu.unread = true; // (unreadFrom stays: the menu starts on "Reply to" only for a private message)
-        chatAt = System.currentTimeMillis();
-        redrawChat();
-    }
-
-    void redrawChat() {
-        PlayMenu m = panel;
-        if (m == null || m.top() != null) return;
-        if (menu.menuTab != 1) { m.dot(true); return; }
-        long now = System.currentTimeMillis();
-        if (now - chatDrawnAt < 1500) { // a busy chat: one refill after the gap, not one per line
-            if (!chatDrawWaits) { chatDrawWaits = true; main.postDelayed(() -> { chatDrawWaits = false; redrawChat(); }, 1500 - (now - chatDrawnAt)); }
-            return;
-        }
-        chatDrawnAt = now;
-        PlayMenu.Spot spot = m.focusSpot();
-        menu.fillMenu(m);
-        m.ready(spot);
     }
 
     @Override
     protected void onPause() {
         inFront = false;
         main.removeCallbacks(batteryWatch);
-        Party.gameLines.remove(partyLines);
+        Party.gameLines.remove(chat.partyLines);
         Hangout.unlisten(hang);
         stopProbe("the app went to the background"); // (before the remote lets go: the probe lets go of its own press)
         pads.releaseAll();
@@ -1232,14 +1191,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                         "Open the game menu to let them in", 12_000);
                 return true;
             case "msg":
-                lastFrom = from;
-                lastText = m.optString("text");
-                this.talk.add(new String[]{from, this.lastText});
+                chat.lastFrom = from;
+                chat.lastText = m.optString("text");
+                this.chat.talk.add(new String[]{from, this.chat.lastText});
                 menu.unread = true;
                 this.menu.unreadFrom = true;
-                if (this.notes != null) this.notes.message(who, this.lastText); // (a phone: the strip; the bar's chat answers)
-                else PlayingWatch.gameCard(this, "MESSAGE", who, who, Messages.shown(this.lastText), "Open the game menu to reply",
-                        10_000 + 50L * Math.max(0, this.lastText.length() - 60)); // (long enough to read it all)
+                if (this.notes != null) this.notes.message(who, this.chat.lastText); // (a phone: the strip; the bar's chat answers)
+                else PlayingWatch.gameCard(this, "MESSAGE", who, who, Messages.shown(this.chat.lastText), "Open the game menu to reply",
+                        10_000 + 50L * Math.max(0, this.chat.lastText.length() - 60)); // (long enough to read it all)
                 if (panel != null && panel.top() == null) { // the menu is open: the Party tab shows it, or gets a dot
                     if (this.menu.menuTab == 1) { menu.fillMenu(panel); panel.ready(); } else panel.dot(true);
                 }
@@ -1260,8 +1219,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 return false;
         }
     };
-    String lastFrom; // who wrote last (the menu offers a reply)
-
     void answer(String to, boolean ok, String text) {
         try {
             JSONObject b = new JSONObject().put("rom_id", romId).put("ok", ok);
@@ -2702,7 +2659,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         boolean room = partyGame && Party.in() && Party.hosting;
         Dlg.confirm(this, "Quit without saving?", (session.liveStates ? "The save state is skipped. What you saved inside the game is kept."
                         : "Your in-game saves are kept.") + (room ? " Everyone goes back to the party."
-                        : roomTalk() ? " The game ends for everyone in it." : ""),
+                        : chat.roomTalk() ? " The game ends for everyone in it." : ""),
                 "Keep playing", "Quit without saving", true, this::quitWithoutSaving);
     }
 
@@ -2848,9 +2805,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     // ---- menu -------------------------------------------------------------------------------------
 
-    private String lastText;   // what lastFrom wrote
-    /** What was written to you in this game (and the reactions you sent back): the Chat when you are not in a party. */
-    final java.util.List<String[]> talk = new java.util.ArrayList<>();
     String inviteHost;             // a friend's game from an invite link: their name (our line in its room: StreamParty)
     private String inviteConsole = "";   // ...its console's slug when the link named it (the phone page's form), else ""
 
@@ -2982,7 +2936,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         }
         @Override public void unread(int n) { if (touchPad != null) touchPad.unread(n); }
         // the bar's chat (and the menu's Party tab) list the party's chat, or the game's own (chatLines)
-        @Override public int chatConv() { return partyTalk() ? NoteQueue.PARTY : NoteQueue.GAME; }
+        @Override public int chatConv() { return chat.partyTalk() ? NoteQueue.PARTY : NoteQueue.GAME; }
         // a line the chat doesn't list (a private message in a party's game, a party line in a game with a guest)
         @Override public void openElsewhere() { menu.toPartyTab(); }
     };
@@ -2998,100 +2952,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     // ---- the chat on a phone's controller bar (StreamTouchPad) ----
-
-    /** The conversation as the menu's Party tab shows it, last lines: [[from, text, mine]...]. Main thread. */
-    String chatLines() {
-        org.json.JSONArray out = new org.json.JSONArray();
-        String me = Hangout.me();
-        // (asked from the page's thread while the main thread adds lines: a copy; one that fails is asked again)
-        java.util.List<String[]> lines = new java.util.ArrayList<>(partyTalk() ? Party.chat : talk);
-        for (int i = Math.max(0, lines.size() - 8); i < lines.size(); i++) {
-            String from = lines.get(i)[0];
-            boolean mine = from == null || "You".equals(from) || me != null && from.equalsIgnoreCase(me);
-            out.put(new org.json.JSONArray().put(from == null ? "You" : from).put(said(from, lines.get(i)[1])).put(mine));
-        }
-        return out.toString();
-    }
-
-    /** A chat line as shown: words in quotes, a reaction as it is, and the party's own news ("Sam joined") plain. */
-    static String said(String from, String text) {
-        return from != null && from.isEmpty() ? text : Messages.shown(text);
-    }
-
-    /** Someone is there to hear or see you: a party, or others in this game. Main thread. */
-    boolean peopleHere() { return Party.in() || party.roomHasOthers(); }
-
-    /**
-     * There is someone to talk to (a phone's controller bar shows Chat then): people here, or someone who wrote and
-     * can be written back. Alone, the bar stays quiet; the menu's Party tab has the chat all the same.
-     */
-    boolean chatSomeone() { return peopleHere() || lastFrom != null && Messages.canWrite(apiOrigin); }
-
-    /** Who a line goes to, here and in the menu: the party, else everyone in this game (the stream room), else whoever
-     *  wrote last; null = nobody yet. */
-    String chatTo() {
-        if (partyTalk()) return "the party";
-        if (roomChat()) return GameChat.roomName(party.roomHasOthers()); // (alone: says nobody else is here yet)
-        return lastFrom != null && Messages.canWrite(apiOrigin) ? lastFrom : null;
-    }
-
-    /** The game's room takes the chat (GameChat): someone else shares this game, or a phone has nobody else to write to. */
-    boolean roomChat() {
-        return GameChat.to(partyTalk(), party.room != null, party.roomHasOthers(),
-                Device.touch(this), lastFrom != null && Messages.canWrite(apiOrigin)) == GameChat.ROOM;
-    }
-
-    /**
-     * The conversation in this game is the party's: in a party, and this is the party's game, or nobody else shares
-     * this one (a game of my own with a guest who came by link talks in its room).
-     */
-    boolean partyTalk() { return Party.in() && (partyGame || !party.roomHasOthers()); }
-
-    /** Someone else shares this game and it isn't the party's: the game's own chat is the conversation. */
-    boolean roomTalk() { return !partyTalk() && party.roomHasOthers(); }
-
-    /**
-     * This TV runs the party's game: it is the one link between the party's chat and the game's own (its stream
-     * room: phones on the server's page, people who came by link; its own phones hear the party anyway). Only the
-     * host's TV, so no line goes round between TVs.
-     */
-    boolean bridgesParty() { return partyGame && !guest() && Party.in(); }
-
-    /** While a line from the room goes into the party's chat (it comes back as a party line: not sent to the room again). */
-    private boolean bridgingIn;
-
-    /** A party line to the game's room (the host's TV in the party's game). Main thread. */
-    private void toRoom(String text) {
-        RoomLink r = party.room;
-        if (r != null && party.roomHasOthers()) r.chat(text);
-    }
-
-    /** Sends a line typed on the phone or picked in the menu, to whoever chatTo() names. Main thread. */
-    void chatSay(String text) {
-        text = text == null ? "" : text.trim();
-        if (text.isEmpty()) return;
-        if (partyTalk()) { Party.say(text); if (bridgesParty()) toRoom(text); }
-        else if (roomChat()) { party.sayToRoom(text); talk.add(new String[]{"You", text}); }
-        else if (chatTo() != null) { Messages.sendTo(this, apiOrigin, lastFrom, text); talk.add(new String[]{"You", text}); }
-    }
-
-    /** A line said in this game's room (another player, a phone): the conversation shows it. Main thread. */
-    void heard(String from, String text) { heard(from, text, false); }
-
-    /**
-     * The same; phoneHere: written on a phone on this TV's Wi-Fi. In the party's game on the host's TV the party
-     * reads it too (a party member's own lines reach the party themselves).
-     */
-    void heard(String from, String text, boolean phoneHere) {
-        talk.add(new String[]{from, text});
-        if (bridgesParty() && !Party.has(from)) {
-            bridgingIn = true;
-            try { if (phoneHere) Party.sayFromPhone(from, text); else Party.sayFromRoom(from, text); }
-            finally { bridgingIn = false; }
-            return; // (its party card is the notice)
-        }
-        chatIn(from);
-    }
 
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
