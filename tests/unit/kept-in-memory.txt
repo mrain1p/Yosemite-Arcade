@@ -365,6 +365,7 @@ UpdateFlow.status | kept: the app's own update on this device
 Updates.downloading | kept: the app's own update on this device
 Updates.own | kept: the app's own update on this device
 VideoPipe.vsyncThread | kept: a thread
+WatchChoice.watchedParty | kept: one party's random id (Party.id), only ever compared with the party a game belongs to; a sign-out, a person or server switch leaves the party first (Party.askFirst), and no later party has that id
 WelcomeCheck.kept | kept: carries its server id, compared before it is shown
 WelcomeYours.keepScroll | kept: the screen in front
 Who.page | kept: the game screens alive now

@@ -33,7 +33,8 @@ stream: AudioEngine CameraFrame CameraPlace CameraSend CameraState CameraTurn Cl
     SelfView SelkiesSocket StartRate StationApi StatsVerdict StreamActivity StreamAway StreamEndCard StreamGameOver
     StreamIdle StreamInput StreamMenuPanels StreamNet StreamOutage StreamParty StreamPhase StreamPicture StreamRole
     StreamRunning StreamSavePicture StreamScreens StreamSession StreamSpotWait StreamStart StreamStats TileAsks
-    TileDecode TouchDelay VideoDecoder VideoPipe VideoStats VoiceFeed WsRoute WsSlot
+    TileDecode TouchDelay VideoDecoder VideoPipe VideoStats VoiceFeed WatchChoice WsRoute
+    WsSlot
 
 # controllers, phones as controllers, on-screen pads, seats on this device
 players: Buttons ControllerTestActivity GameLayout Hinge Lan LanWords NoteQueue PadActivity PadBridge PadConn PadLan

@@ -257,8 +257,27 @@ final class RoomLink implements SelkiesSocket.Listener {
      * (a controller sends STOP_VIDEO; one showing a touch screen is StreamParty's to count).
      */
     synchronized boolean othersTakePicture() {
-        for (String id : online.keySet()) if (wants.get(id) == null || "watching".equals(roles.get(id))) return true;
+        for (String id : online.keySet()) if (takesPicture(wants.get(id)) || "watching".equals(roles.get(id))) return true;
         return false;
+    }
+
+    // A device with the game's picture (a guest's TV or phone in the app) that chose to watch or to play says so with
+    // the same made-up screen size the phone page uses for its kind: width WATCHES "I only watch" (the host takes its
+    // seats back and gives it none), width PLAYS "I play" (seated again, at once). One that never chose says nothing
+    // and is seated as before. The host's own choice needs no word: it gives its own seats back (OwnSlots.sitOut).
+    static final int WATCHES = 4, PLAYS = 5;
+
+    /** Said a kind that holds no player seat: a phone that only talks (1), or a device that watches (WATCHES). */
+    static boolean holdsNoSeat(Integer want) { return want != null && (want == 1 || want == WATCHES); }
+
+    /** Does a device that said this kind show the game's picture? One that said none does, and one that watches or plays in the app. */
+    static boolean takesPicture(Integer want) { return want == null || want == WATCHES || want == PLAYS; }
+
+    /** The word for someone in the room's list: by its permission, the kind it said, and the player slots it holds. */
+    static String roleWord(String permission, Integer want, java.util.List<Integer> held) {
+        if ("readonly".equals(permission) || (want != null && want == WATCHES)) return "watching";
+        if (want != null && want == 1) return "talking";
+        return held != null && !held.isEmpty() ? playerWords(held) : "joined";
     }
 
     /** The room has listed who is in it at least once (any thread). */
@@ -439,7 +458,7 @@ final class RoomLink implements SelkiesSocket.Listener {
             if (v != null) events.viewers(v);
         }
         else if ("keyframe_request".equals(type)) events.keyframeWanted();
-        else if ("resolution_update".equals(type) && m.optInt("width") >= 1 && m.optInt("width") <= 3 && m.optInt("height") >= 1) {
+        else if ("resolution_update".equals(type) && m.optInt("width") >= 1 && m.optInt("width") <= PLAYS && m.optInt("height") >= 1) {
             String id = m.optString("public_id");
             if (id.isEmpty()) return;
             synchronized (this) { marker(id, m.optInt("width"), m.optInt("height"), true); }
@@ -531,7 +550,7 @@ final class RoomLink implements SelkiesSocket.Listener {
             if (v == null || "controller".equals(v.optString("permission")) || held.isEmpty()) continue;
             String id = v.optString("publicId");
             Integer w = wants.get(id);
-            if (w != null && w == 1 && !"".equals(id)) { // moved to talking: give the controller back
+            if (holdsNoSeat(w) && !"".equals(id)) { // moved to talking, or to watching: give the controller back
                 send(new JSONObject(), id, -1);
                 seated.remove(id);
                 continue;
@@ -562,7 +581,7 @@ final class RoomLink implements SelkiesSocket.Listener {
             if (id.isEmpty()) continue;
             if (!firstSeen.containsKey(id)) firstSeen.put(id, now);
             Integer w = wants.get(id);
-            if (w != null && w == 1) continue; // talk only
+            if (holdsNoSeat(w)) continue; // talk only, or watching
             if (w == null) {
                 // the stream server's own page says nothing; ours says what it wants right after joining
                 long seen = firstSeen.get(id);
@@ -575,7 +594,16 @@ final class RoomLink implements SelkiesSocket.Listener {
             // reads one seat, stood on "Waiting" (Game.com, whose pad asks for the keyboard with a second word)
             if (firstSeatPending(firstSeatOf.get(id), now, CLAIM_MS)) { later = true; continue; }
             int slot = guestSlot(taken);
-            if (slot == 0) continue;
+            if (slot == 0) {
+                // asked to play (PLAYS) and every seat is held: told once per ask, so its screen can say so and go on watching
+                if (w != null && w == PLAYS && noneTold.add(id)) {
+                    String mid = v.isNull("mediaId") ? "" : v.optString("mediaId");
+                    SelkiesSocket sock = socket;
+                    if (sock != null && !mid.isEmpty()) sock.sendBinary(seatFrame(SEAT_NONE, 0, mid));
+                    events.log("Room: no player seat free for " + RommApi.str(v, "username", "a guest") + ", who asked to play");
+                }
+                continue;
+            }
             taken.add(slot);
             guests.add(slot);
             seated.add(id);
@@ -595,6 +623,9 @@ final class RoomLink implements SelkiesSocket.Listener {
 
     /** Host: who was just sent a first seat (publicId -> when), kept CLAIM_MS like firstSeats: nobody is sent two. */
     private final java.util.Map<String, Long> firstSeatOf = new java.util.HashMap<>();
+
+    /** Host: who asked to play (PLAYS) and was told there is no seat; forgotten when they say a kind again or leave. */
+    private final java.util.Set<String> noneTold = new java.util.HashSet<>();
 
     /** Was this guest sent a first seat less than `ms` ago (sentAt null: never)? Plain logic (unit-tested). */
     static boolean firstSeatPending(Long sentAt, long now, long ms) { return sentAt != null && now - sentAt < ms; }
@@ -737,7 +768,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         String id = who.optString("publicId"), name = RommApi.str(who, "username", "A guest");
         java.util.List<Integer> held = slotsOf(who);
         Integer w = wants.get(id);
-        if (id.isEmpty() || !who.optBoolean("online") || !"participant".equals(who.optString("permission")) || (w != null && w == 1)) {
+        if (id.isEmpty() || !who.optBoolean("online") || !"participant".equals(who.optString("permission")) || holdsNoSeat(w)) {
             events.log("Room: " + name + " asked about a player seat, but isn't a player here: ignored");
             return;
         }
@@ -803,6 +834,7 @@ final class RoomLink implements SelkiesSocket.Listener {
             w = 2;
         }
         wants.put(id, w);
+        if (live) noneTold.remove(id); // (a new word is a new ask)
         if (byUs) here.add(id); else here.remove(id);
         String who = online.containsKey(id) ? online.get(id) : "a phone (" + id + ")";
         events.log("Room: " + who + " said " + marks.get(id) + (live ? "" : " (before)") + ": "
@@ -893,8 +925,7 @@ final class RoomLink implements SelkiesSocket.Listener {
             now.put(id, RommApi.str(v, "username", "Someone"));
             Integer w = wants.get(id);
             java.util.List<Integer> held = slotsOf(v);
-            what.put(id, "readonly".equals(perm) ? "watching" : w != null && w == 1 ? "talking"
-                    : !held.isEmpty() ? playerWords(held) : "joined");
+            what.put(id, roleWord(perm, w, held));
             seatsNowOf.put(id, held);
             seatsNow += held.size();
         }
@@ -935,6 +966,7 @@ final class RoomLink implements SelkiesSocket.Listener {
                 }, BACK_MS);
                 // gone: what they asked for goes too (a returning guest starts fresh and is seated again)
                 wants.remove(e.getKey()); firstSeen.remove(e.getKey()); here.remove(e.getKey()); given.gone(e.getKey());
+                noneTold.remove(e.getKey());
                 if (marks.remove(e.getKey()) != null) gone = true;
                 if (!offlineSince.containsKey(e.getKey())) seated.remove(e.getKey());
             }

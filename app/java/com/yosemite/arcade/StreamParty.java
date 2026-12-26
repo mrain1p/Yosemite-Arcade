@@ -410,6 +410,7 @@ final class StreamParty {
                     // it back (the TV remote is no player), then the phone's number from before (it waited between games
                     // with it). As a guest in someone's game we hold one seat: a phone can take it when no controller has.
                     // Never the seat a controller here is playing on: with every seat in use the phone waits.
+                    if (a.watch.watching()) a.takeSeat(true); // a phone that scans in to play ends this device's watching
                     StreamInput in = a.input;
                     int seats = in == null || !in.roomForOne() ? 0 : in.seats();
                     int got = Seats.pick(seats, s -> !a.pads.present(s) && !in.isExternal(s) && !guestHeld.contains(s + 1),
@@ -596,19 +597,22 @@ final class StreamParty {
         java.util.Set<Integer> mine = a.input == null ? new java.util.HashSet<>() : a.input.heldSlots();
         int guestSeat = 0;
         for (int s : mine) if (guestSeat == 0 || s < guestSeat) guestSeat = s;
+        // a device that chose to watch is one "You · watching" row, whatever controllers lie around it
+        final boolean sitsOut = a.input != null && a.input.sittingOut();
+        if (sitsOut) guestSeat = 0;
         for (int s = 0; s < PadBridge.SLOTS; s++) {
-            if (!a.pads.present(s)) continue;
+            if (sitsOut || !a.pads.present(s)) continue;
             out.add(local(host ? a.seatOf(s) : a.input == null ? 0 : a.input.seatNow(s), a.pads.name(s)));
         }
         // a phone or tablet playing by finger (StreamTouchPad): its seat is this device's own, so it is "You" too
         int touch = a.touchPad == null ? -1 : a.touchPad.slot();
-        if (touch >= 0) out.add(local(host ? a.seatOf(touch) : a.input == null ? 0 : a.input.seatNow(touch), "touch controller"));
+        if (touch >= 0 && !sitsOut) out.add(local(host ? a.seatOf(touch) : a.input == null ? 0 : a.input.seatNow(touch), "touch controller"));
         if (out.isEmpty()) {
             // a guest's TV keeps the seat the host's game gives it (the room list below names it); its words never
             // become "player 2 · watching". A phone or tablet with its finger controller hidden watches, as before.
             // a phone on this TV's page may already play our seat: then this device itself only watches
             boolean phonePlays = a.input != null && a.input.anyPlayers();
-            boolean seatHere = !host && !phonePlays && Device.tv(a) && a.input != null && a.input.seats() > 0;
+            boolean seatHere = !sitsOut && !host && !phonePlays && Device.tv(a) && a.input != null && a.input.seats() > 0;
             out.add(local(host || phonePlays ? 0 : guestSeat, seatHere ? "no controller yet" : "watching"));
         }
         if (!out.isEmpty()) { out.get(0).you = true; out.get(0).name = "You"; }
@@ -627,7 +631,7 @@ final class StreamParty {
             // ...also with no controller here (nothing holds our slot yet): one row, with the seat the room gave us
             if (!host && name.equalsIgnoreCase(Hangout.me()) && !out.isEmpty() && out.get(0).you) {
                 Person you = out.get(0);
-                if (you.seat == 0 && seat > 0) {
+                if (you.seat == 0 && seat > 0 && !sitsOut) {
                     Person p = person("You", seat, you.value);
                     p.you = true;
                     p.local = true;
@@ -1023,6 +1027,7 @@ final class StreamParty {
                     @Override public void roomOpen() {
                         MineControl m = mine;
                         if (m != null) m.announce();
+                        a.sayKind(); // (a device that chose to watch or to play: the host hears it on every connect)
                         // in by an invite link the stream server knows no name for us (it makes one up, "User-402"):
                         // say ours, as the phone page and a phone as a controller do; again on every reconnect
                         if (a.role().byInvite()) {

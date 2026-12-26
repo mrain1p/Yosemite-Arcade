@@ -376,7 +376,8 @@ go through this table again then.
   permission, online, mediaId, has_mk}]}`. A viewer only gets the picture while a `controller` is online, so
   the native player must join the room. Actions: `set_username`, `send_chat_message`, `assign_slot`,
   `assign_mk` (the one keyboard-and-mouse seat), `client_resolution` (the app's phone page uses width/height
-  as a marker: width 1 talk-only, 2 controller, 3 controller that wants keys; height 1, or, when opened from
+  as a marker: width 1 talk-only, 2 controller, 3 controller that wants keys; a device in the app that chose says
+  width 4 "I watch" or 5 "I play" (`RoomLink.WATCHES` / `PLAYS`, not yet proven on a real seat); height 1, or, when opened from
   the TV's own QR, the number from that QR (`RoomLink.LOCAL`, 1000 to 16384: the server drops sizes above 16384). Only that number makes a
   phone "by the TV" for that TV, host or guest (`RoomLink.scannedHere`): keyboard and mouse (host only), its game menu,
   and its voice not played on that TV. Every other device in the game plays it, a guest TV included). A phone sends this marker

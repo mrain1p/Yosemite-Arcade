@@ -193,6 +193,14 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   nobody here a TV's game screen says so with the phone code (`StreamActivity.nobodyNote`, `PageNotes.nobody`,
   `Overlays.nobodyCard`; aside while a corner card is up, `PlayingWatch.cardsOn` / `Corner`). A phone's own touch
   controls are a player.
+- **Watch or play, any time** (`WatchChoice`; the game menu's Party tab: "Just watch" / "Take a seat"). Watching is
+  for the whole device: its controllers and finger controller send nothing and it holds no seat
+  (`StreamInput.sitOut`, `OwnSlots.sitOut`: every slot back after `OUT_MS`, the last one too), so it is not offered
+  while phones play through the device, and a phone that scans in ends it. A guest says its choice to the host's
+  room (`RoomLink.WATCHES` / `PLAYS`, `StreamActivity.sayKind`, again on every room connect): the host takes a
+  watcher's seats and gives it none (`holdsNoSeat`), seats one that asks to play at once, or answers `SEAT_NONE`
+  and the guest goes on watching (`guestSeatRefused`). A device that never chose says nothing and is seated as
+  ever. The choice sticks within a party (by `Party.id`).
 - `StreamInput`: controllers and phones to stream gamepad messages; packs local players onto free seats; a player
   keeps its seat while it plays. The TV remote is never a player; it moves the TV's own seat only until someone here
   drives player 1 (`remoteKey`, `p1Taken`, `dropFallback`).
