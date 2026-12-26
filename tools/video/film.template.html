@@ -142,13 +142,15 @@ html,body{margin:0;background:#0B0612;overflow:hidden}
 .fbox{position:relative;overflow:hidden;flex:none}
 .face{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;font-family:Roboto,"Segoe UI",system-ui,sans-serif}
 #pface{position:absolute;left:0;bottom:0}
+#pcams{position:absolute;left:8px;right:8px;top:244px;display:flex;gap:6px;opacity:0}
+#pcams div{flex:1;height:112px;border-radius:12px;overflow:hidden;border:3px solid;box-sizing:border-box;background:#17131F}
+#pcams svg{width:100%;height:100%;display:block}
 #pface .fbox{border-radius:0 0 38px 38px}
-#pshow{background:#17131F;opacity:0}
-#shead{position:absolute;left:14px;right:14px;top:22px;height:46px;border-radius:999px;display:grid;place-items:center;font-size:21px;font-weight:800;background:#34293F}
-#pshow .g{position:absolute;left:0;right:0;top:78px;height:158px;background:#000}
-.sf .fbox{box-shadow:0 -10px 30px rgba(0,0,0,.35)}
-.sf{position:absolute;left:0;bottom:0;opacity:0}
-.sf .fbox{border-radius:0 0 38px 38px}
+#pwide{position:absolute;left:0;top:0;width:600px;height:280px;transform-origin:0 0;transform:translate(280px,0) rotate(90deg);background:#17131F;overflow:hidden;opacity:0}
+.sf{position:absolute;left:0;top:1px;opacity:0}
+#pbadge{position:absolute;left:50%;top:10px;margin-left:-80px;width:160px;height:30px;border-radius:999px;background:#2F7BF6;display:grid;place-items:center;font-size:15px;font-weight:800;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+#prip2{position:absolute;left:0;top:0;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;border:4px solid #fff;opacity:0}
+#sname{width:700px;text-align:center;font-size:44px;font-weight:900;letter-spacing:-.5px}
 #curtain{position:absolute;inset:0;background:#0B0612;opacity:0}
 #curtain i{position:absolute;inset:0;background:radial-gradient(ellipse 62% 58% at 50% 42%,rgba(146,5,242,.42),rgba(146,5,242,0) 70%)}
 .wrow{position:absolute;left:0;display:flex;gap:34px;width:max-content}
@@ -216,8 +218,8 @@ html,body{margin:0;background:#0B0612;overflow:hidden}
   <div id="glow"></div><div id="glow2"></div><div id="floor"></div>
   <div id="burst" class="o"></div>
   <svg id="wires" viewBox="0 0 1920 1080">
-    <polygon id="beam" points="1612,300 1350,146 1350,386" fill="#D7C2FB" opacity="0"/>
-    <path id="w2" d="M1528 640 C 1420 640, 1430 590, 1330 590" stroke="#2F7BF6" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+    <polygon id="beam" points="1612,300 1306,146 1306,386" fill="#D7C2FB" opacity="0"/>
+    <path id="w2" d="M1492 640 C 1410 640, 1420 590, 1330 590" stroke="#2F7BF6" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
     <path id="w3" d="M470 300 C 560 300, 520 440, 590 440" stroke="#1FA97A" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
     <path id="w4" d="M1568 300 C 1450 300, 1450 400, 1330 400" stroke="#F08A24" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
     <g id="pulses"></g>
@@ -274,18 +276,19 @@ html,body{margin:0;background:#0B0612;overflow:hidden}
 
   <div id="tablet" class="o"><div class="in"><svg class="w" viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg></div></div>
 
-  <div id="curtain"><i></i><div class="wrow" id="wr1" style="top:150px">__WALL1__</div><div class="wrow" id="wr2" style="top:640px">__WALL2__</div></div>
+  <div id="curtain"><i></i><div class="wrow" id="wr1" style="top:26px">__WALL1__</div><div class="wrow" id="wr2" style="top:752px">__WALL2__</div></div>
+  <div id="sname" class="o"></div>
   <div id="phone" class="o"><div class="pscr">
     <div class="phl" id="ppad">
       <div class="phead"><i></i>Player 2 &middot; Sam</div>
       <div id="pinfo"><div class="pcard"><small>PLAYING ON</small><b>Your TV</b><span>Saffron Workshop</span></div><div class="pic"><u class="on">Mic on</u><u>Camera</u><u>Chat</u></div></div>
       <div id="pgame"><svg class="w" viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg></div>
-      <div id="pface">__PAD__<div id="prip"></div></div>
+      <div id="pcams">__PCAMS__</div><div id="pface">__PAD__<div id="prip"></div></div>
     </div>
     <div class="phl" id="pscan"><div><div class="vf"><svg id="qr2" viewBox="0 0 15 15"></svg><div id="scanline"></div></div>Point at the code<br>on the TV</div></div>
     <div class="phl" id="ptouch"><h6>TOUCH SCREEN &middot; IN YOUR HAND</h6><div class="map"><i style="left:20px;top:30px;width:90px;height:60px"></i><i style="left:130px;top:60px;width:100px;height:110px"></i><i style="left:36px;top:130px;width:70px;height:150px"></i><i style="left:130px;top:210px;width:96px;height:80px"></i><s style="left:160px;top:120px"></s><div id="trip"></div></div>
       <div class="slots"><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i></div></div>
-    <div class="phl" id="pshow"><div id="shead"></div><div class="g"><svg class="w" viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg></div>__SHOW__</div>
+    <div id="pwide">__SHOW__<div id="pbadge">Player 2 &middot; Sam</div><div id="prip2"></div></div>
     <div class="phl" id="pflash"></div>
   </div><div class="notch"></div></div>
 
@@ -362,7 +365,7 @@ const M = t => { let m = t; for (const [c, l] of INS) { if (m <= c) break; m = m
 const R = m => m + INS.reduce((a, [c, l]) => a + (c < m ? l : 0), 0);
 const CAPS = [[6.4, 9.9, 'Your whole collection.', 'On your TV.'], [12.8, 15.5, 'Pick a game.', 'Press play.'], [17.5, 23.2, 'No controller?', 'Your phone is one.'],
   [24.6, 27.7, 'Couch co-op,', 'from anywhere.'], [28.0, 31.3, 'Four seats.', 'One game.'], [32.5, 37.2, 'Voice, cameras and chat,', 'right over the game.'],
-  [38.7, 40.9, 'Or play', 'right on your phone.'], [41.7, 43.9, 'A DS or 3DS,', 'in two pieces.'], [44.7, 46.5, 'One app.', 'Every screen in the house.']]
+  [38.7, 40.9, 'Or play right on your phone,', 'cameras and all.'], [41.7, 43.9, 'A DS or 3DS,', 'in two pieces.'], [44.7, 46.5, 'One app.', 'Every screen in the house.']]
   .map(c => [R(c[0] + .01), R(c[0] + .01) + c[1] - c[0], c[2], c[3]])
   .concat([[10.5, 13.7, 'Every console you own.', 'One library.'], [28.0, 33.1, '58 controllers.', 'One for every console.'], [47.8, 51.1, 'Between games,', 'the party stays together.']]);
 $('caps').innerHTML = CAPS.map(c => `<div class="capt"><span class="ca">${c[2]}</span><span class="cb">${c[3]}</span></div>`).join('');
@@ -380,16 +383,16 @@ function place(id, x, y, s = 1, r = 0, o = 1) {
 function S(e, o, tx = 0, ty = 0, sc = 1) { if (typeof e === 'string') e = $(e); e.style.opacity = o; e.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; }
 
 const TV = {
-  x: [[0, 960], [16.4, 960], [17.2, 760], [23.4, 760], [24.2, 960], [37.6, 960], [38.6, 540], [41, 540], [41.8, 700], [44, 700], [44.8, 640], [46.4, 640], [47.4, 960, 'in']],
+  x: [[0, 960], [16.4, 960], [17.2, 716], [23.4, 716], [24.2, 960], [37.6, 960], [38.6, 540], [41, 540], [41.8, 700], [44, 700], [44.8, 640], [46.4, 640], [47.4, 960, 'in']],
   y: [[0, 470], [23.4, 470], [24.2, 500], [31.4, 500], [32.2, 470], [46.4, 470], [47.4, 380, 'in']],
   s: [[4.9, .72], [5.9, .9, 'out'], [11.6, .935, 'lin'], [12.4, .9], [15.4, .9], [16.2, .96], [16.4, .96], [17.2, .8], [23.4, .8], [24.2, .46], [31.4, .46], [32.2, .9], [37.6, .9], [38.6, .56], [41, .56], [41.8, .72], [44, .72], [44.8, .6], [46.4, .6], [47.4, .05, 'in']],
   o: [[4.9, 0], [5.5, 1], [46.9, 1], [47.4, 0]],
 };
 const PH = {
-  x: [[16.8, 2150], [17.7, 1640, 'out'], [23.4, 1640], [24.2, 1600], [31.4, 1600], [32.2, 2150], [37.8, 2300], [38.6, 1280, 'out'], [41, 1280], [41.8, 1520], [44, 1520], [44.8, 1650], [46.4, 1650], [47.4, 960, 'in']],
-  y: [[16.8, 760], [17.7, 560, 'out'], [23.4, 560], [24.2, 640], [37.8, 640], [38.6, 480, 'out'], [41, 480], [41.8, 500], [44, 500], [44.8, 560], [46.4, 560], [47.4, 380, 'in']],
-  s: [[23.4, 1], [24.2, .42], [37.7, .42], [37.8, 1.22], [41, 1.22], [41.8, 1.12], [44, 1.12], [44.8, .74], [46.4, .74], [47.4, .05, 'in']],
-  r: [[16.8, 16], [17.7, -4, 'out'], [23.4, -4], [24.2, 0], [37.8, 8], [38.6, 0, 'out']],
+  x: [[16.8, 2150], [17.7, 1640, 'out'], [18.55, 1640], [19.15, 1662], [23.4, 1662], [24.2, 1600], [31.4, 1600], [32.2, 2150], [37.8, 2300], [38.6, 1280, 'out'], [41, 1280], [41.8, 1520], [44, 1520], [44.8, 1650], [46.4, 1650], [47.4, 960, 'in']],
+  y: [[16.8, 760], [17.7, 560, 'out'], [18.55, 560], [19.15, 610], [23.4, 610], [24.2, 640], [37.8, 640], [38.6, 480, 'out'], [41, 480], [41.8, 500], [44, 500], [44.8, 560], [46.4, 560], [47.4, 380, 'in']],
+  s: [[18.55, 1], [19.15, .8], [23.4, .8], [24.2, .34], [37.7, .34], [37.8, 1.22], [41, 1.22], [41.8, 1.12], [44, 1.12], [44.8, .74], [46.4, .74], [47.4, .05, 'in']],
+  r: [[16.8, 16], [17.7, -4, 'out'], [18.55, -4], [19.15, -90], [37.7, -90], [37.8, 8], [38.6, 0, 'out']],   // sideways beside a TV; upright again when the phone is the console
   o: [[16.8, 0], [17, 1], [46.9, 1], [47.4, 0]],
 };
 const TB = { x: [[44, 2300], [44.8, 1290, 'out'], [46.4, 1290], [47.4, 960, 'in']], y: [[44, 420], [46.4, 420], [47.4, 380, 'in']], s: [[46.4, 1], [47.4, .05, 'in']], o: [[44, 0], [44.2, 1], [46.9, 1], [47.4, 0]] };
@@ -398,7 +401,7 @@ const DOTS = [[204, 212], [176, 264], [148, 316], [120, 368]];
 const JUMPS = [19.5, 20.5, 21.5, 22.5, 39.5, 40.5, 45.5];
 const JOIN = [0, 18.5, 25.5, 27];
 const tiles = Array.from(document.querySelectorAll('#row .cv')), backs = Array.from(document.querySelectorAll('.back')), hcv = Array.from(document.querySelectorAll('.hcv')), htx = Array.from(document.querySelectorAll('.htx'));
-const PADA = __PADA__, sfs = Array.from(document.querySelectorAll('.sf')), cts = Array.from(document.querySelectorAll('.ct')), pts = Array.from(document.querySelectorAll('.ptile')), cv2 = Array.from(document.querySelectorAll('.cv2')), pvs = Array.from(document.querySelectorAll('#pvote span'));
+const PADA = __PADA__, WIDEA = __WIDEA__, sfs = Array.from(document.querySelectorAll('.sf')), cts = Array.from(document.querySelectorAll('.ct')), pts = Array.from(document.querySelectorAll('.ptile')), cv2 = Array.from(document.querySelectorAll('.cv2')), pvs = Array.from(document.querySelectorAll('#pvote span'));
 const pis = Array.from(document.querySelectorAll('.pi')), echips = Array.from(document.querySelectorAll('#echips span')), seatEls = Array.from(document.querySelectorAll('.seat'));
 
 function seek(T) {
@@ -476,30 +479,30 @@ function seek(T) {
   const ph = { x: tr(PH.x, t), y: tr(PH.y, t), s: tr(PH.s, t), r: tr(PH.r, t), o: tr(PH.o, t) };
   { // the controller showcase: the phone comes to the middle and wears one real face after another
     const u = Math.min(EASE.io(seg(T, 27.4, 28.1)), 1 - EASE.io(seg(T, 32.8, 33.4)));
-    place('phone', ph.x + (960 - ph.x) * u, ph.y + (466 - ph.y) * u, ph.s + (1.32 - ph.s) * u, ph.r * (1 - u), ph.o);
+    place('phone', ph.x + (960 - ph.x) * u, ph.y + (490 - ph.y) * u, ph.s + (1.5 - ph.s) * u, ph.r, ph.o);
     const cu = seg(T, 27.4, 27.9) * (1 - seg(T, 32.9, 33.4)); $('curtain').style.opacity = cu; $('curtain').style.visibility = cu > 0 ? 'visible' : 'hidden';
     $('wr1').style.transform = `translateX(${-60 - (T - 27.4) * 70}px)`; $('wr2').style.transform = `translateX(${-1080 + (T - 27.4) * 70}px)`;
     $('wr1').style.opacity = $('wr2').style.opacity = .62;
-    const so = seg(T, 27.95, 28.05) * (1 - seg(T, 32.7, 32.85)); $('pshow').style.opacity = so;
-    const k = Math.max(0, Math.min(sfs.length - 1, Math.floor(T - 28)));
-    sfs.forEach((e, i) => { const a = i === k ? (i ? EASE.out(seg(T, 28 + i, 28.28 + i)) : 1) : 0; e.style.opacity = i === k ? 1 : 0; e.style.transform = `translateY(${(1 - a) * 120}px)`; });
-    $('shead').textContent = sfs[k].dataset.n; $('pshow').style.background = sfs[k].dataset.c;
-    { const a = k ? pop(T, 28 + k, .3) : 1; $('shead').style.transform = `scale(${.8 + .2 * a})`; }
+    $('pwide').style.opacity = t >= 18.5 && t < 37.75 ? 1 : 0;
+    const k = T < 28 || T > 32.85 ? 0 : Math.max(0, Math.min(sfs.length - 1, Math.floor(T - 28)));
+    sfs.forEach((e, i) => { const a = i === k && i ? EASE.out(seg(T, 28 + i, 28.3 + i)) : 1; e.style.opacity = i === k ? 1 : 0; e.style.transform = `translateX(${(1 - a) * 200}px)`; });
+    $('pbadge').style.opacity = 1 - seg(T, 27.6, 27.9) + seg(T, 32.9, 33.2);
+    $('sname').textContent = sfs[k].dataset.n; { const a = k ? pop(T, 28 + k, .3) : 1; place('sname', 960, 226, .8 + .2 * a, 0, seg(T, 27.9, 28.2) * (1 - seg(T, 32.6, 32.9))); }
   }
   { const a = pop(t, 17.1) * (1 - seg(t, 18.7, 19)); S('qrc', Math.min(1, a), 0, 0, .6 + .4 * a); }
   $('beam').setAttribute('opacity', io(t, 17.75, 18.55, .3, .15) * (.2 + .06 * Math.sin(t * 30)));
   $('pscan').style.opacity = 1 - seg(t, 18.5, 18.62); $('scanline').style.top = (30 + 130 * (.5 + .5 * Math.sin(T * 5))) + 'px';
   $('pflash').style.opacity = t < 18.5 ? seg(t, 18.42, 18.5) : 1 - seg(t, 18.5, 18.9);
-  const pm = t < 41.2 ? seg(t, 37.7, 37.8) : 1; $('pinfo').style.opacity = 1 - pm; $('pgame').style.opacity = pm;
+  const pm = t < 41.2 ? seg(t, 37.7, 37.8) : 1; $('pinfo').style.opacity = 1 - pm; $('pgame').style.opacity = pm; $('pcams').style.opacity = pm;
   $('ptouch').style.opacity = seg(t, 41, 41.35) * (1 - seg(t, 44, 44.3));
   let rp = 0; for (const jt of JUMPS) { const u = (t - jt + .06) / .45; if (u > 0 && u < 1) rp = u; }
-  S('prip', rp ? 1 - rp : 0, PADA[0], PADA[1], 1 + rp * 1.6); 
+  S('prip', rp ? 1 - rp : 0, PADA[0], PADA[1], 1 + rp * 1.6); S('prip2', rp ? 1 - rp : 0, WIDEA[0], WIDEA[1], 1 + rp * 1.6); 
   { let u = 0; for (const tt of [42.4, 43.2]) { const v = (t - tt) / .6; if (v > 0 && v < 1) u = v; } const e = $('trip'); e.style.left = (t < 43.1 ? 170 : 90) + 'px'; e.style.top = (t < 43.1 ? 130 : 220) + 'px'; S(e, u ? 1 - u : 0, 0, 0, .5 + u * 1.4); }
 
   // friends join from elsewhere
   const out = 1 - seg(t, 31.4, 31.9), far = EASE.in(seg(t, 31.4, 32.1));
   place('youlab', 960, 716, 1, 0, io(t, 24.3, 27.8));
-  place('samlab', 1600, 790, 1, 0, io(t, 24.3, 31.7));
+  place('samlab', 1600, 712, 1, 0, io(t, 24.3, 31.7));
   { const a = pop(t, 24.5); place('alex', 310 - far * 700, 300, .5 + .5 * Math.min(1.1, a), 0, Math.min(1, a) * out); }
   { const a = pop(t, 26); place('jo', 1620 + far * 700, 290, .5 + .5 * Math.min(1.1, a), 0, Math.min(1, a) * out); }
   [['w2', 24.2, 24.75], ['w3', 24.85, 25.5], ['w4', 26.3, 27]].forEach(([id, a, b]) => {

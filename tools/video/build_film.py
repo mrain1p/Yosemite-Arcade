@@ -109,11 +109,14 @@ def face(name, tall=True, scale=1.0, extra=''):
 
 PS = 280 / 390                                                         # a tall face on the phone's 280-wide screen
 pad_snes, dj = face('SNES', True, PS)
-pad_a = next([c['x'] * PS, c['y'] * PS] for c in dj['controls'] if c.get('label') == 'A')
+pad_a = next([c['x'] * PS, c['y'] * PS] for c in dj['controls'] if c.get('label') == 'A')    # upright: only when the phone is the console
+PW = 600 / 844                                                         # a sideways face fills the phone held sideways
 show = ''
 for nm in ['SNES', 'N64', 'Genesis', 'PlayStation', 'GameCube']:
-    h, d = face(nm, True, PS)
-    show += '<div class="sf" data-n="%s" data-c="%s">%s</div>' % (d['name'], d['shell'], h)
+    h, d = face(nm, False, PW)
+    show += '<div class="sf" data-n="%s">%s</div>' % (d['name'], h)
+    if nm == 'SNES':
+        wide_a = next([c['x'] * PW, c['y'] * PW] for c in d['controls'] if c.get('label') == 'A')
 rows = [''.join(face(nm, False, 0.36)[0] for nm in grp) for grp in (
     ['NES', 'N64', 'GameCube', 'Switch', 'GameBoy', 'GBA', 'DS', 'Wii', 'SNES'],
     ['Genesis', 'Saturn', 'Dreamcast', 'PlayStation', 'PSP', 'Xbox', 'Arcade', 'NeoGeo', 'Atari'])]
@@ -125,11 +128,12 @@ CONSOLES = [('NES', 212, '#C8102E'), ('SNES', 187, '#7B6FD6'), ('Nintendo 64', 9
             ('Arcade', 240, '#FFB000'), ('Neo Geo', 46, '#D4A017'), ('Atari 2600', 92, '#B5651D'), ('PC Engine', 59, '#E76F51'), ('MS-DOS', 81, '#6C757D'), ('Amiga', 44, '#E63946')]
 cons = ''.join('<div class="ct" style="--c:%s"><b>%s</b><span>%d games</span></div>' % (c, n, g) for n, g, c in CONSOLES)
 people['Riley'] = person('Riley', uid='vRiley', wide=True)
+pcams = ''.join('<div style="border-color:%s">%s</div>' % (c, person(n, uid='x' + n, wide=True)) for n, c in [('Riley', '#9205F2'), ('Alex', '#1FA97A'), ('Jo', '#F08A24')])
 tiles2 = ''.join('<div class="cv2">%s</div>' % covers[i] for i in [1, 2, 4, 5, 6, 7, 0])
 
 page = open(os.path.join(HERE, 'film.template.html'), encoding='utf-8').read()
-for key, val in [('__KIT__', kit), ('__PAD__', pad_snes), ('__PADA__', json.dumps(pad_a)), ('__SHOW__', show), ('__WALL1__', rows[0]), ('__WALL2__', rows[1]), ('__JOPAD__', jo_pad),
-                 ('__CONS__', cons), ('__RILEY__', people['Riley']), ('__TILES2__', tiles2), ('__TILES__', tiles), ('__HEROES__', heroes), ('__BACKS__', backs), ('__COVER3__', covers[3]),
+for key, val in [('__KIT__', kit), ('__PAD__', pad_snes), ('__PADA__', json.dumps(pad_a)), ('__WIDEA__', json.dumps(wide_a)), ('__SHOW__', show), ('__WALL1__', rows[0]), ('__WALL2__', rows[1]), ('__JOPAD__', jo_pad),
+                 ('__CONS__', cons), ('__PCAMS__', pcams), ('__RILEY__', people['Riley']), ('__TILES2__', tiles2), ('__TILES__', tiles), ('__HEROES__', heroes), ('__BACKS__', backs), ('__COVER3__', covers[3]),
                  ('__SAM2__', people2['Sam']), ('__ALEX2__', people2['Alex']), ('__JO2__', people2['Jo']), ('__SAM__', people['Sam']), ('__ALEX__', people['Alex']), ('__JO__', people['Jo'])]:
     assert key in page, key
     page = page.replace(key, val)
