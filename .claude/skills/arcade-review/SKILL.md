@@ -117,8 +117,10 @@ What the proxy cannot do, each found the slow way:
   it accepts any made-up name and password, so the whole run to the library can be walked. No game streams
   through it; the first game is the one part still owed. The emulator's own "Set up Google TV" prompt may cover the
   app once: Cancel it and start the app again.
-- `adb shell monkey -p com.yosemite.arcade --pct-nav 60 --pct-majornav 20 --pct-syskeys 0 -v 3000` on the
+- `adb shell monkey -p com.yosemite.arcade --pct-nav 75 --pct-majornav 8 --pct-syskeys 0 --pct-touch 0 --pct-motion 0 --pct-trackball 0 --throttle 150 -v 3000` on the
   **emulator with the test account only**. Random presses can start streams, send messages or reset the app.
+  Keys only: random taps leave a TV emulator in touch mode for good (no focus, the remote does nothing in the app
+  until the emulator restarts). It ends with a game running: quit it without saving, and say which saves it left.
 
 ## 7. Numbers
 
