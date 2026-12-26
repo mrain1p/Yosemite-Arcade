@@ -966,6 +966,9 @@ final class Friends {
             k.addAsked.clear();
             k.addSentAt = 0;
             if (!k.up || !k.ready) { add.fail("signin"); tellAdd(k); k.adding = null; return; }
+            // RomM lets only a sign-in made with the password make the key a friend needs (a device signed in with a
+            // code gets 403 on the pairing, measured 2026-12-26): say so before anything is asked of the other side
+            if (!webSignedIn()) { add.fail("password"); tellAdd(k); k.adding = null; return; }
             if (!FriendLinks.allowed(k.pub)) { add.fail("address"); tellAdd(k); k.adding = null; return; } // (plain http, not a home address)
             if (k.offers.byId(add.offer) != null) { add.fail("own"); tellAdd(k); k.adding = null; return; }
             // on my list already: nothing is made, so nothing of the friendship there is can be undone by this

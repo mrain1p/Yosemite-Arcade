@@ -189,8 +189,7 @@ final class FriendsUi {
         col.setOrientation(LinearLayout.VERTICAL);
         if (link == null) {
             String say = "signin".equals(why)
-                    ? "Sending a friend link needs one sign-in with your password  ·  see “Turn on messages and parties” on Play together. "
-                    + "A link a friend sent you works without it."
+                    ? "Adding a friend needs one sign-in with your password on this device  ·  see “Turn on messages and parties” on Play together."
                     : "address".equals(why) ? "Your server is at a plain http address, which can't be given to a friend. Friend links need an "
                     + "https address (a home address works for a friend on your own network)."
                     : "nogame".equals(why) ? "Your server has no games yet. RomM needs one to open the room where friends meet."

@@ -120,7 +120,9 @@ ways. Nothing is added to RomM; RomM does the verifying.
   (`AnAnswerMeantForOneConnectionIsNoUseToAnother`). The name in a link is only its sender's word: who it is, is
   what their RomM says for the key (`FriendBook.whyNot`: blocked, or on the list already, ends it there), and the
   opener files its new key under a RomM device of its own, never one a friend is known by. A failure on either side
-  deletes the key already made, and never a friend's (`FriendBook.spare`).
+  deletes the key already made, and never a friend's (`FriendBook.spare`). Both sides need the website sign-in
+  (the password): RomM refuses a pairing's approval to a sign-in made with a code (403, a device-bound token; measured
+  2026-12-26 on a device), so `Friends.accept` says so (`password`) before it asks anything of the other side.
 - **Their key refused.** A friend's server answering 401 or 403 to my key means they removed me, but only when it is
   RomM's own answer, three times over ten minutes or more (`FriendBook.Refusals`): a proxy's bad moment ends nothing.
 - **In the rest of the app** an outside friend is a person named `name@host` (`FriendLinks.handle`). Whether a name

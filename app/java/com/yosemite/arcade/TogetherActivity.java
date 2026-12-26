@@ -818,8 +818,9 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             TogetherData.Entry e = msgs.get(i);
             LinearLayout r = new LinearLayout(this);
             r.setGravity(Gravity.CENTER_VERTICAL);
-            r.addView(ui.avatar(e.from, Look.face(e.from), 34, 15, 0));
-            SpannableStringBuilder sb = new SpannableStringBuilder(e.from + ": ");
+            String who = Hangout.shown(e.from); // (a friend on another server: the name, not name@server)
+            r.addView(ui.avatar(who, Look.face(e.from), 34, 15, 0));
+            SpannableStringBuilder sb = new SpannableStringBuilder(who + ": ");
             sb.setSpan(new Look.FontSpan(Look.font(700), ui.px(16)), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             sb.append(e.text);
             TextView t = ui.text("", 16, Look.WHITE, 400);
@@ -835,7 +836,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         }
         if (Device.touch(this)) fresh = ChatStore.unreadTotal(this); // a phone: its chat screen's count, the same one
         return bigCard("msg", 0xFFC2457A, 0xFF6B1F44, Icons.I.SPARKLE, fresh > 0 ? fresh + " new" : null, "Messages",
-                "Write or send a quick reaction", msgs.isEmpty() ? null : msgs.get(0).from + ": " + msgs.get(0).text, live, () -> {
+                "Write or send a quick reaction", msgs.isEmpty() ? null : Hangout.shown(msgs.get(0).from) + ": " + msgs.get(0).text, live, () -> {
                     if (Device.touch(this)) { ChatActivity.openList(this); return; } // a phone: its chat screen
                     if (base == null) { Toasts.show(this, "Still finding your server. Try again in a moment.", Toasts.INFO); return; }
                     Messages.compose(this, base, null);

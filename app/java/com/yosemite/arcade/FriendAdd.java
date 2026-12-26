@@ -132,6 +132,7 @@ final class FriendAdd {
                 if ("address".equals(why)) return "Your server’s address isn’t one a friend can be given. Friends need an https address.";
                 if ("theiraddress".equals(why)) return n + "’s app can’t reach your server at its home address from where they are. Add them when you’re on the same network, or give your server an https address.";
                 if ("signin".equals(why)) return "Yosemite Arcade isn’t signed in to your server yet. Sign in, then open the link again.";
+                if ("password".equals(why)) return "Adding a friend needs one sign-in with your password on this device  ·  see “Turn on messages and parties” on Play together. Then open the link again.";
                 if ("pair".equals(why)) return "Your own server didn’t make the key a friend needs. Try again in a moment.";
                 if ("reach".equals(why)) return n + "’s server didn’t answer. Check your connection, then open the link again.";
                 return FriendOffers.refusedWords(why, n);
