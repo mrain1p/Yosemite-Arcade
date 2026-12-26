@@ -16,7 +16,8 @@ import java.util.Random;
 
 /**
  * "Profile picture": a person makes the picture RomM keeps for their account, from Settings > Your profile. They
- * choose their initial, one of the app's drawings or an emoji, and a colour (FaceArt); Save sends it to RomM as a
+ * choose their initial, one of the app's drawings or an emoji, from groups under a line of tabs (LB / RB), and a
+ * colour (FaceArt); Save sends it to RomM as a
  * small image (PUT /api/users/{id}, field "avatar": anyone may change their own). From then on it is their face in
  * this app for everyone on the server (Faces) and on RomM's website.
  *
@@ -40,6 +41,15 @@ public class FaceActivity extends TvActivity {
     private final java.util.Map<View, FaceArt.Pic[]> pics = new java.util.HashMap<>();
     private TextView save;
     private final Random dice = new Random();
+
+    /** The choices in groups (FaceArt.groups, asked once), the one shown, and where its tiles go. */
+    private List<FaceArt.Group> groups;
+    private int group;
+    private LinearLayout gridHost;
+    private ScrollView gridScroll;
+    private final List<TextView> tabs = new ArrayList<>();
+    private float tileSize;
+    private int tileCols;
     private static final String CHOICE = "faceChoice";
 
     @Override
@@ -50,6 +60,7 @@ public class FaceActivity extends TvActivity {
         me = server == null ? null : Profiles.active(this);
         if (me == null) { finish(); return; }
         initial = FaceArt.initial(me.name);
+        groups = FaceArt.groups();
         int[] all = FaceArt.colours();
         colour = all[0];
         int mine = Profiles.colour(this, me);
@@ -59,7 +70,7 @@ public class FaceActivity extends TvActivity {
         int bar = kept.indexOf('|');
         if (bar > 0) {
             String p = kept.substring(bar + 1);
-            if (pictures().contains(p) || FaceArt.emoji().contains(p)) {
+            if (groupOf(p) >= 0) {
                 for (int c : all) if (String.valueOf(c).equals(kept.substring(0, bar))) { colour = c; pick = p; }
             }
         }
@@ -67,6 +78,8 @@ public class FaceActivity extends TvActivity {
             pick = b.getString("pick", pick);
             colour = b.getInt("colour", colour);
         }
+        group = Math.max(0, groupOf(pick));
+        if (b != null) group = Math.max(0, Math.min(groups.size() - 1, b.getInt("group", group)));
         root = new FrameLayout(this);
         root.setBackgroundColor(LibraryUi.BG);
         setContentView(root);
@@ -78,6 +91,7 @@ public class FaceActivity extends TvActivity {
         super.onSaveInstanceState(b);
         b.putString("pick", pick);
         b.putInt("colour", colour);
+        b.putInt("group", group);
     }
 
     /** Turns with the phone: upright, the picture is on top and the pictures six to a line. */
@@ -104,6 +118,7 @@ public class FaceActivity extends TvActivity {
         swatches.clear();
         previews.clear();
         pics.clear();
+        tabs.clear();
         boolean narrow = Look.narrow(this), tv = Device.tv(this);
         int edge = ui.px(Look.edge(this));
         float page = Look.dw(this) - 2 * Look.edge(this); // design px
@@ -134,11 +149,17 @@ public class FaceActivity extends TvActivity {
             body.addView(preview(200, page, false), top(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT), 28));
             body.addView(label("Colour"), top(LibraryUi.wrap(), 32));
             body.addView(colours((page - 7 * 16) / 8f, 16, page), top(LibraryUi.wrap(), 16, -in));
-            body.addView(label("Pictures"), top(LibraryUi.wrap(), 32));
-            body.addView(placed(grid(pictures(), tile, 6), 16));
-            body.addView(label("Emoji"), top(LibraryUi.wrap(), 32));
-            body.addView(placed(grid(FaceArt.emoji(), tile, 6), 16));
+            // the groups' tabs run to the page's edges and scroll sideways there
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tl.topMargin = ui.px(28) - room();
+            tl.leftMargin = tl.rightMargin = -edge;
+            body.addView(tabRow(edge), tl);
+            tileSize = tile;
+            tileCols = 6;
+            gridHost = col();
+            body.addView(gridHost, top(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT), 14));
             ScrollView sv = scroll(body, false);
+            gridScroll = null; // upright the whole page scrolls: a new group leaves it where it is
             LinearLayout all = col();
             all.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -152,12 +173,10 @@ public class FaceActivity extends TvActivity {
             float right = Math.min(764, page * .42f), gap = 68;
             float left = page - right - gap;
             int cols = Math.max(4, Math.min(9, (int) ((left + 22) / (76 + 22))));
-            LinearLayout choices = col();
-            choices.setPadding(0, 0, 0, ui.px(48));
-            choices.addView(label("Pictures"));
-            choices.addView(placed(grid(pictures(), 76, cols), 18));
-            choices.addView(label("Emoji"), top(LibraryUi.wrap(), 36));
-            choices.addView(placed(grid(FaceArt.emoji(), 76, cols), 18));
+            tileSize = 76;
+            tileCols = cols;
+            gridHost = col();
+            gridHost.setPadding(0, 0, 0, ui.px(48));
 
             boolean low = !tv; // a phone or tablet held sideways has less height: a smaller picture, and the side scrolls
             LinearLayout side = col();
@@ -174,9 +193,17 @@ public class FaceActivity extends TvActivity {
             row.setClipChildren(false);
             row.setClipToPadding(false);
             int room = room();
-            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-            cl.leftMargin = cl.topMargin = -room;
-            row.addView(scroll(choices, true), cl);
+            // the left side: the groups' tabs, and under them the tiles of the one shown
+            LinearLayout leftCol = col();
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tl.leftMargin = tl.topMargin = -room;
+            leftCol.addView(tabRow(room), tl);
+            gridScroll = scroll(gridHost, true);
+            LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+            gl.leftMargin = -room;
+            gl.topMargin = ui.px(10) - room;
+            leftCol.addView(gridScroll, gl);
+            row.addView(leftCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
             LinearLayout.LayoutParams sdl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
             sdl.leftMargin = ui.px(gap) - room - (low ? room : 0);
             if (low) sdl.topMargin = sdl.rightMargin = -room;
@@ -188,12 +215,14 @@ public class FaceActivity extends TvActivity {
             all.addView(row, top(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1), tv ? 36 : 24));
             content = all;
         }
-        ui.mountHints(root, content, "OK", "Choose", "Y", "Surprise me", "Back", "Keep the old one");
+        ui.mountHints(root, content, "OK", "Choose", "LB RB", "Groups", "Y", "Surprise me", "Back", "Keep the old one");
+        fill();
         mark();
         View first = null;
         Object want = focus == null ? pick : focus;
         for (View v : tiles) if (want.equals(v.getTag())) first = v;
         for (View v : swatches) if (want.equals(v.getTag())) first = v;
+        for (View v : tabs) if (want.equals(v.getTag())) first = v;
         if (first == null && !tiles.isEmpty()) first = tiles.get(0);
         if (first != null) { final View f = first; f.post(f::requestFocus); }
     }
@@ -261,12 +290,83 @@ public class FaceActivity extends TvActivity {
 
     private TextView label(String s) { return ui.text(s, 21, LibraryUi.TEXT, 700); }
 
-    /** The choices of the first group: the letter, then the drawings. */
-    private static List<String> pictures() {
-        List<String> out = new ArrayList<>();
-        out.add(FaceArt.INITIAL);
-        out.addAll(FaceArt.drawn());
-        return out;
+    /** The group a choice is in; -1: not offered on this device. */
+    private int groupOf(String choice) {
+        for (int i = 0; i < groups.size(); i++) if (groups.get(i).choices.contains(choice)) return i;
+        return -1;
+    }
+
+    /**
+     * The groups' tabs on one line that scrolls sideways. side: the px of room it keeps at its ends (its first tab
+     * starts there), and above and below (room(): a focused tab's ring).
+     */
+    private View tabRow(int side) {
+        LinearLayout line = new LinearLayout(this);
+        line.setClipChildren(false);
+        line.setClipToPadding(false);
+        int in = ui.inset();
+        line.setPadding(side - in, room() - in, side - in, room() - in);
+        for (int i = 0; i < groups.size(); i++) {
+            final int g = i;
+            TextView t = ui.text(groups.get(i).name, 20, LibraryUi.TEXT, 700);
+            t.setSingleLine(true);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(ui.px(22) + in, 0, ui.px(22) + in, 0);
+            Look.noShadow(t);
+            ui.clickable(t, () -> show(g, false));
+            t.setTag("tab" + g);
+            tabs.add(t);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(ui.hand(48)) + 2 * in);
+            if (i > 0) lp.leftMargin = ui.px(10) - 2 * in;
+            line.addView(t, lp);
+        }
+        android.widget.HorizontalScrollView sv = new android.widget.HorizontalScrollView(this) {
+            // cut at its own edge (as the tiles' scroller): the tabs that don't fit never run under the picture beside them
+            @Override protected void dispatchDraw(android.graphics.Canvas c) {
+                c.save();
+                c.clipRect(getScrollX(), getScrollY(), getScrollX() + getWidth(), getScrollY() + getHeight());
+                super.dispatchDraw(c);
+                c.restore();
+            }
+        };
+        sv.setHorizontalScrollBarEnabled(false);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        sv.addView(line, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return sv;
+    }
+
+    /** The shown group's tiles into their place, and its tab marked (chosen: lavender, rule 13). */
+    private void fill() {
+        for (View v : tiles) pics.remove(v);
+        tiles.clear();
+        gridHost.removeAllViews();
+        gridHost.addView(placed(grid(groups.get(group).choices, tileSize, tileCols), 0));
+        for (int i = 0; i < tabs.size(); i++) {
+            TextView t = tabs.get(i);
+            boolean on = i == group;
+            t.setTextColor(on ? Look.PAGE : LibraryUi.TEXT);
+            t.setBackground(Look.control(this, ui.round(on ? Look.LAVENDER : Look.RAISED, 24), 24));
+            t.jumpDrawablesToCurrentState(); // (a face set on a view already on screen would else wait, unseen, for a fade that never starts)
+        }
+    }
+
+    /** Another group. focus: the focus goes to its chosen tile, or its first (LB / RB, Surprise me); else it stays on the tab. */
+    private void show(int g, boolean focus) {
+        g = (g + groups.size()) % groups.size();
+        boolean same = g == group;
+        group = g;
+        if (!same) {
+            fill();
+            mark();
+            if (gridScroll != null) gridScroll.scrollTo(0, 0);
+        }
+        final TextView tab = tabs.get(g);
+        tab.post(() -> tab.getParent().requestChildFocus(tab, tab)); // (brings the tab into view on its line)
+        if (!focus || tiles.isEmpty()) return;
+        View to = tiles.get(0);
+        for (View v : tiles) if (pick.equals(v.getTag())) to = v;
+        final View f = to;
+        f.post(f::requestFocus);
     }
 
     /** Choices, cols to a line; size: a tile's circle in design px (22 between them). */
@@ -360,17 +460,19 @@ public class FaceActivity extends TvActivity {
 
     private void colour(int c) { colour = c; mark(); }
 
-    /** Any picture on any colour (never the letter: that is no surprise); the focus goes to it. */
+    /** Any picture of any group on any colour (never the letter: that is no surprise); its group opens, the focus on it. */
     private void surprise() {
-        List<String> all = new ArrayList<>(FaceArt.drawn());
-        all.addAll(FaceArt.emoji());
+        List<String> all = new ArrayList<>();
+        for (FaceArt.Group g : groups) all.addAll(g.choices);
+        all.remove(FaceArt.INITIAL);
         all.remove(pick);
         pick = all.get(dice.nextInt(all.size()));
         int[] cs = FaceArt.colours();
         int was = colour;
         while (colour == was) colour = cs[dice.nextInt(cs.length)];
-        mark();
-        for (View v : tiles) if (pick.equals(v.getTag())) v.requestFocus();
+        int g = groupOf(pick);
+        if (g == group) { mark(); for (View v : tiles) if (pick.equals(v.getTag())) v.requestFocus(); }
+        else show(g, true);
     }
 
     /** Every tile, swatch and preview as the choice stands now. */
@@ -393,6 +495,11 @@ public class FaceActivity extends TvActivity {
     protected boolean keys(KeyEvent e) {
         if (e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_Y) {
             if (e.getAction() == KeyEvent.ACTION_UP && !saving) surprise();
+            return true;
+        }
+        int k = e.getKeyCode();
+        if (k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1) {
+            if (e.getAction() == KeyEvent.ACTION_UP) show(group + (k == KeyEvent.KEYCODE_BUTTON_R1 ? 1 : -1), true);
             return true;
         }
         return super.keys(e);
