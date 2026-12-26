@@ -71,10 +71,15 @@ final class Popups {
         l.add(new Sample("radio", DIALOGS, "Pick one", a -> Ui.dialog(a, "Status").setSubtitle("Super Mario Sunshine · only you see this")
                 .setSingleChoiceItems(new CharSequence[]{"Not set", "Now playing", "Backlog", "Finished", "100% done"}, 1, (d, w) -> d.dismiss())
                 .setFooter("Pick", "Keep as it is").show()));
-        l.add(new Sample("ticks", DIALOGS, "Pick several (invite who?)", a -> Ui.dialog(a, "Invite who?")
+        l.add(new Sample("people", DIALOGS, "Pick people (invite who?)", a -> Ui.dialog(a, "Invite who?")
                 .setSubtitle("They join your party: the group that stays together between games.")
-                .setMultiChoiceItems(new CharSequence[]{"Sam", "Alex", "Jo"}, new boolean[]{true, false, false}, null)
+                .setPeople(new String[]{"Sam", "Alex", "Jo"}, new CharSequence[]{"Playing Mario Kart 64", "On Yosemite Arcade now", "On Yosemite Arcade now"},
+                        new boolean[]{true, false, false}, null)
+                .setPickedLabel((n, only) -> Dlg.pickedWords("Invite", n, only))
                 .setPositiveButton("Invite", null).setNegativeButton("Cancel", null).show()));
+        l.add(new Sample("ticks", DIALOGS, "Pick several (which collections?)", a -> Ui.dialog(a, "Add to collections")
+                .setMultiChoiceItems(new CharSequence[]{"Favorites", "Couch co-op", "Finish this year"}, new boolean[]{true, false, false}, null)
+                .setPositiveButton("Save", null).setNegativeButton("Cancel", null).show()));
         l.add(new Sample("form", DIALOGS, "A form", a -> Messages.write(a, t -> { })));
         l.add(new Sample("message", DIALOGS, "Writing to someone", a -> Messages.pickText(a, "Message to Sam", t -> { })));
         l.add(new Sample("qr", DIALOGS, "A code to scan", a -> PlayMenu.bigQr(a, "Play with a phone", "http://192.168.1.20:8123/k3v9x2/")));

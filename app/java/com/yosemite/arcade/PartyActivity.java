@@ -1838,9 +1838,12 @@ public class PartyActivity extends TvActivity {
         final String[] names = can.toArray(new String[0]);
         final boolean[] on = new boolean[names.length];
         if (names.length == 1) on[0] = true; // the only one who can come: Invite just works
+        final CharSequence[] doing = new CharSequence[names.length];
+        for (int i = 0; i < names.length; i++) doing[i] = PlayingWatch.doing(names[i]);
         Ui.dialog(a, Party.in() ? "Invite who to the party?" : "Invite who?")
                 .setSubtitle(Party.in() ? null : "They join your party: the group that stays together between games.")
-                .setMultiChoiceItems(names, on, (d, w, c) -> on[w] = c)
+                .setPeople(names, doing, on, (d, w, c) -> on[w] = c)
+                .setPickedLabel((n, only) -> Dlg.pickedWords("Invite", n, only))
                 .setPositiveButton("Invite", (d, w) -> {
                     List<String> to = new ArrayList<>();
                     for (int i = 0; i < on.length; i++) if (on[i]) to.add(names[i]);

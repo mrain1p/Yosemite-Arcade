@@ -288,6 +288,8 @@ PlayingWatch.cardView | kept: the screen in front and the cards on it
 PlayingWatch.front | kept: the screen in front and the cards on it
 PlayingWatch.heldAt | kept: the screen in front and the cards on it
 PlayingWatch.kept | forgotten: PlayingWatch.forget
+PlayingWatch.lastNow | forgotten: PlayingWatch.forget
+PlayingWatch.lastNowAt | forgotten: PlayingWatch.forget
 PlayingWatch.listener | kept: the screen in front and the cards on it
 PlayingWatch.newsWaited | kept: the screen in front and the cards on it
 PlayingWatch.older | kept: the screen in front and the cards on it

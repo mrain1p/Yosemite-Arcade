@@ -290,6 +290,16 @@ final class Dlg extends Dialog {
 
     // ---- builder ----------------------------------------------------------------------------------------------
 
+    /** The main button's words for a tick list: count = how many are ticked, only = the one ticked name (else null). */
+    interface Picked { CharSequence label(int count, String only); }
+
+    /** "Invite" · "Invite Sam" · "Invite 3 people" (a long name is counted, not written: the button is one line). */
+    static String pickedWords(String verb, int count, String only) {
+        if (count <= 0) return verb;
+        if (count == 1) return verb + " " + (only != null && only.length() <= 12 ? only : "1 person");
+        return verb + " " + count + " people";
+    }
+
     static final class Builder {
         private final Context c;
         private CharSequence title, subtitle, message, coverSub, coverPill, retryText, retryCount;
@@ -301,6 +311,9 @@ final class Dlg extends Dialog {
         private int mode; // 0 plain, 1 radio, 2 tick
         private int checked = -1;
         private boolean[] ticks;
+        private boolean people;        // tick rows that are people: setPeople
+        private CharSequence[] lines;  // the quieter line under each person's name
+        private Picked picked;         // the main button's words follow the ticks
         private DialogInterface.OnMultiChoiceClickListener tickListener;
         private final CharSequence[] labels = new CharSequence[3];
         private final DialogInterface.OnClickListener[] clicks = new DialogInterface.OnClickListener[3];
@@ -342,6 +355,18 @@ final class Dlg extends Dialog {
         Builder setMultiChoiceItems(CharSequence[] items, boolean[] checked, DialogInterface.OnMultiChoiceClickListener l) {
             this.items = items; ticks = checked; tickListener = l; mode = 2; return this;
         }
+
+        /**
+         * People to pick from, several at once: each row a face, the name and a quieter line under it (what they are
+         * doing; null entries have none), the tick at the row's end, a ticked row in the chosen fill. checked[] is
+         * updated before the listener is told, as setMultiChoiceItems does.
+         */
+        Builder setPeople(String[] names, CharSequence[] lines, boolean[] checked, DialogInterface.OnMultiChoiceClickListener l) {
+            items = names; this.lines = lines; ticks = checked; tickListener = l; mode = 2; people = true; return this;
+        }
+
+        /** The main button's words follow the ticks ("Invite Sam", "Invite 2 people"); with nobody ticked it is dimmed. */
+        Builder setPickedLabel(Picked p) { picked = p; return this; }
 
         Builder setPositiveButton(CharSequence label, DialogInterface.OnClickListener l) { labels[0] = label; clicks[0] = l; return this; }
         Builder setNegativeButton(CharSequence label, DialogInterface.OnClickListener l) { labels[1] = label; clicks[1] = l; return this; }
@@ -406,6 +431,7 @@ final class Dlg extends Dialog {
 
         Dlg create() {
             final Dlg d = new Dlg(c);
+            if (picked != null && labels[0] != null) labels[0] = pickedNow(); // before the buttons are measured
             d.setCancelable(cancelable);
             d.settle = settle;
             d.outsideCloses = outsideCloses;
@@ -590,6 +616,7 @@ final class Dlg extends Dialog {
                     if (i == 0) primary = b;
                 }
                 box.addView(bar);
+                relabel(d);
             } else if (items != null && Device.tv(c)) { // by finger a row is tapped and Back is the phone's: no legend
                 String ok = okWord != null ? okWord : mode == 1 ? "Pick" : mode == 2 ? "Tick" : "Choose";
                 String back = backWord != null ? backWord : mode == 1 ? "Keep as it is" : mode == 2 ? "Save and close" : "Close";
@@ -738,8 +765,99 @@ final class Dlg extends Dialog {
             return b;
         }
 
+        /** The main button's words for the ticks as they are. */
+        private CharSequence pickedNow() {
+            int n = 0;
+            String only = null;
+            for (int i = 0; ticks != null && i < ticks.length; i++) if (ticks[i]) { n++; only = String.valueOf(items[i]); }
+            return picked.label(n, n == 1 ? only : null);
+        }
+
+        /** After a tick: the main button says who is picked, and is dimmed while nobody is. */
+        private void relabel(Dlg d) {
+            if (picked == null || d.buttons[0] == null) return;
+            d.buttons[0].setText(pickedNow());
+            boolean any = false;
+            for (int i = 0; ticks != null && i < ticks.length; i++) any |= ticks[i];
+            d.buttons[0].setAlpha(any ? 1f : .5f);
+        }
+
+        /** A person's row as it is ticked or not: the chosen fill and lavender name, the round tick at its end. */
+        private void personLook(LinearLayout r, TextView name, ImageView mark, boolean on) {
+            int fill = LibraryUi.onFill();
+            GradientDrawable off = round(on ? fill : 0, 16);
+            r.setBackground(Look.control(c, off, round(on ? Look.blend(fill, Look.LAVENDER, .12f) : Look.RAISED, 16), 16, Look.CARD, px(3), px(3)));
+            name.setTextColor(on ? Look.LAVENDER : Look.TEXT);
+            name.setTypeface(Look.font(on ? 700 : 500));
+            mark.setImageDrawable(tickRound(on));
+        }
+
+        /** A person to tick: face, name over a quieter line, the tick at the end. */
+        private View personRow(final Dlg d, final int i) {
+            int in = Look.insetDlg(c);
+            final LinearLayout r = new LinearLayout(c);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setFocusable(true);
+            r.setClickable(true);
+            r.setMinimumHeight(px(Look.narrow(c) ? Math.max(72, Look.HAND_N) : 72) + 2 * in);
+            r.setPadding(px(14) + in, px(8) + in, px(18) + in, px(8) + in);
+            r.setOutlineProvider(null);
+            String n = String.valueOf(items[i]);
+            TextView face = text(n.trim().isEmpty() ? "?" : n.trim().substring(0, 1).toUpperCase(java.util.Locale.ROOT), 20, Look.WHITE, 700);
+            face.setGravity(Gravity.CENTER);
+            face.setBackground(Look.oval(Look.face(n)));
+            r.addView(face, new LinearLayout.LayoutParams(px(46), px(46)));
+            LinearLayout words = new LinearLayout(c);
+            words.setOrientation(LinearLayout.VERTICAL);
+            final TextView name = text(n, 21, Look.TEXT, 500);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            words.addView(name);
+            CharSequence line = lines != null && i < lines.length ? lines[i] : null;
+            if (line != null && line.length() > 0) {
+                TextView l = text(line, 17, Look.MUTED, 400);
+                l.setSingleLine(true);
+                l.setEllipsize(TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ll.topMargin = px(3);
+                words.addView(l, ll);
+            }
+            LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            wl.leftMargin = px(16);
+            r.addView(words, wl);
+            final ImageView mark = new ImageView(c);
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(px(28), px(28));
+            ml.leftMargin = px(16);
+            r.addView(mark, ml);
+            personLook(r, name, mark, ticks != null && i < ticks.length && ticks[i]);
+            Look.lift(r, 1f);
+            r.setOnClickListener(v -> {
+                if (ticks == null || i >= ticks.length) return;
+                ticks[i] = !ticks[i];
+                boolean had = r.isFocused();
+                personLook(r, name, mark, ticks[i]);
+                if (had) r.refreshDrawableState();
+                if (tickListener != null) tickListener.onClick(d, i, ticks[i]);
+                relabel(d);
+            });
+            return r;
+        }
+
+        /** 28 px round tick: not ticked, an outline (2 px DIM); ticked, a green disc with the dark check. */
+        private Drawable tickRound(boolean on) {
+            GradientDrawable g = Look.oval(on ? Look.GREEN : 0);
+            if (!on) {
+                g.setStroke(px(2), Look.DIM);
+                return g;
+            }
+            LayerDrawable l = new LayerDrawable(new Drawable[]{g, Icons.draw(Icons.I.CHECK, Look.GREEN_TEXT)});
+            l.setLayerInset(1, px(5), px(5), px(5), px(5));
+            return l;
+        }
+
         /** One list row: plain (icon tile, listener then close), radio or tick. */
         private View row(final Dlg d, final int i, final List<View> rows) {
+            if (people) return personRow(d, i);
             int in = Look.insetDlg(c);
             final boolean red = dangerItems.contains(i);
             final LinearLayout r = new LinearLayout(c);
@@ -804,6 +922,7 @@ final class Dlg extends Dialog {
                         ticks[i] = !ticks[i];
                         if (mark != null) mark.setImageDrawable(tick(ticks[i]));
                         if (tickListener != null) tickListener.onClick(d, i, ticks[i]);
+                        relabel(d);
                     }
                 }
             });

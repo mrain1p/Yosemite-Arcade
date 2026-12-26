@@ -51,6 +51,22 @@ final class PlayingWatch {
     private static final long TOGETHER_MS = 10_000; // the Play together screen is where you wait for someone
     private static final long FRESH_MS = 15_000;
 
+    // The last answer to "who is playing": what a list of people says under a name (Dlg.Builder.setPeople).
+    private static volatile List<LibraryActivity.Playing> lastNow = java.util.Collections.emptyList();
+    private static volatile long lastNowAt;
+    private static final long DOING_MS = 120_000; // older than this it may no longer be true: say nothing of a game
+
+    /** What a person with Yosemite Arcade open is doing, for the line under their name: their game when the last
+     *  look was recent and showed one, else that they are on. Never blocks. */
+    static String doing(String name) {
+        if (name != null && android.os.SystemClock.elapsedRealtime() - lastNowAt < DOING_MS) {
+            for (LibraryActivity.Playing p : lastNow) {
+                if (name.equalsIgnoreCase(p.host) && p.game != null && !p.game.isEmpty()) return "Playing " + p.game;
+            }
+        }
+        return "On Yosemite Arcade now";
+    }
+
     private static long every() { return (front instanceof TogetherActivity ? TOGETHER_MS : EVERY_MS) << Math.min(slowRounds, 3); }
 
     /**
@@ -92,7 +108,7 @@ final class PlayingWatch {
      * is the room's: it goes when the room is left (room(false)), which a real switch does, and stays when the same
      * person signs in again and the room is never left. The parties told are kept by person (firstTold).
      */
-    static void forget() { kept = new Kept(); }
+    static void forget() { kept = new Kept(); lastNow = java.util.Collections.emptyList(); lastNowAt = 0; }
     private static Activity front;
     private static Listener listener; // the front screen's: one owner by design, set and cleared with front
 
@@ -337,6 +353,8 @@ final class PlayingWatch {
                 if (front != a || !Ui.alive(a)) return;
                 // another server or person since this was asked: its list and its cards are the last one's (the next tick asks again)
                 if (k != kept) return;
+                lastNow = now;
+                lastNowAt = android.os.SystemClock.elapsedRealtime();
                 StringBuilder keys = new StringBuilder();
                 for (LibraryActivity.Playing p : now) keys.append(p.key()).append(';');
                 tell(k.given, keys.toString(), listener, now);

@@ -72,14 +72,17 @@ final class Messages {
                     return;
                 }
                 final String[] names = new String[users.size()];
+                final CharSequence[] doing = new CharSequence[users.size()];
                 final boolean[] on = new boolean[users.size()];
                 for (int i = 0; i < names.length; i++) {
                     Object[] u = users.get(i);
-                    names[i] = u[0] + ((Boolean) u[2] ? "   ·  on Yosemite Arcade now"
-                            : waits && u[1] == null ? "   ·  away, it waits for them" : "");
+                    names[i] = (String) u[0];
+                    doing[i] = (Boolean) u[2] ? PlayingWatch.doing(names[i])
+                            : waits && u[1] == null ? "Away  ·  it waits for them" : "Not on Yosemite Arcade now";
                 }
                 Ui.dialog(a, invite == null ? "Message who?" : "Invite who to " + invite.game + "?")
-                        .setMultiChoiceItems(names, on, (d, w, checked) -> on[w] = checked)
+                        .setPeople(names, doing, on, (d, w, checked) -> on[w] = checked)
+                        .setPickedLabel((n, only) -> invite == null ? "Next" : Dlg.pickedWords("Invite", n, only))
                         .setPositiveButton(invite == null ? "Next" : "Send invite", (d, w) -> {
                             List<Object[]> to = new ArrayList<>();
                             for (int i = 0; i < on.length; i++) if (on[i]) to.add(users.get(i));
