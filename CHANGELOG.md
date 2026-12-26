@@ -5,6 +5,10 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+**Watch or play, and switch any time.** Joining someone's game now asks "Join as a player" or "Watch". Watching gives you the picture and takes no player seat, so the seat stays free for someone else. In the game menu's Party tab, "Just watch" gives your seat back and "Take a seat" gets you one again, as often as you like; the host can do the same on their own TV. In a party your choice carries over to the next game.
+
+**"Voice only" reads right on a phone.** On a party tile beside a "Not ready" chip the words broke apart as "Voice / only". The line now breaks between its parts, never inside one.
+
 **Party voice comes back when everyone's connection drops at once.** When RomM replaced the connection of two people in a party at the same moment, the party held but their voice could stay silent until one of them left and came back. Each device now tells the host again which connection it is on, and the call starts fresh on both sides within a few seconds. The same goes for a device whose connection is replaced twice in a row.
 
 ## 0.27.93 · 2026-12-25
