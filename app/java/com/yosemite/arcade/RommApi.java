@@ -484,7 +484,9 @@ final class RommApi {
      */
     static String friendUrl(String origin, String path) {
         if (origin == null || path == null || !origin.equals(Romm.origin(origin))) return null;
-        if (!origin.startsWith("https://") && !(origin.startsWith("http://") && Romm.isLocalUrl(origin))) return null;
+        // https, plain http for a home address, or this device's own server at the address its person gave it (a key
+        // on my own account is asked about there: the device's own sign-in travels the same way)
+        if (!origin.startsWith("https://") && !(origin.startsWith("http://") && (Romm.isLocalUrl(origin) || Auth.ours(origin + "/")))) return null;
         if (!path.startsWith("/api/") || !path.matches("[A-Za-z0-9/_.~?&=%-]+") || path.contains("//") || path.contains("..")) return null;
         String url = origin + path;
         return origin.equals(Romm.origin(url)) ? url : null;

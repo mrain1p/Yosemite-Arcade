@@ -188,7 +188,7 @@ final class PlayingWatch {
         final String base = s == null ? null : Library.known(s);
         // (a friend on another server comes as "name@host": the card says the name and that it is another server)
         final boolean friend = Friends.is(from);
-        String who = from.isEmpty() ? "Someone" : FriendLinks.shown(from);
+        String who = from.isEmpty() ? "Someone" : Friends.shown(from);
         final Kept k = kept;
         // waits until the dialog is closed (we asked to join and they said yes: that one goes straight in)
         boolean auto = "invite".equals(type) && m.optBoolean("auto") && askedFor(k, from, m.optInt("rom_id"));

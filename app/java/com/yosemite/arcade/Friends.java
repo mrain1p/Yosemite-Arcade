@@ -107,6 +107,7 @@ final class Friends {
         long mineRetryAt;
         volatile boolean cantOpen;
         String published = "";
+        boolean noGame; // the server has no game to hang a room on (asked again every five minutes)
         boolean publishing;
         final Map<String, String> proved = new HashMap<>();   // connection -> handle
         final Set<String> checked = new java.util.HashSet<>(); // connections whose key was looked at (one try each)
@@ -115,6 +116,7 @@ final class Friends {
         final Map<String, Long> lookAt = new HashMap<>();      // handle -> when to ask their server next
         final Set<String> looking = new java.util.HashSet<>();
         final Map<String, Integer> slow = new HashMap<>();
+        final Map<String, FriendBook.Refusals> refusals = new HashMap<>(); // handle -> my key refused there, how often
         final Set<String> ids = new LinkedHashSet<>();         // messages already taken (they can come both ways)
         // adding myself with someone's link (friends thread)
         FriendAdd adding;
@@ -131,7 +133,13 @@ final class Friends {
     static void forget() {
         final Kept old = kept;
         kept = new Kept();
-        thread().post(() -> close(old, false));
+        thread().post(() -> {
+            close(old, false);
+            // the last person's room is closed, so what RomM still says of it leads nowhere; it is taken out too where
+            // their sign-in still answers (publish writes only into the account the entry is of, so never the next
+            // person's). Where it doesn't, that account's next start here takes it out (start: published "?").
+            if (!old.published.isEmpty() && old.myId > 0) publish(old, null);
+        });
     }
 
     // ---- when it runs ---------------------------------------------------------------------------------------------
@@ -163,8 +171,8 @@ final class Friends {
         if (k.mine != null) { k.mine.close(); k.mine = null; }
         for (Room r : k.visits.values()) r.close();
         k.visits.clear();
+        if (k.adding != null) stopAdding(k, "failed"); // (its card hears, and the key made for it goes)
         if (k.addRoom != null) { k.addRoom.close(); k.addRoom = null; }
-        if (k.adding != null) { k.adding.fail("failed"); k.adding = null; }
         k.proved.clear();
         k.checked.clear();
         for (Seen s : k.seen.values()) { s.atMine = ""; s.atTheirs = false; s.on = false; }
@@ -197,6 +205,7 @@ final class Friends {
                 k.pub = pub;
                 k.who = sid + "|" + name.toLowerCase(java.util.Locale.ROOT);
                 k.book = book;
+                k.published = "?"; // (not known: an entry left by an earlier run is taken out, or replaced, at the first tick)
                 k.ready = true;
                 log("Friends: " + book.all().size() + " on other servers");
                 tick(k);
@@ -245,7 +254,7 @@ final class Friends {
         boolean want = (!k.book.none() || k.offers.any(now)) && webSignedIn();
         if (!want) {
             if (k.mine != null) { k.mine.close(); k.mine = null; k.proved.clear(); k.checked.clear(); roomGone(k); }
-            if (!k.published.isEmpty()) publish(k, null);
+            if (!k.published.isEmpty() && !k.publishing) publish(k, null);
             return;
         }
         if (k.mine == null) {
@@ -278,7 +287,19 @@ final class Friends {
                     JSONArray first = RommApi.array(k.base + "/api/roms?limit=1&order_by=id&order_dir=asc");
                     JSONObject g = first == null ? null : first.optJSONObject(0);
                     final int id = g == null ? 0 : g.optInt("id");
-                    thread().post(() -> { k.gameId = id; if (k.mine == r && id > 0) open(); else if (k.mine == r) lost("no game to hang the room on"); });
+                    thread().post(() -> {
+                        k.gameId = id;
+                        if (k.mine != r) return;
+                        if (id > 0) { k.noGame = false; open(); return; }
+                        // a server with no game (or that didn't answer): RomM hangs every room on one. Asked again in
+                        // five minutes, not every few seconds
+                        if (!k.noGame) log("Friends: no game on the server to hang a friends room on");
+                        k.noGame = true;
+                        r.close();
+                        k.mine = null;
+                        k.mineRetryAt = System.currentTimeMillis() + 5 * 60_000L;
+                        changed();
+                    });
                 });
             }
             void open() {
@@ -396,8 +417,9 @@ final class Friends {
                     if (o == null) return; // not a link of mine: nothing I could sign
                     FriendOffers.Check c = k.offers.check(offer, System.currentTimeMillis());
                     JSONObject a = new JSONObject().put("offer", offer);
-                    if (c == FriendOffers.Check.OK) a.put("proof", FriendOffers.mac(o.secret, FriendOffers.ownerWords(n)));
-                    else { String why = FriendOffers.why(c); a.put("why", why).put("proof", FriendOffers.mac(o.secret, FriendAdd.noWords(n, why))); }
+                    if (r.sid.isEmpty()) return; // (RomM hasn't said which connection I am yet: nothing to sign for)
+                    if (c == FriendOffers.Check.OK) a.put("proof", FriendOffers.mac(o.secret, FriendOffers.ownerWords(n, from, r.sid)));
+                    else { String why = FriendOffers.why(c); a.put("why", why).put("proof", FriendOffers.mac(o.secret, FriendAdd.noWords(n, why, from, r.sid))); }
                     r.say(from, "owner", a);
                     return;
                 }
@@ -405,28 +427,7 @@ final class Friends {
                 case "key": {
                     final String key = m.optString("key");
                     if (friend != null || !k.checked.add(from) || !FriendLinks.token(key, 8, 512)) return;
-                    net(() -> {
-                        // asked of my own RomM with that key alone: whose is it, and which device is it filed under
-                        RommApi.Reply me = RommApi.friend(k.base, key, "GET", "/api/users/me", null);
-                        JSONObject u = me.code == 200 ? me.json() : null;
-                        final String dev = u != null && u.optInt("id") == k.myId ? RommApi.str(u, "current_device_id") : "";
-                        thread().post(() -> {
-                            if (k != kept || k.mine != r || !r.sids.containsValue(from)) return;
-                            FriendBook.Friend f = k.book.byDev(dev);
-                            if (f == null) { r.say(from, "nokey", new JSONObject()); return; }
-                            String h = f.handle();
-                            String was = null;
-                            for (Map.Entry<String, String> e : k.proved.entrySet()) if (e.getValue().equals(h)) was = e.getKey();
-                            if (was != null) k.proved.remove(was); // (their app came back on a new connection)
-                            k.proved.put(from, h);
-                            Seen s = seen(k, h);
-                            s.atMine = from;
-                            s.round++;
-                            r.say(from, "hello", myHello(k));
-                            log("Friends: " + f.name + " is in my room");
-                            changed();
-                        });
-                    });
+                    checkKey(k, r, from, key, 0);
                     return;
                 }
                 default: fromFriend(k, friend, type, m, r, from);
@@ -436,12 +437,55 @@ final class Friends {
         }
     }
 
+    /**
+     * Whose key is that? Asked of my own RomM with the key alone: the account must be mine and the device it is filed
+     * under a friend's. Only a real answer decides: 200 (a friend's, or nobody's) and RomM's refusal say "nokey" where
+     * it is none; no answer, or my server having a bad moment, is asked again (three times), and then the connection
+     * may show its key anew.
+     */
+    private static void checkKey(final Kept k, final Room r, final String from, final String key, final int tries) {
+        net(() -> {
+            final RommApi.Reply me = RommApi.friend(k.base, key, "GET", "/api/users/me", null);
+            JSONObject u = me.code == 200 ? me.json() : null;
+            final String dev = u != null && u.optInt("id") == k.myId ? RommApi.str(u, "current_device_id") : "";
+            thread().post(() -> {
+                if (k != kept || k.mine != r || !r.sids.containsValue(from)) return;
+                boolean answered = me.code == 200 || (me.code == 401 || me.code == 403) && FriendBook.Refusals.rommSays(me.body);
+                if (!answered) {
+                    if (tries < 2) thread().postDelayed(() -> { if (k == kept && k.mine == r && r.sids.containsValue(from)) checkKey(k, r, from, key, tries + 1); }, 5000);
+                    else k.checked.remove(from);
+                    return;
+                }
+                FriendBook.Friend f = k.book.byDev(dev);
+                if (f == null) { r.say(from, "nokey", new JSONObject()); return; }
+                String h = f.handle();
+                String was = null;
+                for (Map.Entry<String, String> e : k.proved.entrySet()) if (e.getValue().equals(h)) was = e.getKey();
+                if (was != null) k.proved.remove(was); // (their app came back on a new connection)
+                k.proved.put(from, h);
+                Seen s = seen(k, h);
+                s.atMine = from;
+                s.round++;
+                r.say(from, "hello", myHello(k));
+                log("Friends: " + f.name + " is in my room");
+                changed();
+            });
+        });
+    }
+
     /** Someone adds themselves with one of my links (FriendOffers.take): the link's maker's side of adding. */
     private static void takeAdd(final Kept k, final Room r, final String from, JSONObject m) throws Exception {
         final String offer = m.optString("offer"), name = m.optString("name"), code = m.optString("code");
         final String base = Romm.origin(m.optString("base"));
         if (!FriendLinks.name(name) || base == null || !base.equals(m.optString("base")) || !FriendLinks.allowed(base) || !FriendLinks.token(code, 16, 128)) return;
-        FriendOffers.Check c = k.offers.take(offer, m.optString("mac"), name, base, code, System.currentTimeMillis());
+        // their server is called from here with the code they name: only an address a link may carry, and a plain
+        // http home address only when my own server is reached at home too (then they are on this network)
+        if (base.startsWith("http://") && !Romm.isLocalUrl(k.base)) { // (the link is not used up by it)
+            r.say(from, "refused", new JSONObject().put("offer", offer).put("why", "theiraddress"));
+            return;
+        }
+        final String mySid = r.sid;
+        FriendOffers.Check c = k.offers.take(offer, m.optString("mac"), name, base, code, from, mySid, System.currentTimeMillis());
         if (c == FriendOffers.Check.FORGED || c == FriendOffers.Check.UNKNOWN) return;
         if (c != FriendOffers.Check.OK) { r.say(from, "refused", new JSONObject().put("offer", offer).put("why", FriendOffers.why(c))); return; }
         final FriendOffers.Offer o = k.offers.byId(offer);
@@ -456,11 +500,16 @@ final class Friends {
             if (why == null) {
                 RommApi.Reply u = RommApi.friend(base, key, "GET", "/api/users/me", null);
                 theirName = u.code == 200 ? RommApi.str(u.json(), "username") : "";
-                if (theirName.isEmpty() || k.book.isBlocked(FriendLinks.handle(theirName, base))) why = "failed";
+                // blocked: no. On my list already: nothing is made, so nothing of the friendship there is can be undone
+                why = theirName.isEmpty() ? "failed" : k.book.whyNot(FriendLinks.handle(theirName, base), "");
+                // (told apart for them: where their own list lost me, a reinstall say, I have to remove them first)
+                if ("already".equals(why)) why = "onlist";
             }
             // 3. my key for them, made and approved on my own server
             if (why == null) {
-                String[] p = pair(k.base, theirName + "@" + FriendLinks.host(base));
+                // (filed under their name as their RomM gave it: the row RomM has for them is used again)
+                String label = theirName + "@" + FriendLinks.host(base);
+                String[] p = pair(k.base, label, deviceWord(label));
                 if (p == null) why = "failed"; else { myCode = p[0]; dev = p[1]; }
             }
             if (why != null && !key.isEmpty()) dropMine(base, key, keyId); // nothing half-kept
@@ -468,7 +517,11 @@ final class Friends {
             final long fId = keyId;
             thread().post(() -> {
                 try {
-                    if (k != kept) { if (fWhy == null) { dropMine(base, fKey, fId); dropTheirs(k.base, fDev); } return; }
+                    if (fWhy == null && (k != kept || !k.book.spare(fDev))) { // (another person now; or that row is a friend's already)
+                        net(() -> { dropMine(base, fKey, fId); if (k.book.spare(fDev)) dropTheirs(k.base, fDev); });
+                        if (k == kept) r.say(from, "refused", new JSONObject().put("offer", offer).put("why", "failed"));
+                        return;
+                    }
                     if (fWhy != null) { r.say(from, "refused", new JSONObject().put("offer", offer).put("why", fWhy)); return; }
                     FriendBook.Friend f = new FriendBook.Friend();
                     f.name = fName;
@@ -479,7 +532,7 @@ final class Friends {
                     f.at = System.currentTimeMillis();
                     keep(k, f);
                     r.say(from, "added", new JSONObject().put("offer", offer).put("name", k.me).put("code", fCode)
-                            .put("mac", FriendOffers.mac(o.secret, FriendOffers.addedWords(k.me, fCode))));
+                            .put("mac", FriendOffers.mac(o.secret, FriendOffers.addedWords(k.me, fCode, from, mySid))));
                     log("Friends: " + fName + " added themselves with my link");
                     note(fName + " is your friend now", fName);
                     soon(k);
@@ -496,7 +549,7 @@ final class Friends {
             Room v = k.visits.remove(old.handle());
             if (v != null) v.close();
             final String mineBase = k.base;
-            if (!old.key.equals(f.key)) net(() -> { dropMine(old.base, old.key, old.mine); if (!old.dev.equals(f.dev)) dropTheirs(mineBase, old.dev); });
+            if (!old.key.equals(f.key)) net(() -> { dropMine(old.base, old.key, old.mine); if (k.book.spare(old.dev)) dropTheirs(mineBase, old.dev); });
         }
         k.lookAt.remove(f.handle());
         changed();
@@ -524,8 +577,11 @@ final class Friends {
                 int slow = PlayingWatch.slowAfter(k.slow.containsKey(h) ? k.slow.get(h) : 0, me.code == 0 ? PlayingWatch.SLOW_MS + 1 : took);
                 k.slow.put(h, slow);
                 k.lookAt.put(h, System.currentTimeMillis() + (LOOK_MS << slow));
-                if (me.code == 401 || me.code == 403) { // my key there is gone: they took me off their list
-                    log("Friends: " + f.name + " removed me (my key on their server no longer works)");
+                FriendBook.Refusals ref = k.refusals.get(h);
+                if (ref == null) k.refusals.put(h, ref = new FriendBook.Refusals());
+                if (ref.gone(me.code, me.body, System.currentTimeMillis())) { // my key there is gone: they took me off their list
+                    log("Friends: " + f.name + " removed me (their RomM refused my key " + FriendBook.Refusals.TIMES + " times)");
+                    k.refusals.remove(h);
                     forgetFriend(k, h, false, false);
                     return;
                 }
@@ -674,8 +730,14 @@ final class Friends {
 
     // ---- for the rest of the app (any thread) -----------------------------------------------------------------------
 
-    /** Whether a name is an outside friend's, by its shape ("name@host"). */
-    static boolean is(String name) { return FriendLinks.isHandle(name); }
+    /** Whether a name is an outside friend's: one on the list now (FriendBook.isFriend; never by the name's shape). */
+    static boolean is(String name) { return name != null && kept.book.isFriend(name); }
+
+    /** Whether a name belongs to an outside friend, now or before (FriendBook.claims): the hangout hears nobody under it. */
+    static boolean claims(String name) { return name != null && kept.book.claims(name); }
+
+    /** A person's name as cards and lines write it: an outside friend's (now or before) without the "@host". */
+    static String shown(String name) { return claims(name) ? FriendLinks.nameOf(name) : name == null ? "" : name; }
 
     /** There is a way to that friend's app right now (whatever they chose to show). */
     static boolean reach(String handle) {
@@ -839,6 +901,7 @@ final class Friends {
         thread().post(() -> {
             final Kept k = kept;
             if (!k.up || !k.ready) { MAIN.post(() -> to.offered(null, 0, "wait")); return; }
+            if (!FriendLinks.allowed(k.pub)) { MAIN.post(() -> to.offered(null, 0, "address")); return; } // (plain http, not a home address)
             if (!webSignedIn()) { MAIN.post(() -> to.offered(null, 0, "signin")); return; }
             long now = System.currentTimeMillis();
             FriendOffers.Offer last = k.offer;
@@ -861,7 +924,7 @@ final class Friends {
                 if (k.cantOpen || System.currentTimeMillis() > until) {
                     k.offers.drop(o.id);
                     if (k.offer == o) k.offer = null;
-                    final String why = k.cantOpen ? "signin" : "wait";
+                    final String why = k.noGame ? "nogame" : k.cantOpen ? "signin" : "wait";
                     MAIN.post(() -> to.offered(null, 0, why));
                     return;
                 }
@@ -903,7 +966,10 @@ final class Friends {
             k.addAsked.clear();
             k.addSentAt = 0;
             if (!k.up || !k.ready) { add.fail("signin"); tellAdd(k); k.adding = null; return; }
+            if (!FriendLinks.allowed(k.pub)) { add.fail("address"); tellAdd(k); k.adding = null; return; } // (plain http, not a home address)
             if (k.offers.byId(add.offer) != null) { add.fail("own"); tellAdd(k); k.adding = null; return; }
+            // on my list already: nothing is made, so nothing of the friendship there is can be undone by this
+            if (k.book.byHandle(FriendLinks.handle(link.name, link.base)) != null) { add.fail("already"); tellAdd(k); k.adding = null; return; }
             tellAdd(k);
             addStep(k, System.currentTimeMillis());
             thread().postDelayed(new Runnable() {
@@ -934,11 +1000,17 @@ final class Friends {
         a.fail(why);
         tellAdd(k);
         if (k.addRoom != null) { k.addRoom.close(); k.addRoom = null; }
-        final String dev = k.addDev, mineBase = k.base;
-        if (half && !dev.isEmpty()) net(() -> dropTheirs(mineBase, dev)); // the key I made for them, never used
+        if (half) dropUnused(k, k.addDev); // the key I made for them, never used
         k.addDev = "";
         k.adding = null;
         k.addHears = null;
+    }
+
+    /** A key made for an add that didn't finish goes, with its row in RomM. Never one a friend on the list is known by. */
+    private static void dropUnused(final Kept k, final String dev) {
+        if (!k.book.spare(dev)) return;
+        final String mineBase = k.base;
+        net(() -> dropTheirs(mineBase, dev));
     }
 
     /** Where adding stands, looked at every few seconds: (re)join their room, ask who made the link, give up when it ran out. */
@@ -995,21 +1067,24 @@ final class Friends {
         String type = m.optString("type");
         if (!add.offer.equals(m.optString("offer"))) return;
         if ("owner".equals(type)) {
-            if (!add.ownerSays(from, m.optString("proof"), m.optString("why"), m.optString("proof"))) {
+            if (!add.ownerSays(from, r.sid, m.optString("proof"), m.optString("why"), m.optString("proof"))) {
                 if (add.over()) stopAdding(k, add.why());
                 return;
             }
             tellAdd(k);
             final String theirs = add.link.name + "@" + add.link.host();
+            final String mySid = r.sid;
             net(() -> {
-                final String[] p = pair(k.base, theirs);
+                // filed under a name of its own: the link's name is only what its sender wrote, and a row shared with
+                // the friend of that name would let the sender be taken for them (review 2026-12-26)
+                final String[] p = pair(k.base, theirs, word(16));
                 thread().post(() -> {
-                    if (k.adding != add || add.over()) { if (p != null) dropTheirs(k.base, p[1]); return; }
+                    if (k.adding != add || add.over()) { if (p != null) dropUnused(k, p[1]); return; }
                     if (p == null) { stopAdding(k, "pair"); return; }
                     k.addDev = p[1];
                     try {
                         r.say(from, "add", new JSONObject().put("offer", add.offer).put("name", k.me).put("base", k.pub).put("code", p[0])
-                                .put("mac", FriendOffers.mac(add.link.secret, FriendOffers.addWords(k.me, k.pub, p[0]))));
+                                .put("mac", FriendOffers.mac(add.link.secret, FriendOffers.addWords(k.me, k.pub, p[0], mySid, from))));
                     } catch (Exception ignored) { }
                     k.addSentAt = System.currentTimeMillis();
                     add.sent();
@@ -1018,7 +1093,7 @@ final class Friends {
             });
         } else if ("added".equals(type)) {
             final String code = m.optString("code");
-            if (!add.added(from, m.optString("name"), code, m.optString("mac"))) return;
+            if (!add.added(from, r.sid, m.optString("name"), code, m.optString("mac"))) return;
             tellAdd(k);
             final String base = add.link.base;
             net(() -> {
@@ -1028,9 +1103,13 @@ final class Friends {
                 RommApi.Reply u = key.isEmpty() ? null : RommApi.friend(base, key, "GET", "/api/users/me", null);
                 final String name = u != null && u.code == 200 ? RommApi.str(u.json(), "username") : "";
                 thread().post(() -> {
-                    if (k.adding != add || add.over() || name.isEmpty()) {
-                        if (!key.isEmpty()) dropMine(base, key, keyId);
-                        if (k.adding == add && !add.over()) stopAdding(k, "reach");
+                    // who it really is, is known only now (the link's name was its sender's word): blocked, or on the
+                    // list already, ends it here, and my key on their server goes
+                    String real = name.isEmpty() ? null : FriendLinks.handle(name, base);
+                    String stop = k.adding != add || add.over() ? "" : name.isEmpty() ? "reach" : k.book.whyNot(real, k.addDev);
+                    if (stop != null) {
+                        if (!key.isEmpty()) net(() -> dropMine(base, key, keyId));
+                        if (!stop.isEmpty()) { add.known(name); stopAdding(k, stop); }
                         return;
                     }
                     FriendBook.Friend f = new FriendBook.Friend();
@@ -1041,7 +1120,7 @@ final class Friends {
                     f.dev = k.addDev;
                     f.at = System.currentTimeMillis();
                     k.addDev = "";
-                    add.done();
+                    add.done(name);
                     keep(k, f);
                     log("Friends: added " + name + " with their link");
                     tellAdd(k);
@@ -1065,11 +1144,12 @@ final class Friends {
      * A profile-only key on my own account for one friend: a pairing made and approved here with me.read alone,
      * never more. {the code the friend collects it with, the RomM device it is filed under}, or null.
      */
-    private static String[] pair(String base, String label) {
+    private static String[] pair(String base, String label, String deviceWord) {
         try {
-            // one device row in RomM per friend, the same when they are added again (RomM files a pairing under this
-            // name and uses the row it has for it: measured 2026-12-26), so the account's device list doesn't fill up
-            JSONObject init = new JSONObject().put("client_device_identifier", "arcade-friend-" + deviceWord(label))
+            // RomM files a pairing under this name and uses the row it has for it (measured 2026-12-26). The link's
+            // maker, who knows the other's real name before it pairs, gives one per friend so the account's device
+            // list doesn't fill up; the one who opened the link gives a new one each time
+            JSONObject init = new JSONObject().put("client_device_identifier", "arcade-friend-" + deviceWord)
                     .put("name", "Yosemite Arcade friend: " + cut(label, 80)).put("client", "yosemite-arcade-friend").put("platform", "friend")
                     .put("client_version", BuildInfo.VERSION).put("requested_scopes", new JSONArray().put("me.read"));
             RommApi.Reply i = RommApi.call("POST", base + "/api/auth/device/init", init.toString());

@@ -8,14 +8,14 @@ public class AFriendLinkWorksOnceAndForTenMinutes {
     private static final String SECRET = "secretsecretsecret12", CODE = "devicecodedevicecode";
     private static final long T0 = 1_800_000_000_000L;
 
-    private static String mac(String name, String base, String code) { return FriendOffers.mac(SECRET, FriendOffers.addWords(name, base, code)); }
+    private static String mac(String name, String base, String code) { return FriendOffers.mac(SECRET, FriendOffers.addWords(name, base, code, "asker1", "owner1")); }
 
     public static void testItWorksOnce() {
         FriendOffers f = new FriendOffers();
         FriendOffers.Offer o = f.make(SECRET, T0);
         T.eq(FriendOffers.Check.OK, f.check(o.id, T0 + 1000), "fresh");
-        T.eq(FriendOffers.Check.OK, f.take(o.id, mac("bob", "https://b.example", CODE), "bob", "https://b.example", CODE, T0 + 1000), "the first use");
-        T.eq(FriendOffers.Check.USED, f.take(o.id, mac("eve", "https://e.example", CODE), "eve", "https://e.example", CODE, T0 + 2000), "a second");
+        T.eq(FriendOffers.Check.OK, f.take(o.id, mac("bob", "https://b.example", CODE), "bob", "https://b.example", CODE, "asker1", "owner1", T0 + 1000), "the first use");
+        T.eq(FriendOffers.Check.USED, f.take(o.id, mac("eve", "https://e.example", CODE), "eve", "https://e.example", CODE, "asker1", "owner1", T0 + 2000), "a second");
         T.eq(FriendOffers.Check.USED, f.check(o.id, T0 + 2000), "says used");
         T.no(f.any(T0 + 2000), "nothing left to wait for");
     }
@@ -25,17 +25,21 @@ public class AFriendLinkWorksOnceAndForTenMinutes {
         FriendOffers.Offer o = f.make(SECRET, T0);
         T.eq((Object) (T0 + 600_000L), (Object) o.expires(), "ten minutes");
         T.yes(f.any(T0 + 599_000L), "still good");
-        T.eq(FriendOffers.Check.EXPIRED, f.take(o.id, mac("bob", "https://b.example", CODE), "bob", "https://b.example", CODE, T0 + 600_000L), "at its end");
+        T.eq(FriendOffers.Check.EXPIRED, f.take(o.id, mac("bob", "https://b.example", CODE), "bob", "https://b.example", CODE, "asker1", "owner1", T0 + 600_000L), "at its end");
         T.no(f.any(T0 + 600_000L), "none good");
     }
 
     public static void testWithoutTheSecretNothingIsTaken() {
         FriendOffers f = new FriendOffers();
         FriendOffers.Offer o = f.make(SECRET, T0);
-        T.eq(FriendOffers.Check.FORGED, f.take(o.id, FriendOffers.mac("anothersecretanother", FriendOffers.addWords("bob", "https://b.example", CODE)),
-                "bob", "https://b.example", CODE, T0), "signed with another secret");
-        T.eq(FriendOffers.Check.FORGED, f.take(o.id, mac("bob", "https://b.example", CODE), "bob", "https://evil.example", CODE, T0), "another server than signed");
-        T.eq(FriendOffers.Check.FORGED, f.take(o.id, "", "bob", "https://b.example", CODE, T0), "unsigned");
+        T.eq(FriendOffers.Check.FORGED, f.take(o.id, FriendOffers.mac("anothersecretanother", FriendOffers.addWords("bob", "https://b.example", CODE, "asker1", "owner1")),
+                "bob", "https://b.example", CODE, "asker1", "owner1", T0), "signed with another secret");
+        T.eq(FriendOffers.Check.FORGED, f.take(o.id, mac("bob", "https://b.example", CODE), "bob", "https://evil.example", CODE, "asker1", "owner1", T0), "another server than signed");
+        T.eq(FriendOffers.Check.FORGED, f.take(o.id, "", "bob", "https://b.example", CODE, "asker1", "owner1", T0), "unsigned");
+        T.eq(FriendOffers.Check.FORGED, f.take(o.id, mac("bob", "https://b.example", CODE), "bob", "https://b.example", CODE, "asker2", "owner1", T0),
+                "signed for another connection than the one it came from (handed on by someone in the room)");
+        T.eq(FriendOffers.Check.FORGED, f.take(o.id, mac("bob", "https://b.example", CODE), "bob", "https://b.example", CODE, "asker1", "relay", T0),
+                "signed for another maker's connection than mine");
         T.eq(FriendOffers.Check.OK, f.check(o.id, T0), "a forged try does not spend the link");
         T.eq(FriendOffers.Check.UNKNOWN, f.check("nosuchoffer1", T0), "not one of mine");
     }

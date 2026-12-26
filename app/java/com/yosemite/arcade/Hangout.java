@@ -156,7 +156,11 @@ final class Hangout {
             if (b == null) return;
             if (!signedOut && room != null) { // (asked fresh: what the app remembers may still be the last person)
                 JSONObject u = Library.json(b + "/api/users/me");
-                if (u != null && RommApi.str(u, "username").equalsIgnoreCase(me)) return;
+                if (u != null && RommApi.str(u, "username").equalsIgnoreCase(me)) {
+                    Context c = app; // (the same person after all: their friends on other servers are looked for again)
+                    if (c != null && wanted) Friends.up(c, b);
+                    return;
+                }
             }
             Presence.forgetMe(); // (else the room is come back to under the name kept of the last person)
             stop();
@@ -876,7 +880,10 @@ final class Hangout {
             if (!sid.isEmpty()) sids.put(k, sid);
             if (k.equals(key)) continue;
             String n = o == null ? "" : RommApi.str(o, "player_name");
-            if (!n.isEmpty()) inRoom.put(k, n);
+            // a name in this room is what that connection's app wrote. One that is an outside friend's ("sam@host",
+            // on the friends list now or before, or blocked) is not listed: only Friends delivers under such a name,
+            // from a connection that proved it, so nobody on this server can pose as a friend from another one
+            if (!n.isEmpty() && !Friends.claims(n)) inRoom.put(k, n);
         }
         boolean newKeys = !sids.keySet().equals(sidByKey.keySet());
         sidByKey = sids;
@@ -1068,6 +1075,9 @@ final class Hangout {
         cut(m, "host", 64);
         cut(m, "platform", 64);
         cut(m, "container", 120);
+        // (the list is made when the room's people change; someone became a friend since: their name is not heard here)
+        String listedAs = inRoom.get(k);
+        if (listedAs != null && Friends.claims(listedAs)) return;
         if ("here".equals(type)) { hereFrom(k, m, direct); return; }
         if (!takesWord(direct, vouched.contains(k))) return;
         // the name RomM lists for the sending connection, never the one written in the message (a room message
@@ -1226,7 +1236,7 @@ final class Hangout {
     }
 
     /** A person's name as cards and lines write it: a friend on another server without the "@host". */
-    static String shown(String name) { return FriendLinks.shown(name); }
+    static String shown(String name) { return Friends.shown(name); }
 
     /** A friend came on, went, or the list changed: the screens that watch who is here draw again. Any thread. */
     static void friendsChanged() {

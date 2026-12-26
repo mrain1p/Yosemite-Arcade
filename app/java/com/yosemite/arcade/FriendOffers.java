@@ -81,11 +81,12 @@ final class FriendOffers {
      * Someone adds themselves with that offer: their name, their server and the pairing code they made there, signed
      * with the secret. OK uses the offer up, at once and for good: whatever happens next, the link is spent.
      */
-    synchronized Check take(String id, String mac, String name, String base, String code, long now) {
+    synchronized Check take(String id, String mac, String name, String base, String code, String asker, String owner, long now) {
         Check c = check(id, now);
         if (c != Check.OK) return c;
         Offer o = byId(id);
-        if (!same(mac, mac(o.secret, addWords(name, base, code)))) return Check.FORGED;
+        if (asker == null || asker.isEmpty() || owner == null || owner.isEmpty()) return Check.FORGED;
+        if (!same(mac, mac(o.secret, addWords(name, base, code, asker, owner)))) return Check.FORGED;
         o.used = true;
         return Check.OK;
     }
@@ -105,14 +106,20 @@ final class FriendOffers {
     /** The public name of a secret: said in the room so the maker knows which link is meant. */
     static String id(String secret) { return mac(secret, "id").substring(0, 12); }
 
+    // Every signature names the two connections it passes between (asker: the one who opened the link; owner: its
+    // maker), as RomM itself names them. So a third connection in the room that hands an ask or an answer on gets
+    // words signed for someone else: it can't sit in the middle of an add (review 2026-12-26).
+
     /** What the link's maker answers to "are you the one?" (nonce: the asker's random word). */
-    static String ownerWords(String nonce) { return "owner|" + nonce; }
+    static String ownerWords(String nonce, String asker, String owner) { return "owner|" + nonce + "|" + asker + "|" + owner; }
 
     /** What the one who adds themselves signs. */
-    static String addWords(String name, String base, String code) { return "add|" + name + "|" + base + "|" + code; }
+    static String addWords(String name, String base, String code, String asker, String owner) {
+        return "add|" + name + "|" + base + "|" + code + "|" + asker + "|" + owner;
+    }
 
     /** What the link's maker signs when it answers with its own pairing code. */
-    static String addedWords(String name, String code) { return "added|" + name + "|" + code; }
+    static String addedWords(String name, String code, String asker, String owner) { return "added|" + name + "|" + code + "|" + asker + "|" + owner; }
 
     /** HMAC-SHA256 of words under the secret, in hex. "" when it can't be made (never equal to a real one: same). */
     static String mac(String secret, String words) {

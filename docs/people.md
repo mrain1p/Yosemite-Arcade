@@ -114,12 +114,22 @@ ways. Nothing is added to RomM; RomM does the verifying.
 - **Adding.** A link (`FriendLinks`) on the maker's own server address:
   `https://host/arcade-tv/friend.html#n=NAME&r=ROOM&p=ROOMPASSWORD&k=SECRET&x=EXPIRES`. It works once and for ten
   minutes (`FriendOffers`). The secret never travels again: both sides prove they hold it with HMAC-SHA256
-  signatures, and each hands the other a pairing code (`FriendAdd` is the opener's state machine). A failure on
-  either side deletes the key already made.
-- **In the rest of the app** an outside friend is a person named `name@host` (`FriendLinks.handle`; a RomM user name
-  has no `@`). `Hangout.send`, `online`, `keysOf` and `alive` take such a name and go to `Friends`; what a friend
-  sends comes in through `Hangout.fromFriend`. So cards, the chat, the outbox and the inbox need no second path;
-  they show `FriendLinks.shown(name)` and the mark "Other server". A friend's game invite is the game's invite link
+  signatures, and each hands the other a pairing code (`FriendAdd` is the opener's state machine). Every signature
+  names the two connections it passes between, as RomM names them (`owner|nonce|asker|owner`, `add|name|base|code|
+  asker|owner`, `added|name|code|asker|owner`), so someone else in the room who hands messages on gains nothing
+  (`AnAnswerMeantForOneConnectionIsNoUseToAnother`). The name in a link is only its sender's word: who it is, is
+  what their RomM says for the key (`FriendBook.whyNot`: blocked, or on the list already, ends it there), and the
+  opener files its new key under a RomM device of its own, never one a friend is known by. A failure on either side
+  deletes the key already made, and never a friend's (`FriendBook.spare`).
+- **Their key refused.** A friend's server answering 401 or 403 to my key means they removed me, but only when it is
+  RomM's own answer, three times over ten minutes or more (`FriendBook.Refusals`): a proxy's bad moment ends nothing.
+- **In the rest of the app** an outside friend is a person named `name@host` (`FriendLinks.handle`). Whether a name
+  is one is asked of the list (`Friends.is`), never of the name's shape: someone on your own server whose RomM name
+  has an `@` is one of your server's people. `Hangout.send`, `online`, `keysOf` and `alive` take a friend's name and
+  go to `Friends`; what a friend sends comes in through `Hangout.fromFriend`, and only there: a connection in the
+  server's hangout that calls itself by the handle of a friend, a former friend or a blocked person is neither
+  listed nor heard (`Friends.claims`; `NobodyOnYourServerCanPoseAsAFriendFromAnother`). So cards, the chat, the
+  outbox and the inbox need no second path; they show `Friends.shown(name)` and the mark "Other server". A friend's game invite is the game's invite link
   (hangout kind `friend-invite`) and opens Join with a link.
 - **Remove** deletes both keys (mine on their server deletes itself; theirs on mine with my sign-in), tells them when
   reachable, and opens my room again under a new name and password. **Block** also remembers `name@host`.

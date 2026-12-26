@@ -932,7 +932,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
 
     private Inb describe(final TogetherData.Entry e) {
         final String from = e.from.isEmpty() ? "Someone" : e.from; // (a friend on another server: "name@host")
-        final String who = Friends.is(from) ? FriendLinks.shown(from) + "  ·  " + FriendBook.OTHER : from;
+        final String who = Friends.claims(from) ? Friends.shown(from) + "  ·  " + FriendBook.OTHER : from;
         boolean live = false;
         String head, sub, act;
         final Runnable go;
@@ -975,7 +975,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             go = () -> write(from, true);
         }
         Inb d = new Inb();
-        d.who = FriendLinks.shown(from);
+        d.who = Friends.shown(from);
         d.head = head;
         d.sub = sub;
         d.act = act;

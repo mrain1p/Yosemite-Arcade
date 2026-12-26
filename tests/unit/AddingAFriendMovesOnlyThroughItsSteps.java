@@ -12,18 +12,21 @@ public class AddingAFriendMovesOnlyThroughItsSteps {
         return new FriendAdd(FriendLinks.find(FriendLinks.make("https://arcade.example.org", "sam", "arcadefr-abc123", "passwordpassword", SECRET, 0)), NONCE);
     }
 
-    private static String proof() { return FriendOffers.mac(SECRET, FriendOffers.ownerWords(NONCE)); }
+    /** My connection in their room, as RomM names it; theirs is "sid1". */
+    private static final String ME = "mysid";
+
+    private static String proof() { return FriendOffers.mac(SECRET, FriendOffers.ownerWords(NONCE, ME, "sid1")); }
 
     public static void testTheWholeWay() {
         FriendAdd a = add();
         T.eq(FriendAdd.Step.WAITING, a.step(), "starts waiting");
         T.yes(a.asked(), "someone is there");
-        T.yes(a.ownerSays("sid1", proof(), "", ""), "the maker proves itself");
+        T.yes(a.ownerSays("sid1", ME, proof(), "", ""), "the maker proves itself");
         T.eq(FriendAdd.Step.PAIRING, a.step(), "pairing");
         T.yes(a.sent(), "sent");
-        T.yes(a.added("sid1", "sam", CODE, FriendOffers.mac(SECRET, FriendOffers.addedWords("sam", CODE))), "their answer");
+        T.yes(a.added("sid1", ME, "sam", CODE, FriendOffers.mac(SECRET, FriendOffers.addedWords("sam", CODE, ME, "sid1"))), "their answer");
         T.eq(FriendAdd.Step.COLLECTING, a.step(), "collecting");
-        T.yes(a.done(), "done");
+        T.yes(a.done("sam"), "done");
         T.eq("sam is your friend now.", a.says(), "says so");
     }
 
@@ -39,18 +42,18 @@ public class AddingAFriendMovesOnlyThroughItsSteps {
     public static void testSomeoneWithoutTheSecretIsNotTheMaker() {
         FriendAdd a = add();
         a.asked();
-        T.no(a.ownerSays("evil", FriendOffers.mac("anothersecretanother", FriendOffers.ownerWords(NONCE)), "", ""), "another secret");
-        T.no(a.ownerSays("evil", FriendOffers.mac(SECRET, FriendOffers.ownerWords("anothernonce12345")), "", ""), "an answer to another ask (replayed)");
-        T.no(a.ownerSays("evil", "", "", ""), "no proof");
+        T.no(a.ownerSays("evil", ME, FriendOffers.mac("anothersecretanother", FriendOffers.ownerWords(NONCE, ME, "evil")), "", ""), "another secret");
+        T.no(a.ownerSays("evil", ME, FriendOffers.mac(SECRET, FriendOffers.ownerWords("anothernonce12345", ME, "evil")), "", ""), "an answer to another ask (replayed)");
+        T.no(a.ownerSays("evil", ME, "", "", ""), "no proof");
         T.eq(FriendAdd.Step.ASKED, a.step(), "nothing moved");
     }
 
     public static void testAnUnsignedNoCannotTalkAGoodLinkDead() {
         FriendAdd a = add();
         a.asked();
-        T.no(a.ownerSays("evil", "", "used", "notasignature"), "unsigned no");
+        T.no(a.ownerSays("evil", ME, "", "used", "notasignature"), "unsigned no");
         T.no(a.over(), "still going");
-        T.no(a.ownerSays("sid1", "", "used", FriendOffers.mac(SECRET, FriendAdd.noWords(NONCE, "used"))), "the maker's signed no");
+        T.no(a.ownerSays("sid1", ME, "", "used", FriendOffers.mac(SECRET, FriendAdd.noWords(NONCE, "used", ME, "sid1"))), "the maker's signed no");
         T.eq(FriendAdd.Step.FAILED, a.step(), "ended");
         T.eq("This link was already used. Ask sam for a new one.", a.says(), "says why");
     }
@@ -58,13 +61,13 @@ public class AddingAFriendMovesOnlyThroughItsSteps {
     public static void testOnlyTheMakerIsHeardAfterwards() {
         FriendAdd a = add();
         a.asked();
-        a.ownerSays("sid1", proof(), "", "");
+        a.ownerSays("sid1", ME, proof(), "", "");
         a.sent();
-        String mac = FriendOffers.mac(SECRET, FriendOffers.addedWords("sam", CODE));
-        T.no(a.added("sid2", "sam", CODE, mac), "another connection");
+        String mac = FriendOffers.mac(SECRET, FriendOffers.addedWords("sam", CODE, ME, "sid1"));
+        T.no(a.added("sid2", ME, "sam", CODE, mac), "another connection");
         T.no(a.refused("sid2", "failed"), "another connection's no");
-        T.no(a.added("sid1", "sam", CODE, "wrong"), "unsigned");
-        T.no(a.added("sid1", "eve", CODE, mac), "another name than signed");
+        T.no(a.added("sid1", ME, "sam", CODE, "wrong"), "unsigned");
+        T.no(a.added("sid1", ME, "eve", CODE, mac), "another name than signed");
         T.eq(FriendAdd.Step.SENT, a.step(), "nothing moved");
         T.yes(a.refused("sid1", "failed"), "the maker's own no");
         T.eq(FriendAdd.Step.FAILED, a.step(), "ended");
@@ -73,10 +76,10 @@ public class AddingAFriendMovesOnlyThroughItsSteps {
     public static void testAStepNeverComesTwiceOrOutOfTurn() {
         FriendAdd a = add();
         T.no(a.sent(), "sent before the maker is known");
-        T.no(a.done(), "done before anything");
+        T.no(a.done("sam"), "done before anything");
         a.asked();
-        a.ownerSays("sid1", proof(), "", "");
-        T.no(a.ownerSays("sid2", proof(), "", ""), "a second maker");
+        a.ownerSays("sid1", ME, proof(), "", "");
+        T.no(a.ownerSays("sid2", ME, proof(), "", ""), "a second maker");
         T.eq("sid1", a.owner(), "the first stays");
         T.no(a.asked(), "asking again");
         a.fail("failed");

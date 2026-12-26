@@ -62,6 +62,8 @@ final class FriendBook {
     private final List<Friend> friends = new ArrayList<>();
     /** Handles of the people blocked (lower case). */
     private final List<String> blocked = new ArrayList<>();
+    /** Handles of people who were friends and were removed (lower case, the newest 50): still theirs alone. */
+    private final List<String> former = new ArrayList<>();
     private int see = SEE_ONLINE;
 
     synchronized List<Friend> all() { return new ArrayList<>(friends); }
@@ -84,6 +86,7 @@ final class FriendBook {
 
     /** Adds, or replaces the one with the same name on the same server (added again: the old keys are the caller's to delete). */
     synchronized Friend put(Friend n) {
+        former.remove(n.handle().toLowerCase(java.util.Locale.ROOT));
         Friend old = byHandle(n.handle());
         if (old != null) friends.remove(old);
         friends.add(n);
@@ -92,8 +95,73 @@ final class FriendBook {
 
     synchronized Friend remove(String handle) {
         Friend f = byHandle(handle);
-        if (f != null) friends.remove(f);
+        if (f != null) {
+            friends.remove(f);
+            String k = f.handle().toLowerCase(java.util.Locale.ROOT);
+            former.remove(k);
+            former.add(k);
+            while (former.size() > 50) former.remove(0);
+        }
         return f;
+    }
+
+    /**
+     * Why someone whose real name is now known (handle: as their own RomM gave it) can't be added: "failed" for one
+     * who is blocked, "already" for one on the list (adding again would make new keys and throw the working ones
+     * away), "failed" when the RomM device the new key is filed under (dev) is a friend's already (two people must
+     * never share one, or one could be taken for the other). null: go on.
+     */
+    synchronized String whyNot(String handle, String dev) {
+        if (isBlocked(handle)) return "failed";
+        if (byHandle(handle) != null) return "already";
+        if (dev != null && !dev.isEmpty() && byDev(dev) != null) return "failed";
+        return null;
+    }
+
+    /** Whether the keys under that RomM device may be deleted after an add that didn't finish: never a friend's. */
+    synchronized boolean spare(String dev) { return dev != null && !dev.isEmpty() && byDev(dev) == null; }
+
+    /**
+     * Whether that name is an outside friend's: on the list now. The name's shape decides nothing (review 2026-12-26):
+     * someone on your own server whose RomM name has an @ in it is one of your server's people like any other.
+     */
+    synchronized boolean isFriend(String name) { return byHandle(name) != null; }
+
+    /**
+     * Whether that name belongs to an outside friend, now or before: on the list, blocked, or removed. Only Friends
+     * may deliver under such a name. A connection in your own server's hangout that calls itself one is not heard
+     * (its name there is whatever its app wrote), so nobody on your server can pose as your friend from elsewhere.
+     */
+    synchronized boolean claims(String name) {
+        if (name == null) return false;
+        String k = name.trim().toLowerCase(java.util.Locale.ROOT);
+        return byHandle(name.trim()) != null || blocked.contains(k) || former.contains(k);
+    }
+
+    /**
+     * A friend's server refuses my key (401 or 403). Once is not the end: a proxy in front of it, or a server
+     * starting up, says the same. They removed me only when RomM itself said so three times over ten minutes or more.
+     */
+    static final class Refusals {
+        static final int TIMES = 3;
+        static final long OVER_MS = 10 * 60_000L;
+        private int n;
+        private long first;
+
+        /** One answer to a look at their server. True: it is over, take them off the list. */
+        boolean gone(int code, String body, long now) {
+            if (code == 200) { n = 0; return false; }
+            if (code != 401 && code != 403 || !rommSays(body)) return false; // (no answer, a proxy's page: says nothing)
+            if (n == 0) first = now;
+            n++;
+            return n >= TIMES && now - first >= OVER_MS;
+        }
+
+        /** RomM's own refusal is a small JSON object with "detail" in it; a proxy's error page is not. */
+        static boolean rommSays(String body) {
+            String b = body == null ? "" : body.trim();
+            return b.startsWith("{") && b.endsWith("}") && b.contains("\"detail\"") && b.length() < 2000;
+        }
     }
 
     /** Ignored for good: off the list, and a new link from them does nothing. */
@@ -119,7 +187,7 @@ final class FriendBook {
         try {
             JSONArray a = new JSONArray();
             for (Friend f : friends) a.put(f.json());
-            o.put("v", 1).put("see", see).put("friends", a).put("blocked", new JSONArray(blocked));
+            o.put("v", 1).put("see", see).put("friends", a).put("blocked", new JSONArray(blocked)).put("former", new JSONArray(former));
         } catch (Exception ignored) { }
         return o.toString();
     }
@@ -135,6 +203,11 @@ final class FriendBook {
                 JSONObject x = a.optJSONObject(i);
                 Friend f = x == null ? null : Friend.from(x);
                 if (f != null && b.byHandle(f.handle()) == null) b.friends.add(f);
+            }
+            JSONArray fo = o.optJSONArray("former");
+            for (int i = 0; fo != null && i < fo.length(); i++) {
+                String k = fo.optString(i).toLowerCase(java.util.Locale.ROOT);
+                if (!k.isEmpty() && !b.former.contains(k) && b.byHandle(k) == null) b.former.add(k);
             }
             JSONArray bl = o.optJSONArray("blocked");
             for (int i = 0; bl != null && i < bl.length(); i++) {

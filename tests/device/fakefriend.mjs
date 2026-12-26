@@ -20,7 +20,8 @@
 //
 // Kept between runs (the friend, the keys): FRIEND_STATE, a JSON file (default: fakefriend-<account>.json in the
 // system's temp folder; it holds a key, so never inside the repo).
-// FRIEND_DEVICE_ID: the device name RomM files my pairing under (default: one per friend, as the app makes it).
+// FRIEND_DEVICE_ID: the device name RomM files my pairing under (default as the app makes it: one per friend for a
+//                   link's maker, a new one each time for the one who opened a link).
 // FRIEND_PUBLIC_URL: the address a friend is given for my server when it differs from ROMM_URL (the away address).
 //
 // What it can and cannot stand in for:
@@ -88,8 +89,8 @@ async function me() {
 }
 
 /** A profile-only key on my own account, approved by me with me.read alone: { code, dev }. */
-async function pair(label) {
-  const i = await own('POST', '/api/auth/device/init', { client_device_identifier: process.env.FRIEND_DEVICE_ID || 'arcade-friend-' + crypto.createHash('sha256').update(label.toLowerCase()).digest('hex').slice(0, 16), name: 'Yosemite Arcade friend: ' + label,
+async function pair(label, fresh) {
+  const i = await own('POST', '/api/auth/device/init', { client_device_identifier: process.env.FRIEND_DEVICE_ID || 'arcade-friend-' + (fresh ? word(16) : crypto.createHash('sha256').update(label.toLowerCase()).digest('hex').slice(0, 16)), name: 'Yosemite Arcade friend: ' + label,
     client: 'yosemite-arcade-friend', platform: 'friend', client_version: 'fakefriend', requested_scopes: ['me.read'] });
   if (i.code < 200 || i.code > 299 || !i.json?.user_code) throw new Error('my server made no pairing (' + i.code + ')');
   const p = await own('GET', '/api/auth/device/pending/' + i.json.user_code);
@@ -261,18 +262,18 @@ async function hostIt() {
         if (m.offer !== offer) return;
         const why = used ? 'used' : Date.now() - madeAt >= 600_000 ? 'expired' : '';
         log('asked "did you make this link?" by ' + from.slice(0, 6) + '…: ' + (why || 'yes, with proof'));
-        c.say(from, 'owner', why ? { offer, why, proof: mac(secret, 'no|' + m.n + '|' + why) } : { offer, proof: mac(secret, 'owner|' + m.n) });
+        c.say(from, 'owner', why ? { offer, why, proof: mac(secret, 'no|' + m.n + '|' + why + '|' + from + '|' + c.sid) } : { offer, proof: mac(secret, 'owner|' + m.n + '|' + from + '|' + c.sid) });
       } else if (m.type === 'add') {
         if (m.offer !== offer) return;
         if (used || Date.now() - madeAt >= 600_000) { c.say(from, 'refused', { offer, why: used ? 'used' : 'expired' }); log('refused: the link is ' + (used ? 'used' : 'expired')); return; }
-        if (!same(m.mac, mac(secret, 'add|' + m.name + '|' + m.base + '|' + m.code))) { log('IGNORED an add that isn\'t signed with the link\'s secret'); return; }
+        if (!same(m.mac, mac(secret, 'add|' + m.name + '|' + m.base + '|' + m.code + '|' + from + '|' + c.sid))) { log('IGNORED an add that isn\'t signed with the link\'s secret for this connection and mine'); return; }
         used = true;
         log('ADD from "' + m.name + '" of ' + host(m.base) + ', signed with the link\'s secret');
         const got = await collect(m.base, m.code);
         const p = await pair(got.name + '@' + host(m.base));
         s.friend = { name: got.name, base: m.base, key: got.key, mine: got.id, dev: p.dev };
         keep(s);
-        c.say(from, 'added', { offer, name: u.username, code: p.code, mac: mac(secret, 'added|' + u.username + '|' + p.code) });
+        c.say(from, 'added', { offer, name: u.username, code: p.code, mac: mac(secret, 'added|' + u.username + '|' + p.code + '|' + from + '|' + c.sid) });
         log('ADDED: ' + got.name + '@' + host(m.base) + ' is my friend; answered with my own pairing code');
         await probe(s.friend);
         await publish({ ...room, sid: c.sid });
@@ -320,15 +321,15 @@ async function acceptIt() {
   const c = await join(link.base, link.room, async (from, m, c) => {
     try {
       if (m.type === 'owner' && !owner && m.offer === offer) {
-        if (m.why) { if (same(m.proof, mac(link.secret, 'no|' + nonce + '|' + m.why))) { log('NOT ADDED: the link is ' + m.why); process.exit(1); } return; }
-        if (!same(m.proof, mac(link.secret, 'owner|' + nonce))) { log('ignored an "I made it" without the secret'); return; }
+        if (m.why) { if (same(m.proof, mac(link.secret, 'no|' + nonce + '|' + m.why + '|' + c.sid + '|' + from))) { log('NOT ADDED: the link is ' + m.why); process.exit(1); } return; }
+        if (!same(m.proof, mac(link.secret, 'owner|' + nonce + '|' + c.sid + '|' + from))) { log('ignored an "I made it" that isn\'t signed for this connection and mine'); return; }
         owner = from;
         log('the maker proved itself: connection ' + from.slice(0, 6) + '…');
-        mineP = await pair(link.name + '@' + host(link.base));
-        c.say(owner, 'add', { offer, name: u.username, base: pub, code: mineP.code, mac: mac(link.secret, 'add|' + u.username + '|' + pub + '|' + mineP.code) });
+        mineP = await pair(link.name + '@' + host(link.base), true); // (a device of its own: the link's name is only its sender's word)
+        c.say(owner, 'add', { offer, name: u.username, base: pub, code: mineP.code, mac: mac(link.secret, 'add|' + u.username + '|' + pub + '|' + mineP.code + '|' + c.sid + '|' + owner) });
         log('sent my name, my server and a pairing code, signed');
       } else if (m.type === 'added' && from === owner && !done) {
-        if (!same(m.mac, mac(link.secret, 'added|' + m.name + '|' + m.code))) { log('ignored an unsigned "added"'); return; }
+        if (!same(m.mac, mac(link.secret, 'added|' + m.name + '|' + m.code + '|' + c.sid + '|' + from))) { log('ignored an "added" that isn\'t signed for this connection'); return; }
         const got = await collect(link.base, m.code);
         s.friend = { name: got.name, base: link.base, key: got.key, mine: got.id, dev: mineP.dev };
         keep(s);

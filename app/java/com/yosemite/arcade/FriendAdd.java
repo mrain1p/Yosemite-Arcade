@@ -26,6 +26,8 @@ final class FriendAdd {
     private String why = "";
     /** The connection that proved it made the link: from then on only it is heard. */
     private String owner = "";
+    /** Their name as their own RomM says it, once it is known (the link's is only what its sender wrote). */
+    private String friend = "";
 
     FriendAdd(FriendLinks.Link link, String nonce) {
         this.link = link;
@@ -49,20 +51,25 @@ final class FriendAdd {
     synchronized void alone() { if (step == Step.ASKED) step = Step.WAITING; }
 
     /** What a signed "no" is signed over. */
-    static String noWords(String nonce, String whyNot) { return "no|" + nonce + "|" + whyNot; }
+    static String noWords(String nonce, String whyNot, String asker, String owner) { return "no|" + nonce + "|" + whyNot + "|" + asker + "|" + owner; }
+
+    /** Their name: RomM's once known, until then the one the link carries. */
+    synchronized String name() { return friend.isEmpty() ? link.name : friend; }
 
     /**
      * A connection answers "I made it". True only for the right proof, and only once: that connection is the owner.
      * A "no" with a reason (used, expired) ends it when it comes signed as well; unsigned it is ignored, so nobody
      * else in the room can talk a good link dead.
      */
-    synchronized boolean ownerSays(String from, String proof, String whyNot, String whyProof) {
+    synchronized boolean ownerSays(String from, String me, String proof, String whyNot, String whyProof) {
         if (step != Step.ASKED && step != Step.WAITING) return false;
+        if (from == null || from.isEmpty() || me == null || me.isEmpty()) return false;
         if (whyNot != null && !whyNot.isEmpty()) {
-            if (FriendOffers.same(whyProof, FriendOffers.mac(link.secret, noWords(nonce, whyNot)))) fail(whyNot);
+            if (FriendOffers.same(whyProof, FriendOffers.mac(link.secret, noWords(nonce, whyNot, me, from)))) fail(whyNot);
             return false;
         }
-        if (!FriendOffers.same(proof, FriendOffers.mac(link.secret, FriendOffers.ownerWords(nonce)))) return false;
+        // signed for my connection and theirs: an answer the maker gave someone else, handed on, is not for me
+        if (!FriendOffers.same(proof, FriendOffers.mac(link.secret, FriendOffers.ownerWords(nonce, me, from)))) return false;
         owner = from;
         step = Step.PAIRING;
         return true;
@@ -76,9 +83,9 @@ final class FriendAdd {
     }
 
     /** The owner's answer with its own code. True: go and collect it. */
-    synchronized boolean added(String from, String name, String code, String mac) {
+    synchronized boolean added(String from, String me, String name, String code, String mac) {
         if (step != Step.SENT || from == null || !from.equals(owner)) return false;
-        if (!FriendLinks.token(code, 16, 128) || !FriendOffers.same(mac, FriendOffers.mac(link.secret, FriendOffers.addedWords(name, code)))) return false;
+        if (!FriendLinks.token(code, 16, 128) || !FriendOffers.same(mac, FriendOffers.mac(link.secret, FriendOffers.addedWords(name, code, me, from)))) return false;
         step = Step.COLLECTING;
         return true;
     }
@@ -90,11 +97,16 @@ final class FriendAdd {
         return true;
     }
 
-    synchronized boolean done() {
+    /** Both keys are held. verified: their name as their own RomM gave it for the key. */
+    synchronized boolean done(String verified) {
         if (step != Step.COLLECTING) return false;
+        if (verified != null && !verified.isEmpty()) friend = verified;
         step = Step.DONE;
         return true;
     }
+
+    /** Their real name is known, and it didn't go on (they are on the list already, or blocked): the end says it. */
+    synchronized void known(String verified) { if (verified != null && !verified.isEmpty()) friend = verified; }
 
     synchronized void fail(String reason) {
         if (over()) return;
@@ -107,7 +119,7 @@ final class FriendAdd {
 
     /** What the screen says while it goes on, and at its end. */
     synchronized String says() {
-        String n = link.name;
+        String n = name();
         switch (step) {
             case WAITING: return "Waiting for " + n + "’s Yosemite Arcade. It has to be open to finish.";
             case ASKED: return "Finding " + n + "…";
@@ -116,6 +128,9 @@ final class FriendAdd {
             default:
                 if ("own".equals(why)) return "That’s your own link. Send it to the friend you want to add.";
                 if ("already".equals(why)) return n + " is already your friend.";
+                if ("onlist".equals(why)) return "You’re already on " + n + "’s friends list. If " + n + " isn’t on yours, ask them to remove you, then to send a new link.";
+                if ("address".equals(why)) return "Your server’s address isn’t one a friend can be given. Friends need an https address.";
+                if ("theiraddress".equals(why)) return n + "’s app can’t reach your server at its home address from where they are. Add them when you’re on the same network, or give your server an https address.";
                 if ("signin".equals(why)) return "Yosemite Arcade isn’t signed in to your server yet. Sign in, then open the link again.";
                 if ("pair".equals(why)) return "Your own server didn’t make the key a friend needs. Try again in a moment.";
                 if ("reach".equals(why)) return n + "’s server didn’t answer. Check your connection, then open the link again.";

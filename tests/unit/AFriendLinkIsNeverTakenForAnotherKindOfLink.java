@@ -78,8 +78,7 @@ public class AFriendLinkIsNeverTakenForAnotherKindOfLink {
         T.yes(FriendLinks.isHandle(h), "a handle");
         T.no(FriendLinks.isHandle("sam"), "someone on this server");
         T.no(FriendLinks.isHandle(""), "nobody");
-        T.eq("sam", FriendLinks.shown(h), "shown without the server");
-        T.eq("Jo", FriendLinks.shown("Jo"), "someone here as they are");
+        T.eq("sam", FriendLinks.nameOf(h), "the name without the server");
         T.eq("arcade.example.org", FriendLinks.hostOf(h), "host");
         T.eq("sam@192.168.0.20:8080", FriendLinks.handle("sam", "http://192.168.0.20:8080"), "with a port");
     }

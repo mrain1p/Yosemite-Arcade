@@ -115,10 +115,6 @@ final class FriendLinks {
     }
 
     /** The person's own name out of a handle ("sam@arcade.example.org" → "sam"); any other name as it is. */
-    /** A person's name as it is written on screen: a friend on another server without the "@host" (the row or card
-     *  marks them "Other server"), anyone else as they are. */
-    static String shown(String name) { return isHandle(name) ? nameOf(name) : name == null ? "" : name; }
-
     static String nameOf(String handle) { return isHandle(handle) ? handle.substring(0, handle.lastIndexOf('@')) : handle; }
 
     /** The server's host out of a handle; "" for a name that is none. */

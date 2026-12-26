@@ -106,7 +106,7 @@ final class FriendsUi {
     }
 
     private static void message(Activity a, String who) {
-        String shown = FriendLinks.shown(who);
+        String shown = Friends.shown(who);
         if (Device.touch(a)) { ChatActivity.open(a, who); return; } // a phone: the chat (a message waits there for someone away)
         if (!Hangout.online(who)) {
             Toasts.show(a, shown + " isn't on right now. From " + Device.here(a) + " a message goes only while you're both on.", Toasts.WARN, 4000);
@@ -191,6 +191,9 @@ final class FriendsUi {
             String say = "signin".equals(why)
                     ? "Sending a friend link needs one sign-in with your password  ·  see “Turn on messages and parties” on Play together. "
                     + "A link a friend sent you works without it."
+                    : "address".equals(why) ? "Your server is at a plain http address, which can't be given to a friend. Friend links need an "
+                    + "https address (a home address works for a friend on your own network)."
+                    : "nogame".equals(why) ? "Your server has no games yet. RomM needs one to open the room where friends meet."
                     : "Still connecting to your server. Try again in a moment.";
             return Ui.dialog(a, "Add friend").setMessage(say)
                     .setPositiveButton("Got a link", (d, w) -> gotLink(a))
@@ -401,8 +404,12 @@ final class FriendsUi {
 
     private static void adding(final Activity a, final FriendLinks.Link link, final PhoneLogin page) {
         final TextView[] line = new TextView[1];
-        final boolean[] over = {false};
-        final Dlg d = addingCard(a, link.name, "Finding " + link.name + "…", line, () -> { if (!over[0]) Friends.cancelAccept(); });
+        final boolean[] over = {false}, cancelled = {false};
+        final Dlg d = addingCard(a, link.name, "Finding " + link.name + "…", line, () -> {
+            if (over[0]) return;
+            cancelled[0] = true; // (their own Cancel: the end that follows is no news to them)
+            Friends.cancelAccept();
+        });
         Friends.accept(link, add -> {
             FriendAdd.Step s = add.step();
             if (s == FriendAdd.Step.DONE || s == FriendAdd.Step.FAILED) {
@@ -410,8 +417,8 @@ final class FriendsUi {
                 if (page != null) page.stage(PhoneLogin.DONE, add.says());
                 stopLater(page);
                 if (d.isShowing()) d.dismiss();
-                if (!Ui.alive(a)) return;
-                if (s == FriendAdd.Step.DONE) Toasts.person(a, add.says(), link.name, Look.face(link.name));
+                if (!Ui.alive(a) || cancelled[0] && s == FriendAdd.Step.FAILED) return;
+                if (s == FriendAdd.Step.DONE) Toasts.person(a, add.says(), add.name(), Look.face(add.name()));
                 else Ui.dialog(a, "Not added").setMessage(add.says())
                         .setPositiveButton("Got a link", (x, w) -> gotLink(a)).setNegativeButton("Close", null).show();
                 return;
