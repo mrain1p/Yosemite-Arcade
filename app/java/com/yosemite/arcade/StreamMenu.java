@@ -528,7 +528,7 @@ final class StreamMenu {
     void emulatorMenu() { emulatorMenu("Back closes the emulator's menu"); }
 
     /** opened: what to say once it is open (where to go in it). */
-    void emulatorMenu(final String opened) {
+    private void emulatorMenu(final String opened) {
         closeMenu();
         final boolean opening = !a.emuMenuOpen;
         if (!opening && a.input != null) a.input.releaseRemoteMenuKeys();

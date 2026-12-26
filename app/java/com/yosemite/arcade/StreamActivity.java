@@ -457,7 +457,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         super.onDestroy();
     }
 
-    void teardown() { teardown(true); }
+    private void teardown() { teardown(true); }
 
     /**
      * The decoders' release waits on locks held across a decoder's opening: about 0.1-0.5 s, seconds on a slow box
@@ -1823,7 +1823,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     StreamRole role() { return role; }
 
     /** The role, once it is known (the start: a Join, an invite link). */
-    void role(StreamRole r) { role = r; }
+    private void role(StreamRole r) { role = r; }
 
     // ---- VideoPipe.Listener ---------------------------------------------------------------------
 
