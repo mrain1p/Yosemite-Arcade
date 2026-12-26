@@ -42,10 +42,10 @@ final class StreamNet extends ConnectivityManager.NetworkCallback {
     }
 
     /** A new default network (also the one there at start, which the screen ignores before its first connect). */
-    @Override public void onAvailable(Network n) { main.post(() -> { if (on) a.networkChanged(n); }); }
+    @Override public void onAvailable(Network n) { main.post(() -> { if (on) a.netMove.networkChanged(n); }); }
 
     /** The default network went, with none to take its place. */
-    @Override public void onLost(Network n) { main.post(() -> { if (on) a.networkLost(n); }); }
+    @Override public void onLost(Network n) { main.post(() -> { if (on) a.netMove.networkLost(n); }); }
 
     /** The default network now (null: none). */
     Network now() {

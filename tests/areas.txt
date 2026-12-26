@@ -31,7 +31,7 @@ stream: AudioEngine CameraFrame CameraPlace CameraSend CameraState CameraTurn Cl
     MediaStart MicSend MicWatch MineControl NativeAudio NetDelay NetSwitch OwnSlots PictureWait PlayMenu PlayedWith
     PlayersKit PressToPicture QueueWait Reach RoomLink RoomMedia SavePicture SavePictureUpload ScreenRate SeatLink SelfHold
     SelfView SelkiesSocket StartRate StationApi StatsVerdict StreamActivity StreamAway StreamChat StreamEndCard StreamGameOver
-    StreamHangout StreamIdle StreamInput StreamMenu StreamMenuPanels StreamNet StreamOutage StreamParty StreamPhase StreamPicture StreamRole
+    StreamHangout StreamIdle StreamInput StreamMenu StreamMenuPanels StreamNet StreamNetMove StreamOutage StreamParty StreamPhase StreamPicture StreamRole
     StreamRunning StreamSavePicture StreamScreens StreamSession StreamSpotWait StreamStart StreamStats TileAsks
     TileDecode TouchDelay VideoDecoder VideoPipe VideoStats VoiceFeed WatchChoice WsRoute
     WsSlot

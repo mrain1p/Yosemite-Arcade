@@ -136,27 +136,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     volatile boolean cardAnyway;
     boolean gotPicture;
     /** Where the stream socket goes (its direct route at home, tried once); made again when the address changes. */
-    private WsRoute route;
-    private int reconnects;
-    private final StreamOutage outage = new StreamOutage(); // one "connection lost" line per outage; when it began
+    WsRoute route;
+    int reconnects;
+    final StreamOutage outage = new StreamOutage(); // one "connection lost" line per outage; when it began
     /** When this device lost its network during an outage (uptime ms), 0 while it has one. */
-    private long offlineSince;
+    long offlineSince;
     /** How long the tries wait for a network that went away (a Wi-Fi dropout) before counting again. */
     private static final long OFFLINE_WAIT_MS = 45_000;
     /** A phone or tablet: Android's default network during the game (null on a TV, which doesn't watch: rule 16). */
-    private StreamNet net;
-    /** The network the latest connect went out on (null: a TV, or no default then). Main thread. */
-    private android.net.Network linkNetwork;
-    /** The network a move waits to settle on (settleMove), null: none. Main thread. */
-    private android.net.Network settleTo;
-    /** When the stream moves to a new default network (NetSwitch). Main thread. */
-    private final NetSwitch netSwitch = new NetSwitch();
-    private boolean stallWatching;
-    /** The kind of network the stall watch stays on (a network that went says "no network" by then). Main thread. */
-    private String stallFromKind;
+    StreamNet net;
     private long openedAt;
     long startedAt;
-    private volatile long lastVideoAt;
+    volatile long lastVideoAt;
     /** The host's frame acks: the newest frame and its arrival, kept together (FrameAck). */
     private final FrameAck frameAck = new FrameAck(System.currentTimeMillis(), System.nanoTime());
     /** Frame acks go from a thread of their own, as the web client's do from its socket worker: a busy screen never holds them. */
@@ -175,6 +166,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     final StreamChat chat = new StreamChat(this);
     /** Other devices on the server: "can I join?", messages, letting someone in, opening the game to others. */
     final StreamHangout hangout = new StreamHangout(this);
+    /** A phone or tablet: the stream moves onto Android's new default network (StreamNet says when it changed). */
+    final StreamNetMove netMove = new StreamNetMove(this);
     /** A phone's player leaving or coming back while the game waits for them (the 5-minute wait). */
     final StreamAway stepAway = new StreamAway(this);
     /** The game menu's settings panels: Picture & sound, Others' cameras, Controller. */
@@ -1245,7 +1238,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     // ---- 2. connection ---------------------------------------------------------------------------
 
     /** The one pending (re)connect: scheduling it again replaces the earlier one, so two sockets never run. */
-    private final Runnable connectTask = this::connect;
+    final Runnable connectTask = this::connect;
 
     /** No (re)connect waits any more: the game is over. */
     void stopReconnecting() { main.removeCallbacks(connectTask); }
@@ -1253,7 +1246,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private int soundRestarts; // a sound engine that dies by itself is made again, at most this many times a game
 
     /** A fresh sound engine (each connection gets one), keeping the volume picked in the menu. */
-    private void newAudio() {
+    void newAudio() {
         audio.stop();
         audio = new AudioEngine();
         audio.setVolume(volumePct);
@@ -1432,13 +1425,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         askCodec(); // (the format this connect asks for: onOpen, on the reading thread, only reads it)
         linkUp = false;
         stopProbe("the stream connected again");
-        stopStallWatch(); // (a watch is of the connection it began on: this one is new)
+        netMove.stopStallWatch(); // (a watch is of the connection it began on: this one is new)
         SelkiesSocket socket = link.open(this); // (the older connection closed first: it must not keep feeding the decoder)
         stats.netDelay.newConnection(); // (the overlay's delay starts again, and this connection's own count towards giving up)
         // a phone or tablet: the connection stays on the network it is made on, and the stats read that one
         android.net.Network on = net == null ? null : net.now();
         socket.network = on;
-        linkNetwork = on;
+        netMove.linkNetwork = on;
         stats.network(on);
         socket.silenceTimeoutMs = 15_000; // a stream sends picture or sound all the time: 15 s of nothing = reconnect
         StreamInput before = input;
@@ -1914,15 +1907,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     @Override
     public void onClosed(SelkiesSocket from, String why) {
         main.post(() -> {
-            boolean wasWatching = link.current(from) && stallWatching;
-            if (link.current(from)) { linkUp = false; stopStallWatch(); stopProbe("the connection dropped"); } // (its network's watch ends: the ladder below takes over)
+            boolean wasWatching = link.current(from) && netMove.stallWatching;
+            if (link.current(from)) { linkUp = false; netMove.stopStallWatch(); stopProbe("the connection dropped"); } // (its network's watch ends: the ladder below takes over)
             if (game.ending() || game.endedByRomm() || gameOver.over() || !link.current(from)) return; // (replaced meanwhile: the new one is under way; ended by RomM: its page stays, nothing reconnects)
             // the network the stall watch stayed on went (Android let it go, or out of its range): its socket went with
             // it and the default didn't change, so this is the move onto the default, at once, not a drop
             if (wasWatching && net != null) {
                 android.net.Network d = net.now();
-                if (d != null && !d.equals(linkNetwork) && !net.present(linkNetwork)) {
-                    moveNetwork(stallFromKind, net.kind(d), ": " + stallFromKind + " went away");
+                if (d != null && !d.equals(netMove.linkNetwork) && !net.present(netMove.linkNetwork)) {
+                    netMove.moveNetwork(netMove.stallFromKind, net.kind(d), ": " + netMove.stallFromKind + " went away");
                     return;
                 }
             }
@@ -2237,7 +2230,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private int busyWindows;
     private final GameShows shows = new GameShows();
     /** The stream's current connection is open (onOpen) and hasn't dropped since. Main thread. */
-    private boolean linkUp;
+    boolean linkUp;
     private final Runnable waitForGame = new Runnable() {
         @Override public void run() {
             if (game.ending() || launch.showingProblem()) return;
@@ -2791,145 +2784,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     // ---- a phone or tablet's network changes: the stream follows Android's default (StreamNet, NetSwitch) ----------
-
-    /**
-     * Android has a new default network (StreamNet: a phone or tablet only). Main thread. When it isn't the one the
-     * stream's connection was made on, the stream moves onto it, and the game's room with it: onto Wi-Fi or a cable
-     * once it settled; onto mobile data while the old network is still there only once that stops delivering
-     * (stallWatch) or goes (onClosed), and never while stepped away without the picture. A move that settles comes no
-     * sooner than NetSwitch.GAP_MS after the last one; a move off a stalled or gone connection goes at once (waiting
-     * would freeze the game). A stream between tries tries again on it at once. A Wi-Fi that Android keeps as the
-     * default while it carries nothing is still only noticed after the connection's 15 s of silence.
-     */
-    void networkChanged(android.net.Network n) {
-        if (link.socket() == null) return; // no connect yet (the claim, the launch): the first one goes out on the default by itself
-        if (game.ending() || game.endedByRomm() || gameOver.over() || phase() == StreamPhase.PROBLEM) return;
-        main.removeCallbacks(settleMove);
-        stopStallWatch();
-        settleTo = null;
-        android.net.Network on = linkNetwork;
-        if (n.equals(on)) {
-            if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: back on " + net.kind(n) + ", the network the stream uses");
-            return;
-        }
-        String from = on == null ? "no network" : net.kind(on), to = net.kind(n);
-        work.post(() -> { if (!game.ending()) apiElsewhere(); }); // the heartbeat, save and quit and the hangout go where RomM answers from here
-        if (!linkUp) { retryOn(to); return; } // between tries, waiting for a network, or a try under way on the old one
-        boolean ontoMobile = "mobile data".equals(to);
-        if (ontoMobile && net.present(on)) { // the old network is still up: move only once it stops delivering
-            if (away() && !stepAway.watching()) { // (coming back reconnects anyway, on the default then)
-                if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: mobile data took over from " + from + " while away: staying until back");
-                return;
-            }
-            DebugLog.add(this, DebugLog.EVENT, "Native stream: mobile data took over from " + from + "; the stream stays on " + from + " while it still delivers");
-            SelkiesSocket s = link.socket();
-            netSwitch.watchFrom(s == null ? -1 : s.bytesIn, android.os.SystemClock.uptimeMillis());
-            stallFromKind = from;
-            stallWatching = true;
-            main.postDelayed(stallWatch, 250);
-            return;
-        }
-        long now = android.os.SystemClock.uptimeMillis(), gap = netSwitch.waitBeforeMove(now), settle = NetSwitch.settle(ontoMobile);
-        if (gap > settle && store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: a network change "
-                + (NetSwitch.GAP_MS - gap) / 1000 + " s after the last one: waiting " + (gap + 999) / 1000 + " s more");
-        settleTo = n;
-        main.postDelayed(settleMove, Math.max(settle, gap));
-    }
-
-    /**
-     * The default network went with none in its place (StreamNet). Its sockets went with it, so onClosed's ladder runs
-     * (waiting for a network: Reach.offline). Main thread.
-     */
-    void networkLost(android.net.Network n) {
-        if (n.equals(settleTo)) { main.removeCallbacks(settleMove); settleTo = null; }
-    }
-
-    /** The new default network has settled: the stream moves onto it, unless it changed back meanwhile. */
-    private final Runnable settleMove = () -> {
-        android.net.Network n = settleTo, d = net.now();
-        settleTo = null;
-        if (n == null) return;
-        String stay = game.ending() ? "the game is ending" : n.equals(linkNetwork) ? "the stream is on " + net.kind(n) + " already"
-                : !n.equals(d) ? "the default network changed again (now " + net.kind(d) + ")" : null;
-        if (stay != null) {
-            if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: no network move: " + stay);
-            return;
-        }
-        if (!linkUp) { retryOn(net.kind(n)); return; } // (the old network's connection dropped meanwhile)
-        moveNetwork(net.kind(linkNetwork), net.kind(n), "");
-    };
-
-    /**
-     * Every 250 ms while mobile data is the default and the stream still on the old network: the stream moves once
-     * that stops delivering (NetSwitch.stalled). Stops when the old one is the default again, its connection drops, or
-     * the stream connects again (connect: linkNetwork stays the watch's own network meanwhile).
-     */
-    private final Runnable stallWatch = new Runnable() {
-        @Override public void run() {
-            if (!stallWatching) return;
-            android.net.Network d = net.now();
-            if (game.ending() || !linkUp || d == null || d.equals(linkNetwork) || (away() && !stepAway.watching())) {
-                stopStallWatch();
-                if (d != null && d.equals(linkNetwork) && store.debug())
-                    DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: back on " + net.kind(d) + ", staying");
-                return;
-            }
-            SelkiesSocket s = link.socket();
-            long seen = lastVideoAt, sincePic = seen == 0 ? 0 : (System.nanoTime() - seen) / 1_000_000;
-            // a picture is expected only from an emulator that draws every frame (ScummVM sends none on a still scene)
-            boolean pic = (!away() || stepAway.watching()) && EmulatorStop.drawsEveryFrame(session.emulator);
-            if (s != null && netSwitch.stalled(s.bytesIn, android.os.SystemClock.uptimeMillis(), sincePic, pic)) {
-                stopStallWatch();
-                String from = net.kind(linkNetwork);
-                moveNetwork(from, "mobile data", pic && sincePic >= NetSwitch.NO_PICTURE_MS ? ": no picture came on " + from + " for 3 s"
-                        : ": nothing came on " + from + " for 1 s");
-            } else main.postDelayed(this, 250);
-        }
-    };
-
-    private void stopStallWatch() {
-        stallWatching = false;
-        main.removeCallbacks(stallWatch);
-    }
-
-    /** A new default network while the stream is between tries: the next try goes now, on it; and the room's. Main thread. */
-    private void retryOn(String to) {
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: " + to + " came up while reconnecting: trying on it now");
-        reconnects = 0;
-        main.removeCallbacks(connectTask);
-        { WsRoute w = route; if (w != null) w.networkChanged("mobile data".equals(to)); } // (home Wi-Fi again: the home route again)
-        connect();
-        RoomLink r = party.room;
-        if (r != null) r.networkMoved(to, false);
-    }
-
-    /**
-     * The stream moves onto the default network now: reconnectNow's teardown without its full-screen "Reconnecting…"
-     * (the picture is back in a moment; one that doesn't come goes through onClosed's ladder), and the game's room
-     * follows. A phone says so while playing, only when the kind of network changed. Main thread.
-     */
-    private void moveNetwork(String from, String to, String why) {
-        SelkiesSocket s = link.socket();
-        if (s == null || game.ending()) return;
-        netSwitch.moved(android.os.SystemClock.uptimeMillis());
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: the network changed (" + from + " to " + to + ")" + why + ": reconnecting on " + to + " now");
-        { WsRoute w = route; if (w != null) w.networkChanged("mobile data".equals(to)); }
-        pads.setDirect(null);
-        outage.mark(System.nanoTime());
-        s.close(); // (it stays in the slot, closed, until connect replaces it)
-        newAudio();
-        reconnects = 0;
-        offlineSince = 0;
-        outage.fresh();
-        main.removeCallbacks(connectTask);
-        connect(); // at once: the new network is already the validated default
-        RoomLink r = party.room;
-        if (r != null) r.networkMoved(to, true);
-        if (game.ran() && !away() && !from.equals(to) && notes != null) {
-            String w = "mobile data".equals(to) ? "Switched to mobile data" : "Wi-Fi".equals(to) ? "Switched to Wi-Fi" : null;
-            if (w != null) notes.notice(w, 3000, "network");
-        }
-    }
 
     /**
      * Phone or tablet: a tap on the game screen that no control took. The upright game menu closes; else the bar's
