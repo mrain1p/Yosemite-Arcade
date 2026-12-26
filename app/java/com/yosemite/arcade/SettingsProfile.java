@@ -34,6 +34,9 @@ final class SettingsProfile extends SettingsPage {
         if (active != null) a.checkServer(active);
         kit.add(col, header(active, me), false);
 
+        kit.add(col, key("picture", kit.link("Profile picture", "Shown to everyone on " + active.displayName() + (Look.narrow(a) ? "" : ", in this app and on its website"),
+                "Change", 76, () -> a.startActivity(new Intent(a, FaceActivity.class)))), true);
+
         int others = Profiles.othersHere(a).size();
         kit.add(col, key("profiles", kit.link("Who's playing", others == 0 ? "Only you on " + Device.here(a) + " · add someone"
                 : (others + 1) + " people on " + Device.here(a) + " · switch or add someone", "Switch", 76,
@@ -57,7 +60,7 @@ final class SettingsProfile extends SettingsPage {
                     a.startActivity(new Intent(a, Profiles.othersHere(a).isEmpty() ? SignInActivity.class : ProfilesActivity.class));
                 }))));
         kit.add(col, kit.buttons(16, out), true);
-        return "profiles";
+        return "picture";
     }
 
     /** The person: face, name, and what they are on the server (not focusable: nothing to do on it). */

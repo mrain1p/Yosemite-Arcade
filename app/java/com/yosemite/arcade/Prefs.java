@@ -66,6 +66,7 @@ final class Prefs {
             new Key("micChoice", Type.INT),
             new Key("camChoice", Type.INT),
             new Key("micTvChoice", Type.INT),
+            new Key("faceChoice", Type.STRING),      // the profile picture last made on this device (FaceActivity opens on it)
     };
 
     /** The per-person settings in place now, as a profile keeps them. */

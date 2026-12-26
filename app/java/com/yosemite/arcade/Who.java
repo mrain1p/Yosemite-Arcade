@@ -118,6 +118,7 @@ final class Who {
     /** Everything kept in memory by game id, by person or by server. On the main thread. */
     static void forgetKept() {
         Presence.forgetMe();
+        Faces.forget();
         QuickActions.forget(); // (and the favourites)
         ServerCheck.forget();
         LibraryFeed.forgetAll();

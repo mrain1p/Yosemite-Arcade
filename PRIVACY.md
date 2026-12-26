@@ -36,6 +36,9 @@ developer.
 - **Your RomM server**, at the addresses you entered: its pages, its pictures, its games and their
   streams. That traffic carries what any browser visit carries (your IP address, standard headers) and
   goes only to your server.
+- **Your profile picture, on your server.** A picture you make in the app (Settings › Your profile) is kept by
+  your RomM server as your account's picture, where everyone the server lets in can see it, in the app and on
+  its website. Nothing is sent until you press Save.
 - **Other people on your server, through your server.** Who is playing, invitations, parties and messages
   go through your RomM server to the people it lets in. In a game you play together, voices and cameras
   go through your server's stream service.

@@ -292,6 +292,7 @@ settings -> PartyActivity
 settings -> Phones
 settings -> PlayMenu
 settings -> PlayingWatch
+settings -> Presence
 settings -> ProfilePin
 settings -> Profiles
 settings -> ProfilesActivity

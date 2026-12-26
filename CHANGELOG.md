@@ -5,6 +5,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+**Make yourself a profile picture.** Settings › Your profile › Profile picture: choose one of 35 small drawings or 36 emoji, or keep your letter, on one of eight colours; "Surprise me" picks for you. Save keeps it on your RomM server, so it is your face for everyone there: in the top bar, Play together, parties, messages and the corner cards, on every TV and phone, and on RomM's website. A picture you set on RomM's website shows in the app the same way. Works on a TV and on a phone, upright or sideways. RomM can replace a picture but not remove one: to go back to your letter, choose the letter and save.
+
 **Picking people looks like people.** "Invite who?" and "Message who?" now show each person as a row with their face, their name and what they are doing ("Playing Mario Kart 64", "On Yosemite Arcade now"). A picked row is filled, and the button says who you picked: "Invite Sam", "Invite 2 people".
 
 ## 0.27.94 · 2026-12-26

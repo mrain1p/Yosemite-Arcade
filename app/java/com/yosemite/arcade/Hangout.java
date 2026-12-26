@@ -303,6 +303,9 @@ final class Hangout {
         return s.isEmpty() ? -1 : n;
     }
 
+    /** We saved a new profile picture: tell everyone now (hereBody's "pic"). */
+    static void pictureChanged() { visibilityChanged(); }
+
     /** Our Visibility changed: tell everyone now. */
     static void visibilityChanged() {
         thread().post(() -> { if (room != null) here(false); });
@@ -316,6 +319,10 @@ final class Hangout {
         // a device that knows this server by its home address only says so: one of the person's own devices, or an
         // admin's, then hands the away address over through RomM's notifications (Library.tellAway), never in here
         if (lacksAway()) b.put("noaway", true);
+        // our profile picture (Faces): an ordinary account cannot ask RomM who has one. "uid": our account; "pic": 0 none,
+        // 1 there is one, more: when a device of ours last saved one
+        FaceBook.Entry f = Faces.of(Presence.knownMe());
+        if (f != null) b.put("uid", f.uid).put("pic", !f.has ? 0 : Math.max(1, f.stamp));
         return b;
     }
 
@@ -1074,6 +1081,11 @@ final class Hangout {
         if (takesWord(direct, vouched.contains(k))) {
             hiddenAt.put(k, m.optBoolean("hidden"));
             versionAt.put(k, m.optString("v", m.has("hidden") ? "0.24.0" : "")); // 0.24.0 sent "hidden" but no "v"
+            final String srv = base;
+            if (srv != null && m.has("pic") && m.optInt("uid") > 0) {
+                long pic = m.optLong("pic");
+                Faces.learn(srv, from, m.optInt("uid"), pic > 0, pic > 1 ? pic : 0);
+            }
             List<Boolean> hs = new ArrayList<>();
             List<String> vs = new ArrayList<>();
             for (String c : keysOf(from)) {

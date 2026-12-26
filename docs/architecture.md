@@ -383,6 +383,10 @@ How these work together, with the measurements behind them: `docs/streaming.md`.
 ### Settings and tools
 - `ArcadeApp`: the process's first class. While Debug mode is on, Android logs main-thread network, unclosed
   streams and leaked screens (`adb logcat -s StrictMode`); log only.
+- Profile pictures: `FaceActivity` (Settings › Your profile: the chooser, the save to RomM), `FaceArt` (the choices
+  and how one is drawn, also as the PNG RomM keeps), `Faces` (every face goes through `LibraryUi.avatar` and from there
+  `Faces.dress`: the letter until the person's picture is known and loaded) and `FaceBook` (plain Java: who has which,
+  told by `Presence` and by the hangout's "here"; a picture once known is never unlearnt, the later stamp wins).
 - `SettingsActivity` is the frame (rail, keys, focus, rebuilding a section; opened on a section by `EXTRA_SECTION`, Players &
   controllers by `SettingsActivity.players`); each section is a page of its own
   (`SettingsPage`): `SettingsServer`, `SettingsHome`, `SettingsPlayers`, `SettingsStreaming`, `SettingsWeb`,

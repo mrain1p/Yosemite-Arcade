@@ -203,6 +203,12 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   a stream's `device_id` is its container key and `platform_slug` its console. Best effort only: the app uses
   it to name your own game started on another device, never as proof it is yours.
   There is no per-user privacy setting in RomM.
+- A profile picture: `PUT /api/users/{id}` as a form with the file field `avatar` (png, jpg, gif, webp; scope
+  `me.write`, your own id; every other field left out stays as it is) keeps it as the account's `avatar_path`;
+  `GET /api/users/{id}/avatar` serves it to anyone signed in (404 with none). RomM can replace one, never remove it.
+  Nothing marks a new picture: `updated_at` on an account moves with every request it makes (seen 5.5.2,
+  2026-12-26), so the app keeps its own stamp (`FaceBook`). An ordinary account cannot list users (`users.read`):
+  other people's ids come from `/api/activity` (`user_id`, `avatar_path`) and from the hangout's "here".
 - `GET /api/users/me`. Notifications (5.5): `GET /api/notifications`, `POST /api/notifications`: anyone can
   notify themselves; only an admin with `users.write` can notify others.
 - Socket.IO at `/ws/socket.io/?EIO=4&transport=websocket` (`0` → send `40`; ping `2` → `3`; events

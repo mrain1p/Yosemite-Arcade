@@ -100,6 +100,16 @@ proof waits on RomM, romm#5850). Checks: `EachMessageKindHasOneRule`, `OnlyHereG
 - `Outbox` + `OutboxQueue` (plain Java): on a phone a message to someone who isn't on waits and goes once they say
   "here".
 
+## Profile pictures
+
+A person's picture is the one RomM keeps for their account (`docs/romm-api.md`). Only the id and whether there is one
+travel in the app's own messages, never the image: a "here" carries `uid` (the sender's account) and `pic` (0 none,
+1 there is one, more: the time a device of theirs saved a new one), taken only where a "here" is taken at its word
+(`takesWord`). That is how an ordinary account, which cannot list users, finds the others' pictures, and how a new
+one shows within seconds (`Hangout.pictureChanged`). `Faces` then fetches it from RomM through the picture cache.
+Faces are drawn by name: someone from another server, or a guest on a phone, with the name of a person here would get
+that person's picture.
+
 ## Notifications
 
 - `Notify` (a phone's Android notifications; each carries who it was for, `ChatStore.who`, and a profile or server

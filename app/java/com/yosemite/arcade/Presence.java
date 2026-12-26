@@ -55,8 +55,20 @@ final class Presence {
         if (base.equals(k.meBase) && known != null) return known;
         JSONObject o = Library.json(base + "/api/users/me");
         String n = o == null ? "" : RommApi.str(o, "username");
-        if (o != null) { k.meBase = base; k.meName = n; k.meId = o.optInt("id"); k.meAdmin = "admin".equalsIgnoreCase(RommApi.str(o, "role")); }
+        if (o != null) {
+            k.meBase = base; k.meName = n; k.meId = o.optInt("id"); k.meAdmin = "admin".equalsIgnoreCase(RommApi.str(o, "role"));
+            face(base, o, "id");
+        }
         return n;
+    }
+
+    /**
+     * Whether an account has a profile picture, as one of RomM's answers about it says (avatar_path; idKey: where that
+     * answer keeps the account's id): told to Faces, which shows it wherever the person's face is drawn.
+     */
+    private static void face(String base, JSONObject o, String idKey) {
+        if (!o.has("avatar_path")) return;
+        Faces.learn(base, RommApi.str(o, "username"), o.optInt(idKey), !RommApi.str(o, "avatar_path").isEmpty(), 0);
     }
 
     // ---- messages and invites: RomM's notifications (5.5 and later) ------------------------------------
@@ -126,6 +138,7 @@ final class Presence {
             if (o == null || !o.optBoolean("enabled", true)) continue;
             String n = RommApi.str(o, "username");
             if (n.isEmpty() || n.equalsIgnoreCase(me)) continue;
+            face(base, o, "id");
             out.add(new String[]{String.valueOf(o.optInt("id")), n});
         }
         return out;
@@ -157,6 +170,7 @@ final class Presence {
             JSONObject o = a.optJSONObject(i);
             if (o == null || o.optInt("rom_id") <= 0) continue;
             String who = RommApi.str(o, "username");
+            face(base, o, "user_id");
             if (who.equalsIgnoreCase(me)) continue; // that's us (this TV, or our own phone or handheld)
             if (Hangout.hidden(who)) continue;      // they chose to be hidden (their Yosemite Arcade said so)
             LibraryActivity.Playing p = new LibraryActivity.Playing();

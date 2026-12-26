@@ -1062,6 +1062,7 @@ final class LibraryUi {
         if (border > 0) g.setStroke(px(border), borderColor);
         t.setBackground(g);
         t.setLayoutParams(new LinearLayout.LayoutParams(px(size), px(size)));
+        Faces.dress(t, name, border > 0 ? px(border) : 0, borderColor);
         return t;
     }
 
