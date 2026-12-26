@@ -1074,7 +1074,9 @@ final class PlayingWatch {
     /** Into that game as another player (RomM's Join; no link needed on the same server). */
     static void join(Activity a, LibraryActivity.Playing p, String base) {
         if (isPartyGame(p)) { Party.follow(a); return; } // (from Home, Play together or a card: back to the party after it)
-        join(a, p, base, false);
+        // play or watch, asked once here; inside the game either is one row away (the game menu's Party tab)
+        Ui.dialog(a, "Join " + p.host + "’s game").setItems(new CharSequence[]{"Join as a player", "Watch"},
+                new Icons.Icon[]{Icons.I.PAD, Icons.I.PLAYCIRCLE}, (d, w) -> join(a, p, base, false, w == 1)).show();
     }
 
     /** That game is the one our party is playing and this TV isn't in it yet. */
@@ -1084,15 +1086,19 @@ final class PlayingWatch {
     }
 
     /** party: the party's game (the screen goes back to the party when the host's game ends). */
-    static void join(Activity a, LibraryActivity.Playing p, String base, boolean party) {
+    static void join(Activity a, LibraryActivity.Playing p, String base, boolean party) { join(a, p, base, party, false); }
+
+    /** watch: joined with "Watch": no player seat until this device takes one (WatchChoice). */
+    static void join(Activity a, LibraryActivity.Playing p, String base, boolean party, boolean watch) {
         Store.Server s = new Store(a).active();
         if (s == null || base == null) return;
-        DebugLog.add(a, DebugLog.EVENT, "Join " + p.host + "'s game " + p.romId + (party ? " (party)" : ""));
+        DebugLog.add(a, DebugLog.EVENT, "Join " + p.host + "'s game " + p.romId + (party ? " (party)" : "") + (watch ? " (to watch)" : ""));
         kept.askedAt = 0; // whatever comes of it (joined, or the game was gone), the list is looked at again on the way back
         a.startActivity(Library.streamIntent(a, s, p.romId, base)
                 .putExtra(StreamActivity.EXTRA_JOIN_PLATFORM, p.platform)
                 .putExtra(StreamActivity.EXTRA_JOIN_CONTAINER, p.container)
                 .putExtra(StreamActivity.EXTRA_JOIN_HOST, p.host)
-                .putExtra(StreamActivity.EXTRA_PARTY, party));
+                .putExtra(StreamActivity.EXTRA_PARTY, party)
+                .putExtra(StreamActivity.EXTRA_WATCH, watch));
     }
 }
