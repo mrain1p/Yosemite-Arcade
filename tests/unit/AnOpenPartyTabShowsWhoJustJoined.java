@@ -2,7 +2,7 @@ package com.yosemite.arcade;
 
 /**
  * StreamParty.shownAs: the game menu's Party tab, open while people come and go in the game's room, is drawn again
- * when what it shows changed (StreamActivity.peopleChanged), and only then: not on every room update.
+ * when what it shows changed (StreamMenu.peopleChanged), and only then: not on every room update.
  * 0.27.20 self-view check (2026-12-07): a TV's Party tab said "Just you" with a phone in the game until it was opened
  * again.
  */

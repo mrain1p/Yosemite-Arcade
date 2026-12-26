@@ -4,7 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * The open Party tab is drawn again when people come and go (StreamActivity.peopleChanged). The focus was put back by
+ * The open Party tab is drawn again when people come and go (StreamMenu.peopleChanged). The focus was put back by
  * its place among the focus stops, so a watcher's line added at the top of Seats moved it one row: from "Your camera"
  * to "Your mic", and the next OK turned the mic on for everyone. It now goes back to the same row by its label
  * (PlayMenu.placeAgain).

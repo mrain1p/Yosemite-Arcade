@@ -70,7 +70,7 @@ send the same thing.
   in the action bar?"): `gen_pads.py`'s `btn` drops idx 16 (`gen_tall.py` skips `Home` / `Guide`). Each page's bar has
   it instead: the app's bar has Menu; the phone page's bar has Menu (`#tvMenuBtn`) while it plays on a TV, sending
   what Home sent (`b,16` on the TV's page; room frame `0x52` on RomM's copy opened from a TV's QR,
-  `docs/stream-protocol.md`), which opens or closes the game menu (`StreamActivity.homePressed`). Away from a TV the
+  `docs/stream-protocol.md`), which opens or closes the game menu (`StreamMenu.homePressed`). Away from a TV the
   phone page's controller button (the pad icon: its controller settings) is its only menu. A real controller's
   Home / Guide still opens the menu; `StreamInput.externalInput` drops it as a safety net.
 - `python tests/pads/check_faces.py --map <F> [--set tall]` prints a family's controls in words (gamepad and

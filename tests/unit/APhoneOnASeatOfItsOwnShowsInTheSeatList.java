@@ -8,7 +8,7 @@ import java.util.Set;
  * 0.27.58 (2026-12-10, the Fire TV's Party tab with the phone emulator as a controller only): the tab said
  * "Free seat 1" while that phone played player 1. The phone was added from Add player 1 → A phone, which a phone on a
  * seat of its own in the stream room never closed (only a controller or a phone on the TV's Wi-Fi did, onPlayerJoined),
- * and the Party tab under an open panel is never drawn again (StreamActivity.peopleChanged waits for no panel), nor was
+ * and the Party tab under an open panel is never drawn again (StreamMenu.peopleChanged waits for no panel), nor was
  * it once Back closed the panel. Now a seat taken in the room closes a menu that waits for a player (StreamParty.tookSeat,
  * PlayersKit.seatTaken), and Back to the sidebar looks again (PlayMenu.onSide).
  */
