@@ -848,8 +848,9 @@ public class PartyActivity extends TvActivity {
         names.addView(sub, sl);
         if (compact) sub.setVisibility(View.GONE); // (the name only: no room for more)
         t.sub = sub;
-        // its width is known, or changed (a Ready chip came or went): lay its words out for it
-        sub.addOnLayoutChangeListener((v, l, tp, r, b, ol, ot, or, ob) -> {
+        // the room beside the chip is known, or changed (a Ready chip came or went): lay the words out for it
+        // (the column's width: the line itself is only as wide as its last words)
+        names.addOnLayoutChangeListener((v, l, tp, r, b, ol, ot, or, ob) -> {
             if (r - l != or - ol) v.post(() -> { if (alive()) showTile(t); });
         });
         foot.addView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -934,7 +935,8 @@ public class PartyActivity extends TvActivity {
         if (t.me && !cam && !talk && LocalMedia.hasCamera(this) && !Look.narrow(this)) bits.add(Device.say(this, "OK: camera", "Tap your tile: camera"));
         // two lines break between the parts, never inside one; before the first layout the width isn't known:
         // the tile's layout listener comes back here
-        int room = t.sub.getWidth() - t.sub.getPaddingLeft() - t.sub.getPaddingRight();
+        View col = (View) t.sub.getParent();
+        int room = col == null ? 0 : col.getWidth() - col.getPaddingLeft() - col.getPaddingRight();
         t.sub.setText(two && room > 0 ? PartyCall.tileLines(bits, 2, s -> t.sub.getPaint().measureText(s) <= room)
                 : TextUtils.join(PartyCall.TILE_DOT, bits));
     }
