@@ -42,7 +42,18 @@ function send(key, m) { try { ArcadeCall.send(key, JSON.stringify(m)); } catch (
 function tilesChanged() { try { ArcadeCall.tiles(document.querySelectorAll('.t').length); } catch (e) { } }
 
 // ---- from the app --------------------------------------------------------------------------------------
-window.callConfig = function (c) { me = c.me || ''; ice = c.ice || []; };
+// Our own key changes when the hangout connection is replaced. The others then hang up on the old key and start
+// again with the new one, and who offers goes by the keys: a call kept from before would hold the old role (both
+// sides waiting for the other's offer, or an offer answered by a call the other side has closed: "connecting"
+// for good, seen 2026-12-25). So every call starts again, and callPeers, which follows, gives each its role.
+window.callConfig = function (c) {
+  var was = me;
+  me = c.me || ''; ice = c.ice || [];
+  if (!was || !me || was === me) return;
+  log('our connection is new: starting ' + Object.keys(peers).length + ' call(s) again');
+  // (what was tried so far is kept: voice through the hangout goes on without its ten-second wait)
+  Object.keys(peers).forEach(function (k) { var n = tries[k]; hang(k); if (n) tries[k] = n; });
+};
 
 // who to be in a call with: [{key, name}] (everyone else in the party with the call on)
 window.callPeers = function (list) {

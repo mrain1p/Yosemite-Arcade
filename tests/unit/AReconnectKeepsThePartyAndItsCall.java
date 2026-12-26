@@ -81,4 +81,18 @@ public class AReconnectKeepsThePartyAndItsCall {
         T.yes(s.contains("Work.SOON.execute(() -> askCamera(app));"), "later ones are asked again in the background");
         T.yes(read("Hangout.java").contains("LocalMedia.warmCamera(app);"), "and the first is asked in the background, when a screen first holds the hangout");
     }
+
+    /**
+     * The same night: after a member's second reconnect the host said "connecting" every 30 s and the member's call
+     * said nothing. The member's page had kept its call to the host from before its key changed, and with it the old
+     * answer to "who offers": both sides waited, or the kept call answered an offer it could never complete. Every
+     * order of the keys is tried in node: tests/call/rekey.mjs.
+     */
+    public static void testOurOwnNewConnectionStartsEveryCallAgain() throws Exception {
+        String s = new String(Files.readAllBytes(new java.io.File(T.repo(), "app/assets/call.html").toPath()), StandardCharsets.UTF_8);
+        T.yes(s.contains("if (!was || !me || was === me) return;"), "only when our key really changed (the helpers arriving is no reason)");
+        T.yes(s.contains("Object.keys(peers).forEach(function (k) { var n = tries[k]; hang(k); if (n) tries[k] = n; });"),
+                "each call is hung up, for callPeers to start it with today's keys; what was tried so far is kept");
+        T.yes(new java.io.File(T.repo(), "tests/call/rekey.mjs").isFile(), "the node run that tries every order of the keys");
+    }
 }
