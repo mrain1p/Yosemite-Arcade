@@ -116,7 +116,8 @@ final class FriendAdd {
             default:
                 if ("own".equals(why)) return "That’s your own link. Send it to the friend you want to add.";
                 if ("already".equals(why)) return n + " is already your friend.";
-                if ("signin".equals(why)) return "Your own server didn’t make the key a friend needs. Try again in a moment.";
+                if ("signin".equals(why)) return "Yosemite Arcade isn’t signed in to your server yet. Sign in, then open the link again.";
+                if ("pair".equals(why)) return "Your own server didn’t make the key a friend needs. Try again in a moment.";
                 if ("reach".equals(why)) return n + "’s server didn’t answer. Check your connection, then open the link again.";
                 return FriendOffers.refusedWords(why, n);
         }

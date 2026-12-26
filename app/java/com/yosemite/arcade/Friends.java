@@ -886,9 +886,15 @@ final class Friends {
     interface Adding { void step(FriendAdd add); }
 
     /** Adds me with someone's link. The steps come to hears; it ends at DONE or FAILED. Any thread. */
-    static void accept(final FriendLinks.Link link, final Adding hears) {
+    static void accept(final FriendLinks.Link link, final Adding hears) { accept(link, hears, 0); }
+
+    private static void accept(final FriendLinks.Link link, final Adding hears, final int tries) {
         thread().post(() -> {
             final Kept k = kept;
+            if ((!k.up || !k.ready) && tries < 20) { // the app only just started: RomM is still being asked who is signed in
+                thread().postDelayed(() -> accept(link, hears, tries + 1), 750);
+                return;
+            }
             final FriendAdd add = new FriendAdd(link, word(16));
             if (k.adding != null) stopAdding(k, "failed");
             k.adding = add;
@@ -999,7 +1005,7 @@ final class Friends {
                 final String[] p = pair(k.base, theirs);
                 thread().post(() -> {
                     if (k.adding != add || add.over()) { if (p != null) dropTheirs(k.base, p[1]); return; }
-                    if (p == null) { stopAdding(k, "signin"); return; }
+                    if (p == null) { stopAdding(k, "pair"); return; }
                     k.addDev = p[1];
                     try {
                         r.say(from, "add", new JSONObject().put("offer", add.offer).put("name", k.me).put("base", k.pub).put("code", p[0])
