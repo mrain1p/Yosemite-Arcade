@@ -184,7 +184,7 @@ final class StreamParty {
         if (!RoomLink.isLocal(((d[10] & 0xFF) << 8) | (d[11] & 0xFF))) return;
         String id = new String(d, 0, 8, java.nio.charset.StandardCharsets.US_ASCII);
         if (!rm.scannedHere(id)) return; // its room number is ours too (the host: and no three wrong ones)
-        a.main.post(a::homePressed);
+        a.main.post(a.menu::homePressed);
     }
 
     private final HeldTouch heldTouch = new HeldTouch();
@@ -432,7 +432,7 @@ final class StreamParty {
                 if (!a.inFront) return TvActivity.front(); // one of our screens over the game (Players & controllers)
                 return a.panel != null || !a.game.ran() ? a : null;
             }
-            @Override public void home() { a.main.post(a::homePressed); }
+            @Override public void home() { a.main.post(a.menu::homePressed); }
             @Override public void releaseSlot(int slot, String name) {
                 a.main.post(() -> {
                     int seat = a.seatOf(slot);
@@ -714,7 +714,7 @@ final class StreamParty {
     PlayersKit kit() {
         if (kit == null) kit = new PlayersKit(a, new PlayersKit.Host() {
             @Override public PlayMenu menu() { return a.panel; }
-            @Override public void backToGame() { a.closeMenu(); }
+            @Override public void backToGame() { a.menu.closeMenu(); }
             @Override public void notice(String text) { Overlays.notice(a, a.root, text); }
             @Override public void padNotice(String text) { Toasts.show(a, a.root, text, 4000, Toasts.PAD); }
             @Override public boolean leavingEndsGame() { return true; }
@@ -772,7 +772,7 @@ final class StreamParty {
         p.head("Invite");
         if (!a.guest() && Messages.canWrite(a.apiOrigin)) {
             p.row(Icons.I.PLUS, "People on your server", a.openToOthers ? "send an invite" : "opens your game", true,
-                    LibraryUi.ROW_PLAIN, a::invitePeople);
+                    LibraryUi.ROW_PLAIN, a.menu::invitePeople);
         }
         PlayMenu.Row links = p.row(Icons.I.WEB, "Friends elsewhere", "links", true, LibraryUi.ROW_PLAIN, this::showInviteLinks);
         java.util.Map<Integer, String> phones = hub == null ? new java.util.TreeMap<>() : hub.players();
@@ -799,7 +799,7 @@ final class StreamParty {
         p.head("Not here");
         if (!a.guest() && Messages.canWrite(a.apiOrigin)) {
             p.row(Icons.I.PEOPLE, "Someone on your server", a.openToOthers ? "send an invite" : "opens your game", true,
-                    LibraryUi.ROW_PLAIN, a::invitePeople);
+                    LibraryUi.ROW_PLAIN, a.menu::invitePeople);
         }
         p.row(Icons.I.WEB, "A friend elsewhere", "invite link", true, LibraryUi.ROW_PLAIN, this::showInviteLinks);
         m.push(p);
@@ -1001,7 +1001,7 @@ final class StreamParty {
                     @Override public void viewers(org.json.JSONArray viewers) {
                         RoomLink r = room;
                         if (r != null) met(r.seatedNow(), r.hereNow());
-                        a.main.post(a::peopleChanged);
+                        a.main.post(a.menu::peopleChanged);
                     }
                     // a guest: the host ends the game (its word as it quits), or the server ended it
                     @Override public void hostEnds(JSONObject word) { if (a.guest()) a.gameOver.hostOver("its word in the room", word, true); }

@@ -27,7 +27,7 @@ final class StreamGameOver {
 
     /** Nothing of the game left in the way: the game menu, "Connection lost", "Are you still playing?". */
     private void clearScreen() {
-        a.closeMenu();
+        a.menu.closeMenu();
         a.dismissLost();
         a.idle.dismiss();
     }

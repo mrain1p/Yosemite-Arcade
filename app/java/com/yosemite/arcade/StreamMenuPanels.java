@@ -180,7 +180,7 @@ final class StreamMenuPanels {
         p.hints("OK", "Change", "Back", "Game menu");
         final boolean shown = tp.shown();
         p.row(Icons.I.PAD, shown ? "Hide controller" : "Show controller", shown ? "a tap on the picture brings it back" : "",
-                false, LibraryUi.ROW_PLAIN, () -> { a.closeMenu(); if (shown) tp.hide(); else tp.show(); });
+                false, LibraryUi.ROW_PLAIN, () -> { a.menu.closeMenu(); if (shown) tp.hide(); else tp.show(); });
         // the same settings, words and order as the strip on the controller itself (its controller button) and the
         // phone page's (pad_touch.js PadTouch.WORDS); each change shows on the controller once the menu closes
         p.head("Settings");

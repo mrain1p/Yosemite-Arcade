@@ -204,7 +204,7 @@ final class StreamTouchPad implements TouchFace.Sink {
      */
     private void home() {
         face.releaseAll();
-        a.homePressed();
+        a.menu.homePressed();
     }
 
     /** Nothing stays held (the app left the screen, the player stepped away); the seat is kept. Main thread. */
@@ -691,7 +691,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         if (in != null && slot >= 0) in.mouse(Math.max(-200, Math.min(200, dx)), Math.max(-200, Math.min(200, dy)));
     }
     @Override public void mouseButtons(int mask) { StreamInput in = a.input; if (in != null && slot >= 0) in.mouseButtons(mask); }
-    @Override public void menu() { a.openMenu(); }
+    @Override public void menu() { a.menu.openMenu(); }
     @Override public void mic() { a.toggleMine(false); }
     @Override public void cam() { a.toggleMine(true); }
     @Override public String chat() {

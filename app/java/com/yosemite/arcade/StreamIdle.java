@@ -64,7 +64,7 @@ final class StreamIdle {
     private void ask() {
         if (!Ui.alive(a) || a.game.ending()) return;
         dismiss();
-        a.closeMenu();
+        a.menu.closeMenu();
         // the dialog takes the keys from here: nothing may stay held in the game (its key-ups go to the dialog)
         if (a.input != null) a.input.releaseRemote();
         if (a.touchPad != null) a.touchPad.releaseAll();

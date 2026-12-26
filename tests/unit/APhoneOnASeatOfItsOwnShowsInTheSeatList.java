@@ -38,7 +38,7 @@ public final class APhoneOnASeatOfItsOwnShowsInTheSeatList {
         int back = menu.indexOf("boolean back() {");
         T.yes(back > 0 && menu.indexOf("onSide.run()", back) > back && menu.indexOf("onSide.run()", back) < menu.indexOf("return true;", back),
                 "Back that empties the panels runs onSide");
-        T.yes(src("StreamActivity.java").contains("m.onSide = this::peopleChanged"), "the stream's menu draws its Party tab again then");
+        T.yes(src("StreamMenu.java").contains("m.onSide = this::peopleChanged"), "the stream's menu draws its Party tab again then");
         T.yes(src("StreamParty.java").contains("kit().seatTaken(PlayMenu.Kind.ADD_PLAYER, PlayMenu.Kind.PLAYERS)"),
                 "a seat taken in the room closes Add player and Players & invites");
     }
