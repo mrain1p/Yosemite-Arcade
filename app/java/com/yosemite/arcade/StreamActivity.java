@@ -108,7 +108,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     boolean emuMenuOpen;  // RetroArch's own menu is showing (we opened it): Back closes it
     private String inviteLink;
     /** Whose game this is (StreamRole): HOST until a Join or an invite link says otherwise. Written only by role(r). */
-    private volatile StreamRole role = StreamRole.HOST;
+    volatile StreamRole role = StreamRole.HOST;
 
     int romId;
     /** RomM's address for this game's calls: home or away, the one that answered when it started; it moves when only
@@ -170,6 +170,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     final StreamPlacing placing = new StreamPlacing(this);
     /** H.264 or H.265 for this game: what each connect asks for, and the move back to H.264 (CodecChoice decides). */
     final StreamFormat format = new StreamFormat(this);
+    /** This device's player seats: what the stream server gives it, a guest's seat in words, watching or playing. */
+    final StreamSeating seating = new StreamSeating(this);
     /** A phone's player leaving or coming back while the game waits for them (the 5-minute wait). */
     final StreamAway stepAway = new StreamAway(this);
     /** The game menu's settings panels: Picture & sound, Others' cameras, Controller. */
@@ -260,7 +262,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         inviteLink = getIntent().getStringExtra(EXTRA_INVITE);
         if (inviteLink == null) Hangout.hold(this, this, apiOrigin); // "can I join?" and messages reach us in the game
         partyGame = getIntent().getBooleanExtra(EXTRA_PARTY, false) && Party.in();
-        watch = new WatchChoice(getIntent().getBooleanExtra(EXTRA_WATCH, false), watchParty());
+        watch = new WatchChoice(getIntent().getBooleanExtra(EXTRA_WATCH, false), seating.watchParty());
         // a new game starts with the mic and camera off; a party's state, and the same game's, carry (MediaStart)
         if (MediaStart.newGame(Party.in(), getIntent().getBooleanExtra(EXTRA_SAME_GAME, false))) store.mediaOff();
         MediaStart.game(true);
@@ -1025,89 +1027,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         main.post(this::connect);
     }
 
-    /** AUTH_SUCCESS / ROLE_UPDATE {role, slot}: which gamepad slots this connection may drive. */
-    private void seats(SelkiesSocket from, String json) {
-        // the seat is this connection's: a message from one a reconnect replaced (before or while it is posted) is
-        // not given to the next one's input (SP-D7, rule 10): WsSlot gives it only while `from` is the connection
-        // now, and the posted part asks again
-        try {
-            JSONObject o = new JSONObject(json);
-            int[] allowed;
-            // The host is unrestricted only when the server gives it no slot; since the Dec 2026 stream server it
-            // holds one slot or more like everyone else and other indexes are refused ("DENIED gamepad input"). There
-            // a host with no slot gave its own to a guest (a phone took player 1): it holds none, and players here
-            // take more slots for this connection (StreamInput.OwnRoom) instead of driving the guest's.
-            boolean host = "controller".equals(o.optString("role"));
-            if (host && (o.isNull("slot") || !o.has("slot"))) allowed = store.hostHoldsSlot(serverId()) ? new int[0] : null;
-            else {
-                if (host) store.setHostHoldsSlot(serverId());
-                allowed = StationApi.slots(o);
-            }
-            final int[] a = allowed;
-            main.post(() -> {
-                StreamInput in = input;
-                if (in == null || !link.current(from)) return;
-                in.setAllowed(a);
-                in.onPadsChanged(pads);
-                if (a != null) {
-                    StringBuilder players = new StringBuilder();
-                    for (int i : a) players.append(players.length() == 0 ? "" : ", ").append(i + 1);
-                    String which = a.length == 0 ? "watching (no player seat yet)" : (a.length > 1 ? "players " : "player ") + players;
-                    DebugLog.add(this, DebugLog.EVENT, "Native stream: our seat: " + which);
-                    if (guest()) seatNotice(a.length == 0 ? 0 : a[0] + 1);
-                }
-                // a phone's controller that waited for a seat (a guest the host hadn't seated yet) comes up on it
-                if (touchPad != null) touchPad.seatsChanged();
-                joinedLate();
-            });
-        } catch (Exception e) {
-            main.post(() -> unrestricted("its seat message couldn't be read"));
-        }
-    }
-
     static final String WATCHING_NOTE = "You're watching. The host can give you a player seat.";
     /** How long a guest without a seat waits before it is told it watches: the host's app seats it within seconds. */
     static final long SEAT_WAIT_MS = 12_000;
-    private String saidSeat;         // the seat a guest was last told
-    private final Runnable sayWatching = () -> { if (!game.ending()) sayNotice(WATCHING_NOTE); };
-
-    /**
-     * A guest's seat in words (seat 0: none). Every connect and reconnect starts without one and the host's app
-     * seats the guest a few seconds later, so "watching" waits SEAT_WAIT_MS for that seat (at once for a watcher's
-     * link, where none comes), and a seat already said isn't said again. Main thread.
-     */
-    private void seatNotice(int seat) {
-        main.removeCallbacks(sayWatching);
-        if (seat > 0) seatAsked = false;
-        if (watch.watching()) return; // (its own choice, said when it was made; a seat on its way back is no news)
-        if (seat > 0) sayNotice("You're player " + seat);
-        else if (role.watchesOnly()) sayNotice(WATCHING_NOTE);
-        else main.postDelayed(sayWatching, SEAT_WAIT_MS);
-    }
-
-    private void sayNotice(String seat) {
-        if (seat.equals(saidSeat)) return;
-        saidSeat = seat;
-        // a phone's strip queues it: only the newest seat is said
-        if (notes != null) notes.notice(seat, 3000, "seat");
-        else Overlays.notice(this, root, seat);
-    }
-
-    /**
-     * The host's fallback when the stream server names no seat (a bare AUTH_SUCCESS, an unreadable one, or none 3 s
-     * after connecting): every index is ours, as before seats existed, so the pads never sit dead. A guest keeps
-     * waiting: without a seat it only watches. Main thread.
-     */
-    private void unrestricted(String why) {
-        StreamInput in = input;
-        if (in == null || in.seated() || guest() || game.ending()) return;
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: the stream server " + why + ", pads go on every index");
-        in.setAllowed(null);
-        in.onPadsChanged(pads);
-    }
-
-    private final Runnable seatFallback = () -> unrestricted("named no seat 3 s after connecting");
-
     /** "An administrator (admin) ended your game. Reason: …" from RomM's termination. */
     static String endedText(JSONObject t, String fallback) {
         if (t == null) return fallback;
@@ -1325,97 +1247,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     /** This device's own choice to watch this game or to play in it (the join choice, the game menu's Party tab). */
     WatchChoice watch = new WatchChoice(false, null);
-    /** A guest that watched asked the host for a seat again and has neither a seat nor a "none" yet. */
-    private boolean seatAsked;
-
     /** Someone plays on this device, or it holds a seat: only then is there a seat to give up ("Just watch"). */
     static boolean playsHere(java.util.List<StreamParty.Person> here) {
         for (StreamParty.Person x : here) if (x.local && x.seat > 0) return true;
         return false;
     }
 
-    /** A guest's ask to play again is on its way to the host (the finger controller says so while it waits). */
-    boolean seatAsking() { return seatAsked; }
-
-    /** The party the choice is kept for: this game's, when it is the party's game. */
-    private String watchParty() { return partyGame && Party.in() ? Party.id : null; }
-
-    /**
-     * May this device switch to watching? Not on a watcher's link (it only watches), and not while phones play
-     * through this device: watching is for the whole device, and their seats would go with it.
-     */
-    boolean canWatch() {
-        return !role.watchesOnly() && (party.hub == null || party.hub.players().isEmpty());
-    }
-
-    /**
-     * "Just watch": the controllers here and the finger controller leave the game with nothing held, and this device's
-     * seats go back at once (StreamInput.sitOut), so someone else can have them. A guest says so to the host
-     * (RoomLink.WATCHES), which takes its seats and gives it none until it asks. Main thread.
-     */
-    void justWatch() {
-        if (game.ending() || !canWatch() || !watch.set(true, watchParty())) return;
-        seatAsked = false;
-        main.removeCallbacks(sayWatching);
-        if (touchPad != null) touchPad.hide();
-        StreamInput in = input;
-        if (in != null) in.sitOut(true);
-        sayKind();
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: this device watches now (its player seats go back)");
-        Overlays.notice(this, root, WATCH_NOW);
-        placing.playersChanged();
-    }
-
     static final String WATCH_NOW = "You're watching. Take a seat from the menu any time.";
     static final String NO_SEAT = "No seat is free, so you're still watching";
-
-    /**
-     * "Take a seat": the controllers here are in the game again, without anyone pressing. A guest asks the host first
-     * (RoomLink.PLAYS: it is seated at once, or told there is no seat, guestSeatRefused). quiet: a phone scanned in to
-     * play here, which says its own line. Main thread.
-     */
-    void takeSeat(boolean quiet) {
-        if (game.ending() || !watch.set(false, watchParty())) return;
-        seatAsked = guest();
-        sayKind();
-        StreamInput in = input;
-        if (in != null) in.sitOut(false);
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: this device plays again" + (guest() ? " (asked the host for a seat)" : ""));
-        if (touchPad != null && phase().inGame()) touchPad.show(); // (it says itself when it has to wait for its seat)
-        else if (!quiet) Overlays.notice(this, root, guest() ? "Asking the host for a seat" : "You're back in the game");
-        placing.playersChanged();
-    }
-
-    /**
-     * A guest that chose says which to the host's room, now and on every room connect (the host forgets what someone
-     * said once they are gone from its list). One that never chose says nothing and is seated as ever. The host's own
-     * choice needs no word: it gives its own seats back. Any thread.
-     */
-    void sayKind() {
-        RoomLink r = party.room;
-        WatchChoice w = watch;
-        if (r != null && guest() && w.chosen()) SeatLink.sayKind(r, w.kind(), 1);
-    }
-
-    /** A guest: the host has no seat for one more player here (every slot is held, or the game takes no more). Main thread. */
-    void guestSeatRefused() {
-        StreamInput in = input;
-        if (in == null || game.ending()) return;
-        if (seatAsked && in.heldSlots().isEmpty()) { // asked to play after watching, and no seat is free: watching again
-            seatAsked = false;
-            watch.set(true, watchParty());
-            if (touchPad != null) touchPad.hide();
-            in.sitOut(true);
-            sayKind();
-            DebugLog.add(this, DebugLog.EVENT, "Native stream: the host has no free player seat: this device goes on watching");
-            Overlays.notice(this, root, NO_SEAT);
-            placing.playersChanged();
-            return;
-        }
-        in.claimAnswer(0);
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: the host has no free player seat for one more player here");
-        Overlays.notice(this, root, "No free player seat for one more player (the game is full)");
-    }
 
     void connect() {
         if (game.ending() || game.endedByRomm()) return;
@@ -1548,8 +1387,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             if (quiet) stopAcks(); else startAcks();
             main.removeCallbacks(keepAlive);
             main.postDelayed(keepAlive, 500);
-            main.removeCallbacks(seatFallback);
-            if (!guest()) main.postDelayed(seatFallback, 3000);
+            main.removeCallbacks(seating.seatFallback);
+            if (!guest()) main.postDelayed(seating.seatFallback, 3000);
             main.removeCallbacks(pictureWatchdog);
             pictureSince = System.currentTimeMillis();
             emulatorStop.connected(android.os.SystemClock.elapsedRealtime()); // (its own clock: a step of the wall clock is no quiet game)
@@ -1729,8 +1568,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (t.contains("\"server_settings\"") && t.startsWith("{")) { noteServerSettings(t); return; }
         if (t.contains("\"stream_info\"") && t.startsWith("{")) { format.noteStreamInfo(t); return; }
         if (t.contains("\"stream_stats\"") && t.startsWith("{")) { DelayProbe p = probe; if (p != null) p.seatStats(t); return; }
-        if (t.startsWith("AUTH_SUCCESS,") || t.startsWith("ROLE_UPDATE,")) seats(from, t.substring(t.indexOf(',') + 1));
-        else if (t.equals("AUTH_SUCCESS")) main.post(() -> unrestricted("signed in with no seat named"));
+        if (t.startsWith("AUTH_SUCCESS,") || t.startsWith("ROLE_UPDATE,")) seating.seats(from, t.substring(t.indexOf(',') + 1));
+        else if (t.equals("AUTH_SUCCESS")) main.post(() -> seating.unrestricted("signed in with no seat named"));
         if (t.startsWith("AUTH_SUCCESS") || t.startsWith("MODE ") || t.startsWith("{\"type\": \"stream_resolution\"")
                 || t.startsWith("{\"type\":\"stream_resolution\"")) {
             if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: " + (t.length() > 120 ? t.substring(0, 120) : t));
@@ -1984,7 +1823,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     StreamRole role() { return role; }
 
     /** The role, once it is known (the start: a Join, an invite link). */
-    private void role(StreamRole r) { role = r; }
+    void role(StreamRole r) { role = r; }
 
     // ---- VideoPipe.Listener ---------------------------------------------------------------------
 
@@ -2899,9 +2738,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         }
     }
 
-    /** Controllers that joined before a player spot was theirs (a slot asked for): "Player N joined" waits for it. */
-    private final boolean[] joinWaits = new boolean[PadBridge.SLOTS];
-
     @Override
     public void onPlayerJoined(int slot, String name, boolean rejoined) {
         main.post(() -> {
@@ -2914,26 +2750,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             placing.playersChanged();
             // a slot is being asked for (the room, or the host for a guest): said once it comes (joinedLate); a menu
             // waiting for someone stays until then
-            joinWaits[slot] = seat == 0;
+            seating.joinWaits[slot] = seat == 0;
             if (seat == 0) return;
             // waiting in Add player or Players & invites for someone: they're in, back to the game
             party.kit().joined(seat, name, rejoined, PlayMenu.Kind.ADD_PLAYER, PlayMenu.Kind.PLAYERS);
         });
-    }
-
-    /** The seats changed: a controller that joined while its player spot was being asked for has it now. Main thread. */
-    private void joinedLate() {
-        StreamInput in = input;
-        if (in == null) return;
-        for (int s = 0; s < PadBridge.SLOTS; s++) {
-            if (!joinWaits[s]) continue;
-            String name = pads.name(s);
-            if (name == null) { joinWaits[s] = false; continue; } // it went meanwhile
-            int seat = in.seatNow(s);
-            if (seat == 0) continue;
-            joinWaits[s] = false;
-            party.kit().joined(seat, name, false, PlayMenu.Kind.ADD_PLAYER, PlayMenu.Kind.PLAYERS);
-        }
     }
 
     private final LowBattery lowTold = new LowBattery(); // controllers told to be low, once a game each

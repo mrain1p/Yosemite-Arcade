@@ -410,7 +410,7 @@ final class StreamParty {
                     // it back (the TV remote is no player), then the phone's number from before (it waited between games
                     // with it). As a guest in someone's game we hold one seat: a phone can take it when no controller has.
                     // Never the seat a controller here is playing on: with every seat in use the phone waits.
-                    if (a.watch.watching()) a.takeSeat(true); // a phone that scans in to play ends this device's watching
+                    if (a.watch.watching()) a.seating.takeSeat(true); // a phone that scans in to play ends this device's watching
                     StreamInput in = a.input;
                     int seats = in == null || !in.roomForOne() ? 0 : in.seats();
                     int got = Seats.pick(seats, s -> !a.pads.present(s) && !in.isExternal(s) && !guestHeld.contains(s + 1),
@@ -986,7 +986,7 @@ final class StreamParty {
                         DebugLog.add(a, DebugLog.EVENT, "Stream room: " + name + " added player " + slot);
                     }
                     // a guest: the host has no seat for one more player here; a seat came free in the room
-                    @Override public void seatRefused() { a.main.post(a::guestSeatRefused); }
+                    @Override public void seatRefused() { a.main.post(a.seating::guestSeatRefused); }
                     @Override public void seatsFreed() {
                         StreamInput in = a.input;
                         if (in == null || !a.guest()) return;
@@ -1027,7 +1027,7 @@ final class StreamParty {
                     @Override public void roomOpen() {
                         MineControl m = mine;
                         if (m != null) m.announce();
-                        a.sayKind(); // (a device that chose to watch or to play: the host hears it on every connect)
+                        a.seating.sayKind(); // (a device that chose to watch or to play: the host hears it on every connect)
                         // in by an invite link the stream server knows no name for us (it makes one up, "User-402"):
                         // say ours, as the phone page and a phone as a controller do; again on every reconnect
                         if (a.role().byInvite()) {

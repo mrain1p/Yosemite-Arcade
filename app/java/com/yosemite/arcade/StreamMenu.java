@@ -232,7 +232,7 @@ final class StreamMenu {
         for (StreamParty.Person x : here) if (x.seat <= 0) seatLine(m, 0, x, canWrite); // watching or talking: no seat number
         // this device's own choice, any time: its seat for someone else, or back into the game
         if (a.watch.watching()) m.row(Icons.I.PAD, "Take a seat", host ? "play again" : "asks " + owner.replaceAll("'s?$", "") + " for one", false, PlayMenu.ROW_GREEN,
-                () -> { closeMenu(); a.takeSeat(false); });
+                () -> { closeMenu(); a.seating.takeSeat(false); });
         java.util.List<Integer> free = a.party.freeSeats(here);
         for (int n = 1; n <= 4; n++) {
             StreamParty.Person at = null;
@@ -242,8 +242,8 @@ final class StreamMenu {
             else if (free.contains(n)) m.seat(n, 0, null, n == free.get(0) ? "controller, phone or someone" : null, true, () -> a.party.addPlayer(seat));
         }
         // under the seats: this device's own seat for someone else (only when it holds one, and not while phones play here)
-        if (!a.watch.watching() && a.canWatch() && StreamActivity.playsHere(here) && (!host || !others.isEmpty() || a.openToOthers)) m.row(Icons.I.TV, "Just watch",
-                "gives your seat to someone else", false, LibraryUi.ROW_PLAIN, () -> { closeMenu(); a.justWatch(); });
+        if (!a.watch.watching() && a.seating.canWatch() && StreamActivity.playsHere(here) && (!host || !others.isEmpty() || a.openToOthers)) m.row(Icons.I.TV, "Just watch",
+                "gives your seat to someone else", false, LibraryUi.ROW_PLAIN, () -> { closeMenu(); a.seating.justWatch(); });
         // the conversation as it went: the party's chat, else this game's (the room, and what was written to you)
         final boolean room = a.chat.roomTalk();
         m.head(a.chat.partyTalk() ? "Chat · the party" : room ? "Chat · everyone in this game" : "Chat");

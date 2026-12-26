@@ -32,7 +32,7 @@ stream: AudioEngine CameraFrame CameraPlace CameraSend CameraState CameraTurn Cl
     PlayersKit PressToPicture QueueWait Reach RoomLink RoomMedia SavePicture SavePictureUpload ScreenRate SeatLink SelfHold
     SelfView SelkiesSocket StartRate StationApi StatsVerdict StreamActivity StreamAway StreamChat StreamEndCard StreamFormat StreamGameOver
     StreamHangout StreamIdle StreamInput StreamMenu StreamMenuPanels StreamNet StreamNetMove StreamOutage StreamParty StreamPhase StreamPicture StreamPlacing StreamRole
-    StreamRunning StreamSavePicture StreamScreens StreamSession StreamSpotWait StreamStart StreamStats TileAsks
+    StreamRunning StreamSavePicture StreamScreens StreamSeating StreamSession StreamSpotWait StreamStart StreamStats TileAsks
     TileDecode TouchDelay VideoDecoder VideoPipe VideoStats VoiceFeed WatchChoice WsRoute
     WsSlot
 

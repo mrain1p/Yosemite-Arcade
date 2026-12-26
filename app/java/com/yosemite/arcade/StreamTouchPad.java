@@ -165,11 +165,11 @@ final class StreamTouchPad implements TouchFace.Sink {
      */
     void show() {
         if (shown || !started) return;
-        if (a.watch.watching()) { a.takeSeat(false); return; } // "Show controller" while watching is taking a seat (it comes back here)
+        if (a.watch.watching()) { a.seating.takeSeat(false); return; } // "Show controller" while watching is taking a seat (it comes back here)
         wanted = true;
         int got = claim();
         if (got >= 0) onScreen();
-        else Overlays.notice(a, a.root, got != StreamInput.WAIT ? FULL : a.seatAsking() ? "Asking the host for a seat" : StreamActivity.WATCHING_NOTE);
+        else Overlays.notice(a, a.root, got != StreamInput.WAIT ? FULL : a.seating.seatAsking() ? "Asking the host for a seat" : StreamActivity.WATCHING_NOTE);
     }
 
     /**
