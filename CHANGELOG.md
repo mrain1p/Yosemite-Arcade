@@ -3,6 +3,10 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
+## Next
+
+**Party voice comes back when everyone's connection drops at once.** When RomM replaced the connection of two people in a party at the same moment, the party held but their voice could stay silent until one of them left and came back. Each device now tells the host again which connection it is on, and the call starts fresh on both sides within a few seconds. The same goes for a device whose connection is replaced twice in a row.
+
 ## 0.27.93 · 2026-12-25
 
 **Party voice gets through when two devices can't connect directly.** Before a game, two devices that couldn't reach each other directly (a phone on mobile data, a strict router) heard nothing. Their voices now go through your RomM server instead, with nothing to set up. That person's tile says "Voice only", and with your camera on, your own tile says who can't see it: cameras still need the direct connection.
