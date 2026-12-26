@@ -168,6 +168,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     final StreamNetMove netMove = new StreamNetMove(this);
     /** Where the picture, the controller and the cameras go on the screen (GameLayout's plan; a TV's own placing). */
     final StreamPlacing placing = new StreamPlacing(this);
+    /** H.264 or H.265 for this game: what each connect asks for, and the move back to H.264 (CodecChoice decides). */
+    final StreamFormat format = new StreamFormat(this);
     /** A phone's player leaving or coming back while the game waits for them (the 5-minute wait). */
     final StreamAway stepAway = new StreamAway(this);
     /** The game menu's settings panels: Picture & sound, Others' cameras, Controller. */
@@ -282,7 +284,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             launch.setSteps("Opening the invite", "Taking a seat in the game", "Connecting picture and sound", "Starting");
             work.post(this::prepareInvite);
         } else {
-            work.post(this::readDecoders); // (first: a game of our own asks for H.265 only with them known, CodecChoice)
+            work.post(format::readDecoders); // (first: a game of our own asks for H.265 only with them known, CodecChoice)
             work.post(this::prepare);
         }
     }
@@ -479,7 +481,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (input != null) input.close(); // (the slots our connection holds end with the game)
         // the seat keeps the host's encoder as its own (seed_session): a game that ends on H.265 gives H.264 back,
         // so the next one there (a browser on RomM's page) starts on H.264 as before
-        if (!guest()) sendH264();
+        if (!guest()) format.sendH264();
         link.close();
         if (party.room != null) party.room.stop();
         if (party.roomMedia != null) party.roomMedia.stop();
@@ -1422,7 +1424,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (route == null || !route.origin.equals(streamOrigin)) route = WsRoute.of(streamOrigin, directHost);
         video.host = !guest(); // a guest's LOST_FRAME and DECODE_PACE never go out (rule 10)
         video.shared = guest() || party.othersSeePicture(); // (a keyframe asked here reaches them too; statsTick keeps it up)
-        askCodec(); // (the format this connect asks for: onOpen, on the reading thread, only reads it)
+        format.askCodec(); // (the format this connect asks for: onOpen, on the reading thread, only reads it)
         linkUp = false;
         stopProbe("the stream connected again");
         netMove.stopStallWatch(); // (a watch is of the connection it began on: this one is new)
@@ -1485,131 +1487,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      */
     static volatile String debugEncoder;
 
-    /** The encoder this connection asks for: Debug mode's codec hook, else CodecChoice's (H.265 only for a game played alone). */
-    private String encoder() {
-        if (guest()) return CodecChoice.H264; // (the seat ignores a guest's SETTINGS: said as ever)
-        String e = forcedEncoder();
-        return e != null ? e : codec.asked();
-    }
-
-    private String forcedEncoder() {
-        String e = debugEncoder;
-        return e != null && store.debug() && !CODEC_AUTO.equals(e) ? e : null;
-    }
-
     /** Debug mode's `--es codec auto`: this device's games choose their format (CodecChoice), which is off for players. */
     static final String CODEC_AUTO = "auto";
 
-    private boolean mayChooseCodec() {
-        return CodecChoice.FOR_PLAYERS || (store.debug() && CODEC_AUTO.equals(debugEncoder));
-    }
-
-    /** H.264 or H.265 for this game, and what the device learns from it (CodecChoice). */
-    final CodecChoice codec = new CodecChoice();
-    /** The device's hardware H.265 decoder (null: none) and its H.264 decoder, read once a game before its start (work thread). */
-    private volatile String hevcDecoder, avcDecoder;
     /** A game of our own started fresh here (StreamStart): nobody can be in it before the room lists them. */
     volatile boolean freshStart;
-    private boolean codecSaid, seatSaid; // (the event log: once a game)
-    /** The SETTINGS the current connection sent (a move back to H.264 sends them again, only the encoder changed). */
-    private volatile String sentSettings;
-
-    private void readDecoders() {
-        try {
-            hevcDecoder = Decoders.hardware("video/hevc");
-            avcDecoder = Decoders.pick("video/avc");
-        } catch (Exception e) { DebugLog.add(this, DebugLog.ERROR, "Native stream: the decoders not read: " + e); }
-    }
-
-    private CodecChoice.Device codecFacts() { return store.codecFacts(hevcDecoder, avcDecoder); }
-
-    /**
-     * Nobody else sees this game's picture, as far as is known: not a guest, nobody in the room who takes the picture,
-     * not the party's game, and the room has listed who is in it (a game gone back into, or a reconnect, may have guests
-     * already; a fresh start has nobody until the room says so). Joining allowed alone does not count, nor phones that
-     * are only controllers. Main thread (othersSeePicture).
-     */
-    private boolean aloneNow() {
-        return !guest() && !party.othersSeePicture() && !partyGame && (freshStart || party.roomListed());
-    }
-
-    /** Each connect, main thread: the format it asks for (CodecChoice.connect; encoder() reads it on the reading thread). */
-    private void askCodec() {
-        if (guest()) return;
-        String was = codec.asked();
-        if (!mayChooseCodec() && forcedEncoder() == null) { codec.stayOff(); return; }
-        String now = codec.connect(System.currentTimeMillis(), aloneNow(), store.seatHevc(), codecFacts(), forcedEncoder() != null);
-        if (!codecSaid) {
-            codecSaid = true;
-            if (store.debug() && forcedEncoder() == null) DebugLog.add(this, DebugLog.EVENT, CodecChoice.H265.equals(now)
-                    ? "Native stream: H.265 for this game (" + (codec.trial() ? "this device's trial" : "played alone") + ", decoder " + hevcDecoder + ")"
-                    : "Native stream: H.264 for this game (" + codec.firstWhy() + ")");
-        } else if (CodecChoice.H265.equals(was) && CodecChoice.H264.equals(now)) {
-            DebugLog.add(this, DebugLog.EVENT, "Native stream: H.265 -> H.264 at this connect (someone else sees the picture)");
-        }
-    }
-
-    /** Each stats tick, a game of our own: the trial, and a move back to H.264 when one is due (CodecChoice.tick). */
-    private void codecTick() {
-        if (guest()) return;
-        String hevc = hevcDecoder;
-        boolean outOfTries = hevc == null || video.codecNow() != CodecChoice.HEVC || Decoders.firstAttempt(hevc) >= Decoders.ATTEMPTS - 1;
-        String why = codec.tick(System.currentTimeMillis(), aloneNow(), video.codecNow(), video.framesIn, video.decodeUsSum, video.decodeCount, outOfTries);
-        String v = codec.takeVerdict();
-        if (v != null) {
-            CodecChoice.Device d = codecFacts();
-            double avc = d.baseline();
-            d.verdict = v;
-            d.verdictFor = d.hevcDecoder;
-            d.hevcMs = codec.verdictMs();
-            store.setCodecFacts(d);
-            String figure = d.hevcMs > 0 ? String.format(java.util.Locale.ROOT, "%.1f ms a frame, H.264 %.1f", d.hevcMs, avc) : "no frame decoded";
-            DebugLog.add(this, DebugLog.EVENT, "Native stream: H.265 on " + d.hevcDecoder + ": " + figure
-                    + (CodecChoice.BAD.equals(v) ? "; H.264 on this device from now on" : "; good, H.265 for games played alone"));
-        }
-        if (why != null) toH264(why);
-    }
-
-    /**
-     * Back to H.264 in the middle of a game (CodecChoice said why): the same SETTINGS again with only the encoder
-     * changed. The seat restarts its capture and sends a keyframe in H.264; the decoder opens again on it
-     * (VideoDecoder). With no connection up, the next connect asks H.264 itself. Main thread.
-     */
-    private void toH264(String why) {
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: H.265 -> H.264 (" + why + ")");
-        sendH264();
-    }
-
-    /**
-     * The latest SETTINGS again with the encoder H.264, when they asked another (main thread). A connection opening
-     * meanwhile (onOpen, reading thread) looks at encoder() again after its own SETTINGS, so the seat's last word is
-     * the encoder asked now whichever goes first.
-     */
-    private void sendH264() {
-        SelkiesSocket s = link.socket();
-        String last = sentSettings;
-        if (guest() || s == null || !s.isOpen() || last == null) return;
-        try {
-            JSONObject o = new JSONObject(last);
-            if (CodecChoice.H264.equals(o.optString("encoder"))) return;
-            o.put("encoder", CodecChoice.H264);
-            sentSettings = o.toString();
-            s.sendText("SETTINGS," + o);
-        } catch (Exception e) { DebugLog.add(this, DebugLog.ERROR, "Native stream: SETTINGS for H.264 not sent: " + e); }
-    }
-
-    /** The game's end (StreamStats.summary, once): what this device learnt, and the end line's words for the format. */
-    String codecEnd() {
-        String words = codec.endWords(video.codecNow(), startedAt);
-        CodecChoice.Device d = codecFacts();
-        String learnt = codec.end(d);
-        if (learnt != null) {
-            store.setCodecFacts(d);
-            DebugLog.add(this, DebugLog.EVENT, "Native stream: " + learnt);
-        }
-        return words;
-    }
-
     /**
      * Debug mode only: extra SETTINGS keys a start command named for this run of the app (--es settings '{json}'), for
      * trials of the seat's Turbo (video_streaming_mode), crf and paint-over against the press-to-picture probe
@@ -1640,14 +1522,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         stats.readNetwork(); // the network this connection is on (host and guest: the overlay names it)
         try {
             JSONObject s = settings();
-            sentSettings = s.toString();
+            format.sentSettings = s.toString();
             socket.sendText("SETTINGS," + s);
             // a move back to H.264 (main thread) after settings() read the encoder found the last connection's
             // SETTINGS, or none, and this one went after it: said again, so the seat keeps the encoder asked now
-            String asked = encoder();
+            String asked = format.encoder();
             if (!asked.equals(s.optString("encoder"))) {
                 s.put("encoder", asked);
-                sentSettings = s.toString();
+                format.sentSettings = s.toString();
                 socket.sendText("SETTINGS," + s);
             }
         } catch (Exception e) { DebugLog.add(this, DebugLog.ERROR, "Native stream: SETTINGS not sent: " + e); }
@@ -1690,7 +1572,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         int kbps = StreamPicture.kbps(small, quality, guest(), !Device.tv(this) && onMeteredNetwork());
         if (!guest() && quality != StreamPicture.STANDARD) DebugLog.add(this, DebugLog.EVENT, "Native stream: picture quality "
                 + (quality == StreamPicture.LIGHTER ? "Lighter" : "Sharper") + ", " + kbps + " kbps asked");
-        JSONObject s = new JSONObject().put("encoder", encoder()).put("framerate", 60)
+        JSONObject s = new JSONObject().put("encoder", format.encoder()).put("framerate", 60)
                 .put("video_bitrate", kbps).put("audio_bitrate", 128000).put("rate_control_mode", "cbr")
                 .put("useCssScaling", false).put("displayScale", 1)
                 // TV hardware decoders take only 4:2:0 8-bit H.264; a browser that picked full colour / 10-bit
@@ -1845,7 +1727,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (t.startsWith("CC_RATE ")) { stats.rate(t.substring(8)); return; }
         if (t.startsWith("CONNECTION ")) { stats.path(t.substring(11).trim()); return; }
         if (t.contains("\"server_settings\"") && t.startsWith("{")) { noteServerSettings(t); return; }
-        if (t.contains("\"stream_info\"") && t.startsWith("{")) { noteStreamInfo(t); return; }
+        if (t.contains("\"stream_info\"") && t.startsWith("{")) { format.noteStreamInfo(t); return; }
         if (t.contains("\"stream_stats\"") && t.startsWith("{")) { DelayProbe p = probe; if (p != null) p.seatStats(t); return; }
         if (t.startsWith("AUTH_SUCCESS,") || t.startsWith("ROLE_UPDATE,")) seats(from, t.substring(t.indexOf(',') + 1));
         else if (t.equals("AUTH_SUCCESS")) main.post(() -> unrestricted("signed in with no seat named"));
@@ -2075,7 +1957,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         try {
             JSONObject s = new JSONObject(json).optJSONObject("settings");
             if (s == null) return;
-            if (!guest()) noteSeatHevc(s); // (a guest's seat may be another server's)
+            if (!guest()) format.noteSeatHevc(s); // (a guest's seat may be another server's)
             java.util.TreeSet<String> now = new java.util.TreeSet<>();
             java.util.Iterator<String> it = s.keys();
             while (it.hasNext()) now.add(it.next());
@@ -2090,46 +1972,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             DebugLog.add(this, DebugLog.EVENT, "Stream server settings changed:"
                     + (added.isEmpty() ? "" : " new " + added) + (gone.isEmpty() ? "" : " gone " + gone));
         } catch (Exception e) { DebugLog.add(this, DebugLog.EVENT, "Native stream: the server's settings not read: " + e); }
-    }
-
-    /**
-     * Whether this server's seat encodes H.265 on its graphics card (CodecChoice.seat), kept for the next connect. A
-     * payload without encoder_backends (the seat hasn't looked at its graphics card yet) changes nothing kept; until a
-     * seat has said, H.264. A seat seen streaming H.265 in software stays so a while (CodecChoice.keep). This
-     * connection's seat saying it has none moves a game on H.265 back at once (a kept "hw" was another seat's, or
-     * from before). The reading thread.
-     */
-    private void noteSeatHevc(JSONObject settings) {
-        String seat = CodecChoice.seat(settings), was = store.seatHevc();
-        String kept = CodecChoice.keep(was, seat, System.currentTimeMillis());
-        if (!kept.equals(was)) store.setSeatHevc(kept);
-        if (CodecChoice.NO.equals(seat)) {
-            final String why = codec.noHardware(System.currentTimeMillis());
-            if (why != null) main.post(() -> toH264(why));
-        }
-        if (seatSaid || !store.debug() || !mayChooseCodec()) return;
-        seatSaid = true;
-        String engine = CodecChoice.seatEngine(settings);
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: the seat's H.265: " + (seat.isEmpty() ? "not said (no encoder_backends yet)"
-                : CodecChoice.HW.equals(seat) ? "on its graphics card (" + engine + ")" : "no hardware encoder" + (engine.isEmpty() ? "" : " offered (" + engine + ")"))
-                + (kept.startsWith(CodecChoice.SW) ? "; streamed in software lately, so H.264 for now" : ""));
-    }
-
-    /**
-     * stream_info, to the host when the seat's capture changes: what it streams, and on what. H.265 in software (no
-     * graphics card took it) goes back to H.264 at once, and this server's seat counts as without one. The reading thread.
-     */
-    private void noteStreamInfo(String json) {
-        try {
-            JSONObject info = new JSONObject(json).optJSONObject("info");
-            if (info == null || guest()) return;
-            if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: the seat streams " + info.optString("codec")
-                    + " with " + info.optString("encoder") + (info.optBoolean("hardware") ? " (hardware)" : " (software)"));
-            if (!CodecChoice.hevcInSoftware(info)) return;
-            store.setSeatHevc(CodecChoice.softwareSeen(System.currentTimeMillis()));
-            final String why = codec.software(System.currentTimeMillis());
-            if (why != null) main.post(() -> toH264(why));
-        } catch (Exception e) { DebugLog.add(this, DebugLog.EVENT, "Native stream: the seat's stream_info not read: " + e); }
     }
 
     /**
@@ -3131,7 +2973,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             // the field; a guest is always with its host, even before its room link is up (phones that only talk or are
             // controllers take none)
             video.shared = guest() || party.othersSeePicture();
-            codecTick(); // (H.265 only while nobody else sees the picture; the trial)
+            format.codecTick(); // (H.265 only while nobody else sees the picture; the trial)
             long now = System.currentTimeMillis();
             int fpsShown = stats.frames(now);
             int sound = audio.tick();

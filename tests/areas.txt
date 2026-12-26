@@ -30,7 +30,7 @@ stream: AudioEngine CameraFrame CameraPlace CameraSend CameraState CameraTurn Cl
     GameChat GameEnd GamePhase GameShows GuestSeats HostCheck IdleWatch KeyAsk KeyAsks LocalMedia Lockout LowBattery
     MediaStart MicSend MicWatch MineControl NativeAudio NetDelay NetSwitch OwnSlots PictureWait PlayMenu PlayedWith
     PlayersKit PressToPicture QueueWait Reach RoomLink RoomMedia SavePicture SavePictureUpload ScreenRate SeatLink SelfHold
-    SelfView SelkiesSocket StartRate StationApi StatsVerdict StreamActivity StreamAway StreamChat StreamEndCard StreamGameOver
+    SelfView SelkiesSocket StartRate StationApi StatsVerdict StreamActivity StreamAway StreamChat StreamEndCard StreamFormat StreamGameOver
     StreamHangout StreamIdle StreamInput StreamMenu StreamMenuPanels StreamNet StreamNetMove StreamOutage StreamParty StreamPhase StreamPicture StreamPlacing StreamRole
     StreamRunning StreamSavePicture StreamScreens StreamSession StreamSpotWait StreamStart StreamStats TileAsks
     TileDecode TouchDelay VideoDecoder VideoPipe VideoStats VoiceFeed WatchChoice WsRoute

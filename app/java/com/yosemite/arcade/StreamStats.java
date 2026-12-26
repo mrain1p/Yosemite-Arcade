@@ -312,7 +312,7 @@ final class StreamStats {
                 .append(" over ").append(queueCount).append(" s of sound (target ").append(audio.targetMs()).append(" ms), sound decode avg ")
                 .append(audio.decodeCount == 0 ? "?" : String.format(java.util.Locale.ROOT, "%.1f", audio.decodeUsSum / 1000.0 / audio.decodeCount)).append(" ms; keyframe reasons ")
                 .append(keyReasonsNow()).append("; ").append(audio.output)
-                .append("; decoder ").append(video.decoderName()).append(a.codecEnd());
+                .append("; decoder ").append(video.decoderName()).append(a.format.codecEnd());
         String queue = video.queueSummary();
         if (!queue.isEmpty()) summary.append("; ").append(queue);
         if (a.touchPad != null) {
