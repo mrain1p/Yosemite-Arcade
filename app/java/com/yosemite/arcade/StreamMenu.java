@@ -53,7 +53,7 @@ final class StreamMenu {
         a.pads.setSuspended(true);
         fillMenu(m);
         m.show(a.root);
-        a.placePicture();
+        a.placing.placePicture();
     }
 
     /** A game menu for the way the screen is held now (upright on a phone or tablet: the sheet), its closing wired. */
@@ -62,7 +62,7 @@ final class StreamMenu {
         m.compact();
         // a phone or tablet held upright: the menu is a sheet in the controller's place, the picture above it
         if (Device.touch(a) && a.root.getHeight() > a.root.getWidth()) m.sheet(menuHeight());
-        m.onClose = () -> { if (a.panel == m) a.panel = null; a.statsShown(); a.panels.rowsGone(); micRow = null; camRow = null; a.pads.setSuspended(false); a.root.requestFocus(); a.placePicture(); };
+        m.onClose = () -> { if (a.panel == m) a.panel = null; a.statsShown(); a.panels.rowsGone(); micRow = null; camRow = null; a.pads.setSuspended(false); a.root.requestFocus(); a.placing.placePicture(); };
         m.onSide = this::peopleChanged; // (back from Add player: a phone took the seat meanwhile)
         return m;
     }
@@ -89,7 +89,7 @@ final class StreamMenu {
         fillMenu(m);
         m.show(a.root);
         DebugLog.add(a, DebugLog.EVENT, "Game menu: made again for the phone turned " + (m.sheet() ? "upright" : "sideways"));
-        a.placePicture();
+        a.placing.placePicture();
     }
 
     /**
@@ -98,7 +98,7 @@ final class StreamMenu {
      * never moves. With the controller up its bar stays, on top of the sheet: the sheet leaves it its room.
      */
     private int menuHeight() {
-        return GameLayout.menuHeight(a.layoutIn(a.root.getWidth(), a.root.getHeight()));
+        return GameLayout.menuHeight(a.placing.layoutIn(a.root.getWidth(), a.root.getHeight()));
     }
 
     int menuTab;       // the game menu's open tab: 0 Game, 1 Party

@@ -332,7 +332,7 @@ final class StreamParty {
         if (was == !screens.isEmpty()) return;
         DebugLog.add(a, DebugLog.EVENT, was ? "Room: no phone shows the touch screen any more: both screens here again"
                 : "Room: a phone shows the touch screen: the upper screen alone here");
-        a.cameras(); // (a TV: the picture placed again, StreamActivity.placeTv)
+        a.placing.cameras(); // (a TV: the picture placed again, StreamActivity.placeTv)
     }
 
     /** A phone by this TV shows the console's touch screen now: this TV shows the upper screen alone. Main thread. */
@@ -418,7 +418,7 @@ final class StreamParty {
                     if (got >= 0) {
                         clearHeld(got);
                         in.externalConnect(got, name, heldHook(got));
-                        a.playersChanged(); // (on slot 0 with no seat list the mapping doesn't change: no onSeats)
+                        a.placing.playersChanged(); // (on slot 0 with no seat list the mapping doesn't change: no onSeats)
                         Overlays.person(a, a.root, name, name + " joined with a phone  ·  player " + a.seatOf(got));
                         DebugLog.add(a, DebugLog.EVENT, "Phone player " + a.seatOf(got) + ": " + name
                                 + (a.seatOf(got) != got + 1 ? " (seat " + (got + 1) + " on this TV)" : ""));
@@ -438,7 +438,7 @@ final class StreamParty {
                     int seat = a.seatOf(slot);
                     clearHeld(slot);
                     if (a.input != null) a.input.externalGone(slot);
-                    a.playersChanged();
+                    a.placing.playersChanged();
                     DebugLog.add(a, DebugLog.EVENT, "Phone player " + seat + " left: " + name);
                     if (!a.game.ending()) Overlays.person(a, a.root, name, name + " left  ·  was player " + seat);
                 });
@@ -953,11 +953,11 @@ final class StreamParty {
                 if (a.game.ending() || room != null) return;
                 // the tiles are the game's: under its loading screen (a lone name over the steps before), over the controller
                 int under = a.launch == null ? -1 : a.root.indexOfChild(a.launch);
-                roomMedia = new RoomMedia(a, a.root, under, StreamScreens.scale(a), a.store.roomMedia(), a::cameras);
+                roomMedia = new RoomMedia(a, a.root, under, StreamScreens.scale(a), a.store.roomMedia(), a.placing::cameras);
                 final RoomMedia rm = roomMedia;
                 if (a.away()) rm.pause(true); // joined while the player is away: friends' voices wait for them (comeBack)
                 rm.asker(id -> { RoomLink rl = room; if (rl != null) rl.wantKey(id); }); // a tile waiting for its first picture
-                a.cameras(); // where its cameras go (CameraPlace), and the picture with them
+                a.placing.cameras(); // where its cameras go (CameraPlace), and the picture with them
                 room = new RoomLink(a.streamOrigin, a.station, a.directHost, rt, new RoomLink.Events() {
                     @Override public void onPeople(String text) {
                         Overlays.notice(a, a.root, text);
@@ -1011,7 +1011,7 @@ final class StreamParty {
                         // slots are the controller line's, never among these
                         if (slots.size() == seatedHere) return;
                         seatedHere = slots.size();
-                        a.main.post(a::playersChanged);
+                        a.main.post(a.placing::playersChanged);
                     }
                     @Override public void mediaFrame(byte[] data, int len) {
                         if (len >= 12 && (data[8] & 0xFF) == FRAME_PAD) { roomPad(rm, data); return; }

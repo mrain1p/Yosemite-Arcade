@@ -192,7 +192,7 @@ public final class TvScreensKeepEverythingInsideTheSafeArea {
         T.yes(ov.contains("Look.px(a, Look.safeX(a, 48))"), "the scan card in a game");
         T.yes(ov.contains("Look.px(a, Look.safeX(a, 0))") && ov.contains("Look.px(a, Look.safeY(a, 0))"), "the controller badge");
         T.yes(src("StreamActivity.java").contains("Look.safeX(this, 32) * k), Math.round(Look.safeY(this, 28) * k)"), "the stream's stats");
-        T.yes(src("StreamActivity.java").contains("rm.onTv(w, h, game, playersHere())"), "a TV's camera tiles: CameraPlace.onTv");
+        T.yes(src("StreamPlacing.java").contains("rm.onTv(w, h, game, playersHere())"), "a TV's camera tiles: CameraPlace.onTv");
         T.yes(src("PageNotes.java").contains("Look.safeY(a, 24)), Look.px(a, Look.safeX(a, 48))"), "the website's notes");
         T.yes(src("PartyCall.java").contains("Look.safeX(a, 56)"), "the party call's tiles on a TV");
         T.yes(src("Dlg.java").contains("lp.rightMargin = px(Look.safeX(c, 48));"), "a corner dialog, at the corner cards' margin");

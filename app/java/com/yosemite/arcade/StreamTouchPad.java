@@ -86,7 +86,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         screen = touchScreen(slug);
         faceH = TouchFace.faceHeight(a, fam, screen != null);
         face = new TouchFace(a, a.store.debug(), this);
-        hinge = Hinge.make(a, a::placePicture);
+        hinge = Hinge.make(a, a.placing::placePicture);
         touchOn = screen != null && a.store.gameTouch(consoleFam);
         kb = Math.round((a.store.padKeyboard() > 0 ? a.store.padKeyboard() : TouchFace.KEYBOARD_DP) * a.getResources().getDisplayMetrics().density);
         face.buzz = a.store.padBuzz();
@@ -179,7 +179,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     void seatsChanged() {
         if (!started || shown || !wanted || claim() < 0) return;
         shown = true;
-        a.placePicture(); // (as at the start: the tiles and the message strip keep off the controller that came)
+        a.placing.placePicture(); // (as at the start: the tiles and the message strip keep off the controller that came)
     }
 
     private void onScreen() {
@@ -310,7 +310,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         int up = sheet && brief ? over : 0;
         if (up != kbUp) {
             kbUp = up;
-            a.placePicture(); // (the brief sheet ends above the keyboard, or back in the room under the picture)
+            a.placing.placePicture(); // (the brief sheet ends above the keyboard, or back in the room under the picture)
         }
         if (!open || !sheet) return;
         int k = TouchFace.keyboardNow(r, kb);
@@ -320,7 +320,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         a.store.setPadKeyboard(dp);
         face.keyboard(dp);
         DebugLog.add(a, DebugLog.EVENT, "Touch controller: the keyboard is " + dp + " dp high here, the chat's quick pad follows");
-        a.placePicture();
+        a.placing.placePicture();
     }
 
     /** The game shows and the controller is up (a menu may lie over the face's place; GameLayout counts it from In.live). */
@@ -343,7 +343,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     private int viewTop;
 
     /** Main thread: the face that fits the way the phone is held, shown or not, and where (the game screen's plan as it is now). */
-    void refresh() { apply(a.layout()); }
+    void refresh() { apply(a.placing.layout()); }
 
     /**
      * The game screen's plan (GameLayout; null before the screen has a size): the face shown or not, the upright one
@@ -484,7 +484,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         touchOn = !touchOn;
         a.store.setGameTouch(consoleFam, touchOn);
         DebugLog.add(a, DebugLog.EVENT, "Touch controller: touch screen by finger " + (touchOn ? "on" : "off") + " (" + fam + ")");
-        a.placePicture();
+        a.placing.placePicture();
     }
 
     /**
@@ -701,7 +701,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     @Override public void say(String text) { a.chat.chatSay(text); }
     @Override public void chatShown(boolean on) {
         a.chatShown(on);
-        a.placePicture(); // the sheet's room (or the face's again), and what is placed around it
+        a.placing.placePicture(); // the sheet's room (or the face's again), and what is placed around it
     }
     @Override public void barMoved() { a.barMoved(); }
     /**
@@ -715,11 +715,11 @@ final class StreamTouchPad implements TouchFace.Sink {
         faceH = TouchFace.faceHeight(a, fam, screen != null);
         face.buzz = a.store.padBuzz();
         if ("buzz".equals(key)) face.buzz("press");
-        a.placePicture();
+        a.placing.placePicture();
         refresh();
     }
 
-    @Override public void keepMoved() { a.cameras(); } // (others' cameras keep off the face as it is laid out now)
+    @Override public void keepMoved() { a.placing.cameras(); } // (others' cameras keep off the face as it is laid out now)
     @Override public void ready() {
         face.keyboard(Math.round(kb / a.getResources().getDisplayMetrics().density));
         refresh();

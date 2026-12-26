@@ -75,14 +75,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     FrameLayout root;
     SurfaceView surfaceView;
     /** The pointer a phone's trackpad moves on a touch screen (3DS, Switch), over the picture: SeatPointer. */
-    private SeatPointer seatPointer;
+    SeatPointer seatPointer;
     /** Phone or tablet: the controller on the screen, once the game runs (null on a TV, and before). */
     StreamTouchPad touchPad;
     int videoW = 16, videoH = 9; // the stream's picture size (its shape is what counts)
-    private View lowerCover;             // a TV showing a DS's upper screen alone, smaller than its height: black over what hangs under it
-    private int fixedW, fixedH;          // the picture buffer's size, once set (phone or tablet; a TV once it showed a DS's upper screen alone)
     StreamScreens.Launch launch;
-    private StreamScreens.ResumePicker picker;
+    StreamScreens.ResumePicker picker;
     StreamScreens.StatsOverlay statsView;
     android.graphics.Bitmap coverArt;
     private volatile byte[] coverJpeg;
@@ -168,6 +166,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     final StreamHangout hangout = new StreamHangout(this);
     /** A phone or tablet: the stream moves onto Android's new default network (StreamNet says when it changed). */
     final StreamNetMove netMove = new StreamNetMove(this);
+    /** Where the picture, the controller and the cameras go on the screen (GameLayout's plan; a TV's own placing). */
+    final StreamPlacing placing = new StreamPlacing(this);
     /** A phone's player leaving or coming back while the game waits for them (the 5-minute wait). */
     final StreamAway stepAway = new StreamAway(this);
     /** The game menu's settings panels: Picture & sound, Others' cameras, Controller. */
@@ -536,7 +536,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC); // the volume keys turn the game up, even before it makes a sound (Android 7/8 would pick the ringer)
             notes = new PhoneNotes(this, root, noteHost); // messages and notices: never over the controller (a TV: corner cards)
             // a phone or tablet: the picture goes where the controller leaves room, in the game's shape
-            root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> main.post(this::placePicture));
+            root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> main.post(placing::placePicture));
             // a tap on the picture, or anywhere on the game screen that nothing else takes (the black room under the
             // picture, the cameras, the bars beside it): closes the upright game menu, else brings the controller back
             surfaceView.setOnClickListener(v -> tapOnGame());
@@ -1361,7 +1361,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         sayKind();
         DebugLog.add(this, DebugLog.EVENT, "Native stream: this device watches now (its player seats go back)");
         Overlays.notice(this, root, WATCH_NOW);
-        playersChanged();
+        placing.playersChanged();
     }
 
     static final String WATCH_NOW = "You're watching. Take a seat from the menu any time.";
@@ -1381,7 +1381,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         DebugLog.add(this, DebugLog.EVENT, "Native stream: this device plays again" + (guest() ? " (asked the host for a seat)" : ""));
         if (touchPad != null && phase().inGame()) touchPad.show(); // (it says itself when it has to wait for its seat)
         else if (!quiet) Overlays.notice(this, root, guest() ? "Asking the host for a seat" : "You're back in the game");
-        playersChanged();
+        placing.playersChanged();
     }
 
     /**
@@ -1407,7 +1407,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             sayKind();
             DebugLog.add(this, DebugLog.EVENT, "Native stream: the host has no free player seat: this device goes on watching");
             Overlays.notice(this, root, NO_SEAT);
-            playersChanged();
+            placing.playersChanged();
             return;
         }
         in.claimAnswer(0);
@@ -1438,13 +1438,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (before != null) before.close(); // its check for unused slots would give back ones the new input uses
         input = new StreamInput(socket);
         input.takeOver(before); // everyone here keeps the seat they played on (the new connection's seats follow)
-        input.onSeats = () -> { main.post(Phones::seatsChanged); main.post(this::playersChanged); }; // phones show the player number the game gives them
+        input.onSeats = () -> { main.post(Phones::seatsChanged); main.post(placing::playersChanged); }; // phones show the player number the game gives them
         // players beyond the slots we hold take more for this connection: the host's from its room (the server keeps them
         // for our token across a reconnect, and AUTH_SUCCESS names them again), a guest's from the host
         input.setOwnRoom(guest() ? guestRoom : ownRoom);
         input.setGuestP1(party.guestHeld.contains(1));
-        input.onPointer = (x, y, held) -> main.post(() -> showPointer(x, y, held));
-        input.setTouchZone(touchZone());
+        input.onPointer = (x, y, held) -> main.post(() -> placing.showPointer(x, y, held));
+        input.setTouchZone(placing.touchZone());
         if (before == null && watch.watching()) input.sitOut(true); // (a later connection takes it over from the one before)
         if (party.hub != null) for (java.util.Map.Entry<Integer, String> e : party.hub.players().entrySet()) {
             input.externalConnect(e.getKey(), e.getValue(), party.heldHook(e.getKey())); // phone players keep their places after a reconnect, and what they hold
@@ -2199,8 +2199,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             DebugLog.add(this, DebugLog.EVENT, "Native stream: the picture is " + w + "x" + h + " now (was " + videoW + "x" + videoH + ")");
             stopProbe("the picture's size changed");
             videoW = w; videoH = h;
-            cameras(); // (a phone: placePicture; a TV: placeTv)
-            if (input != null) input.setTouchZone(touchZone());
+            placing.cameras(); // (a phone: placePicture; a TV: placeTv)
+            if (input != null) input.setTouchZone(placing.touchZone());
         });
     }
 
@@ -2210,8 +2210,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             gotPicture = true;
             reconnects = 0;
             outage.fresh();
-            if (w > 0 && h > 0) { videoW = w; videoH = h; cameras(); } // (a phone: placePicture; a TV: placeTv)
-            if (input != null) input.setTouchZone(touchZone());
+            if (w > 0 && h > 0) { videoW = w; videoH = h; placing.cameras(); } // (a phone: placePicture; a TV: placeTv)
+            if (input != null) input.setTouchZone(placing.touchZone());
             firstFrameAt = System.currentTimeMillis();
             stats.firstPicture(firstFrameAt); // (the first picture of this screen only, not a reconnect's)
             DebugLog.add(this, DebugLog.EVENT, "Native stream: picture " + w + "x" + h + " after "
@@ -2263,7 +2263,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                         if (notes != null) touchPad.unread(notes.unread()); // (lines that came while the game loaded)
                     }
                     touchPad.start();
-                    placePicture();
+                    placing.placePicture();
                     stepAway.keepGame();
                 }
                 soundOffNote(); // first in the strip: a phone or tablet whose sound is off hears nothing of the game
@@ -2718,7 +2718,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      */
     private int[] noteSlot() {
         if (root == null || !Ui.alive(this) || Dlg.topFor(this) != null) return null;
-        GameLayout.Plan p = layout();
+        GameLayout.Plan p = placing.layout();
         return p == null ? null : p.note;
     }
 
@@ -2820,177 +2820,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         // is made again once the new layout is in (placePicture). Never on a TV (resized is false there)
         if (Device.resized(this) && panel != null && panel.isOpen()) menu.menuResized = true;
         // placed again once the new configuration is in, not only when the layout changed (the two come apart)
-        if (Device.touch(this)) main.post(this::placePicture);
-    }
-
-    /**
-     * Phone or tablet (a TV keeps the whole screen, as always): everything on the game screen where its one plan puts it
-     * (GameLayout.plan, from layoutIn): the picture cut to the game's own shape (StreamTouchPad.shape: the black bars
-     * beside a 4:3 game are not shown upright); stacked, at the top below the camera cut-out, as wide as the screen
-     * where the controller's room allows, the cameras under it; sideways on a phone in the middle, the face over it.
-     * The controller's view, others' cameras, a DS's touch zone and the message strip follow the same plan. The screen
-     * is free to turn while the game runs. Runs after every layout of the screen and every new configuration; changes
-     * only what is different.
-     */
-    void placePicture() {
-        if (!Device.touch(this) || root == null || surfaceView == null) return;
-        int w = root.getWidth(), h = root.getHeight();
-        if (w <= 0 || h <= 0) return;
-        GameLayout.Plan plan = GameLayout.plan(layoutIn(w, h));
-        if (touchPad != null) touchPad.apply(plan);
-        Device.turn(this); // free to turn (turns()); asks only when something else changed it
-        boolean tall = h > w;
-        formPages(w, tall);
-        // the phone turned with the game menu open: the menu is made again for the new way up (it places the picture)
-        if (panel != null && panel.isOpen() && panel.sheet() != tall && !game.ending()) { main.post(menu::reopenMenuIfTurned); return; }
-        // a Fold opened or closed with the menu open, the same way up: made again for the new window's size
-        if (menu.menuResized && panel != null && panel.isOpen() && !game.ending()) { main.post(menu::reopenMenu); return; }
-        menu.menuResized = false;
-        RoomMedia rm = party.roomMedia;
-        if (rm != null && plan.tiles != null) rm.apply(plan.tiles);
-        // the DS / 3DS lower screen's touch zone follows Touch, the menu and Hide even when the picture stays put
-        if (touchPad != null) touchPad.placeZone(plan.zone, plan.zoneGame);
-        if (notes != null) notes.place(); // the message strip beside what moved
-        // the decoder draws at the stream's own size and the display scales that to the view: a picture that moves
-        // or changes size (the phone turned) never waits for the decoder to catch up with a new buffer size
-        if (gotPicture && (fixedW != videoW || fixedH != videoH)) {
-            fixedW = videoW;
-            fixedH = videoH;
-            surfaceView.getHolder().setFixedSize(videoW, videoH);
-        }
-        int ll = plan.surface[0], lt = plan.surface[1], lw = plan.surface[2], lh = plan.surface[3];
-        ViewGroup.LayoutParams old = surfaceView.getLayoutParams();
-        if (old instanceof FrameLayout.LayoutParams) {
-            FrameLayout.LayoutParams o = (FrameLayout.LayoutParams) old;
-            if (o.width == lw && o.height == lh && o.leftMargin == ll && o.topMargin == lt) return;
-        }
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(lw, lh, Gravity.TOP | Gravity.START);
-        lp.leftMargin = ll;
-        lp.topMargin = lt;
-        surfaceView.setLayoutParams(lp);
-    }
-
-    /**
-     * The game screen's plan as it is now (GameLayout), for what places itself between placings (the controller's view,
-     * the message strip); null before the screen has a size. Main thread.
-     */
-    GameLayout.Plan layout() {
-        if (root == null) return null;
-        int w = root.getWidth(), h = root.getHeight();
-        return w > 0 && h > 0 ? GameLayout.plan(layoutIn(w, h)) : null;
-    }
-
-    /** What the game screen is now, for its one plan (GameLayout.In), on a w x h px window. Main thread. */
-    GameLayout.In layoutIn(int w, int h) {
-        GameLayout.In in = new GameLayout.In();
-        in.w = w;
-        in.h = h;
-        in.top = topInset();
-        in.d = getResources().getDisplayMetrics().density;
-        in.tablet = Device.tablet(this);
-        in.picAt = store.picPlace();
-        in.live = game.ran() && !game.ending() && (launch == null || launch.getVisibility() != View.VISIBLE);
-        StreamTouchPad tp = touchPad;
-        in.touchOn = tp != null && tp.touchOn();
-        in.partUnder = shown(true);
-        in.partAlone = shown(false);
-        PlayMenu m = panel;
-        in.menu = m != null;
-        in.menuSheet = m != null && m.sheet();
-        in.sheetH = in.menuSheet ? m.sheetHeight() : 0;
-        if (tp != null) tp.layoutIn(in, w, h);
-        RoomMedia rm = party.roomMedia;
-        if (rm != null) {
-            in.cameras = true;
-            in.k = rm.k();
-            in.friends = rm.friends();
-            in.self = rm.selfShown();
-            in.overGame = rm.overGame(playersHere());
-        }
-        return in;
-    }
-
-    /**
-     * Who plays on this device now, at least 1: its controllers, its phones and the finger controller (StreamInput), and
-     * phones by it on seats of their own in the room (a controller-only phone, the https phone page:
-     * StreamParty.seatedHere). Auto's choice for the cameras.
-     */
-    private int playersHere() {
-        StreamInput in = input;
-        return Math.max(1, (in == null ? 0 : in.playersHere()) + party.seatedHere);
-    }
-
-    /**
-     * Who plays here changed (a controller or phone came or went, a seat moved, a phone by this TV took a seat in the
-     * room): the "nobody plays" note, and the cameras (Auto: a strip from two players here). Main thread.
-     */
-    void playersChanged() {
-        nobodyNote();
-        cameras();
-        menu.peopleChanged();
-    }
-
-    /**
-     * Others' camera tiles changed (one came or went, "You", a setting, who plays here): placed again, and the picture
-     * with them where a strip moves it. A phone or tablet places both in placePicture; a TV in placeTv. Main thread.
-     */
-    void cameras() {
-        if (Device.touch(this)) placePicture(); else placeTv();
-    }
-
-    /**
-     * A TV: the picture fills the screen, as it always has, and the cameras go where CameraPlace says: the bar beside
-     * a 4:3 game, else over the top-right corner, else (In a strip; Auto with two or more players here) a column at
-     * the right, the picture shrunk and moved left just enough. While a phone by this TV shows a DS or 3DS's lower
-     * screen (StreamParty.touchScreenElsewhere) the upper screen alone shows here, as large as it fits: the stream's
-     * whole picture is drawn larger than the screen, which cuts off the rest (tvSurface). Main thread.
-     */
-    private void placeTv() {
-        if (Device.touch(this) || root == null || surfaceView == null) return;
-        RoomMedia rm = party.roomMedia;
-        int w = root.getWidth(), h = root.getHeight();
-        if (rm == null || w <= 0 || h <= 0) return;
-        boolean upper = gotPicture && party.touchScreenElsewhere() && PadScreen.has(consoleSlug());
-        float[] g = GameLayout.gameIn(StreamTouchPad.shape(consoleSlug(), false)[0], w / (float) h);
-        // the game's part of the stream's picture, and where it shows before the cameras move it
-        float[] part = upper ? gamePart(true) : g;
-        float[] game = upper ? GameLayout.middle(w, h, part[4]) : new float[]{g[0] * w, g[1] * h, (g[2] - g[0]) * w, (g[3] - g[1]) * h};
-        float[] p = rm.onTv(w, h, game, playersHere()).picture; // (no controller on a TV's screen; the tiles inside its safe area)
-        int[] at = tvSurface(part, game, p);
-        int lw = at[2], lh = at[3], ll = at[0], lt = at[1];
-        // the lower screen hangs under the upper one in the stream's picture: off the screen's bottom when the upper
-        // screen fills its height, covered when a strip of cameras made it smaller
-        int under = upper ? Math.round(p[1] + p[3]) : h;
-        if (under < h && lowerCover == null) {
-            lowerCover = new View(this);
-            lowerCover.setBackgroundColor(android.graphics.Color.BLACK);
-            root.addView(lowerCover, root.indexOfChild(surfaceView) + 1); // over the picture, under everything else
-        }
-        if (lowerCover != null) {
-            lowerCover.setVisibility(under < h ? View.VISIBLE : View.GONE);
-            if (under < h) {
-                FrameLayout.LayoutParams c = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h - under, Gravity.TOP | Gravity.START);
-                c.topMargin = under;
-                lowerCover.setLayoutParams(c);
-            }
-        }
-        boolean whole = lw == w && lh == h && ll == 0 && lt == 0;
-        // larger than the screen: the decoder keeps drawing at the stream's own size and the display scales that (as on
-        // a phone), rather than a picture buffer twice the screen's size. Kept from then on: the screen's size is the
-        // stream's on a TV, so nothing changes when the picture fills the screen again
-        if (upper && (fixedW != videoW || fixedH != videoH)) {
-            fixedW = videoW;
-            fixedH = videoH;
-            surfaceView.getHolder().setFixedSize(videoW, videoH);
-        }
-        FrameLayout.LayoutParams o = (FrameLayout.LayoutParams) surfaceView.getLayoutParams();
-        if (whole ? o.width == ViewGroup.LayoutParams.MATCH_PARENT : o.width == lw && o.height == lh && o.leftMargin == ll && o.topMargin == lt) return;
-        FrameLayout.LayoutParams lp = whole ? new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                : new FrameLayout.LayoutParams(lw, lh, Gravity.TOP | Gravity.START);
-        if (!whole) { lp.leftMargin = ll; lp.topMargin = lt; }
-        surfaceView.setLayoutParams(lp);
-        DebugLog.add(this, DebugLog.EVENT, upper ? "Picture: the upper screen alone, " + lw + "x" + lh + " at " + ll + "," + lt
-                : "Cameras: " + (whole ? "the picture fills the screen again" : "the picture makes room for a strip of cameras"));
+        if (Device.touch(this)) main.post(placing::placePicture);
     }
 
     /**
@@ -3002,14 +2832,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         float fw = game[2] / (part[2] - part[0]), fh = game[3] / (part[3] - part[1]), q = to[2] / game[2];
         return new int[]{Math.round(to[0] - part[0] * fw * q), Math.round(to[1] - part[1] * fh * q), Math.round(fw * q), Math.round(fh * q)};
     }
-
-    /**
-     * What of the stream's picture is shown, with something under the picture (under: the controller or the menu) or
-     * not: {x0, y0, x1, y1} of the stream picture (0..1), its width over its height, the game's own shape. A DS's lower
-     * screen is cut off only while the controller sits there (upright, or under the picture either way up on an open
-     * Fold); hidden, or with Touch on (the lower screen by finger), both screens show.
-     */
-    private float[] shown(boolean under) { return gamePart(under && !(touchPad != null && touchPad.touchOn())); }
 
     /** The game's own part of the stream's picture, as shown(): mainOnly, a DS or 3DS's upper screen alone. */
     float[] gamePart(boolean mainOnly) {
@@ -3051,53 +2873,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     /**
-     * The console's touch screen in the seat's display {left, top, right, bottom} px (StreamTouchPad.touchScreen in the
-     * game's part of the picture), null for a console without one, and for a guest (the seat hears only its host's
-     * mouse: no ring for a pointer that moves nothing): where a phone's trackpad points (StreamInput).
-     */
-    private int[] touchZone() {
-        String slug = consoleSlug();
-        float[] scr = StreamTouchPad.touchScreen(slug);
-        if (scr == null || guest()) return null;
-        int[] d = deskSize();
-        float[] g = GameLayout.gameIn(StreamTouchPad.shape(slug, false)[0], d[0] / (float) d[1]);
-        int[] a = StreamTouchPad.desk(0, 0, g, scr, d[0], d[1]), b = StreamTouchPad.desk(1, 1, g, scr, d[0], d[1]);
-        return new int[]{a[0], a[1], b[0], b[1]};
-    }
-
-    /** The trackpad's pointer is at x, y (seat px): its ring drawn there over the picture, held or not. Main thread. */
-    private void showPointer(float x, float y, boolean held) {
-        SurfaceView v = surfaceView;
-        if (seatPointer == null || v == null || v.getWidth() <= 0) return;
-        int[] d = deskSize();
-        seatPointer.at(v.getLeft() + x / d[0] * v.getWidth(), v.getTop() + y / d[1] * v.getHeight(), held);
-    }
-
-    /**
      * Phone or tablet: the whole game screen turns with the phone (upright: picture on top, controller below), from
      * loading to the end, respecting the phone's own rotation lock (declared fullUser, so it opens the way the phone
      * is held; Device.turn keeps it so). The game menu is made again for the new way up (reopenMenu); the loading
      * steps, a problem and the start screen are laid out again (formPages). Nothing runs again for a turn.
      */
     @Override public boolean turns() { return true; }
-
-    /**
-     * Phone or tablet, after a layout: the loading steps and a problem (Launch.arrange) and the start screen (made again
-     * from the same choices: ResumePicker.again) for the way the phone is held. Only views change: no step, claim, save
-     * or pick runs again, so a turn while saving or loading saves or loads once.
-     */
-    private void formPages(int w, boolean tall) {
-        if (launch != null) launch.arrange(tall, Math.round(w / StreamScreens.scale(this)));
-        StreamScreens.ResumePicker old = picker;
-        if (old == null || old.upright() == tall || old.getParent() != root) return;
-        StreamScreens.ResumePicker p = old.again(tall);
-        int at = root.indexOfChild(old);
-        root.removeView(old);
-        root.addView(p, at, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        picker = p;
-        p.focusFirst();
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: start screen laid out " + (tall ? "upright" : "sideways"));
-    }
 
     // ---- input ------------------------------------------------------------------------------------
 
@@ -3288,7 +3069,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             StreamInput in = input;
             if (in != null) in.onPadsChanged(pads);
             int seat = in == null ? slot + 1 : in.seatNow(slot);
-            playersChanged();
+            placing.playersChanged();
             // a slot is being asked for (the room, or the host for a guest): said once it comes (joinedLate); a menu
             // waiting for someone stays until then
             joinWaits[slot] = seat == 0;
@@ -3331,7 +3112,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     @Override
     public void onPlayerLeft(int slot, String name) {
-        main.post(() -> { playersChanged(); party.kit().left(seatOf(slot)); });
+        main.post(() -> { placing.playersChanged(); party.kit().left(seatOf(slot)); });
     }
 
     /** The player number the game gives local slot `slot` (players are packed onto our seats in order), 1-based. */
