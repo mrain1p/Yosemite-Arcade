@@ -599,7 +599,7 @@ html,body{margin:0;background:#0B0612;overflow:hidden}
 </div>
 
 <script>
-var END = 64;
+var END = 66;
 const $ = id => document.getElementById(id);
 const clamp = x => Math.max(0, Math.min(1, x));
 const seg = (t, a, b) => clamp((t - a) / (b - a));
@@ -843,7 +843,7 @@ function seek(T) {
   { const a = EASE.out(seg(t, 48.15, 48.7)); place('ename', 960, 668 + (1 - a) * 40, 1, 0, a); $('ename').style.letterSpacing = (-2 + (1 - a) * 16) + 'px'; }
   { const a = EASE.out(seg(t, 48.6, 49.1)); place('etag', 960, 770 + (1 - a) * 30, 1, 0, a); }
   place('echips', 960, 872, 1, 0, t > 48.9 ? 1 : 0);
-  { const a = EASE.out(seg(t, 49.7, 50.2)); place('ecred', 960, 968 + (1 - a) * 20, 1, 0, a); }
+  { const a = EASE.out(seg(t, 49.3, 49.8)); place('ecred', 960, 968 + (1 - a) * 20, 1, 0, a); }
   echips.forEach((e, i) => { const a = pop(t, 49 + i * .12, .4); S(e, Math.min(1, a), 0, 0, a); });
 
   // added scene: every console (on the TV, over Home)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the video's music, tools/video/music.wav: 64 seconds, original, made here from nothing but maths.
+"""Writes the video's music, tools/video/music.wav: 66 seconds, original, made here from nothing but maths.
 
     python tools/video/music.py          (needs numpy)
 
@@ -11,7 +11,7 @@ left ringing under the name at the end. The same on every run.
 import os, wave
 import numpy as np
 
-SR, END, BEAT, BAR = 44100, 64.0, 0.5, 2.0
+SR, END, BEAT, BAR = 44100, 66.0, 0.5, 2.0
 INS = [(10, 4), (23.4, 6), (37.3, 4)]          # the same added scenes as film.template.html: the film waits there
 
 
