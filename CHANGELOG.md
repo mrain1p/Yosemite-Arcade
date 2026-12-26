@@ -41,6 +41,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Parties hold up better when the server swaps connections.** If your device and a friend's were both reconnected at the same moment, the party and its voice now pick up again in seconds instead of minutes, and an invite sent in that moment waits until your friend is really back.
 
+**A party tile says when a call is voice only.** When someone's voice comes through your server instead of directly, their tile says "Voice only", and with your camera on your own tile says who can't see it.
+
 ## 0.27.92 · 2026-12-24
 
 **Saves get their picture again on an older sign-in.** A TV or phone signed in before save pictures existed was refused when it added one. Its sign-in now renews itself once when that happens, as long as it was signed in with a password.
