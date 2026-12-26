@@ -1550,7 +1550,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             main.post(() -> {
                 if (game.ending()) return;
                 RoomLink r = party.room;
-                if (r != null && r.releaseOwn(slot)) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: gave player " + slot + " back (nobody here played it for " + OwnSlots.LET_GO_MS / 1000 + " s)");
+                if (r != null && r.releaseOwn(slot)) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: gave player " + slot + " back (" + (watch.watching() ? "this device watches" : "nobody here played it for " + OwnSlots.LET_GO_MS / 1000 + " s") + ")");
             });
         }
     };
@@ -1584,7 +1584,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             main.post(() -> {
                 if (game.ending()) return;
                 RoomLink r = party.room;
-                if (r != null && r.giveBack(slot)) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: gave player " + slot + " back to the host (nobody here played it for " + OwnSlots.LET_GO_MS / 1000 + " s)");
+                if (r != null && r.giveBack(slot)) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: gave player " + slot + " back to the host (" + (watch.watching() ? "this device watches" : "nobody here played it for " + OwnSlots.LET_GO_MS / 1000 + " s") + ")");
             });
         }
     };
@@ -1595,6 +1595,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     WatchChoice watch = new WatchChoice(false, null);
     /** A guest that watched asked the host for a seat again and has neither a seat nor a "none" yet. */
     private boolean seatAsked;
+
+    /** Someone plays on this device, or it holds a seat: only then is there a seat to give up ("Just watch"). */
+    private static boolean playsHere(java.util.List<StreamParty.Person> here) {
+        for (StreamParty.Person x : here) if (x.local && x.seat > 0) return true;
+        return false;
+    }
+
+    /** A guest's ask to play again is on its way to the host (the finger controller says so while it waits). */
+    boolean seatAsking() { return seatAsked; }
 
     /** The party the choice is kept for: this game's, when it is the party's game. */
     private String watchParty() { return partyGame && Party.in() ? Party.id : null; }
@@ -3002,7 +3011,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             for (int s : seats) if (seat == 0 || s < seat) seat = s;
             m.note("Saving, discs and opening to others are " + owner + ". "
                     + (seats.size() > 1 ? "Your controllers are " + RoomLink.playerWords(new java.util.ArrayList<>(new java.util.TreeSet<>(seats))) + "."
-                    : seat > 0 ? "Your controller is player " + seat + "." : input != null && input.seats() == 0
+                    : seat > 0 ? "Your controller is player " + seat + "." : watch.watching() ? "You're watching. Take a seat on the Party tab."
+                    : input != null && input.seats() == 0
                     ? "You're watching until " + whose + " gives you a seat."
                     : "You have a player seat." + (Device.tv(this) ? " " + nobodyWords() + "." : "")));
             m.whiteButton(Party.in() ? "Leave…" : "Leave " + owner + " game", this::leaveAsk);
@@ -3055,8 +3065,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         // this device's own choice, any time: its seat for someone else, or back into the game
         if (watch.watching()) m.row(Icons.I.PAD, "Take a seat", host ? "play again" : "asks " + owner.replaceAll("'s?$", "") + " for one", false, PlayMenu.ROW_GREEN,
                 () -> { closeMenu(); takeSeat(false); });
-        else if (canWatch() && (!host || !others.isEmpty() || openToOthers)) m.row(Icons.I.TV, "Just watch", "gives your seat to someone else", false,
-                LibraryUi.ROW_PLAIN, () -> { closeMenu(); justWatch(); });
         java.util.List<Integer> free = party.freeSeats(here);
         for (int n = 1; n <= 4; n++) {
             StreamParty.Person at = null;
@@ -3065,6 +3073,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             if (at != null) seatLine(m, n, at, canWrite);
             else if (free.contains(n)) m.seat(n, 0, null, n == free.get(0) ? "controller, phone or someone" : null, true, () -> party.addPlayer(seat));
         }
+        // under the seats: this device's own seat for someone else (only when it holds one, and not while phones play here)
+        if (!watch.watching() && canWatch() && playsHere(here) && (!host || !others.isEmpty() || openToOthers)) m.row(Icons.I.TV, "Just watch",
+                "gives your seat to someone else", false, LibraryUi.ROW_PLAIN, () -> { closeMenu(); justWatch(); });
         // the conversation as it went: the party's chat, else this game's (the room, and what was written to you)
         final boolean room = roomTalk();
         m.head(partyTalk() ? "Chat · the party" : room ? "Chat · everyone in this game" : "Chat");
@@ -3818,6 +3829,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private void tapOnGame() {
         if (panel != null) closeMenu();
         else if (touchPad != null && touchPad.chatOpen()) touchPad.closeChat();
+        else if (watch.watching()) { if (phase().inGame()) Overlays.notice(this, root, WATCH_NOW); } // (a stray tap takes no seat)
         else if (touchPad != null && phase().inGame()) touchPad.show();
     }
 

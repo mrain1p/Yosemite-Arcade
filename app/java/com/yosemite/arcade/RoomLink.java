@@ -280,6 +280,15 @@ final class RoomLink implements SelkiesSocket.Listener {
         return held != null && !held.isEmpty() ? playerWords(held) : "joined";
     }
 
+    /** The permission the room's last list gave this person ("" when not in it). */
+    private String permissionOf(String id) {
+        for (int i = 0; lastViewers != null && i < lastViewers.length(); i++) {
+            JSONObject v = lastViewers.optJSONObject(i);
+            if (v != null && id.equals(v.optString("publicId"))) return v.optString("permission");
+        }
+        return "";
+    }
+
     /** The room has listed who is in it at least once (any thread). */
     boolean listed() { return listed; }
 
@@ -667,7 +676,12 @@ final class RoomLink implements SelkiesSocket.Listener {
         String id = myId;
         if (stopped || !events.isHost() || s == null || !s.isOpen() || id == null || id.isEmpty() || lastViewers == null) return -1;
         java.util.Set<Integer> taken = new java.util.HashSet<>();
-        for (int i = 0; i < lastViewers.length(); i++) taken.addAll(slotsOf(lastViewers.optJSONObject(i))); // (ours too)
+        for (int i = 0; i < lastViewers.length(); i++) {
+            JSONObject v = lastViewers.optJSONObject(i);
+            // (ours too; not a guest's who moved to talking or watching: its seats were just taken back, the list is
+            // only late. Counted, the host alone in its game asked for player 2 and nobody was player 1)
+            if (v != null && !holdsNoSeat(wants.get(v.optString("publicId")))) taken.addAll(slotsOf(v));
+        }
         taken.addAll(given.givingNow(android.os.SystemClock.uptimeMillis())); // (being given to a guest's device)
         taken.addAll(firstSeatsNow(android.os.SystemClock.uptimeMillis())); // (a guest's first seat, sent and not listed yet)
         int slot = OwnSlots.next(taken, claimingNow()); // (an ask not answered yet is sent again, never a second slot)
@@ -835,6 +849,8 @@ final class RoomLink implements SelkiesSocket.Listener {
         }
         wants.put(id, w);
         if (live) noneTold.remove(id); // (a new word is a new ask)
+        // the lists say it from now, not from the room's next list: "is watching" for someone who joined to watch
+        if (online.containsKey(id)) roles.put(id, roleWord(permissionOf(id), w, seatsOf.get(id)));
         if (byUs) here.add(id); else here.remove(id);
         String who = online.containsKey(id) ? online.get(id) : "a phone (" + id + ")";
         events.log("Room: " + who + " said " + marks.get(id) + (live ? "" : " (before)") + ": "
