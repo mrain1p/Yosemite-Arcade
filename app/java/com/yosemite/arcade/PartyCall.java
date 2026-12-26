@@ -84,6 +84,28 @@ final class PartyCall {
         }
         return n == 0 ? null : n == 1 ? one + " can't see it" : n + " people can't see it";
     }
+    /** Between the parts of a tile's line under the name. */
+    static final String TILE_DOT = "  \u00B7  ";
+
+    /**
+     * A tile's line under the name, from its parts ("Member", "Voice only"), on up to maxLines lines. All on one
+     * line when that fits; else the line breaks between two parts and never inside one ("Voice / only" beside a
+     * "Not ready" chip on a phone, seen 2026-12-25), and the dot at the break is left out. What is over after
+     * the last line stays on it, for the view to cut.
+     */
+    static String tileLines(java.util.List<String> bits, int maxLines, java.util.function.Predicate<String> fits) {
+        StringBuilder out = new StringBuilder();
+        String line = "";
+        int lines = 1;
+        for (String b : bits) {
+            String more = line.isEmpty() ? b : line + TILE_DOT + b;
+            if (line.isEmpty() || lines >= maxLines || fits.test(more)) { line = more; continue; }
+            out.append(line).append('\n');
+            line = b;
+            lines++;
+        }
+        return out.append(line).toString();
+    }
     /** The one note about a call that can't connect was shown for this call (once: the tile keeps saying it). */
     private static boolean stuckTold;
     static final String STUCK_NOTE = "Voice couldn't connect between your networks. It works once the game starts.";

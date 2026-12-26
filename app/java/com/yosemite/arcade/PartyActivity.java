@@ -848,6 +848,10 @@ public class PartyActivity extends TvActivity {
         names.addView(sub, sl);
         if (compact) sub.setVisibility(View.GONE); // (the name only: no room for more)
         t.sub = sub;
+        // its width is known, or changed (a Ready chip came or went): lay its words out for it
+        sub.addOnLayoutChangeListener((v, l, tp, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol) v.post(() -> { if (alive()) showTile(t); });
+        });
         foot.addView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView pill = compact ? null : readyPill(name, host);
         if (pill != null) {
@@ -920,14 +924,19 @@ public class PartyActivity extends TvActivity {
         String unseen = t.me && cam ? PartyCall.unseenBy(PartyCall.people) : null;
         if (voiceOnly) bits.add("Voice only");
         if (unseen != null) bits.add(unseen);
-        if (voiceOnly || unseen != null) { t.sub.setSingleLine(false); t.sub.setMaxLines(2); }
+        boolean two = stuck || voiceOnly || unseen != null;
+        if (two) { t.sub.setSingleLine(false); t.sub.setMaxLines(2); }
         if (Party.game != null && t.name.equalsIgnoreCase(Party.host)) bits.add("playing");
         String withPhones = noTile.get(t.name.toLowerCase(java.util.Locale.ROOT));
         if (withPhones != null) bits.add("+ " + withPhones + " on a phone");
         // the camera switch lives in your tile's menu (Y is the mic): say so where you look for it
         // (upright the bar's Camera button says it)
         if (t.me && !cam && !talk && LocalMedia.hasCamera(this) && !Look.narrow(this)) bits.add(Device.say(this, "OK: camera", "Tap your tile: camera"));
-        t.sub.setText(TextUtils.join("  ·  ", bits));
+        // two lines break between the parts, never inside one; before the first layout the width isn't known:
+        // the tile's layout listener comes back here
+        int room = t.sub.getWidth() - t.sub.getPaddingLeft() - t.sub.getPaddingRight();
+        t.sub.setText(two && room > 0 ? PartyCall.tileLines(bits, 2, s -> t.sub.getPaint().measureText(s) <= room)
+                : TextUtils.join(PartyCall.TILE_DOT, bits));
     }
 
     private final Runnable people = () -> {
