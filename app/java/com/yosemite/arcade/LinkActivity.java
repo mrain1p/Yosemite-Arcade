@@ -38,6 +38,12 @@ public class LinkActivity extends Activity {
         } else if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) {
             text = i.getDataString();
             tapped = true;
+            if ("yosemitearcade".equals(i.getData().getScheme())) { // friend.html's button: the link itself rides in "l"
+                String l = null;
+                try { l = i.getData().getQueryParameter("l"); } catch (Exception ignored) { }
+                if (FriendLinks.find(l) == null) return; // (only ever a friend's link; anything else does nothing)
+                text = l;
+            }
         }
         if (!tapped && ServerInvite.find(text) != null) { // an invite to someone's server: added and signed in there
             DebugLog.add(this, DebugLog.EVENT, "Server invite shared from another app: " + Romm.host(ServerInvite.find(text).base));

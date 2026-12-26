@@ -310,6 +310,15 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="*" android:pathPrefix="/arcade-tv/friend" />
             </intent-filter>
+            <!-- the same link handed over by its own page's "Open in Yosemite Arcade" button (friend.html): Android 12+
+                 opens a tapped https link in the browser unless the site vouches for the app, which nobody's RomM
+                 does, so the page passes the link on under a name only this app answers to -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="yosemitearcade" android:host="friend" />
+            </intent-filter>
         </activity>
 
         <activity android:name=".PopupsActivity" android:exported="false"

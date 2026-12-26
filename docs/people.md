@@ -89,7 +89,9 @@ proof waits on RomM, romm#5850). Checks: `EachMessageKindHasOneRule`, `OnlyHereG
   makes the account or signs in (MAKE / SIGNIN): one page, one scan. The app keeps only the address: the token goes
   only to RomM's register, never to the log or the store.
 
-## Friends on other servers
+## Friends on other servers
+
+What it is for players and for someone who runs a server, in plain words: `docs/friends.md`.
 
 A friend is not a user: no account on either server, no library. Adding puts each on the other's list, always both
 ways. Nothing is added to RomM; RomM does the verifying.

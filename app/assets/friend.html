@@ -34,6 +34,7 @@
   <div class="eyebrow">Yosemite Arcade</div>
   <h1 id="h">Add a friend</h1>
   <p id="lead">This link adds you and a friend to each other's friends list on Yosemite Arcade.</p>
+  <button id="open" type="button" style="display:none;margin-bottom:14px">Open in Yosemite Arcade</button>
   <div class="card">
     <h2>On a phone with the app</h2>
     <p>Copy the link, open Yosemite Arcade, then: <span class="steps">Play together --&gt; Add friend --&gt; Got a link</span></p>
@@ -56,6 +57,15 @@
   }
   var said = document.getElementById('said'), x = parseInt(q.x || '0', 10);
   if (x && Date.now() / 1000 > x) said.textContent = 'This link has expired. Ask ' + (name || 'your friend') + ' for a new one.';
+  var open = document.getElementById('open');
+  if (/Android/i.test(navigator.userAgent) && q.r && q.k) { // (a phone that could have the app: hand the link to it)
+    open.style.display = '';
+    document.getElementById('copy').style.background = '#2c2836'; // (one main button: Open)
+    open.onclick = function () {
+      location.href = 'yosemitearcade://friend?l=' + encodeURIComponent(location.href);
+      setTimeout(function () { if (!document.hidden) { said.className = 'note'; said.textContent = "Nothing opened? This phone doesn't have Yosemite Arcade. Use the steps for a TV instead."; } }, 1800);
+    };
+  }
   document.getElementById('copy').onclick = function () {
     var done = function (ok) { said.className = 'note' + (ok ? ' ok' : ''); said.textContent = ok ? 'Copied. Now paste it in Yosemite Arcade.' : 'Copy the address of this page instead.'; };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(location.href).then(function () { done(true); }, function () { done(false); });
