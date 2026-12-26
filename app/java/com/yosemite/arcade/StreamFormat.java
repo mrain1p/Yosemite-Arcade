@@ -172,5 +172,5 @@ final class StreamFormat {
             final String why = codec.software(System.currentTimeMillis());
             if (why != null) a.main.post(() -> toH264(why));
         } catch (Exception e) { DebugLog.add(a, DebugLog.EVENT, "Native stream: the seat's stream_info not read: " + e); }
-    }
+    }
 }

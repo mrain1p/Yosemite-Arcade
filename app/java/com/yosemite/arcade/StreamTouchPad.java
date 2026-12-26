@@ -488,7 +488,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     }
 
     /**
-     * After every placing of the picture (StreamActivity.placePicture, also when the picture stays where it is): the
+     * After every placing of the picture (StreamPlacing.placePicture, also when the picture stays where it is): the
      * zone where the plan puts it, {left, top, width, height} px over the game's lower screen, with game the game inside
      * the stream's picture (GameLayout.gameIn). The plan has it while Touch is on, the game runs, no menu or loading
      * page is up and the chat isn't open (its sheet may reach over the lower screen); otherwise (null) it is gone and a

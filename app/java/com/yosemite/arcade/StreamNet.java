@@ -8,7 +8,7 @@ import android.os.Looper;
 
 /**
  * Android's default network during a phone or tablet's game (a TV never watches, rule 16): each change reaches the
- * game screen on the main thread (StreamActivity.networkChanged / networkLost), which decides whether its stream moves
+ * game screen on the main thread (StreamNetMove.networkChanged / networkLost), which decides whether its stream moves
  * (NetSwitch). One per game screen, from its onCreate to its onDestroy. Its questions to the system are binder calls,
  * never network traffic, so they are fine on the main thread.
  */

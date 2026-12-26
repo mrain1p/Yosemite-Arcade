@@ -85,7 +85,7 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   the new connection names its seats the map stays as it was. With no network (`Reach.offline`) the stream's tries wait for it.
 - On a phone or tablet the stream connection is bound to the network it was made on (`SelkiesSocket.network`), and the
   stats and the start rate read that one (`StreamStats.network`, `NetState.on`), not the default. When Android's default
-  network changes (`StreamNet`, `NetSwitch`, `StreamActivity.networkChanged`), the stream moves: onto Wi-Fi or a cable
+  network changes (`StreamNet`, `NetSwitch`, `StreamNetMove.networkChanged`), the stream moves: onto Wi-Fi or a cable
   after 2 s; onto mobile data only once nothing came for 1 s on the old one, or no picture for 3 s from an emulator
   that draws every frame (`EmulatorStop.drawsEveryFrame`: a ScummVM still scene sends none), never while stepped away
   without the picture (coming back reconnects anyway); at once when the old one is gone, at the change or while the
@@ -197,7 +197,7 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   for the whole device: its controllers and finger controller send nothing and it holds no seat
   (`StreamInput.sitOut`, `OwnSlots.sitOut`: every slot back after `OUT_MS`, the last one too), so it is not offered
   while phones play through the device, and a phone that scans in ends it. A guest says its choice to the host's
-  room (`RoomLink.WATCHES` / `PLAYS`, `StreamActivity.sayKind`, again on every room connect): the host takes a
+  room (`RoomLink.WATCHES` / `PLAYS`, `StreamSeating.sayKind`, again on every room connect): the host takes a
   watcher's seats and gives it none (`holdsNoSeat`), seats one that asks to play at once, or answers `SEAT_NONE`
   and the guest goes on watching (`guestSeatRefused`). A device that never chose says nothing and is seated as
   ever. The choice sticks within a party (by `Party.id`).
@@ -235,7 +235,7 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   ("Sam · player 2", "Sam · player 3"; `RoomLink.people`), "players 2 and 3" in its join line and its own game menu.
   Phones as controllers (`PadSeat`) and the https phone page keep connections of their own: they are other devices.
 - Home (button 16) is on no touch face: each bar has Menu instead, which opens that TV's game menu
-  (`StreamActivity.homePressed`, room frame `0x52`). It never goes to the seat as Guide
+  (`StreamMenu.homePressed`, room frame `0x52`). It never goes to the seat as Guide
   (`StreamInput.externalInput` drops it). A real controller's Home is not touched by this.
 
 ## Mic, camera and voices
@@ -291,7 +291,7 @@ wires. The map of the classes is in `docs/architecture.md`; what goes over the w
   (rule 10: it asks for a keyframe, nothing else), and a `TextureView` shows only the lower screen of it
   (`PadScreen.part`, `cut`). A finger on it is a place on the console's touch screen, sent through the room to the TV
   (`FRAME_TOUCH_AT`), which touches there with its own mouse: the seat hears no other. The TV shows the upper screen
-  alone meanwhile (`StreamActivity.placeTv`, `tvSurface`: the stream's picture drawn larger than the screen, the
+  alone meanwhile (`StreamPlacing.placeTv`, `StreamActivity.tvSurface`: the stream's picture drawn larger than the screen, the
   rest off its edge, a black `lowerCover` where a strip of cameras made it smaller) and both again as soon as no phone
   shows it (Touch off, the phone left the app, or said nothing for 6.5 s). The phone asks the TV first
   (`FRAME_SCREEN`); without its answer (an older app, a guest's TV, the Wi-Fi code) Touch stays the trackpad surface.

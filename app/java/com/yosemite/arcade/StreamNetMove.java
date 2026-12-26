@@ -158,5 +158,5 @@ final class StreamNetMove {
             String w = "mobile data".equals(to) ? "Switched to mobile data" : "Wi-Fi".equals(to) ? "Switched to Wi-Fi" : null;
             if (w != null) a.notes.notice(w, 3000, "network");
         }
-    }
+    }
 }

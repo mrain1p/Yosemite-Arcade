@@ -582,5 +582,5 @@ final class StreamMenu {
         PlayMenu.Spot spot = m.focusSpot();
         fillMenu(m);
         m.ready(spot);
-    }
+    }
 }

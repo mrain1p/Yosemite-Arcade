@@ -238,5 +238,5 @@ final class StreamPlacing {
         a.picker = p;
         p.focusFirst();
         DebugLog.add(a, DebugLog.EVENT, "Native stream: start screen laid out " + (tall ? "upright" : "sideways"));
-    }
+    }
 }

@@ -105,7 +105,7 @@ final class StreamParty {
 
     /**
      * The room has said who is in it at least once. Before that othersSeePicture is false because nothing is known:
-     * a game gone back into, or a reconnect, may already have guests (StreamActivity.aloneNow). Any thread.
+     * a game gone back into, or a reconnect, may already have guests (StreamFormat.aloneNow). Any thread.
      */
     boolean roomListed() {
         RoomLink r = room;
@@ -288,7 +288,7 @@ final class StreamParty {
      * A phone that scanned this TV's code asks (op 0) or says it shows the console's touch screen (op 1), every
      * PadSeat.SCREEN_MS while it does. The TV that started the game, on a console whose touch screen is a part of its
      * picture, answers each (op 2: "I touch for you") and shows the upper screen alone while a phone has the lower one
-     * (StreamActivity.placeTv). A guest's TV says nothing: its mouse reaches nothing, and the phone's Touch stays as it was.
+     * (StreamPlacing.placeTv). A guest's TV says nothing: its mouse reaches nothing, and the phone's Touch stays as it was.
      */
     private void roomScreen(RoomMedia rm, byte[] d) {
         int n = ((d[10] & 0xFF) << 8) | (d[11] & 0xFF), op = d[9] & 0xFF;
@@ -332,7 +332,7 @@ final class StreamParty {
         if (was == !screens.isEmpty()) return;
         DebugLog.add(a, DebugLog.EVENT, was ? "Room: no phone shows the touch screen any more: both screens here again"
                 : "Room: a phone shows the touch screen: the upper screen alone here");
-        a.placing.cameras(); // (a TV: the picture placed again, StreamActivity.placeTv)
+        a.placing.cameras(); // (a TV: the picture placed again, StreamPlacing.placeTv)
     }
 
     /** A phone by this TV shows the console's touch screen now: this TV shows the upper screen alone. Main thread. */

@@ -207,7 +207,12 @@ How these work together, with the measurements behind them: `docs/streaming.md`.
     Both run whole in the unit tests against a scripted RomM with the start's own clock (`StreamStart.clock`,
     `tests/unit/StartRig`): `AStartClaimsThenWaitsForTheRoomThenConnects`, `BackDuringAStartGivesTheConsoleBackUnsaved`,
     `AFailedStartIsTriedAgainWithTheSameSave`, `YourRunningGameIsGoneBackIntoOrSavedFirst` and their neighbours;
-    `StreamParty`, `StreamAway` (a phone's wait), `StreamMenuPanels`, `StreamIdle`, `StreamStats`,
+    `StreamParty`, `StreamAway` (a phone's wait), `StreamMenu` (the game menu: its Game and Party tabs and what
+    their rows do), `StreamMenuPanels`, `StreamChat` (the conversation: the party's chat or the game's own),
+    `StreamHangout` (other devices on the server: "can I join?", letting someone in, opening a running game to
+    others), `StreamSeating` (this device's seats, a guest's seat in words, watching or playing), `StreamPlacing`
+    (where the picture, the controller and the cameras go), `StreamNetMove` (a phone's stream follows its network),
+    `StreamFormat` (H.264 or H.265 for this game), `StreamIdle`, `StreamStats`,
     `StreamSavePicture`, `StreamEndCard`, `StreamSpotWait`, `StreamGameOver`, `MineControl` (your mic and camera in
     a game).
   - The decisions it asks (plain Java): `GamePhase` (where the game is; written only by its moves), `StreamRole`
@@ -245,7 +250,7 @@ How these work together, with the measurements behind them: `docs/streaming.md`.
   keeps its seat while it plays. **One connection per device, however many play there**: the slot books are
   `OwnSlots`' (plain Java), the host's books of what it gives guests `GuestSeats`' (plain Java).
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it), `PlayMenu` (the game menu: Game and
-  Party tabs; an open Party tab is drawn again when who is here changes, `StreamActivity.peopleChanged`,
+  Party tabs; an open Party tab is drawn again when who is here changes, `StreamMenu.peopleChanged`,
   `StreamParty.shownAs`, the focus kept by label, `PlayMenu.focusSpot` / `placeAgain`; which panel is open is its
   `PlayMenu.Kind`, never its title). The Players panels of both game menus are `PlayersKit`'s,
   and so is what a player taking or leaving a seat says (`joined`, `left`).

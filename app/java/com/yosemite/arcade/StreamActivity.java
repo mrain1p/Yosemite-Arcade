@@ -1038,7 +1038,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         return why.isEmpty() ? m : m + " Reason: " + why;
     }
 
-    // ---- other Yosemite Arcade devices on the server (the hangout): "can I join?", messages, the party ------------
+    // ---- try again, leave, the heartbeat, RomM at its other address (the hangout's asks: StreamHangout) ----
 
     /** Start over: same game, a new claim. */
     private void retry() {
@@ -1243,7 +1243,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         }
     };
 
-    // ---- watch or play ----------------------------------------------------------------------------------------------
+    // ---- watch or play (the choice; what it does to this device's seats: StreamSeating) ----
 
     /** This device's own choice to watch this game or to play in it (the join choice, the game menu's Party tab). */
     WatchChoice watch = new WatchChoice(false, null);
@@ -2255,7 +2255,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         problemPage(heading, message, false); // (fail() would say nothing: the game is ending now)
     }
 
-    // ---- menu -------------------------------------------------------------------------------------
+    // ---- what the game menu reads: this game's facts, your mic and camera (the menu itself: StreamMenu) ----
 
     String inviteHost;             // a friend's game from an invite link: their name (our line in its room: StreamParty)
     private String inviteConsole = "";   // ...its console's slug when the link named it (the phone page's form), else ""
@@ -2403,7 +2403,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         return p == null ? null : p.note;
     }
 
-    // ---- the chat on a phone's controller bar (StreamTouchPad) ----
+    // ---- Android's answer to a permission ask; this game's discs (the conversation: StreamChat) ----
 
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
@@ -2464,7 +2464,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         main.postDelayed(connectTask, 300);
     }
 
-    // ---- a phone or tablet's network changes: the stream follows Android's default (StreamNet, NetSwitch) ----------
+    // ---- taps, Back, turns; the picture's part and shape (placing: StreamPlacing; the network: StreamNetMove) ----
 
     /**
      * Phone or tablet: a tap on the game screen that no control took. The upright game menu closes; else the bar's

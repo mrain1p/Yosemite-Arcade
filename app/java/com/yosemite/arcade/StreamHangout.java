@@ -238,5 +238,5 @@ final class StreamHangout {
                 a.startActivity(again);
             });
         }, "arcade-stream-reopen").start();
-    }
+    }
 }

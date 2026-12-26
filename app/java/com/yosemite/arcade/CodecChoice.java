@@ -23,7 +23,7 @@ import java.util.Locale;
  *
  * In a game it only ever moves from H.265 to H.264 (someone else sees the picture, the trial says too slow, the seat
  * says it encodes H.265 in software): H.265 is asked only at a connect, and never again in the game once left.
- * One per game screen (StreamActivity.codec): main thread, except stream_info (the reading thread) and the game's end
+ * One per game screen (StreamFormat.codec): main thread, except stream_info (the reading thread) and the game's end
  * (wherever it ends); hence synchronized.
  */
 final class CodecChoice {
@@ -34,7 +34,7 @@ final class CodecChoice {
      * 7.7) and goes back by itself; the Google TV Streamer passes (4.8 against 5.4) and gains nothing a player sees
      * at home (press to picture 113 ms against 112, 1.8 Mbps against 2.0 on Mario Kart 64). What could still pay is
      * a heavy game at a mobile-data rate, not measured. Debug mode's `--es codec auto` lets a game choose as written
-     * above (StreamActivity.mayChooseCodec); nothing else reads the facts a device learnt.
+     * above (StreamFormat.mayChooseCodec); nothing else reads the facts a device learnt.
      */
     static final boolean FOR_PLAYERS = false;
 

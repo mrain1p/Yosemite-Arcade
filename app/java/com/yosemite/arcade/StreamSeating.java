@@ -31,7 +31,7 @@ final class StreamSeating {
                 if (host) a.store.setHostHoldsSlot(a.serverId());
                 allowed = StationApi.slots(o);
             }
-            final int[] a = allowed;
+            final int[] a = allowed; // (the slots; the screen is this.a from here on)
             this.a.main.post(() -> {
                 StreamInput in = this.a.input;
                 if (in == null || !this.a.link.current(from)) return;
@@ -192,5 +192,5 @@ final class StreamSeating {
             joinWaits[s] = false;
             a.party.kit().joined(seat, name, false, PlayMenu.Kind.ADD_PLAYER, PlayMenu.Kind.PLAYERS);
         }
-    }
+    }
 }

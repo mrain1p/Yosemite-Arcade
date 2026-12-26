@@ -5,7 +5,7 @@ package com.yosemite.arcade;
  * values (In), with every place in it (Plan): the game's picture and the stream's view behind it, the controller's
  * view (the face, its bar, the chat's sheet in its place), what the game menu's sheet leaves, others' camera tiles
  * (CameraPlace), the message strip's slot (PhoneNotes) and a DS / 3DS / Switch's touch zone. Plain Java. The game
- * screen fills In (StreamActivity.layoutIn) and its views only apply the plan (StreamActivity.placePicture,
+ * screen fills In (StreamPlacing.layoutIn) and its views only apply the plan (StreamPlacing.placePicture,
  * StreamTouchPad.apply, RoomMedia.apply, PhoneNotes.Host.slot).
  *
  * Stacked (upright on a phone, an open Fold either way up, half folded like a laptop): the picture sits at the top

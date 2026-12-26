@@ -123,17 +123,17 @@ on the keyboard (`Device.keyboardHeight`). Words that say how to do something co
 ## A phone or tablet's game screen
 
 - **A phone or tablet's game screen is laid out by one plan,** `GameLayout.plan` (plain Java): from plain values
-  (`GameLayout.In`, filled by `StreamActivity.layoutIn`: the window, the cut-out, stacked or sideways, the
+  (`GameLayout.In`, filled by `StreamPlacing.layoutIn`: the window, the cut-out, stacked or sideways, the
   controller's room, shown or hidden, the menu and its sheet, the chat and the keyboard, the cameras and the setting,
   Touch) it returns every place at once (`GameLayout.Plan`: the picture and the stream's view behind it, the
   controller's view, its bar on the menu, the chat's sheet, the camera tiles, the message strip's slot, a DS's touch
-  zone). The views only apply it (`StreamActivity.placePicture`, `StreamTouchPad.apply` / `placeZone`,
+  zone). The views only apply it (`StreamPlacing.placePicture`, `StreamTouchPad.apply` / `placeZone`,
   `RoomMedia.apply`, `PhoneNotes.Host.slot`); none works out a place of its own, and something new on that screen gets
   its place from the plan. **Nothing there moves for something else:** the picture never moves for the menu or the
   chat (the menu keeps the room the picture had, `GameLayout.under`; the chat's sheet is sized from the picture's
   foot, `GameLayout.chatSheet`, and lies over it only while typing in a brief chat:
   `TheChatNeverCoversThePictureWhereItDoesntFitUnderIt`), the upright menu is the controller's room (`GameLayout.menuSheet` /
-  `menuHeight`; the bar alone stays on top, `barOnly`; made again on a turn, `StreamActivity.reopenMenu`), the tiles
+  `menuHeight`; the bar alone stays on top, `barOnly`; made again on a turn, `StreamMenu.reopenMenu`), the tiles
   wait in the corner while the menu or the chat takes their room and leave the strip its band (`GameLayout.noteBand`), and the
   strip never lies over the controller, a touched lower screen or a tile. Each past "X no longer moves Y" fix is a
   test: `NothingOnAPhonesGameScreenMovesForSomethingElse`.
@@ -160,13 +160,13 @@ on the keyboard (`Device.keyboardHeight`). Words that say how to do something co
   height reads the same picture (`GameLayout.menuHeight`). The controller is sized for the upper screen
   either way (`StreamActivity.padShape`): the hand button never moves anything. A trackpad
   (the 3DS face on a phone beside a TV; the Switch face has none, on purpose: Michael 2026-12-10, it bent the face out of shape) moves a pointer the app keeps inside that
-  touch screen and sends as absolute points (`StreamInput.setTouchZone`, `StreamActivity.touchZone`); the seat draws
+  touch screen and sends as absolute points (`StreamInput.setTouchZone`, `StreamPlacing.touchZone`); the seat draws
   no pointer, so `SeatPointer` draws a ring there over the picture for a few seconds (host only: a guest's mouse moves
   nothing). A tap on the game
   brings a hidden controller back (`StreamActivity.tapOnGame`; with a Switch's zone up, a tap beside the picture); Back closes an open chat first (`TouchFace.chatOpen`, `closeChat`). Its seat is
   `StreamInput.slotFor`: a guest the host hasn't seated yet only watches (`WAIT`, not "every seat is in use"), and
   the controller comes up by itself when the seat arrives (`StreamTouchPad.seatsChanged`); a guest is told its seat
-  or, after `SEAT_WAIT_MS`, that it watches (`StreamActivity.seatNotice`).
+  or, after `SEAT_WAIT_MS`, that it watches (`StreamSeating.seatNotice`).
 - `TouchFace`: a console's face on a phone or tablet's own screen (`touchpad.html` in a WebView; presses go to
   `TouchFace.Sink`). The page's bar is told only of differences (`TouchFace.bar` / `TP.bar`; its player chip,
   `TouchFace.player`). Chat upright is a sheet in the face's place, as tall as the keyboard
@@ -199,8 +199,8 @@ on the keyboard (`Device.keyboardHeight`). Words that say how to do something co
   (`StreamActivity.lineIn`) and its message and party cards (`StreamActivity.card`; a TV keeps its corner cards,
   `PlayingWatch.gameCard`). `NoteQueue` (plain Java) decides the order: a spoken line before any notice; one
   conversation per line (`NoteQueue.PARTY` / `GAME`; the open chat takes only its own, `Host.chatConv`,
-  `StreamActivity.chatLines`); a notice that must be seen is kept (`keep`); a newer notice of a kind replaces the
-  older (`NoteQueue.notice(..., kind)`; `StreamActivity.seatNotice`, `SEAT_WAIT_MS`). Unread lines count on the bar's
+  `StreamChat.chatLines`); a notice that must be seen is kept (`keep`); a newer notice of a kind replaces the
+  older (`NoteQueue.notice(..., kind)`; `StreamSeating.seatNotice`, `SEAT_WAIT_MS`). Unread lines count on the bar's
   Chat (`TouchFace.unread`, `TP.unread`).
 
 ## Camera tiles
@@ -212,7 +212,7 @@ on the keyboard (`Device.keyboardHeight`). Words that say how to do something co
   (`placeCams`, free cells searched from the middle); the two differ on purpose and neither is ported to the other.
   Free space first; else the setting Others' cameras
   (`Store`, per device): over the game (fading while quiet, `CameraPlace.talking`), in a strip, or Auto (a strip
-  from two players here: `StreamInput.playersHere`, `RoomLink.Events.seatedHere`, `StreamActivity.playersChanged`).
+  from two players here: `StreamInput.playersHere`, `RoomLink.Events.seatedHere`, `StreamPlacing.playersChanged`).
   Opening the game menu never moves the picture.
 
 ## The trailer player

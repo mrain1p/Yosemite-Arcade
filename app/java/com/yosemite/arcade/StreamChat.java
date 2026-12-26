@@ -151,5 +151,5 @@ final class StreamChat {
             return; // (its party card is the notice)
         }
         chatIn(from);
-    }
+    }
 }

@@ -133,7 +133,7 @@ final class Phones {
 
     /**
      * A line of the party's chat for this TV's phones, between games and in a game (in the party's game the host's
-     * TV links the party's chat and the game's room, StreamActivity.bridgesParty).
+     * TV links the party's chat and the game's room, StreamChat.bridgesParty).
      */
     static void partyChat(String from, String text) {
         PhoneHub h = hub();

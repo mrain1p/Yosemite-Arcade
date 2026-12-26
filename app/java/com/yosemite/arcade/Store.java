@@ -448,7 +448,7 @@ final class Store {
     /**
      * Streams: this server's stream seats give the host a player slot of its own (seen once: a host's seat message
      * named one). On such a server a host told "no slot" has given its slot to a guest: it holds none, it is not
-     * free to drive every one (StreamActivity.seats).
+     * free to drive every one (StreamSeating.seats).
      */
     boolean hostHoldsSlot(String server) { return p.getBoolean("hostSlot." + server, false); }
     void setHostHoldsSlot(String server) { if (!hostHoldsSlot(server)) p.edit().putBoolean("hostSlot." + server, true).apply(); }
