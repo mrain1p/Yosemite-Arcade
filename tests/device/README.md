@@ -232,6 +232,12 @@ ROMM_URL=http://<romm address> ARCADE_TOKEN_FILE=<token file> node tests/device/
 ROMM_URL=http://<romm address> ARCADE_TOKEN_FILE=<token file> node tests/device/fakeold.mjs 180 Oldie old
 ```
 
+**[`fakefriend.mjs`](fakefriend.mjs)** is a friend on another RomM server, played from a script (what `Friends` does in the app): `accept <link>` opens a friend link from a device's Add friend, `online`, `say <text>`, `invite <link>` and `remove` then act as that friend. `host` plays the link's maker; a script can't open a netplay room (RomM wants its website sign-in), so it sits in a room an app opened and publishes that. Two of them on two servers run a whole add, hello, message, invite and remove. It never prints a token or a key; what it keeps between runs is in the temp folder (`FRIEND_STATE`). The file's head has the commands.
+
+```
+ROMM_URL=http://<the friend's romm> ARCADE_TOKEN_FILE=<token file> node tests/device/fakefriend.mjs accept "<the link the device shared>"
+```
+
 **[`partydoor.mjs`](partydoor.mjs)** is a made-up person who was never invited. Start a party on a device and set it to Open; the script learns its id, then asks you to make it invite-only, knocks, and writes in its chat. It ends with `PARTYDOOR OK` when the host said no (`party-refused`) and never listed it.
 
 ```

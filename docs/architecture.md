@@ -269,6 +269,10 @@ How these work together, with the measurements behind them: `docs/streaming.md`.
 ### Playing together
 - `PlayingWatch` (who is playing; the corner card), `Presence` (RomM activity, notifications, live socket).
 - `Hangout` (a RomM netplay room used as the message bus between devices), `Kinds` (rule 11), `Messages`.
+- `Friends` (friends on other RomM servers: a room per person, a profile-only key each way; docs/people.md),
+  with its plain rules `FriendLinks`, `FriendOffers`, `FriendAdd`, `FriendKinds`, `FriendBook`, and its pop-ups
+  `FriendsUi`. `assets/friend.html`: what a friend link shows in a browser (uploaded to the server beside
+  `phone.html`).
 - `Party`, `PartyActivity`, `PartyService` (keeps a party alive in the background; on a phone it also holds the
   running game or the controller screen's seat; the screen that held last owns it, `KeeperOwner`), `PartyCall` +
   `assets/call.html` (voice and video between games; `assets/call_relay.js`: voice through the hangout while the

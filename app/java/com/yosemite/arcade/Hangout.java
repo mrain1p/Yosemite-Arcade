@@ -544,6 +544,8 @@ final class Hangout {
     // ---- the connection -------------------------------------------------------------------------
 
     private static void start(String b) {
+        Context ctx = app;
+        if (ctx != null && wanted) Friends.up(ctx, b); // (friends on other servers are looked for while the hangout is wanted; again does nothing)
         if (b.equals(base) && sock != null) return;
         stop();
         if (!b.equals(lastBase)) { // another server: the room hangs on a game of that one
@@ -556,8 +558,6 @@ final class Hangout {
         retries = 0;
         tried = false;
         connect();
-        Context c = app;
-        if (c != null && wanted) Friends.up(c, b); // (friends on other servers are looked for while the hangout is wanted)
     }
 
     private static void stop() {

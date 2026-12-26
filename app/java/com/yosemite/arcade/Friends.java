@@ -450,7 +450,7 @@ final class Friends {
             long keyId = 0;
             // 1. their key for me, picked up at their server with the code they made there
             RommApi.Reply t = RommApi.friend(base, null, "POST", "/api/auth/device/token", obj("device_code", code));
-            if (t.code == 200) { key = RommApi.str(t.json(), "access_token"); keyId = t.json().optLong("id"); }
+            if (t.ok()) { key = RommApi.str(t.json(), "access_token"); keyId = t.json().optLong("id"); }
             if (key.isEmpty()) why = "failed";
             // 2. who it is: the name their own RomM gives for that key, never the one written in the message
             if (why == null) {
@@ -1017,8 +1017,8 @@ final class Friends {
             final String base = add.link.base;
             net(() -> {
                 RommApi.Reply t = RommApi.friend(base, null, "POST", "/api/auth/device/token", obj("device_code", code));
-                final String key = t.code == 200 ? RommApi.str(t.json(), "access_token") : "";
-                final long keyId = t.code == 200 ? t.json().optLong("id") : 0;
+                final String key = t.ok() ? RommApi.str(t.json(), "access_token") : "";
+                final long keyId = t.ok() ? t.json().optLong("id") : 0;
                 RommApi.Reply u = key.isEmpty() ? null : RommApi.friend(base, key, "GET", "/api/users/me", null);
                 final String name = u != null && u.code == 200 ? RommApi.str(u.json(), "username") : "";
                 thread().post(() -> {
@@ -1061,7 +1061,9 @@ final class Friends {
      */
     private static String[] pair(String base, String label) {
         try {
-            JSONObject init = new JSONObject().put("client_device_identifier", "arcade-friend-" + word(16))
+            // one device row in RomM per friend, the same when they are added again (RomM files a pairing under this
+            // name and uses the row it has for it: measured 2026-12-26), so the account's device list doesn't fill up
+            JSONObject init = new JSONObject().put("client_device_identifier", "arcade-friend-" + deviceWord(label))
                     .put("name", "Yosemite Arcade friend: " + cut(label, 80)).put("client", "yosemite-arcade-friend").put("platform", "friend")
                     .put("client_version", BuildInfo.VERSION).put("requested_scopes", new JSONArray().put("me.read"));
             RommApi.Reply i = RommApi.call("POST", base + "/api/auth/device/init", init.toString());
@@ -1079,6 +1081,18 @@ final class Friends {
             return new String[]{code, dev};
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    /** A friend's own word for RomM's device list: the same for the same friend ("name@host"), saying nothing of them. */
+    private static String deviceWord(String label) {
+        try {
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(label.toLowerCase(java.util.Locale.ROOT).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 8; i++) sb.append(String.format("%02x", d[i] & 0xff));
+            return sb.toString();
+        } catch (Exception e) {
+            return word(16);
         }
     }
 

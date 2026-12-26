@@ -26,6 +26,16 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   interval}`; poll `POST /api/auth/device/token {device_code}` (400 `authorization_pending` until approved)
   → `{access_token, ...}`. A signed-in session can approve: `GET /api/auth/device/pending/<CODE>`, then
   `POST /api/auth/device/approve {user_code, approved_scopes}`.
+- A key for a friend on another server (measured on 5.5.2, 2026-12-26, an ordinary account on two servers): a
+  pairing asked with `requested_scopes: ["me.read"]` and approved with `approved_scopes: ["me.read"]` (a bearer
+  token may approve; `init` answers 201) gives a token that reads `GET /api/users/me` (200, with `email`, `role`,
+  `ui_settings`, and `current_device_id` = the device row the pairing is filed under) and nothing else: roms,
+  platforms, users and the netplay list are 403; `GET /api/client-tokens` lists only itself and it can delete
+  itself (`DELETE /api/client-tokens/<id>`, then 401). The account's own token deletes it too. `approve` answers
+  `{device_id, device_name}`; a second `device/token` for the same code is 400 `expired_token`. The same
+  `client_device_identifier` again uses the device row there is (renamed); a token without `devices.write` cannot
+  delete the row (403), so the row outlives the key. `PUT /api/users/<id>` with the form field `ui_settings` (the
+  whole object) works with a bearer token.
 - The app's normal sign-in does both: web sign-in from the phone page, then approves its own pairing, so it
   holds a cookie **and** a token.
 - **CSRF** (measured on 5.5, over the https away address and at home alike): every POST/PUT/DELETE without an

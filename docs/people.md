@@ -89,6 +89,42 @@ proof waits on RomM, romm#5850). Checks: `EachMessageKindHasOneRule`, `OnlyHereG
   makes the account or signs in (MAKE / SIGNIN): one page, one scan. The app keeps only the address: the token goes
   only to RomM's register, never to the log or the store.
 
+## Friends on other servers
+
+A friend is not a user: no account on either server, no library. Adding puts each on the other's list, always both
+ways. Nothing is added to RomM; RomM does the verifying.
+
+- **Keys.** Each side holds one profile-only key (scope `me.read`) on the other's account, made with RomM's device
+  pairing and approved by the account's own app (`Friends.pair`). It reads that account's profile and nothing else.
+  A friend's key is a sign-in to someone else's server: it is sent by `RommApi.friend` alone, to that friend's origin
+  only, with nothing of `Auth` beside it, forwards never followed (rule 2; `AFriendsKeyGoesOnlyToThatFriendsServer`).
+  Keys are kept on the device (`Prefs.FRIENDS`, per server and person: `FriendBook`), never in RomM, so the friends
+  list is each device's own.
+- **Rooms.** While the app is on, each person's app opens a netplay room of its own (not the hangout, where an
+  outside friend would learn everyone's names) and writes `{room, pw, sid}` under `arcade_friends` in its own
+  `ui_settings`, which only that account's keys can read; never under "Appear offline". Opening a room needs the
+  website sign-in, as the hangout does (`Friends.needsWebSignIn`). A friend reads the entry with their key, joins
+  (no sign-in needed) and shows the key privately to the connection named there; the owner asks its own RomM whose
+  key it is (`/api/users/me` with it: the account must be its own and `current_device_id` a friend's) once per
+  connection. From then on that connection is that friend.
+- **Messages.** Private `webrtc-signal` between those two connections only, marked `arcadeFriend: 1`, one table
+  (`FriendKinds`): `ask`, `owner`, `add`, `added`, `refused` (adding); `key`, `nokey` (proving); `hello`, `msg`,
+  `got`, `invite`, `removed` (between friends). A message counts under the friend its connection proved to be,
+  never a name written in it (rule 11).
+- **Adding.** A link (`FriendLinks`) on the maker's own server address:
+  `https://host/arcade-tv/friend.html#n=NAME&r=ROOM&p=ROOMPASSWORD&k=SECRET&x=EXPIRES`. It works once and for ten
+  minutes (`FriendOffers`). The secret never travels again: both sides prove they hold it with HMAC-SHA256
+  signatures, and each hands the other a pairing code (`FriendAdd` is the opener's state machine). A failure on
+  either side deletes the key already made.
+- **In the rest of the app** an outside friend is a person named `name@host` (`FriendLinks.handle`; a RomM user name
+  has no `@`). `Hangout.send`, `online`, `keysOf` and `alive` take such a name and go to `Friends`; what a friend
+  sends comes in through `Hangout.fromFriend`. So cards, the chat, the outbox and the inbox need no second path;
+  they show `FriendLinks.shown(name)` and the mark "Other server". A friend's game invite is the game's invite link
+  (hangout kind `friend-invite`) and opens Join with a link.
+- **Remove** deletes both keys (mine on their server deletes itself; theirs on mine with my sign-in), tells them when
+  reachable, and opens my room again under a new name and password. **Block** also remembers `name@host`.
+  Switching person or server closes the rooms (`Friends.forget` from `Who.forgetKept`).
+
 ## A phone's chat
 
 - A phone's chat (nothing on a TV): `ChatStore` (history per server and person; `Hangout.deliver` keeps every
