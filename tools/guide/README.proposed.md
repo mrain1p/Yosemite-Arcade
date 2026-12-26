@@ -22,9 +22,9 @@ For **Android TV, Google TV, Fire TV**, and **Android phones and tablets**.
   <b><a href="https://mrain1p.github.io/Yosemite-Arcade/guide/troubleshooting.html">When something doesn't work</a></b>
 </p>
 
-<a href="https://mrain1p.github.io/Yosemite-Arcade/#video"><img src="docs/video/together.gif" alt="Friends join your game from their own TV or phone: coloured lines run from each friend to your TV, then two couches fill four seats in one game" width="100%"></a>
+<a href="https://mrain1p.github.io/Yosemite-Arcade/#video"><img src="docs/video/together.gif" alt="Friends join your game from their own TV or phone: coloured lines run from each friend to your TV, then four seats fill in one game" width="100%"></a>
 
-<sub>Ten seconds from <a href="https://mrain1p.github.io/Yosemite-Arcade/#video">the 50-second video</a>.</sub>
+<sub>Eight seconds from <a href="https://mrain1p.github.io/Yosemite-Arcade/#video">the 52-second video</a>.</sub>
 
 <img src="docs/img/home.png" alt="Home: continue playing, jump back in, your consoles" width="100%">
 

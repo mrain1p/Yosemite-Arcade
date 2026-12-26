@@ -1,0 +1,473 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Yosemite Arcade: the video</title>
+<!-- The page the video is recorded from. Made into video.html by build_film.py, which fills in the made-up covers and
+     people. There is no clock here: seek(t) draws second t, and render.mjs asks for one frame after another. -->
+<style>
+html,body{margin:0;background:#0B0612;overflow:hidden}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:#0B0612;font-family:"Segoe UI",system-ui,sans-serif;color:#F5F3F8}
+.o{position:absolute;left:0;top:0;transform-origin:50% 50%}
+.ly{position:absolute;inset:0}
+.w{width:100%;height:100%;display:block}
+#glow{position:absolute;inset:0;background:radial-gradient(ellipse 62% 58% at 50% 42%,rgba(146,5,242,.5),rgba(146,5,242,0) 70%)}
+#glow2{position:absolute;inset:0;background:radial-gradient(circle 600px at 50% 33%,rgba(177,59,255,.75),rgba(146,5,242,.22) 55%,rgba(146,5,242,0) 100%)}
+#floor{position:absolute;left:-30%;width:160%;bottom:-40px;height:380px;transform:perspective(520px) rotateX(64deg);transform-origin:50% 100%;
+  background-image:linear-gradient(rgba(177,59,255,.5) 2px,transparent 2px),linear-gradient(90deg,rgba(177,59,255,.5) 2px,transparent 2px);background-size:90px 90px;
+  -webkit-mask-image:linear-gradient(to top,#000 10%,transparent 92%)}
+#vig{position:absolute;inset:0;background:radial-gradient(ellipse 75% 75% at 50% 45%,transparent 55%,rgba(0,0,0,.55) 100%);pointer-events:none}
+#burst{width:300px;height:300px;border-radius:50%;border:6px solid #D7C2FB}
+#wires{position:absolute;inset:0}
+#wires path{fill:none;stroke-width:5;stroke-linecap:round}
+
+/* the logo, built from its own shapes so the pieces can move */
+#logo{width:432px;height:432px}
+#lsvg{position:absolute;inset:0;filter:drop-shadow(0 24px 60px rgba(0,0,0,.55))}
+.dot{position:absolute;left:0;top:0;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:23px;color:#fff}
+.dot span{display:block}
+#oname{width:1200px;text-align:center;font-size:92px;font-weight:900;letter-spacing:-1px}
+
+/* the TV */
+#tv{width:1600px;height:900px;border-radius:26px;background:#000;box-shadow:0 0 0 10px #17131F,0 0 0 13px #3A3348,0 50px 130px rgba(0,0,0,.65),0 0 190px rgba(146,5,242,.55)}
+.scr{position:absolute;inset:0;border-radius:22px;overflow:hidden;background:#0C0A10}
+.bar{position:absolute;left:0;right:0;top:0;height:100px;display:flex;align-items:center;padding:0 48px 0 104px;gap:30px;font-size:23px;font-weight:600;color:#ADA5BB;z-index:6}
+.bar b{color:#fff;font-size:27px;font-weight:800;margin-right:22px}
+.bar .on{color:#fff;background:rgba(255,255,255,.14);padding:9px 22px;border-radius:999px}
+.bar .sp{flex:1}
+.bar .pill{color:#fff;background:rgba(146,5,242,.5);border:2px solid rgba(215,194,251,.5);padding:8px 20px;border-radius:999px}
+.bar .av{width:46px;height:46px;border-radius:50%;background:#9205F2;color:#fff;display:grid;place-items:center;font-weight:800}
+.back{position:absolute;left:0;right:0;top:0;height:640px;opacity:0}
+.hero{position:absolute;inset:0}
+.hcv{position:absolute;right:0;top:0;width:820px;height:640px;z-index:1;opacity:0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 50%)}
+.hcv svg{width:100%;height:100%;display:block}
+.shade{position:absolute;inset:0;z-index:2;background:linear-gradient(90deg,rgba(12,10,16,.9) 0%,rgba(12,10,16,.5) 40%,rgba(12,10,16,0) 72%),linear-gradient(180deg,rgba(12,10,16,0) 340px,#0C0A10 628px)}
+.htx{position:absolute;left:64px;top:166px;width:860px;z-index:3;opacity:0}
+.eb{font-size:19px;letter-spacing:.14em;font-weight:700;color:#D7C2FB}
+.ht{font-size:88px;font-weight:900;line-height:1;margin:14px 0 24px;letter-spacing:-1.5px}
+.chips span{display:inline-block;font-size:20px;font-weight:600;padding:8px 16px;border-radius:999px;background:rgba(255,255,255,.14);margin-right:10px}
+.btns{margin-top:30px}
+.b{display:inline-block;font-size:24px;font-weight:700;padding:16px 30px;border-radius:16px;background:rgba(255,255,255,.14);margin-right:14px}
+.b.pri{background:#fff;color:#17131F}
+.rowlab{position:absolute;left:48px;top:584px;font-size:25px;font-weight:800;z-index:3}
+.rowlab small{font-size:19px;font-weight:600;color:#ADA5BB;margin-left:12px}
+#row{position:absolute;left:0;top:640px;width:1600px;height:240px;z-index:3}
+.cv{position:absolute;top:0;width:168px;height:224px;border-radius:14px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.cv svg{width:100%;height:100%;display:block}
+#ring{position:absolute;left:0;top:0;width:168px;height:224px;border-radius:15px;box-shadow:0 0 0 4px #fff,0 0 40px 8px rgba(215,194,251,.75)}
+#fly{width:168px;height:224px;border-radius:14px;overflow:hidden;z-index:8;box-shadow:0 0 0 3px #fff,0 16px 44px rgba(0,0,0,.6)}
+#fly svg{width:100%;height:100%;display:block}
+.pbg{position:absolute;inset:0;background:radial-gradient(ellipse 60% 80% at 18% 45%,rgba(107,79,216,.75),transparent 70%),radial-gradient(ellipse 50% 60% at 90% 10%,rgba(255,179,138,.28),transparent 70%),linear-gradient(120deg,#22164A,#0C0A10 75%)}
+.pi{position:absolute;left:650px;opacity:0}
+.pi.eb2{top:168px;font-size:20px;letter-spacing:.14em;font-weight:700;color:#D7C2FB}
+.pi.pt{top:196px;font-size:100px;font-weight:900;letter-spacing:-2px;line-height:1.1}
+.pi.pc{top:336px}
+.pi.pd{top:404px;width:800px;font-size:26px;line-height:1.45;color:#D6CFE2}
+.pi.pb{top:512px}
+.pi.pb .b{font-size:27px;padding:18px 34px}
+.pi.pb .pri{box-shadow:0 0 0 4px #17131F,0 0 0 8px #fff,0 0 44px 8px rgba(215,194,251,.7)}
+.pi.pg{top:614px;display:flex;align-items:center;gap:16px;font-size:24px;font-weight:700}
+.sw{width:64px;height:34px;border-radius:999px;background:#3A3348;position:relative}
+.sw i{position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:50%;background:#fff}
+.pi.ps{top:694px;display:flex;gap:20px}
+.pi.ps div{width:250px;height:140px;border-radius:14px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+#game{z-index:10;opacity:0}
+.hud{position:absolute;left:40px;top:36px;display:flex;gap:12px;z-index:3}
+.hud span,.seat{display:inline-flex;align-items:center;gap:10px;font-weight:800;color:#fff;border-radius:999px}
+.hud span{font-size:22px;padding:9px 20px 9px 12px;background:rgba(12,10,16,.72);border:2px solid rgba(255,255,255,.22);opacity:0}
+.hud i,.toast i{width:26px;height:26px;border-radius:50%;display:inline-block}
+.toast{position:absolute;left:50%;top:112px;margin-left:-260px;width:520px;box-sizing:border-box;text-align:center;font-size:28px;font-weight:800;padding:18px 26px;border-radius:999px;background:rgba(12,10,16,.86);border:2px solid rgba(255,255,255,.25);z-index:4;opacity:0}
+.toast i{vertical-align:-5px;margin-right:12px}
+#qrc{position:absolute;right:60px;top:60px;width:300px;padding:22px;box-sizing:border-box;border-radius:26px;background:rgba(12,10,16,.9);border:2px solid rgba(255,255,255,.25);text-align:center;font-size:26px;font-weight:800;z-index:4;opacity:0}
+#qrc small{display:block;font-size:19px;font-weight:600;color:#ADA5BB;margin-top:4px}
+.qr{background:#fff;border-radius:14px;padding:12px;margin-bottom:14px}
+.qr svg{display:block;width:100%}
+#cams{position:absolute;right:36px;top:36px;width:264px;z-index:3}
+.cam{position:relative;width:264px;height:158px;border-radius:18px;overflow:hidden;margin-bottom:16px;border:4px solid;box-sizing:border-box;background:#17131F;opacity:0}
+.cam svg{width:100%;height:100%;display:block}
+.cam b{position:absolute;left:8px;bottom:8px;font-size:18px;padding:4px 12px;border-radius:999px;background:rgba(12,10,16,.8)}
+.cam em{position:absolute;right:10px;bottom:10px;display:flex;gap:3px;align-items:flex-end;height:22px}
+.cam em u{display:block;width:5px;border-radius:3px;background:#fff}
+.chat{position:absolute;left:44px;font-size:26px;font-weight:600;padding:16px 24px 16px 16px;border-radius:22px;background:rgba(12,10,16,.88);border:2px solid rgba(255,255,255,.22);z-index:4;display:flex;align-items:center;gap:14px;opacity:0;transform-origin:0 100%}
+.chat i{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:19px}
+.chat b{font-weight:800;margin-right:4px}
+#tvdim{z-index:20;background:#0B0612;opacity:0}
+#tagtop{position:absolute;left:50%;bottom:36px;margin-left:-190px;width:380px;text-align:center;font-size:25px;font-weight:800;letter-spacing:.08em;padding:14px 0;border-radius:999px;background:rgba(12,10,16,.86);border:2px solid rgba(255,255,255,.3);z-index:5;opacity:0}
+
+/* the phone */
+#phone{width:300px;height:620px;border-radius:48px;background:#0E0B14;box-shadow:0 0 0 3px #4A4159,0 30px 80px rgba(0,0,0,.65),0 0 90px rgba(47,123,246,.35)}
+.pscr{position:absolute;inset:10px;border-radius:38px;overflow:hidden;background:#17131F}
+.pl{position:absolute;inset:0}
+#pscan{background:#07050B;display:grid;place-items:center;text-align:center;font-size:19px;font-weight:700;color:#D7C2FB}
+#pscan .vf{width:190px;height:190px;position:relative;margin:0 auto 22px}
+#pscan .vf svg{position:absolute;inset:26px;width:138px;opacity:.9;background:#fff;border-radius:8px;padding:8px;box-sizing:border-box}
+#pscan .vf:before,#pscan .vf:after{content:"";position:absolute;inset:0;border:5px solid #D7C2FB;border-radius:22px;-webkit-mask-image:conic-gradient(#000 0 0);clip-path:polygon(0 0,28% 0,28% 5%,72% 5%,72% 0,100% 0,100% 28%,95% 28%,95% 72%,100% 72%,100% 100%,72% 100%,72% 95%,28% 95%,28% 100%,0 100%,0 72%,5% 72%,5% 28%,0 28%)}
+#scanline{position:absolute;left:14px;right:14px;height:4px;border-radius:2px;background:#B13BFF;box-shadow:0 0 18px 4px #B13BFF}
+.phead{position:absolute;left:14px;right:14px;top:22px;height:46px;border-radius:999px;background:#2F7BF6;display:flex;align-items:center;justify-content:center;gap:10px;font-size:20px;font-weight:800}
+.phead i{width:14px;height:14px;border-radius:50%;background:#fff}
+#pinfo{position:absolute;left:14px;right:14px;top:84px}
+.pcard{border-radius:20px;background:#221C2E;padding:16px 18px;margin-bottom:12px}
+.pcard small{display:block;font-size:13px;letter-spacing:.14em;font-weight:700;color:#ADA5BB}
+.pcard b{display:block;font-size:25px;font-weight:800;margin:3px 0}
+.pcard span{font-size:16px;color:#D7C2FB;font-weight:600}
+.pic{display:flex;gap:10px}
+.pic u{flex:1;height:46px;border-radius:14px;background:#221C2E;text-decoration:none;display:grid;place-items:center;font-size:15px;font-weight:700;color:#D7C2FB}
+.pic u.on{background:#1FA97A;color:#fff}
+#pgame{position:absolute;left:0;right:0;top:78px;height:158px;opacity:0;background:#000}
+.pctl{position:absolute;left:0;right:0;top:292px;bottom:0}
+.sh{position:absolute;top:0;width:104px;height:34px;border-radius:12px;background:#2A2435;display:grid;place-items:center;font-size:15px;font-weight:800;color:#ADA5BB}
+.dp{position:absolute;left:26px;top:74px;width:112px;height:112px}
+.dp:before,.dp:after{content:"";position:absolute;background:#34293F;border-radius:9px}
+.dp:before{left:38px;top:0;width:36px;height:112px}
+.dp:after{left:0;top:38px;width:112px;height:36px}
+.bt{position:absolute;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:#34293F;display:grid;place-items:center;font-size:19px;font-weight:800;color:#D7C2FB}
+.bt.a{background:#2F7BF6;color:#fff}
+#prip{position:absolute;left:245px;top:130px;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;border:4px solid #fff;opacity:0}
+.ss{position:absolute;top:232px;width:62px;height:20px;border-radius:999px;background:#2A2435}
+#ptouch{background:#141A38;opacity:0}
+#ptouch h6{margin:22px 0 12px;text-align:center;font-size:15px;letter-spacing:.16em;font-weight:800;color:#9FB2FF}
+.map{position:absolute;left:16px;right:16px;top:60px;height:330px;border-radius:18px;background:#0D1230;overflow:hidden;
+  background-image:linear-gradient(rgba(159,178,255,.14) 1px,transparent 1px),linear-gradient(90deg,rgba(159,178,255,.14) 1px,transparent 1px);background-size:31px 31px}
+.map i{position:absolute;border-radius:8px;background:#2B356E}
+.map s{position:absolute;width:18px;height:18px;border-radius:50%;background:#FFD23F;box-shadow:0 0 0 5px rgba(255,210,63,.3)}
+.slots{position:absolute;left:16px;right:16px;bottom:22px;height:150px;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:1fr 1fr;gap:9px}
+.slots i{border-radius:12px;background:#222B5C;display:grid;place-items:center}
+.slots i:nth-child(1) u,.slots i:nth-child(3) u,.slots i:nth-child(6) u{display:block;width:22px;height:22px;border-radius:6px;background:#FFD23F}
+.slots i:nth-child(3) u{background:#FF7FB0;border-radius:50%}
+.slots i:nth-child(6) u{background:#3DBB5E}
+#trip{position:absolute;width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;background:rgba(255,255,255,.35);border:3px solid #fff;opacity:0}
+#pflash{background:#fff;opacity:0}
+.notch{position:absolute;left:50%;top:18px;width:74px;height:10px;margin-left:-37px;border-radius:999px;background:#0E0B14}
+
+/* friends, around the TV */
+.nl{position:absolute;top:100%;left:50%;width:420px;margin:16px 0 0 -210px;text-align:center}
+.nl b{display:block;font-size:30px;font-weight:800}
+.nl span{display:block;font-size:20px;color:#ADA5BB;font-weight:600;margin:2px 0 8px}
+.nl em{display:inline-block;font-style:normal;font-size:18px;font-weight:800;padding:5px 14px;border-radius:999px}
+#alex{width:320px;height:180px;border-radius:14px;background:#000;box-shadow:0 0 0 5px #17131F,0 0 0 8px #1FA97A,0 0 70px rgba(31,169,122,.6)}
+#alex .in{position:absolute;inset:0;border-radius:11px;overflow:hidden}
+#jo{width:104px;height:214px;border-radius:22px;background:#17131F;box-shadow:0 0 0 4px #F08A24,0 0 70px rgba(240,138,36,.6)}
+#jo .h{position:absolute;left:10px;right:10px;top:14px;height:20px;border-radius:999px;background:#F08A24}
+#jo .dp{left:10px;top:118px;transform:scale(.34);transform-origin:0 0}
+#jo .bt{left:76px;top:138px;transform:scale(.55)}
+#jo .g{position:absolute;left:10px;right:10px;top:44px;height:54px;border-radius:8px;background:#221C2E}
+#samlab,#youlab{width:420px;height:10px}
+#samlab .nl,#youlab .nl{top:0;margin-top:0}
+#seats{width:820px;height:84px;display:flex;gap:20px;justify-content:center}
+.seat{width:190px;height:84px;box-sizing:border-box;justify-content:center;font-size:34px;border-radius:22px;box-shadow:0 12px 30px rgba(0,0,0,.45)}
+.seat small{font-size:21px;font-weight:700;opacity:.92}
+#tablet{width:560px;height:350px;border-radius:26px;background:#0E0B14;box-shadow:0 0 0 3px #4A4159,0 30px 80px rgba(0,0,0,.65),0 0 90px rgba(146,5,242,.4)}
+#tablet .in{position:absolute;inset:14px;border-radius:14px;overflow:hidden}
+
+/* words */
+.cap{position:absolute;left:0;width:1920px;top:938px;text-align:center;font-size:66px;font-weight:900;letter-spacing:-1px;white-space:nowrap;text-shadow:0 4px 30px rgba(11,6,18,.9)}
+.cap span{display:inline-block;opacity:0}
+.cap .cb{background:linear-gradient(90deg,#E2C4FF,#B05CFF);-webkit-background-clip:text;background-clip:text;color:transparent;margin-left:.28em;text-shadow:none}
+#ename{width:1400px;text-align:center;font-size:112px;font-weight:900;letter-spacing:-2px}
+#etag{width:1400px;text-align:center;font-size:42px;font-weight:700;color:#E2C4FF}
+#echips{width:1500px;text-align:center}
+#echips span{display:inline-block;font-size:24px;font-weight:700;padding:11px 24px;border-radius:999px;border:2px solid rgba(215,194,251,.55);background:rgba(146,5,242,.22);margin:0 7px;opacity:0}
+</style>
+
+<svg width="0" height="0" style="position:absolute"><defs>
+  <linearGradient id="wsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5B3FD0"/><stop offset=".55" stop-color="#C77DFF"/><stop offset="1" stop-color="#FFB38A"/></linearGradient>
+  <g id="W" shape-rendering="crispEdges"></g>
+</defs></svg>
+
+<div id="stage">
+  <div id="glow"></div><div id="glow2"></div><div id="floor"></div>
+  <div id="burst" class="o"></div>
+  <svg id="wires" viewBox="0 0 1920 1080">
+    <polygon id="beam" points="1612,300 1350,146 1350,386" fill="#D7C2FB" opacity="0"/>
+    <path id="w2" d="M1528 640 C 1420 640, 1430 590, 1330 590" stroke="#2F7BF6" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+    <path id="w3" d="M470 300 C 560 300, 520 440, 590 440" stroke="#1FA97A" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+    <path id="w4" d="M1568 300 C 1450 300, 1450 400, 1330 400" stroke="#F08A24" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+    <g id="pulses"></g>
+  </svg>
+
+  <div id="tv" class="o"><div class="scr">
+    <div class="ly" id="home">
+      __BACKS__
+      __HEROES__
+      <div class="shade"></div>
+      <div class="rowlab">Jump back in<small>8 games</small></div>
+      <div id="row">__TILES__<div id="ring"></div></div>
+    </div>
+    <div class="ly" id="page">
+      <div class="pbg"></div>
+      <div class="pi eb2">16-BIT &middot; 1994 &middot; PLATFORMER</div>
+      <div class="pi pt">Saffron Workshop</div>
+      <div class="pi pc chips"><span>Up to 4 players</span><span>Co-op</span><span>Saves on your server</span><span>Streams to this TV</span></div>
+      <div class="pi pd">Climb the clockwork tower with up to four friends. Every floor is a new machine to fix, and every wrong lever is somebody else&rsquo;s fault.</div>
+      <div class="pi pb"><span class="b pri" id="playb">&#9654;&ensp;Play</span><span class="b">Play together</span><span class="b">&#9825;&ensp;Favourite</span></div>
+      <div class="pi pg"><div class="sw" id="sw"><i id="swk"></i></div><span>Others can join</span><span id="swt" style="color:#ADA5BB">Closed</span></div>
+      <div class="pi ps"><div><svg class="w" viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg></div><div><svg class="w" viewBox="150 40 300 169" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg></div><div><svg class="w" viewBox="60 110 280 158" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg></div></div>
+    </div>
+    <div class="bar" id="bar"><b>Yosemite Arcade</b><span class="on">Home</span><span>Consoles</span><span>Collections</span><span>Search</span><span class="sp"></span><span class="pill">Play together</span><span>8:42</span><span class="av">S</span></div>
+    <div id="fly" class="o">__COVER3__</div>
+    <div class="ly" id="game">
+      <svg class="w" viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg>
+      <div class="hud"><span id="h1"><i style="background:#9205F2"></i>P1 &middot; You</span><span id="h2"><i style="background:#2F7BF6"></i>P2 &middot; Sam</span><span id="h3"><i style="background:#1FA97A"></i>P3 &middot; Alex</span><span id="h4"><i style="background:#F08A24"></i>P4 &middot; Jo</span></div>
+      <div class="toast" id="toast"></div>
+      <div id="qrc"><div class="qr"><svg id="qr1" viewBox="0 0 15 15"></svg></div>Scan to play<small>no app, no controller</small></div>
+      <div id="cams">
+        <div class="cam" id="cam2" style="border-color:#2F7BF6">__SAM__<b>Sam</b><em><u></u><u></u><u></u></em></div>
+        <div class="cam" id="cam3" style="border-color:#1FA97A">__ALEX__<b>Alex</b><em><u></u><u></u><u></u></em></div>
+        <div class="cam" id="cam4" style="border-color:#F08A24">__JO__<b>Jo</b><em><u></u><u></u><u></u></em></div>
+      </div>
+      <div class="chat" id="chat1" style="bottom:128px"><i style="background:#2F7BF6">S</i><span><b>Sam</b> behind you!!</span></div>
+      <div class="chat" id="chat2" style="bottom:44px"><i style="background:#F08A24">J</i><span><b>Jo</b> one more round after this?</span></div>
+      <div id="tagtop">TOP SCREEN &middot; ON THE TV</div>
+    </div>
+    <div class="ly" id="tvdim"></div>
+  </div></div>
+
+  <div id="youlab" class="o"><div class="nl"><b>Your TV</b><span>the game runs here</span><em style="background:#9205F2">P1 &middot; you</em></div></div>
+  <div id="alex" class="o"><div class="in"><svg class="w" viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg></div><div class="nl"><b>Alex</b><span>their own TV, across town</span><em style="background:#1FA97A">P3 &middot; playing</em></div></div>
+  <div id="jo" class="o"><div class="h"></div><div class="g"></div><div class="dp"></div><div class="bt a" style="background:#F08A24"></div><div class="nl"><b>Jo</b><span>a phone, 400 miles away</span><em style="background:#F08A24">P4 &middot; playing</em></div></div>
+  <div id="samlab" class="o"><div class="nl"><b>Sam</b><span>a phone, on your couch</span><em style="background:#2F7BF6">P2 &middot; playing</em></div></div>
+  <div id="seats" class="o"><div class="seat" style="background:#9205F2">P1<small>You</small></div><div class="seat" style="background:#2F7BF6">P2<small>Sam</small></div><div class="seat" style="background:#1FA97A">P3<small>Alex</small></div><div class="seat" style="background:#F08A24">P4<small>Jo</small></div></div>
+
+  <div id="tablet" class="o"><div class="in"><svg class="w" viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg></div></div>
+
+  <div id="phone" class="o"><div class="pscr">
+    <div class="pl" id="ppad">
+      <div class="phead"><i></i>Player 2 &middot; Sam</div>
+      <div id="pinfo"><div class="pcard"><small>PLAYING ON</small><b>Your TV</b><span>Saffron Workshop</span></div><div class="pic"><u class="on">Mic on</u><u>Camera</u><u>Chat</u></div></div>
+      <div id="pgame"><svg class="w" viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg></div>
+      <div class="pctl"><div class="sh" style="left:16px">L</div><div class="sh" style="right:16px">R</div><div class="dp"></div>
+        <div class="bt" style="left:205px;top:90px">X</div><div class="bt" style="left:165px;top:130px">Y</div><div class="bt a" style="left:245px;top:130px">A</div><div class="bt" style="left:205px;top:170px">B</div>
+        <div id="prip"></div><div class="ss" style="left:72px"></div><div class="ss" style="left:146px"></div></div>
+    </div>
+    <div class="pl" id="pscan"><div><div class="vf"><svg id="qr2" viewBox="0 0 15 15"></svg><div id="scanline"></div></div>Point at the code<br>on the TV</div></div>
+    <div class="pl" id="ptouch"><h6>TOUCH SCREEN &middot; IN YOUR HAND</h6><div class="map"><i style="left:20px;top:30px;width:90px;height:60px"></i><i style="left:130px;top:60px;width:100px;height:110px"></i><i style="left:36px;top:130px;width:70px;height:150px"></i><i style="left:130px;top:210px;width:96px;height:80px"></i><s style="left:160px;top:120px"></s><div id="trip"></div></div>
+      <div class="slots"><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i></div></div>
+    <div class="pl" id="pflash"></div>
+  </div><div class="notch"></div></div>
+
+  <div id="logo" class="o">
+    <svg id="lsvg" viewBox="0 0 108 108"><defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="23.67" y1="-11.04" x2="84.33" y2="119.04"><stop offset="0" stop-color="#B13BFF"/><stop offset=".45" stop-color="#9205F2"/><stop offset="1" stop-color="#5E06A8"/></linearGradient><clipPath id="lc"><rect width="108" height="108" rx="24"/></clipPath></defs>
+      <g clip-path="url(#lc)"><rect width="108" height="108" fill="url(#lg)"/>
+        <g id="lhills"><path d="M-30 152V100L12 66 24 78 60 110V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 152V104L98 62 112 76V152Z" fill="#5A07A6" opacity=".75"/></g>
+        <g id="lmt"><g id="lflag"><path d="M60 30V11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M60 11.8C64.6 9.6 69 15 75.6 12.6V22C69 24.4 64.6 19 60 21.2Z" fill="#FFB86B"/></g>
+          <path d="M-14 116L60 30 74 52 82 44 126 116Z" fill="#D7C2FB" stroke="#D7C2FB" stroke-width="3" stroke-linejoin="round"/><path d="M-14 116L60 30 61 52 66 68 61 116Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></g></g></svg>
+    <div class="dot" id="d1" style="background:#9205F2"><span>P1</span></div><div class="dot" id="d2" style="background:#2F7BF6"><span>P2</span></div><div class="dot" id="d3" style="background:#1FA97A"><span>P3</span></div><div class="dot" id="d4" style="background:#F08A24"><span>P4</span></div>
+  </div>
+  <div id="oname" class="o">Yosemite Arcade</div>
+  <div id="ename" class="o">Yosemite Arcade</div>
+  <div id="etag" class="o">Your games. Your server. Everyone in.</div>
+  <div id="echips" class="o"><span>Android TV</span><span>Google TV</span><span>Fire TV</span><span>Android phones &amp; tablets</span><span>Free &amp; open source</span></div>
+  <div id="caps"></div>
+  <div id="vig"></div>
+</div>
+
+<script>
+var END = 52;
+const $ = id => document.getElementById(id);
+const clamp = x => Math.max(0, Math.min(1, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const EASE = {
+  lin: u => u, io: u => u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2, out: u => 1 - Math.pow(1 - u, 3), in: u => u * u * u,
+  back: u => 1 + 2.4 * Math.pow(u - 1, 3) + 1.4 * Math.pow(u - 1, 2),
+};
+function tr(k, t) {                       // k: [[time, value, ease into this point], ...]
+  if (t <= k[0][0]) return k[0][1];
+  for (let i = 1; i < k.length; i++) if (t < k[i][0]) { const a = k[i - 1], b = k[i]; return a[1] + (b[1] - a[1]) * EASE[b[2] || 'io']((t - a[0]) / (b[0] - a[0])); }
+  return k[k.length - 1][1];
+}
+const pop = (t, a, d = .42) => t < a ? 0 : EASE.back(seg(t, a, a + d));
+const io = (t, a, b, din = .35, dout = .3) => Math.min(EASE.out(seg(t, a, a + din)), 1 - EASE.in(seg(t, b - dout, b)));
+const rnd = seed => { let s = seed; return () => (s = s * 16807 % 2147483647) / 2147483647; };
+
+// ---- things drawn once -------------------------------------------------------------------------------------------
+(function world() {
+  const r = rnd(11); let h = '<rect width="480" height="270" fill="url(#wsky)"/>';
+  for (let i = 0; i < 16; i++) h += `<rect x="${Math.floor(r() * 480)}" y="${Math.floor(r() * 120)}" width="2" height="2" fill="#fff" opacity=".8"/>`;
+  h += '<rect x="372" y="26" width="40" height="52" fill="#FFE08A"/><rect x="366" y="32" width="52" height="40" fill="#FFE08A"/>';
+  const line = (fill, lo, hi, step) => { let g = ''; for (let k = 0; k < 2; k++) { const q = rnd(step * 7 + 3); for (let x = 0; x < 480; x += step) { const hh = lo + Math.floor(q() * (hi - lo) / 8) * 8; g += `<rect x="${x + k * 480}" y="${214 - hh}" width="${step + 1}" height="${hh}" fill="${fill}"/>`; } } return g; };
+  h += `<g id="wfar">${line('#7450CE', 44, 116, 48)}</g><g id="wnear">${line('#3A1F6B', 16, 62, 40)}</g><rect y="190" width="480" height="24" fill="#E8A0D8" opacity=".5"/>`;
+  let p = '';
+  for (let k = 0; k < 2; k++) { const o = k * 480;
+    p += `<rect x="${120 + o}" y="150" width="84" height="14" fill="#F08A24"/><rect x="${120 + o}" y="150" width="84" height="4" fill="#FFC06B"/>`;
+    for (const bx of [132, 156, 180]) p += `<rect x="${bx + o}" y="112" width="20" height="20" fill="#FFD23F"/><rect x="${bx + o}" y="112" width="20" height="4" fill="#FFF0A8"/><rect x="${bx + 8 + o}" y="118" width="4" height="8" fill="#B5651D"/>`;
+    p += `<rect x="${340 + o}" y="166" width="60" height="14" fill="#F08A24"/><rect x="${340 + o}" y="166" width="60" height="4" fill="#FFC06B"/>`;
+    for (const [cx, cy] of [[250, 186], [270, 174], [290, 186], [352, 144], [372, 144], [40, 180], [60, 180]]) p += `<rect x="${cx + o}" y="${cy}" width="8" height="12" fill="#FFE9A8"/><rect x="${cx + 2 + o}" y="${cy + 2}" width="2" height="8" fill="#fff"/>`; }
+  h += `<g id="wplat">${p}</g>`;
+  let g = '<rect x="0" y="214" width="560" height="10" fill="#3DBB5E"/><rect x="0" y="224" width="560" height="4" fill="#2A8F45"/><rect x="0" y="228" width="560" height="42" fill="#7A3E1F"/>';
+  for (let x = 0; x < 560; x += 24) g += `<rect x="${x + 4}" y="238" width="10" height="5" fill="#5E2E16"/><rect x="${x + 16}" y="254" width="10" height="5" fill="#5E2E16"/>`;
+  h += `<g id="wgnd">${g}</g>`;
+  [['#9205F2', '#6C04B8'], ['#2F7BF6', '#1E5BC4'], ['#1FA97A', '#157A58'], ['#F08A24', '#C26A12']].forEach((c, i) => {
+    h += `<g id="c${i + 1}"><rect x="-11" y="-49" width="22" height="11" rx="2" fill="${c[0]}"/><text x="0" y="-40.5" font-size="8" font-weight="800" text-anchor="middle" fill="#fff" font-family="Segoe UI, sans-serif">P${i + 1}</text>` +
+      `<rect x="-6" y="-34" width="12" height="6" fill="${c[0]}"/><rect x="-9" y="-29" width="18" height="4" fill="${c[0]}"/><rect x="-6" y="-25" width="12" height="10" fill="#F1C7A5"/><rect x="2" y="-22" width="2" height="4" fill="#1A1024"/>` +
+      `<rect x="-7" y="-15" width="14" height="10" fill="${c[1]}"/><rect x="-9" y="-15" width="2" height="6" fill="#F1C7A5"/><rect x="7" y="-15" width="2" height="6" fill="#F1C7A5"/>` +
+      `<rect id="la${i + 1}" x="-6" y="-5" width="5" height="5" fill="#2A1840"/><rect id="lb${i + 1}" x="1" y="-5" width="5" height="5" fill="#2A1840"/></g>`; });
+  $('W').innerHTML = h;
+})();
+for (const id of ['qr1', 'qr2']) {
+  const r = rnd(5), n = 15; let h = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const c = (x < 5 && y < 5) ? [x, y] : (x >= n - 5 && y < 5) ? [x - (n - 5), y] : (x < 5 && y >= n - 5) ? [x, y - (n - 5)] : null;
+    const gap = !c && ((x < 6 && y < 6) || (x >= n - 6 && y < 6) || (x < 6 && y >= n - 6));
+    const on = c ? Math.max(Math.abs(c[0] - 2), Math.abs(c[1] - 2)) !== 1 : !gap && r() > .5;
+    if (on) h += `<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="#17131F"/>`;
+  }
+  $(id).innerHTML = h;
+}
+const CAPS = [[6.4, 11.4, 'Your whole collection.', 'On your TV.'], [12.8, 15.5, 'Pick a game.', 'Press play.'], [17.5, 23.1, 'No controller?', 'Your phone is one.'],
+  [24.6, 27.7, 'Friends join', 'from anywhere.'], [28.0, 31.3, 'Four seats.', 'One game.'], [32.5, 37.5, 'Talk, see and chat,', 'right over the game.'],
+  [38.7, 40.9, 'Or play', 'right on your phone.'], [41.7, 43.9, 'A DS or 3DS,', 'in two pieces.'], [44.7, 46.5, 'One app.', 'Every screen in the house.']];
+$('caps').innerHTML = CAPS.map(c => `<div class="cap"><span class="ca">${c[2]}</span><span class="cb">${c[3]}</span></div>`).join('');
+const capEls = Array.from(document.querySelectorAll('.cap'));
+let pu = ''; for (const w of ['w2', 'w3', 'w4']) for (let k = 0; k < 3; k++) pu += `<circle id="${w}p${k}" r="8" fill="#fff" opacity="0"/>`;
+$('pulses').innerHTML = pu;
+
+// ---- placing things ----------------------------------------------------------------------------------------------
+const box = {};
+function place(id, x, y, s = 1, r = 0, o = 1) {
+  const e = $(id), b = box[id] || (box[id] = [e.offsetWidth, e.offsetHeight]);
+  e.style.transform = `translate(${x - b[0] / 2}px,${y - b[1] / 2}px) rotate(${r}deg) scale(${s})`;
+  e.style.opacity = o; e.style.visibility = o <= .002 ? 'hidden' : 'visible';
+}
+function S(e, o, tx = 0, ty = 0, sc = 1) { if (typeof e === 'string') e = $(e); e.style.opacity = o; e.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; }
+
+const TV = {
+  x: [[0, 960], [16.4, 960], [17.2, 760], [23.4, 760], [24.2, 960], [37.6, 960], [38.6, 540], [41, 540], [41.8, 700], [44, 700], [44.8, 640], [46.4, 640], [47.4, 960, 'in']],
+  y: [[0, 470], [23.4, 470], [24.2, 500], [31.4, 500], [32.2, 470], [46.4, 470], [47.4, 380, 'in']],
+  s: [[4.9, .72], [5.9, .9, 'out'], [11.6, .935, 'lin'], [12.4, .9], [15.4, .9], [16.2, .96], [16.4, .96], [17.2, .8], [23.4, .8], [24.2, .46], [31.4, .46], [32.2, .9], [37.6, .9], [38.6, .56], [41, .56], [41.8, .72], [44, .72], [44.8, .6], [46.4, .6], [47.4, .05, 'in']],
+  o: [[4.9, 0], [5.5, 1], [46.9, 1], [47.4, 0]],
+};
+const PH = {
+  x: [[16.8, 2150], [17.7, 1640, 'out'], [23.4, 1640], [24.2, 1600], [31.4, 1600], [32.2, 2150], [37.8, 2300], [38.6, 1280, 'out'], [41, 1280], [41.8, 1520], [44, 1520], [44.8, 1650], [46.4, 1650], [47.4, 960, 'in']],
+  y: [[16.8, 760], [17.7, 560, 'out'], [23.4, 560], [24.2, 640], [37.8, 640], [38.6, 480, 'out'], [41, 480], [41.8, 500], [44, 500], [44.8, 560], [46.4, 560], [47.4, 380, 'in']],
+  s: [[23.4, 1], [24.2, .42], [37.7, .42], [37.8, 1.22], [41, 1.22], [41.8, 1.12], [44, 1.12], [44.8, .74], [46.4, .74], [47.4, .05, 'in']],
+  r: [[16.8, 16], [17.7, -4, 'out'], [23.4, -4], [24.2, 0], [37.8, 8], [38.6, 0, 'out']],
+  o: [[16.8, 0], [17, 1], [46.9, 1], [47.4, 0]],
+};
+const TB = { x: [[44, 2300], [44.8, 1290, 'out'], [46.4, 1290], [47.4, 960, 'in']], y: [[44, 420], [46.4, 420], [47.4, 380, 'in']], s: [[46.4, 1], [47.4, .05, 'in']], o: [[44, 0], [44.2, 1], [46.9, 1], [47.4, 0]] };
+const FOCUS = [[0, 0], [7.3, 0], [7.6, 1], [8.3, 1], [8.6, 2], [9.3, 2], [9.6, 3]];
+const DOTS = [[204, 212], [176, 264], [148, 316], [120, 368]];
+const JUMPS = [19.5, 20.5, 21.5, 22.5, 39.5, 40.5, 45.5];
+const JOIN = [0, 18.5, 25.5, 27];
+const tiles = Array.from(document.querySelectorAll('#row .cv')), backs = Array.from(document.querySelectorAll('.back')), hcv = Array.from(document.querySelectorAll('.hcv')), htx = Array.from(document.querySelectorAll('.htx'));
+const pis = Array.from(document.querySelectorAll('.pi')), echips = Array.from(document.querySelectorAll('#echips span')), seatEls = Array.from(document.querySelectorAll('.seat'));
+
+function seek(t) {
+  // the room
+  $('glow').style.opacity = tr([[0, .55], [2.4, .55], [3.6, 1], [5.6, .75], [47, .75], [48, .35]], t);
+  $('glow2').style.opacity = tr([[47.2, 0], [48.05, 1, 'out'], [49.5, .82]], t);
+  $('floor').style.backgroundPosition = `0 ${(t * 36) % 90}px`;
+  $('floor').style.opacity = tr([[0, 0], [1, .0], [5.5, .9], [47, .9], [48.2, .55]], t);
+  place('burst', 960, 360, tr([[48, .6], [49, 4.6, 'out']], t), 0, t < 48 ? 0 : tr([[48, .45], [48.9, 0, 'out']], t));
+
+  // the TV, and where a point on its screen sits on the stage
+  const tv = { x: tr(TV.x, t), y: tr(TV.y, t), s: tr(TV.s, t), o: tr(TV.o, t) };
+  place('tv', tv.x, tv.y, tv.s, 0, tv.o);
+
+  // the logo: four players become the mark, the mark lands in the TV's corner, and comes back at the end
+  const att = tr([[4.8, 0], [5.8, 1], [46.6, 1], [46.7, 0]], t);
+  const fx = 960, fy = t < 40 ? 440 : 360, fs = t < 40 ? 1.3 : tr([[47.5, .15], [48.05, .8, 'back']], t);
+  const ax = tv.x + (64 - 800) * tv.s, ay = tv.y + (50 - 450) * tv.s, as = tv.s * 46 / 432;
+  const lo = t < 40 ? tr([[15.5, 1], [15.8, 0]], t) : tr([[47.5, 0], [47.75, 1]], t);
+  place('logo', fx + (ax - fx) * att, fy + (ay - fy) * att, fs + (as - fs) * att, 0, lo);
+  const tile = t < 40 ? pop(t, 2.45, .5) : 1;
+  $('lsvg').style.transform = `scale(${.5 + .5 * tile})`; $('lsvg').style.opacity = t < 40 ? seg(t, 2.45, 2.7) : 1;
+  const rise = t < 40 ? 1 - EASE.out(seg(t, 2.7, 3.55)) : 0;
+  $('lmt').setAttribute('transform', `translate(0 ${rise * 96})`); $('lhills').setAttribute('transform', `translate(0 ${(t < 40 ? 1 - EASE.out(seg(t, 2.55, 3.2)) : 0) * 70})`);
+  const fl = t < 40 ? pop(t, 3.5, .45) : 1;
+  $('lflag').setAttribute('transform', `translate(60 30) scale(${fl}) translate(-60 -30)`);
+  DOTS.forEach((d, i) => {
+    const sx = 216 + (i - 1.5) * 112, sy = 306, a = pop(t, .5 + i * .5, .45), u = t < 40 ? EASE.io(seg(t, 2.6 + i * .07, 3.45 + i * .07)) : 1;
+    const x = sx + (d[0] - sx) * u, y = sy + (d[1] - sy) * u - Math.sin(Math.PI * u) * (90 - i * 12);
+    const e = $('d' + (i + 1)); e.style.transform = `translate(${x}px,${y}px) scale(${a * (1 - .225 * u)})`; e.firstChild.style.opacity = 1 - seg(u, .3, .8);
+  });
+  place('oname', 960, 840, 1, 0, io(t, 3.9, 4.9, .45, .3));
+  $('oname').style.letterSpacing = (-1 + (1 - EASE.out(seg(t, 3.9, 4.6))) * 14) + 'px';
+
+  // Home: focus runs along the row, the backdrop follows
+  const f = tr(FOCUS, t), homeIn = EASE.out(seg(t, 5.5, 6.2)), homeOut = 1 - seg(t, 12, 12.4);
+  $('home').style.opacity = homeOut; $('home').style.visibility = homeOut > 0 ? 'visible' : 'hidden';
+  for (let i = 0; i < 4; i++) { const w = Math.max(0, 1 - Math.abs(f - i)); backs[i].style.opacity = w; hcv[i].style.opacity = w * homeIn; htx[i].style.opacity = w * homeIn; htx[i].style.transform = `translateX(${(i - f) * 60}px)`; hcv[i].style.transform = `translateX(${(i - f) * -40 + (1 - homeIn) * 60}px) scale(${1.04 + (t - 5) * .004})`; }
+  const press = t < 11.6 ? 0 : tr([[11.6, 0], [11.78, -.07], [12, .06]], t);
+  tiles.forEach((e, i) => { const w = Math.max(0, 1 - Math.abs(f - i)), up = EASE.out(seg(t, 5.7 + i * .07, 6.3 + i * .07));
+    e.style.transform = `translate(${48 + i * 188}px,${(1 - up) * 90}px) scale(${1 + .1 * w + (i === 3 ? press : 0)})`; e.style.opacity = up * (i === 3 && t >= 12 ? 0 : 1); e.style.zIndex = w > .5 ? 2 : 1; });
+  S('ring', EASE.out(seg(t, 6.3, 6.7)) * (t < 12 ? 1 : 0), 48 + f * 188, 0, 1.1 + press);
+  S(document.querySelector('.rowlab'), homeIn, 0, (1 - homeIn) * 30);
+  $('bar').style.opacity = homeIn * (1 - seg(t, 15.6, 15.9));
+
+  // the game's page: the cover lifts out of the row and the page forms around it
+  const fu = seg(t, 12, 12.75), fe = EASE.io(fu);
+  place('fly', 696 + (330 - 696) * fe, 752 + (430 - 752) * fe, 1.16 + (2.5 - 1.16) * fe, Math.sin(Math.PI * fu) * -4, t >= 12 && t < 16 ? 1 - seg(t, 15.75, 16) : 0);
+  $('page').style.opacity = seg(t, 12, 12.45) * (t < 16.3 ? 1 : 0);
+  pis.forEach((e, i) => { const u = EASE.out(seg(t, 12.45 + i * .13, 12.95 + i * .13)); S(e, u, (1 - u) * 70, 0); });
+  const pp = t < 15.3 ? 0 : tr([[15.3, 0], [15.45, -.08], [15.6, .04], [15.75, 0]], t);
+  $('playb').style.transform = `scale(${1 + pp})`;
+  const sw = EASE.io(seg(t, 14.0, 14.3)); $('swk').style.transform = `translateX(${sw * 30}px)`; $('sw').style.background = sw > .5 ? '#1FA97A' : '#3A3348'; $('swt').textContent = sw > .5 ? 'Open' : 'Closed'; $('swt').style.color = sw > .5 ? '#5FE0B0' : '#ADA5BB';
+
+  // the game opens out of the cover
+  const g = EASE.io(seg(t, 15.55, 16.15));
+  $('game').style.opacity = seg(t, 15.55, 15.7); $('game').style.visibility = t < 15.55 ? 'hidden' : 'visible';
+  $('game').style.clipPath = g >= 1 ? 'none' : `inset(${150 * (1 - g)}px ${1060 * (1 - g)}px ${190 * (1 - g)}px ${120 * (1 - g)}px round ${34 * (1 - g)}px)`;
+  const sc = Math.max(0, t - 15.6) * 46;
+  $('wfar').setAttribute('transform', `translate(${-(sc * .18 % 480)} 0)`); $('wnear').setAttribute('transform', `translate(${-(sc * .45 % 480)} 0)`);
+  $('wplat').setAttribute('transform', `translate(${-(sc % 480)} 0)`); $('wgnd').setAttribute('transform', `translate(${-(sc % 24)} 0)`);
+  [300, 252, 204, 156].forEach((x, i) => {
+    const c = $('c' + (i + 1)), j = JOIN[i], drop = 1 - EASE.out(seg(t, j, j + .45));
+    let hop = Math.pow(Math.max(0, Math.sin(Math.PI * 2 * (t + i * .25))), 2) * 9;
+    if (i === 1) for (const jt of JUMPS) { const u = (t - jt) / .5; if (u > 0 && u < 1) hop = Math.max(hop, 4 * u * (1 - u) * 44); }
+    c.setAttribute('transform', `translate(${x} ${214 - hop - drop * 240})`); c.setAttribute('opacity', t >= j ? 1 : 0);
+    const st = Math.floor(t * 7 + i) % 2 && t > 15.6 && hop < 3; $('la' + (i + 1)).setAttribute('y', st ? -7 : -5); $('lb' + (i + 1)).setAttribute('y', st ? -5 : -7);
+  });
+  JOIN.forEach((j, i) => { const a = pop(t, i ? j : 16.3); S('h' + (i + 1), Math.min(1, a) * (1 - seg(t, 31.6, 32) * 0 ), 0, 0, a); });
+  const who = t < 25.5 ? ['#2F7BF6', 'Sam joined as Player 2', 18.5, 20.7] : t < 27 ? ['#1FA97A', 'Alex joined as Player 3', 25.5, 27] : ['#F08A24', 'Jo joined as Player 4', 27, 28.9];
+  $('toast').innerHTML = `<i style="background:${who[0]}"></i>${who[1]}`; { const a = io(t, who[2], who[3], .35, .3); S('toast', a, 0, (1 - a) * -40); }
+
+  // a phone becomes the controller
+  const ph = { x: tr(PH.x, t), y: tr(PH.y, t), s: tr(PH.s, t), r: tr(PH.r, t), o: tr(PH.o, t) };
+  place('phone', ph.x, ph.y, ph.s, ph.r, ph.o);
+  { const a = pop(t, 17.1) * (1 - seg(t, 18.7, 19)); S('qrc', Math.min(1, a), 0, 0, .6 + .4 * a); }
+  $('beam').setAttribute('opacity', io(t, 17.75, 18.55, .3, .15) * (.2 + .06 * Math.sin(t * 30)));
+  $('pscan').style.opacity = 1 - seg(t, 18.5, 18.62); $('scanline').style.top = (30 + 130 * (.5 + .5 * Math.sin(t * 5))) + 'px';
+  $('pflash').style.opacity = t < 18.5 ? seg(t, 18.42, 18.5) : 1 - seg(t, 18.5, 18.9);
+  const pm = t < 41.2 ? seg(t, 37.7, 37.8) : 1; $('pinfo').style.opacity = 1 - pm; $('pgame').style.opacity = pm;
+  $('ptouch').style.opacity = seg(t, 41, 41.35) * (1 - seg(t, 44, 44.3));
+  let rp = 0; for (const jt of JUMPS) { const u = (t - jt + .06) / .45; if (u > 0 && u < 1) rp = u; }
+  S('prip', rp ? 1 - rp : 0, 0, 0, 1 + rp * 1.6); document.querySelector('.pctl .bt.a').style.transform = `scale(${rp && rp < .4 ? .86 : 1})`;
+  { let u = 0; for (const tt of [42.4, 43.2]) { const v = (t - tt) / .6; if (v > 0 && v < 1) u = v; } const e = $('trip'); e.style.left = (t < 43.1 ? 170 : 90) + 'px'; e.style.top = (t < 43.1 ? 130 : 220) + 'px'; S(e, u ? 1 - u : 0, 0, 0, .5 + u * 1.4); }
+
+  // friends join from elsewhere
+  const out = 1 - seg(t, 31.4, 31.9), far = EASE.in(seg(t, 31.4, 32.1));
+  place('youlab', 960, 716, 1, 0, io(t, 24.3, 27.8));
+  place('samlab', 1600, 790, 1, 0, io(t, 24.3, 31.7));
+  { const a = pop(t, 24.5); place('alex', 310 - far * 700, 300, .5 + .5 * Math.min(1.1, a), 0, Math.min(1, a) * out); }
+  { const a = pop(t, 26); place('jo', 1620 + far * 700, 290, .5 + .5 * Math.min(1.1, a), 0, Math.min(1, a) * out); }
+  [['w2', 24.2, 24.75], ['w3', 24.85, 25.5], ['w4', 26.3, 27]].forEach(([id, a, b]) => {
+    const p = $(id), d = EASE.io(seg(t, a, b)); p.setAttribute('stroke-dashoffset', 1 - d); p.setAttribute('opacity', d > 0 ? out : 0);
+    const len = p.getTotalLength();
+    for (let k = 0; k < 3; k++) { const u = ((t * .7 + k / 3) % 1), pt = p.getPointAtLength(len * u), c = $(id + 'p' + k); c.setAttribute('cx', pt.x); c.setAttribute('cy', pt.y); c.setAttribute('opacity', t > b ? out * Math.sin(Math.PI * u) : 0); }
+  });
+  place('seats', 960, 800, 1, 0, t >= 28 && t < 32 ? 1 : 0);
+  seatEls.forEach((e, i) => { const a = pop(t, 28 + i * .5, .4) * (1 - seg(t, 31.3 + i * .05, 31.6 + i * .05)); S(e, Math.min(1, a), 0, 0, a); });
+
+  // the party, right over the game
+  [32.3, 32.5, 32.7].forEach((a, i) => { const u = EASE.out(seg(t, a, a + .5)) * (1 - EASE.in(seg(t, 37.4, 37.8))); const e = $('cam' + (i + 2)); S(e, u, (1 - u) * 320, 0);
+    const talk = [[33.4, 34.9], [32.9, 33.3], [35.4, 36.9]][i], on = t > talk[0] && t < talk[1];
+    e.style.boxShadow = on ? `0 0 0 ${5 + 3 * Math.sin(t * 14)}px rgba(255,255,255,.85)` : 'none';
+    e.querySelectorAll('u').forEach((b, k) => b.style.height = (on ? 7 + 13 * Math.abs(Math.sin(t * (11 + k * 4) + k)) : 5) + 'px'); });
+  { const a = pop(t, 33.5) * (1 - seg(t, 36.6, 36.9)); S('chat1', Math.min(1, a), 0, 0, a); const b = pop(t, 35.5) * (1 - seg(t, 37.3, 37.6)); S('chat2', Math.min(1, b), 0, 0, b); }
+
+  // the phone as the console, and the two-screen handhelds
+  $('tvdim').style.opacity = tr([[37.8, 0], [38.6, .6], [41, .6], [41.6, 0]], t);
+  { const a = io(t, 41.7, 44.1); S('tagtop', a, 0, (1 - a) * 30); }
+  place('tablet', tr(TB.x, t), tr(TB.y, t), tr(TB.s, t), 0, tr(TB.o, t));
+
+  // the close
+  { const a = EASE.out(seg(t, 48.15, 48.7)); place('ename', 960, 668 + (1 - a) * 40, 1, 0, a); $('ename').style.letterSpacing = (-2 + (1 - a) * 16) + 'px'; }
+  { const a = EASE.out(seg(t, 48.6, 49.1)); place('etag', 960, 770 + (1 - a) * 30, 1, 0, a); }
+  place('echips', 960, 872, 1, 0, t > 48.9 ? 1 : 0);
+  echips.forEach((e, i) => { const a = pop(t, 49 + i * .12, .4); S(e, Math.min(1, a), 0, 0, a); });
+
+  // the words
+  CAPS.forEach((c, i) => { const e = capEls[i], a = e.firstChild, b = e.lastChild, o = 1 - EASE.in(seg(t, c[1] - .3, c[1]));
+    const ua = EASE.out(seg(t, c[0], c[0] + .45)), ub = EASE.out(seg(t, c[0] + .35, c[0] + .8));
+    S(a, ua * o, 0, (1 - ua) * 36 - (1 - o) * 20); S(b, ub * o, 0, (1 - ub) * 36 - (1 - o) * 20); e.style.visibility = t > c[0] - .1 && t < c[1] + .1 ? 'visible' : 'hidden'; });
+}
+seek(0);
+</script>

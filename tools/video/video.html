@@ -1,275 +1,481 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Yosemite Arcade video (recorded by render.mjs)</title>
-<!-- Made by build_video.py from storyboard.html. Change those, not this file. -->
+<meta charset="utf-8">
+<title>Yosemite Arcade: the video</title>
+<!-- The page the video is recorded from. Made into video.html by build_film.py, which fills in the made-up covers and
+     people. There is no clock here: seek(t) draws second t, and render.mjs asks for one frame after another. -->
 <style>
-  /* The site's own tokens (docs/index.html), so the video and the site are one look. */
-  :root {
-    --page: #0C0A10; --card: #17131F; --raised: #2A2435; --line: #2E2839;
-    --text: #F5F3F8; --muted: #ADA5BB; --lav: #D7C2FB;
-    --p1: #9205F2; --p2: #2F7BF6; --p3: #1FA97A; --p4: #FFB86B;
-    --grad: linear-gradient(135deg, #B13BFF 0%, #9205F2 45%, #7A03CF 100%);
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--page); color: var(--text);
-         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
-  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
-  header.intro { padding: 56px 0 28px; border-bottom: 1px solid var(--line); }
-  h1 { font-size: clamp(30px, 4vw, 44px); line-height: 1.12; margin: 0 0 12px; letter-spacing: -.01em; }
-  h2 { font-size: 24px; margin: 0; line-height: 1.2; }
-  p { margin: 0 0 1em; }
-  .muted { color: var(--muted); }
-  .lead { font-size: 18px; color: #DCD6E6; max-width: 46em; }
-  .facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; padding: 0; list-style: none; }
-  .facts li, .tag { font-size: 13px; font-weight: 700; border-radius: 999px; padding: 4px 12px; border: 1px solid var(--line); background: var(--card); color: var(--muted); }
-  .tag.drawn { color: #E6D6FF; border-color: #55397F; background: #241634; }
-  .tag.real { color: #BFF3DC; border-color: #1F5C46; background: #0F231C; }
+html,body{margin:0;background:#0B0612;overflow:hidden}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:#0B0612;font-family:"Segoe UI",system-ui,sans-serif;color:#F5F3F8}
+.o{position:absolute;left:0;top:0;transform-origin:50% 50%}
+.ly{position:absolute;inset:0}
+.w{width:100%;height:100%;display:block}
+#glow{position:absolute;inset:0;background:radial-gradient(ellipse 62% 58% at 50% 42%,rgba(146,5,242,.5),rgba(146,5,242,0) 70%)}
+#glow2{position:absolute;inset:0;background:radial-gradient(circle 600px at 50% 33%,rgba(177,59,255,.75),rgba(146,5,242,.22) 55%,rgba(146,5,242,0) 100%)}
+#floor{position:absolute;left:-30%;width:160%;bottom:-40px;height:380px;transform:perspective(520px) rotateX(64deg);transform-origin:50% 100%;
+  background-image:linear-gradient(rgba(177,59,255,.5) 2px,transparent 2px),linear-gradient(90deg,rgba(177,59,255,.5) 2px,transparent 2px);background-size:90px 90px;
+  -webkit-mask-image:linear-gradient(to top,#000 10%,transparent 92%)}
+#vig{position:absolute;inset:0;background:radial-gradient(ellipse 75% 75% at 50% 45%,transparent 55%,rgba(0,0,0,.55) 100%);pointer-events:none}
+#burst{width:300px;height:300px;border-radius:50%;border:6px solid #D7C2FB}
+#wires{position:absolute;inset:0}
+#wires path{fill:none;stroke-width:5;stroke-linecap:round}
 
-  .scene { padding: 44px 0 8px; }
-  .scene-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-bottom: 18px; }
-  .scene-head .t { font: 700 14px/1 ui-monospace, Consolas, monospace; color: var(--lav); }
-  .frames { display: grid; grid-template-columns: repeat(2, 1fr); gap: 26px 22px; }
-  .shot { margin: 0; }
-  .shot figcaption { padding: 12px 2px 0; }
-  .shot .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
-  .shot .n { font: 700 13px/1 ui-monospace, Consolas, monospace; color: var(--muted); }
-  .shot .move { color: #CFC8DA; font-size: 15px; margin: 0; }
-  .shot .move b { color: #fff; }
+/* the logo, built from its own shapes so the pieces can move */
+#logo{width:432px;height:432px}
+#lsvg{position:absolute;inset:0;filter:drop-shadow(0 24px 60px rgba(0,0,0,.55))}
+.dot{position:absolute;left:0;top:0;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:23px;color:#fff}
+.dot span{display:block}
+#oname{width:1200px;text-align:center;font-size:92px;font-weight:900;letter-spacing:-1px}
 
-  /* One frame of the video: 16:9, everything inside sized in cqw so it scales like a picture. */
-  .frame { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 14px; border: 1px solid var(--line);
-           container-type: inline-size; background: #0C0A10; isolation: isolate; }
-  .frame > * { position: absolute; }
-  .bg-purple { inset: 0; background: radial-gradient(ellipse at 30% 20%, #B13BFF 0%, #9205F2 38%, #5E06A8 100%); }
+/* the TV */
+#tv{width:1600px;height:900px;border-radius:26px;background:#000;box-shadow:0 0 0 10px #17131F,0 0 0 13px #3A3348,0 50px 130px rgba(0,0,0,.65),0 0 190px rgba(146,5,242,.55)}
+.scr{position:absolute;inset:0;border-radius:22px;overflow:hidden;background:#0C0A10}
+.bar{position:absolute;left:0;right:0;top:0;height:100px;display:flex;align-items:center;padding:0 48px 0 104px;gap:30px;font-size:23px;font-weight:600;color:#ADA5BB;z-index:6}
+.bar b{color:#fff;font-size:27px;font-weight:800;margin-right:22px}
+.bar .on{color:#fff;background:rgba(255,255,255,.14);padding:9px 22px;border-radius:999px}
+.bar .sp{flex:1}
+.bar .pill{color:#fff;background:rgba(146,5,242,.5);border:2px solid rgba(215,194,251,.5);padding:8px 20px;border-radius:999px}
+.bar .av{width:46px;height:46px;border-radius:50%;background:#9205F2;color:#fff;display:grid;place-items:center;font-weight:800}
+.back{position:absolute;left:0;right:0;top:0;height:640px;opacity:0}
+.hero{position:absolute;inset:0}
+.hcv{position:absolute;right:0;top:0;width:820px;height:640px;z-index:1;opacity:0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 50%)}
+.hcv svg{width:100%;height:100%;display:block}
+.shade{position:absolute;inset:0;z-index:2;background:linear-gradient(90deg,rgba(12,10,16,.9) 0%,rgba(12,10,16,.5) 40%,rgba(12,10,16,0) 72%),linear-gradient(180deg,rgba(12,10,16,0) 340px,#0C0A10 628px)}
+.htx{position:absolute;left:64px;top:166px;width:860px;z-index:3;opacity:0}
+.eb{font-size:19px;letter-spacing:.14em;font-weight:700;color:#D7C2FB}
+.ht{font-size:88px;font-weight:900;line-height:1;margin:14px 0 24px;letter-spacing:-1.5px}
+.chips span{display:inline-block;font-size:20px;font-weight:600;padding:8px 16px;border-radius:999px;background:rgba(255,255,255,.14);margin-right:10px}
+.btns{margin-top:30px}
+.b{display:inline-block;font-size:24px;font-weight:700;padding:16px 30px;border-radius:16px;background:rgba(255,255,255,.14);margin-right:14px}
+.b.pri{background:#fff;color:#17131F}
+.rowlab{position:absolute;left:48px;top:584px;font-size:25px;font-weight:800;z-index:3}
+.rowlab small{font-size:19px;font-weight:600;color:#ADA5BB;margin-left:12px}
+#row{position:absolute;left:0;top:640px;width:1600px;height:240px;z-index:3}
+.cv{position:absolute;top:0;width:168px;height:224px;border-radius:14px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.cv svg{width:100%;height:100%;display:block}
+#ring{position:absolute;left:0;top:0;width:168px;height:224px;border-radius:15px;box-shadow:0 0 0 4px #fff,0 0 40px 8px rgba(215,194,251,.75)}
+#fly{width:168px;height:224px;border-radius:14px;overflow:hidden;z-index:8;box-shadow:0 0 0 3px #fff,0 16px 44px rgba(0,0,0,.6)}
+#fly svg{width:100%;height:100%;display:block}
+.pbg{position:absolute;inset:0;background:radial-gradient(ellipse 60% 80% at 18% 45%,rgba(107,79,216,.75),transparent 70%),radial-gradient(ellipse 50% 60% at 90% 10%,rgba(255,179,138,.28),transparent 70%),linear-gradient(120deg,#22164A,#0C0A10 75%)}
+.pi{position:absolute;left:650px;opacity:0}
+.pi.eb2{top:168px;font-size:20px;letter-spacing:.14em;font-weight:700;color:#D7C2FB}
+.pi.pt{top:196px;font-size:100px;font-weight:900;letter-spacing:-2px;line-height:1.1}
+.pi.pc{top:336px}
+.pi.pd{top:404px;width:800px;font-size:26px;line-height:1.45;color:#D6CFE2}
+.pi.pb{top:512px}
+.pi.pb .b{font-size:27px;padding:18px 34px}
+.pi.pb .pri{box-shadow:0 0 0 4px #17131F,0 0 0 8px #fff,0 0 44px 8px rgba(215,194,251,.7)}
+.pi.pg{top:614px;display:flex;align-items:center;gap:16px;font-size:24px;font-weight:700}
+.sw{width:64px;height:34px;border-radius:999px;background:#3A3348;position:relative}
+.sw i{position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:50%;background:#fff}
+.pi.ps{top:694px;display:flex;gap:20px}
+.pi.ps div{width:250px;height:140px;border-radius:14px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+#game{z-index:10;opacity:0}
+.hud{position:absolute;left:40px;top:36px;display:flex;gap:12px;z-index:3}
+.hud span,.seat{display:inline-flex;align-items:center;gap:10px;font-weight:800;color:#fff;border-radius:999px}
+.hud span{font-size:22px;padding:9px 20px 9px 12px;background:rgba(12,10,16,.72);border:2px solid rgba(255,255,255,.22);opacity:0}
+.hud i,.toast i{width:26px;height:26px;border-radius:50%;display:inline-block}
+.toast{position:absolute;left:50%;top:112px;margin-left:-260px;width:520px;box-sizing:border-box;text-align:center;font-size:28px;font-weight:800;padding:18px 26px;border-radius:999px;background:rgba(12,10,16,.86);border:2px solid rgba(255,255,255,.25);z-index:4;opacity:0}
+.toast i{vertical-align:-5px;margin-right:12px}
+#qrc{position:absolute;right:60px;top:60px;width:300px;padding:22px;box-sizing:border-box;border-radius:26px;background:rgba(12,10,16,.9);border:2px solid rgba(255,255,255,.25);text-align:center;font-size:26px;font-weight:800;z-index:4;opacity:0}
+#qrc small{display:block;font-size:19px;font-weight:600;color:#ADA5BB;margin-top:4px}
+.qr{background:#fff;border-radius:14px;padding:12px;margin-bottom:14px}
+.qr svg{display:block;width:100%}
+#cams{position:absolute;right:36px;top:36px;width:264px;z-index:3}
+.cam{position:relative;width:264px;height:158px;border-radius:18px;overflow:hidden;margin-bottom:16px;border:4px solid;box-sizing:border-box;background:#17131F;opacity:0}
+.cam svg{width:100%;height:100%;display:block}
+.cam b{position:absolute;left:8px;bottom:8px;font-size:18px;padding:4px 12px;border-radius:999px;background:rgba(12,10,16,.8)}
+.cam em{position:absolute;right:10px;bottom:10px;display:flex;gap:3px;align-items:flex-end;height:22px}
+.cam em u{display:block;width:5px;border-radius:3px;background:#fff}
+.chat{position:absolute;left:44px;font-size:26px;font-weight:600;padding:16px 24px 16px 16px;border-radius:22px;background:rgba(12,10,16,.88);border:2px solid rgba(255,255,255,.22);z-index:4;display:flex;align-items:center;gap:14px;opacity:0;transform-origin:0 100%}
+.chat i{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:19px}
+.chat b{font-weight:800;margin-right:4px}
+#tvdim{z-index:20;background:#0B0612;opacity:0}
+#tagtop{position:absolute;left:50%;bottom:36px;margin-left:-190px;width:380px;text-align:center;font-size:25px;font-weight:800;letter-spacing:.08em;padding:14px 0;border-radius:999px;background:rgba(12,10,16,.86);border:2px solid rgba(255,255,255,.3);z-index:5;opacity:0}
 
-  /* night: the trailers' dark room, a purple glow above and a grid floor running to the horizon */
-  .night { inset: 0; background: radial-gradient(ellipse at 50% -10%, rgba(146,5,242,.42), transparent 58%), #0B0612; }
-  .floor { left: -30%; right: -30%; bottom: 0; height: 30cqw; transform: perspective(34cqw) rotateX(64deg); transform-origin: 50% 100%;
-           background: linear-gradient(rgba(177,59,255,.3) .14cqw, transparent .14cqw) 0 0 / 100% 3.4cqw,
-                       linear-gradient(90deg, rgba(177,59,255,.3) .14cqw, transparent .14cqw) 0 0 / 6.5cqw 100%;
-           -webkit-mask-image: linear-gradient(transparent, #000 75%); mask-image: linear-gradient(transparent, #000 75%); opacity: .55; }
-  /* the heading of a frame: centred, bold, its last words in the purple fade, one grey line under it */
-  .hl { left: 0; right: 0; top: 4.2cqw; text-align: center; font-size: 4.3cqw; font-weight: 850; letter-spacing: -.02em; line-height: 1.1; color: #EDE7F5; }
-  .hl em { font-style: normal; background: linear-gradient(90deg, #C9A2FF, #9205F2); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .sub { left: 12cqw; right: 12cqw; top: 10.1cqw; text-align: center; font-size: 1.75cqw; font-weight: 500; color: #B7A8D1; line-height: 1.3; }
-  .stage { left: 0; right: 0; top: 14.6cqw; bottom: 3.4cqw; display: grid; place-items: center; }
-  .stage > img { border-radius: 1.2cqw; max-height: 100%; max-width: 62cqw; display: block; filter: drop-shadow(0 2cqw 4cqw rgba(0,0,0,.6)); }
-  .tvc { width: 56cqw; }
-  .tvc img { display: block; width: 100%; border: .16cqw solid #2A1846; border-radius: 1.5cqw; box-shadow: 0 0 0 .7cqw #0B0612, 0 0 7cqw rgba(146,5,242,.4); }
+/* the phone */
+#phone{width:300px;height:620px;border-radius:48px;background:#0E0B14;box-shadow:0 0 0 3px #4A4159,0 30px 80px rgba(0,0,0,.65),0 0 90px rgba(47,123,246,.35)}
+.pscr{position:absolute;inset:10px;border-radius:38px;overflow:hidden;background:#17131F}
+.pl{position:absolute;inset:0}
+#pscan{background:#07050B;display:grid;place-items:center;text-align:center;font-size:19px;font-weight:700;color:#D7C2FB}
+#pscan .vf{width:190px;height:190px;position:relative;margin:0 auto 22px}
+#pscan .vf svg{position:absolute;inset:26px;width:138px;opacity:.9;background:#fff;border-radius:8px;padding:8px;box-sizing:border-box}
+#pscan .vf:before,#pscan .vf:after{content:"";position:absolute;inset:0;border:5px solid #D7C2FB;border-radius:22px;-webkit-mask-image:conic-gradient(#000 0 0);clip-path:polygon(0 0,28% 0,28% 5%,72% 5%,72% 0,100% 0,100% 28%,95% 28%,95% 72%,100% 72%,100% 100%,72% 100%,72% 95%,28% 95%,28% 100%,0 100%,0 72%,5% 72%,5% 28%,0 28%)}
+#scanline{position:absolute;left:14px;right:14px;height:4px;border-radius:2px;background:#B13BFF;box-shadow:0 0 18px 4px #B13BFF}
+.phead{position:absolute;left:14px;right:14px;top:22px;height:46px;border-radius:999px;background:#2F7BF6;display:flex;align-items:center;justify-content:center;gap:10px;font-size:20px;font-weight:800}
+.phead i{width:14px;height:14px;border-radius:50%;background:#fff}
+#pinfo{position:absolute;left:14px;right:14px;top:84px}
+.pcard{border-radius:20px;background:#221C2E;padding:16px 18px;margin-bottom:12px}
+.pcard small{display:block;font-size:13px;letter-spacing:.14em;font-weight:700;color:#ADA5BB}
+.pcard b{display:block;font-size:25px;font-weight:800;margin:3px 0}
+.pcard span{font-size:16px;color:#D7C2FB;font-weight:600}
+.pic{display:flex;gap:10px}
+.pic u{flex:1;height:46px;border-radius:14px;background:#221C2E;text-decoration:none;display:grid;place-items:center;font-size:15px;font-weight:700;color:#D7C2FB}
+.pic u.on{background:#1FA97A;color:#fff}
+#pgame{position:absolute;left:0;right:0;top:78px;height:158px;opacity:0;background:#000}
+.pctl{position:absolute;left:0;right:0;top:292px;bottom:0}
+.sh{position:absolute;top:0;width:104px;height:34px;border-radius:12px;background:#2A2435;display:grid;place-items:center;font-size:15px;font-weight:800;color:#ADA5BB}
+.dp{position:absolute;left:26px;top:74px;width:112px;height:112px}
+.dp:before,.dp:after{content:"";position:absolute;background:#34293F;border-radius:9px}
+.dp:before{left:38px;top:0;width:36px;height:112px}
+.dp:after{left:0;top:38px;width:112px;height:36px}
+.bt{position:absolute;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:#34293F;display:grid;place-items:center;font-size:19px;font-weight:800;color:#D7C2FB}
+.bt.a{background:#2F7BF6;color:#fff}
+#prip{position:absolute;left:245px;top:130px;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;border:4px solid #fff;opacity:0}
+.ss{position:absolute;top:232px;width:62px;height:20px;border-radius:999px;background:#2A2435}
+#ptouch{background:#141A38;opacity:0}
+#ptouch h6{margin:22px 0 12px;text-align:center;font-size:15px;letter-spacing:.16em;font-weight:800;color:#9FB2FF}
+.map{position:absolute;left:16px;right:16px;top:60px;height:330px;border-radius:18px;background:#0D1230;overflow:hidden;
+  background-image:linear-gradient(rgba(159,178,255,.14) 1px,transparent 1px),linear-gradient(90deg,rgba(159,178,255,.14) 1px,transparent 1px);background-size:31px 31px}
+.map i{position:absolute;border-radius:8px;background:#2B356E}
+.map s{position:absolute;width:18px;height:18px;border-radius:50%;background:#FFD23F;box-shadow:0 0 0 5px rgba(255,210,63,.3)}
+.slots{position:absolute;left:16px;right:16px;bottom:22px;height:150px;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:1fr 1fr;gap:9px}
+.slots i{border-radius:12px;background:#222B5C;display:grid;place-items:center}
+.slots i:nth-child(1) u,.slots i:nth-child(3) u,.slots i:nth-child(6) u{display:block;width:22px;height:22px;border-radius:6px;background:#FFD23F}
+.slots i:nth-child(3) u{background:#FF7FB0;border-radius:50%}
+.slots i:nth-child(6) u{background:#3DBB5E}
+#trip{position:absolute;width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;background:rgba(255,255,255,.35);border:3px solid #fff;opacity:0}
+#pflash{background:#fff;opacity:0}
+.notch{position:absolute;left:50%;top:18px;width:74px;height:10px;margin-left:-37px;border-radius:999px;background:#0E0B14}
 
-  /* drawn pieces */
-  .seats { display: flex; gap: 1.4cqw; }
-  .seat { width: 5.2cqw; height: 5.2cqw; border-radius: 50%; display: grid; place-items: center; font-size: 1.5cqw; font-weight: 900; color: #fff; box-shadow: 0 .8cqw 2cqw rgba(0,0,0,.45); }
-  .seat.s1 { background: var(--p1); } .seat.s2 { background: var(--p2); } .seat.s3 { background: var(--p3); } .seat.s4 { background: var(--p4); color: #2a1a05; }
-  .pair { display: flex; align-items: center; gap: 2.4cqw; }
-  .phone { width: 12cqw; aspect-ratio: 9 / 18; border-radius: 1.8cqw; background: #0A080D; border: .45cqw solid #2A2435; box-shadow: 0 0 5cqw rgba(47,123,246,.35); display: grid; place-items: center; }
-  .beam { width: 15cqw; height: 0; border-top: .3cqw dashed var(--p2); }
-  .qrbox { text-align: center; font-size: 1.2cqw; font-weight: 700; color: #B7A8D1; letter-spacing: .1em; text-transform: uppercase; }
-  .qr { width: 10cqw; aspect-ratio: 1; border-radius: .8cqw; border: .8cqw solid #fff; margin-bottom: 1.2cqw;
-        background: conic-gradient(#fff 25%, #0A080D 0 50%, #fff 0 75%, #0A080D 0) 0 0 / 1.68cqw 1.68cqw; }
-  .homes { display: flex; align-items: flex-start; gap: 4cqw; }
-  .home { width: 27cqw; text-align: center; }
-  .home .set { aspect-ratio: 16/9; border: .5cqw solid #000; border-radius: 1cqw; overflow: hidden; box-shadow: 0 0 5cqw rgba(146,5,242,.35); }
-  .home .set img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .home .couch { height: 2.8cqw; margin: 4.6cqw 3cqw 0; border-radius: 1.4cqw 1.4cqw .5cqw .5cqw; background: #2A2435; position: relative; }
-  .home .couch .seats { position: absolute; left: 50%; top: -3.3cqw; transform: translateX(-50%); gap: .9cqw; }
-  .home .couch .seat { width: 4cqw; height: 4cqw; font-size: 1.2cqw; }
-  .home .where { margin-top: 1.2cqw; font-size: 1.25cqw; font-weight: 700; color: #B7A8D1; letter-spacing: .12em; text-transform: uppercase; }
-  .wire { align-self: flex-start; margin-top: 7.4cqw; width: 9cqw; border-top: .3cqw dashed rgba(215,194,251,.75); position: relative; }
-  .wire::after { content: "one game"; position: absolute; left: 50%; top: -3cqw; transform: translateX(-50%); font-size: 1.15cqw; font-weight: 800; color: var(--lav); white-space: nowrap; letter-spacing: .1em; text-transform: uppercase; }
-  .net { width: 84cqw; height: auto; display: block; overflow: visible; }
-  .net text { font-family: inherit; fill: #F5F3F8; }
-  .row5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.4cqw; width: 90cqw; }
-  .row5 img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: .9cqw; border: .12cqw solid #2A1846; box-shadow: 0 0 3cqw rgba(146,5,242,.35); }
-  .lock { inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.4cqw; text-align: center; }
-  .lock svg { width: 9cqw; height: 9cqw; border-radius: 2cqw; box-shadow: 0 2cqw 5cqw rgba(0,0,0,.4); }
-  .lock .name { font-size: 5.2cqw; font-weight: 900; letter-spacing: -.02em; line-height: 1; }
-  .lock .tagl { font-size: 2.2cqw; font-weight: 700; color: #EDE7F5; }
-  .lock .plats { display: flex; gap: .8cqw; flex-wrap: wrap; justify-content: center; margin-top: .6cqw; }
-  .lock .plats span { font-size: 1.15cqw; font-weight: 700; color: #fff; border: .12cqw solid rgba(255,255,255,.4); border-radius: 99cqw; padding: .4cqw 1.1cqw; background: rgba(12,10,16,.28); }
-  .full { inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* friends, around the TV */
+.nl{position:absolute;top:100%;left:50%;width:420px;margin:16px 0 0 -210px;text-align:center}
+.nl b{display:block;font-size:30px;font-weight:800}
+.nl span{display:block;font-size:20px;color:#ADA5BB;font-weight:600;margin:2px 0 8px}
+.nl em{display:inline-block;font-style:normal;font-size:18px;font-weight:800;padding:5px 14px;border-radius:999px}
+#alex{width:320px;height:180px;border-radius:14px;background:#000;box-shadow:0 0 0 5px #17131F,0 0 0 8px #1FA97A,0 0 70px rgba(31,169,122,.6)}
+#alex .in{position:absolute;inset:0;border-radius:11px;overflow:hidden}
+#jo{width:104px;height:214px;border-radius:22px;background:#17131F;box-shadow:0 0 0 4px #F08A24,0 0 70px rgba(240,138,36,.6)}
+#jo .h{position:absolute;left:10px;right:10px;top:14px;height:20px;border-radius:999px;background:#F08A24}
+#jo .dp{left:10px;top:118px;transform:scale(.34);transform-origin:0 0}
+#jo .bt{left:76px;top:138px;transform:scale(.55)}
+#jo .g{position:absolute;left:10px;right:10px;top:44px;height:54px;border-radius:8px;background:#221C2E}
+#samlab,#youlab{width:420px;height:10px}
+#samlab .nl,#youlab .nl{top:0;margin-top:0}
+#seats{width:820px;height:84px;display:flex;gap:20px;justify-content:center}
+.seat{width:190px;height:84px;box-sizing:border-box;justify-content:center;font-size:34px;border-radius:22px;box-shadow:0 12px 30px rgba(0,0,0,.45)}
+.seat small{font-size:21px;font-weight:700;opacity:.92}
+#tablet{width:560px;height:350px;border-radius:26px;background:#0E0B14;box-shadow:0 0 0 3px #4A4159,0 30px 80px rgba(0,0,0,.65),0 0 90px rgba(146,5,242,.4)}
+#tablet .in{position:absolute;inset:14px;border-radius:14px;overflow:hidden}
 
-  .ask { margin: 44px 0 70px; background: #15111C; border: 1px solid var(--line); border-left: 4px solid var(--p1); border-radius: 12px; padding: 20px 24px; }
-  .ask h2 { margin-bottom: 10px; }
-  .ask ol { margin: 0; padding-left: 22px; color: #DCD6E6; }
-  .ask li { margin-bottom: 6px; }
-  table { border-collapse: collapse; width: 100%; margin-top: 18px; font-size: 15px; }
-  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 700; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
-  .scroll { overflow-x: auto; }
-  @media (max-width: 820px) { .frames { grid-template-columns: 1fr; } header.intro { padding-top: 36px; } }
+/* words */
+.cap{position:absolute;left:0;width:1920px;top:938px;text-align:center;font-size:66px;font-weight:900;letter-spacing:-1px;white-space:nowrap;text-shadow:0 4px 30px rgba(11,6,18,.9)}
+.cap span{display:inline-block;opacity:0}
+.cap .cb{background:linear-gradient(90deg,#E2C4FF,#B05CFF);-webkit-background-clip:text;background-clip:text;color:transparent;margin-left:.28em;text-shadow:none}
+#ename{width:1400px;text-align:center;font-size:112px;font-weight:900;letter-spacing:-2px}
+#etag{width:1400px;text-align:center;font-size:42px;font-weight:700;color:#E2C4FF}
+#echips{width:1500px;text-align:center}
+#echips span{display:inline-block;font-size:24px;font-weight:700;padding:11px 24px;border-radius:999px;border:2px solid rgba(215,194,251,.55);background:rgba(146,5,242,.22);margin:0 7px;opacity:0}
+</style>
 
-  html, body { margin: 0; background: #0B0612; overflow: hidden; }
-  #film { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #0B0612; }
-  #film .shotv { position: absolute; inset: 0; width: 1920px; height: 1080px; aspect-ratio: auto; border: 0; border-radius: 0; opacity: 0; }
-  #film .net path { stroke-dasharray: 1; }
-</style></head><body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-  <defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="23.67" y1="-11.04" x2="84.33" y2="119.04"><stop offset="0" stop-color="#B13BFF"/><stop offset=".45" stop-color="#9205F2"/><stop offset="1" stop-color="#5E06A8"/></linearGradient><clipPath id="lc"><rect width="108" height="108" rx="24"/></clipPath></defs>
-  <symbol id="logo" viewBox="0 0 108 108"><g clip-path="url(#lc)"><rect width="108" height="108" fill="url(#lg)"/><path d="M-30 152V100L12 66 24 78 60 110V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 152V104L98 62 112 76V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 30V11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M60 11.8C64.6 9.6 69 15 75.6 12.6V22C69 24.4 64.6 19 60 21.2Z" fill="#FFB86B"/><path d="M-14 116L60 30 74 52 82 44 126 116Z" fill="#D7C2FB" stroke="#D7C2FB" stroke-width="3" stroke-linejoin="round"/><path d="M-14 116L60 30 61 52 66 68 61 116Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="30" cy="92" r="6.2" fill="#F08A24"/><circle cx="37" cy="79" r="6.2" fill="#1FA97A"/><circle cx="44" cy="66" r="6.2" fill="#2F7BF6"/><circle cx="51" cy="53" r="6.2" fill="#9205F2"/></g></symbol>
-</svg>
-<div id="film">
-<div class="frame shotv" data-n="1a"><div class="bg-purple"></div><div class="seats" style="left:50%;top:50%;transform:translate(-50%,-50%)"><div class="seat s1">P1</div><div class="seat s2">P2</div><div class="seat s3">P3</div><div class="seat s4">P4</div></div></div>
-<div class="frame shotv" data-n="1b"><img class="full" src="../../docs/img/yosemite-arcade.png" alt="The mountain with a flag on top, four player dots on the way up, and the name Yosemite Arcade"></div>
-<div class="frame shotv" data-n="2a">
-        <div class="night"></div><div class="floor"></div>
-        <div class="hl">Your collection, <em>TV-sized.</em></div>
-        <div class="sub">Every console and every game on your own RomM server, made for a remote or a controller</div>
-        <div class="stage"><div class="tvc"><img data-clip="home" data-frames="52" src="clips/frames/home/001.jpg" alt="Home: continue playing, jump back in, your consoles"></div></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <linearGradient id="wsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5B3FD0"/><stop offset=".55" stop-color="#C77DFF"/><stop offset="1" stop-color="#FFB38A"/></linearGradient>
+  <g id="W" shape-rendering="crispEdges"></g>
+</defs></svg>
+
+<div id="stage">
+  <div id="glow"></div><div id="glow2"></div><div id="floor"></div>
+  <div id="burst" class="o"></div>
+  <svg id="wires" viewBox="0 0 1920 1080">
+    <polygon id="beam" points="1612,300 1350,146 1350,386" fill="#D7C2FB" opacity="0"/>
+    <path id="w2" d="M1528 640 C 1420 640, 1430 590, 1330 590" stroke="#2F7BF6" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+    <path id="w3" d="M470 300 C 560 300, 520 440, 590 440" stroke="#1FA97A" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+    <path id="w4" d="M1568 300 C 1450 300, 1450 400, 1330 400" stroke="#F08A24" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+    <g id="pulses"></g>
+  </svg>
+
+  <div id="tv" class="o"><div class="scr">
+    <div class="ly" id="home">
+      <div class="back" data-i="0" style="background:linear-gradient(120deg,#1F4E8C,#2B2A6B)"></div><div class="back" data-i="1" style="background:linear-gradient(120deg,#FF8A3C,#E8336D)"></div><div class="back" data-i="2" style="background:linear-gradient(120deg,#58C7A0,#2E8F74)"></div><div class="back" data-i="3" style="background:linear-gradient(120deg,#6B4FD8,#FFB38A)"></div>
+      <div class="hero" data-i="0"><div class="hcv"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="cv0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1F4E8C"/><stop offset="1" stop-color="#2B2A6B"/></linearGradient><linearGradient id="cv0f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></linearGradient></defs><rect width="300" height="400" fill="url(#cv0)"/><circle cx="212" cy="96" r="46" fill="#F4F0FF"/><circle cx="230" cy="84" r="40" fill="#1F4E8C"/><path d="M30 400V250h26v-26h20v26h26v-70h18v-24h18v24h24v-24h18v24h18v70h26v-26h20v26h26v150z" fill="#12102B"/><rect x="136" y="300" width="28" height="44" rx="14" fill="#FFC94A"/><rect x="78" y="286" width="12" height="20" fill="#FFC94A"/><rect x="210" y="286" width="12" height="20" fill="#FFC94A"/><rect y="230" width="300" height="170" fill="url(#cv0f)"/><text x="22" y="340" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="29" letter-spacing="-.5" fill="#fff">JADE KINGDOM</text><text x="22" y="376" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="29" letter-spacing="-.5" fill="#fff">DELUXE</text></svg></div><div class="htx"><div class="eb">CONTINUE PLAYING &middot; PLAYED TODAY</div><div class="ht">Jade Kingdom Deluxe</div>
+<div class="chips"><span>16-BIT · 1993</span><span>Adventure</span><span>1 player</span><span>Streams from your server</span></div>
+<div class="btns"><span class="b pri">&#9654;&ensp;Play</span><span class="b">Game page</span><span class="b">&middot;&middot;&middot;</span></div></div></div><div class="hero" data-i="1"><div class="hcv"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="cv1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8A3C"/><stop offset="1" stop-color="#E8336D"/></linearGradient><linearGradient id="cv1f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></linearGradient></defs><rect width="300" height="400" fill="url(#cv1)"/><circle cx="150" cy="170" r="92" fill="#FFE27A"/><rect x="40" y="176" width="220" height="6" fill="#E8336D"/><rect x="40" y="194" width="220" height="9" fill="#E8336D"/><rect x="40" y="214" width="220" height="12" fill="#E8336D"/><rect x="40" y="238" width="220" height="16" fill="#E8336D"/><path d="M0 262h300v138H0z" fill="#2A0F3D"/><path d="M150 262L20 400h260z" fill="#3D1A55"/><path d="M150 262l-8 138h16z" fill="#FFE27A"/><path d="M0 262h300" stroke="#FF5FA2" stroke-width="4"/><rect x="112" y="322" width="76" height="30" rx="8" fill="#FF5FA2"/><rect x="124" y="308" width="52" height="20" rx="6" fill="#FFD0E4"/><rect y="230" width="300" height="170" fill="url(#cv1f)"/><text x="22" y="340" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="29" letter-spacing="-.5" fill="#fff">KINDLE RALLY</text><text x="22" y="376" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="29" letter-spacing="-.5" fill="#fff">&#39;97</text></svg></div><div class="htx"><div class="eb">JUMP BACK IN &middot; PLAYED YESTERDAY</div><div class="ht">Kindle Rally &#39;97</div>
+<div class="chips"><span>VERTEX · 1997</span><span>Racing</span><span>1-4 players</span><span>Streams from your server</span></div>
+<div class="btns"><span class="b pri">&#9654;&ensp;Resume</span><span class="b">Game page</span><span class="b">&middot;&middot;&middot;</span></div></div></div><div class="hero" data-i="2"><div class="hcv"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="cv2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#58C7A0"/><stop offset="1" stop-color="#2E8F74"/></linearGradient><linearGradient id="cv2f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></linearGradient></defs><rect width="300" height="400" fill="url(#cv2)"/><circle cx="80" cy="104" r="34" fill="#FFF3C4"/><path d="M0 300l70-110 60 70 60-120 110 160v100H0z" fill="#1E6B4E"/><path d="M0 340l90-80 70 50 80-70 60 60v100H0z" fill="#134634"/><path d="M176 96l34 12-34 12 8-12z" fill="#fff"/><path d="M226 70l26 9-26 9 6-9z" fill="#fff" opacity=".85"/><path d="M214 132l22 8-22 8 5-8z" fill="#fff" opacity=".7"/><rect y="230" width="300" height="170" fill="url(#cv2f)"/><text x="22" y="340" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">JUNIPER</text><text x="22" y="376" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">SQUADRON</text></svg></div><div class="htx"><div class="eb">JUMP BACK IN &middot; PLAYED 2 DAYS AGO</div><div class="ht">Juniper Squadron</div>
+<div class="chips"><span>ORBIT · 2002</span><span>Shooter</span><span>1-2 players</span><span>Streams from your server</span></div>
+<div class="btns"><span class="b pri">&#9654;&ensp;Resume</span><span class="b">Game page</span><span class="b">&middot;&middot;&middot;</span></div></div></div><div class="hero" data-i="3"><div class="hcv"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="cv3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6B4FD8"/><stop offset="1" stop-color="#FFB38A"/></linearGradient><linearGradient id="cv3f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></linearGradient></defs><rect width="300" height="400" fill="url(#cv3)"/><circle cx="222" cy="92" r="38" fill="#FFE9A8"/><path d="M0 250h60v-40h50v-30h60v50h50v-30h80v200H0z" fill="#4B2FA8" opacity=".55"/><rect x="40" y="150" width="34" height="34" rx="4" fill="#FFC94A"/><rect x="78" y="150" width="34" height="34" rx="4" fill="#FFC94A"/><rect x="170" y="196" width="34" height="34" rx="4" fill="#FF8A3C"/><rect x="0" y="292" width="300" height="20" fill="#3DDC97"/><rect x="0" y="312" width="300" height="88" fill="#7A3E1D"/><rect x="128" y="246" width="30" height="30" rx="3" fill="#9205F2"/><rect x="131" y="226" width="24" height="22" rx="3" fill="#F1C7A5"/><rect x="124" y="218" width="38" height="10" rx="3" fill="#5E06A8"/><rect x="130" y="276" width="10" height="16" fill="#2F2A6B"/><rect x="146" y="276" width="10" height="16" fill="#2F2A6B"/><rect y="230" width="300" height="170" fill="url(#cv3f)"/><text x="22" y="340" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">SAFFRON</text><text x="22" y="376" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">WORKSHOP</text></svg></div><div class="htx"><div class="eb">JUMP BACK IN &middot; PLAYED LAST WEEK</div><div class="ht">Saffron Workshop</div>
+<div class="chips"><span>16-BIT · 1994</span><span>Platformer</span><span>Up to 4 players</span><span>Streams from your server</span></div>
+<div class="btns"><span class="b pri">&#9654;&ensp;Resume</span><span class="b">Game page</span><span class="b">&middot;&middot;&middot;</span></div></div></div>
+      <div class="shade"></div>
+      <div class="rowlab">Jump back in<small>8 games</small></div>
+      <div id="row"><div class="cv"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="cv0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1F4E8C"/><stop offset="1" stop-color="#2B2A6B"/></linearGradient><linearGradient id="cv0f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></linearGradient></defs><rect width="300" height="400" fill="url(#cv0)"/><circle cx="212" cy="96" r="46" fill="#F4F0FF"/><circle cx="230" cy="84" r="40" fill="#1F4E8C"/><path d="M30 400V250h26v-26h20v26h26v-70h18v-24h18v24h24v-24h18v24h18v70h26v-26h20v26h26v150z" fill="#12102B"/><rect x="136" y="300" width="28" height="44" rx="14" fill="#FFC94A"/><rect x="78" y="286" width="12" height="20" fill="#FFC94A"/><rect x="210" y="286" width="12" height="20" fill="#FFC94A"/><rect y="230" width="300" height="170" fill="url(#cv0f)"/><text x="22" y="340" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="29" letter-spacing="-.5" fill="#fff">JADE KINGDOM</text><text x="22" y="376" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="29" letter-spacing="-.5" fill="#fff">DELUXE</text></svg></div><div class="cv"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="cv1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8A3C"/><stop offset="1" stop-color="#E8336D"/></linearGradient><linearGradient id="cv1f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></linearGradient></defs><rect width="300" height="400" fill="url(#cv1)"/><circle cx="150" cy="170" r="92" fill="#FFE27A"/><rect x="40" y="176" width="220" height="6" fill="#E8336D"/><rect x="40" y="194" width="220" height="9" fill="#E8336D"/><rect x="40" y="214" width="220" height="12" fill="#E8336D"/><rect x="40" y="238" width="220" height="16" fill="#E8336D"/><path d="M0 262h300v138H0z" fill="#2A0F3D"/><path d="M150 262L20 400h260z" fill="#3D1A55"/><path d="M150 262l-8 138h16z" fill="#FFE27A"/><path d="M0 262h300" stroke="#FF5FA2" stroke-width="4"/><rect x="112" y="322" width="76" height="30" rx="8" fill="#FF5FA2"/><rect x="124" y="308" width="52" height="20" rx="6" fill="#FFD0E4"/><rect y="230" width="300" height="170" fill="url(#cv1f)"/><text x="22" y="340" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="29" letter-spacing="-.5" fill="#fff">KINDLE RALLY</text><text x="22" y="376" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="29" letter-spacing="-.5" fill="#fff">&#39;97</text></svg></div><div class="cv"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="cv2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#58C7A0"/><stop offset="1" stop-color="#2E8F74"/></linearGradient><linearGradient id="cv2f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></linearGradient></defs><rect width="300" height="400" fill="url(#cv2)"/><circle cx="80" cy="104" r="34" fill="#FFF3C4"/><path d="M0 300l70-110 60 70 60-120 110 160v100H0z" fill="#1E6B4E"/><path d="M0 340l90-80 70 50 80-70 60 60v100H0z" fill="#134634"/><path d="M176 96l34 12-34 12 8-12z" fill="#fff"/><path d="M226 70l26 9-26 9 6-9z" fill="#fff" opacity=".85"/><path d="M214 132l22 8-22 8 5-8z" fill="#fff" opacity=".7"/><rect y="230" width="300" height="170" fill="url(#cv2f)"/><text x="22" y="340" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">JUNIPER</text><text x="22" y="376" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">SQUADRON</text></svg></div><div class="cv"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="cv3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6B4FD8"/><stop offset="1" stop-color="#FFB38A"/></linearGradient><linearGradient id="cv3f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></linearGradient></defs><rect width="300" height="400" fill="url(#cv3)"/><circle cx="222" cy="92" r="38" fill="#FFE9A8"/><path d="M0 250h60v-40h50v-30h60v50h50v-30h80v200H0z" fill="#4B2FA8" opacity=".55"/><rect x="40" y="150" width="34" height="34" rx="4" fill="#FFC94A"/><rect x="78" y="150" width="34" height="34" rx="4" fill="#FFC94A"/><rect x="170" y="196" width="34" height="34" rx="4" fill="#FF8A3C"/><rect x="0" y="292" width="300" height="20" fill="#3DDC97"/><rect x="0" y="312" width="300" height="88" fill="#7A3E1D"/><rect x="128" y="246" width="30" height="30" rx="3" fill="#9205F2"/><rect x="131" y="226" width="24" height="22" rx="3" fill="#F1C7A5"/><rect x="124" y="218" width="38" height="10" rx="3" fill="#5E06A8"/><rect x="130" y="276" width="10" height="16" fill="#2F2A6B"/><rect x="146" y="276" width="10" height="16" fill="#2F2A6B"/><rect y="230" width="300" height="170" fill="url(#cv3f)"/><text x="22" y="340" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">SAFFRON</text><text x="22" y="376" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">WORKSHOP</text></svg></div><div class="cv"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="cv4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FD3FF"/><stop offset="1" stop-color="#3FA9F5"/></linearGradient><linearGradient id="cv4f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></linearGradient></defs><rect width="300" height="400" fill="url(#cv4)"/><circle cx="210" cy="110" r="44" fill="#FFF3C4"/><path d="M-20 220 q40 -34 80 0 t80 0 t80 0 t80 0 t80 0 V400 H-20z" fill="#3FA9F5"/><path d="M-20 262 q40 -34 80 0 t80 0 t80 0 t80 0 t80 0 V400 H-20z" fill="#2478D8"/><path d="M-20 306 q40 -34 80 0 t80 0 t80 0 t80 0 t80 0 V400 H-20z" fill="#1553A6"/><path d="M96 236l64-10 46 10-46 14z" fill="#FF8A3C"/><rect x="146" y="196" width="6" height="36" fill="#fff"/><rect y="230" width="300" height="170" fill="url(#cv4f)"/><text x="22" y="340" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">XENON</text><text x="22" y="376" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">RAPIDS</text></svg></div><div class="cv"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="cv5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1B1E5C"/><stop offset="1" stop-color="#3B1F7A"/></linearGradient><linearGradient id="cv5f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></linearGradient></defs><rect width="300" height="400" fill="url(#cv5)"/><circle cx="40" cy="60" r="2" fill="#fff" opacity=".8"/><circle cx="250" cy="40" r="2.5" fill="#fff" opacity=".8"/><circle cx="90" cy="130" r="1.5" fill="#fff" opacity=".8"/><circle cx="270" cy="170" r="2" fill="#fff" opacity=".8"/><circle cx="30" cy="220" r="2" fill="#fff" opacity=".8"/><circle cx="200" cy="250" r="1.5" fill="#fff" opacity=".8"/><circle cx="120" cy="40" r="1.5" fill="#fff" opacity=".8"/><circle cx="190" cy="150" r="70" fill="#FF9E5E"/><circle cx="170" cy="130" r="70" fill="#FFB87A" opacity=".55"/><ellipse cx="190" cy="150" rx="118" ry="26" fill="none" stroke="#FFE9A8" stroke-width="9" transform="rotate(-18 190 150)"/><path d="M74 300l34-66 34 66-34-14z" fill="#fff"/><path d="M96 296l12 34 12-34z" fill="#FF5FA2"/><circle cx="108" cy="270" r="8" fill="#2F7BF6"/><rect y="230" width="300" height="170" fill="url(#cv5f)"/><text x="22" y="340" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">COMET</text><text x="22" y="376" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">COURIER</text></svg></div><div class="cv"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="cv6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0F8F86"/><stop offset="1" stop-color="#0B5560"/></linearGradient><linearGradient id="cv6f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></linearGradient></defs><rect width="300" height="400" fill="url(#cv6)"/><path d="M150 70l62 84-62 120-62-120z" fill="#D8FFF6"/><path d="M150 70l62 84h-124z" fill="#fff"/><path d="M150 274l-62-120h62z" fill="#8FE9D2"/><path d="M62 208l30 40-30 58-30-58z" fill="#B8F5E6" opacity=".9"/><path d="M240 196l30 40-30 58-30-58z" fill="#B8F5E6" opacity=".9"/><rect y="230" width="300" height="170" fill="url(#cv6f)"/><text x="22" y="340" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">OPAL</text><text x="22" y="376" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">KEEPERS</text></svg></div><div class="cv"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="cv7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF7FB0"/><stop offset="1" stop-color="#C2418F"/></linearGradient><linearGradient id="cv7f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></linearGradient></defs><rect width="300" height="400" fill="url(#cv7)"/><circle cx="90" cy="140" r="44" fill="#FFD0E4"/><circle cx="200" cy="120" r="34" fill="#FFE27A"/><circle cx="160" cy="220" r="52" fill="#FF9E5E"/><circle cx="70" cy="260" r="30" fill="#fff"/><path d="M0 320q150 -60 300 0v80H0z" fill="#2B6B3F"/><rect y="230" width="300" height="170" fill="url(#cv7f)"/><text x="22" y="340" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">FLINT</text><text x="22" y="376" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">GARDEN</text></svg></div><div id="ring"></div></div>
+    </div>
+    <div class="ly" id="page">
+      <div class="pbg"></div>
+      <div class="pi eb2">16-BIT &middot; 1994 &middot; PLATFORMER</div>
+      <div class="pi pt">Saffron Workshop</div>
+      <div class="pi pc chips"><span>Up to 4 players</span><span>Co-op</span><span>Saves on your server</span><span>Streams to this TV</span></div>
+      <div class="pi pd">Climb the clockwork tower with up to four friends. Every floor is a new machine to fix, and every wrong lever is somebody else&rsquo;s fault.</div>
+      <div class="pi pb"><span class="b pri" id="playb">&#9654;&ensp;Play</span><span class="b">Play together</span><span class="b">&#9825;&ensp;Favourite</span></div>
+      <div class="pi pg"><div class="sw" id="sw"><i id="swk"></i></div><span>Others can join</span><span id="swt" style="color:#ADA5BB">Closed</span></div>
+      <div class="pi ps"><div><svg class="w" viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg></div><div><svg class="w" viewBox="150 40 300 169" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg></div><div><svg class="w" viewBox="60 110 280 158" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg></div></div>
+    </div>
+    <div class="bar" id="bar"><b>Yosemite Arcade</b><span class="on">Home</span><span>Consoles</span><span>Collections</span><span>Search</span><span class="sp"></span><span class="pill">Play together</span><span>8:42</span><span class="av">S</span></div>
+    <div id="fly" class="o"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="cv3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6B4FD8"/><stop offset="1" stop-color="#FFB38A"/></linearGradient><linearGradient id="cv3f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></linearGradient></defs><rect width="300" height="400" fill="url(#cv3)"/><circle cx="222" cy="92" r="38" fill="#FFE9A8"/><path d="M0 250h60v-40h50v-30h60v50h50v-30h80v200H0z" fill="#4B2FA8" opacity=".55"/><rect x="40" y="150" width="34" height="34" rx="4" fill="#FFC94A"/><rect x="78" y="150" width="34" height="34" rx="4" fill="#FFC94A"/><rect x="170" y="196" width="34" height="34" rx="4" fill="#FF8A3C"/><rect x="0" y="292" width="300" height="20" fill="#3DDC97"/><rect x="0" y="312" width="300" height="88" fill="#7A3E1D"/><rect x="128" y="246" width="30" height="30" rx="3" fill="#9205F2"/><rect x="131" y="226" width="24" height="22" rx="3" fill="#F1C7A5"/><rect x="124" y="218" width="38" height="10" rx="3" fill="#5E06A8"/><rect x="130" y="276" width="10" height="16" fill="#2F2A6B"/><rect x="146" y="276" width="10" height="16" fill="#2F2A6B"/><rect y="230" width="300" height="170" fill="url(#cv3f)"/><text x="22" y="340" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">SAFFRON</text><text x="22" y="376" font-family="Segoe UI, system-ui, sans-serif" font-weight="900" font-size="34" letter-spacing="-.5" fill="#fff">WORKSHOP</text></svg></div>
+    <div class="ly" id="game">
+      <svg class="w" viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg>
+      <div class="hud"><span id="h1"><i style="background:#9205F2"></i>P1 &middot; You</span><span id="h2"><i style="background:#2F7BF6"></i>P2 &middot; Sam</span><span id="h3"><i style="background:#1FA97A"></i>P3 &middot; Alex</span><span id="h4"><i style="background:#F08A24"></i>P4 &middot; Jo</span></div>
+      <div class="toast" id="toast"></div>
+      <div id="qrc"><div class="qr"><svg id="qr1" viewBox="0 0 15 15"></svg></div>Scan to play<small>no app, no controller</small></div>
+      <div id="cams">
+        <div class="cam" id="cam2" style="border-color:#2F7BF6"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-34 22 188 105" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="wvSam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A3F5C"/><stop offset="1" stop-color="#232539"/></linearGradient><radialGradient id="lvSam" cx=".6" cy=".2" r=".6"><stop offset="0" stop-color="#FFE3B0" stop-opacity=".55"/><stop offset="1" stop-color="#FFE3B0" stop-opacity="0"/></radialGradient></defs><rect x="-100" width="320" height="150" fill="url(#wvSam)"/><rect width="120" height="150" fill="url(#lvSam)"/><path d="M98 18h14l-3 12h-8z" fill="#F4D9A8"/><rect x="104" y="30" width="2" height="40" fill="#1a1a22"/><path d="M-4 150c2-32 30-44 64-44s62 12 64 44z" fill="#2F7BF6"/><path d="M48 112c4 8 20 8 24 0" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="3"/><rect x="50" y="86" width="20" height="26" rx="9" fill="#A86F47"/><ellipse cx="36" cy="72" rx="5" ry="7" fill="#A86F47"/><ellipse cx="84" cy="72" rx="5" ry="7" fill="#A86F47"/><ellipse cx="60" cy="68" rx="24" ry="28" fill="#C68A5E"/><path d="M35 66C33 42 48 36 62 37c16 1 26 11 23 29-3-9-10-15-22-15-8 0-14 2-19 6-4 3-7 6-9 9z" fill="#2B1B12"/><path d="M47 63q5-3 9 0M64 63q5-3 9 0" fill="none" stroke="#2a1d17" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="52" cy="70" rx="2.6" ry="3.1" fill="#24180F"/><ellipse cx="68" cy="70" rx="2.6" ry="3.1" fill="#24180F"/><circle cx="53" cy="69" r=".9" fill="#fff"/><circle cx="69" cy="69" r=".9" fill="#fff"/><path d="M59 72q-2 5 1 7" fill="none" stroke="#A86F47" stroke-width="1.6" stroke-linecap="round"/><circle cx="46" cy="79" r="4" fill="#FF6B81" opacity=".16"/><circle cx="74" cy="79" r="4" fill="#FF6B81" opacity=".16"/><path d="M51 83q9 9 18 0q-9 4-18 0z" fill="#7A2E2E" stroke="#5a2020" stroke-width="1.2" stroke-linejoin="round"/></svg><b>Sam</b><em><u></u><u></u><u></u></em></div>
+        <div class="cam" id="cam3" style="border-color:#1FA97A"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-34 22 188 105" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="wvAlex" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4A3B33"/><stop offset="1" stop-color="#2A211C"/></linearGradient><radialGradient id="lvAlex" cx=".6" cy=".2" r=".6"><stop offset="0" stop-color="#FFE3B0" stop-opacity=".55"/><stop offset="1" stop-color="#FFE3B0" stop-opacity="0"/></radialGradient></defs><rect x="-100" width="320" height="150" fill="url(#wvAlex)"/><rect x="8" y="30" width="22" height="26" rx="2" fill="#5B4436"/><path d="M14 30c-6-10 0-18 5-20 1 8-2 14-5 20zm6 0c2-12 10-14 14-14-2 8-8 12-14 14z" fill="#4E9A5B"/><rect x="84" y="14" width="30" height="20" rx="2" fill="#2B2420" stroke="#6E5A4C" stroke-width="2"/><path d="M31 72C28 42 46 30 60 30s33 12 29 42l3 46c-12-8-52-8-64 0z" fill="#B5642A"/><path d="M-4 150c2-32 30-44 64-44s62 12 64 44z" fill="#1FA97A"/><path d="M48 112c4 8 20 8 24 0" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="3"/><rect x="50" y="86" width="20" height="26" rx="9" fill="#D9A784"/><ellipse cx="36" cy="72" rx="5" ry="7" fill="#D9A784"/><ellipse cx="84" cy="72" rx="5" ry="7" fill="#D9A784"/><ellipse cx="60" cy="68" rx="24" ry="28" fill="#F1C7A5"/><path d="M36 62c2-18 14-26 26-26 14 0 24 10 23 26-10-2-20-10-24-18-4 10-14 16-25 18z" fill="#B5642A"/><path d="M47 63q5-3 9 0M64 63q5-3 9 0" fill="none" stroke="#2a1d17" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="52" cy="70" rx="2.6" ry="3.1" fill="#24180F"/><ellipse cx="68" cy="70" rx="2.6" ry="3.1" fill="#24180F"/><circle cx="53" cy="69" r=".9" fill="#fff"/><circle cx="69" cy="69" r=".9" fill="#fff"/><path d="M59 72q-2 5 1 7" fill="none" stroke="#D9A784" stroke-width="1.6" stroke-linecap="round"/><circle cx="46" cy="79" r="4" fill="#FF6B81" opacity=".16"/><circle cx="74" cy="79" r="4" fill="#FF6B81" opacity=".16"/><path d="M51 83q9 9 18 0q-9 4-18 0z" fill="#7A2E2E" stroke="#5a2020" stroke-width="1.2" stroke-linejoin="round"/></svg><b>Alex</b><em><u></u><u></u><u></u></em></div>
+        <div class="cam" id="cam4" style="border-color:#F08A24"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-34 22 188 105" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="wvJo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#33424A"/><stop offset="1" stop-color="#1D272C"/></linearGradient><radialGradient id="lvJo" cx=".6" cy=".2" r=".6"><stop offset="0" stop-color="#FFE3B0" stop-opacity=".55"/><stop offset="1" stop-color="#FFE3B0" stop-opacity="0"/></radialGradient></defs><rect x="-100" width="320" height="150" fill="url(#wvJo)"/><rect x="6" y="10" width="40" height="28" rx="3" fill="#24323A"/><rect x="9" y="13" width="34" height="22" rx="2" fill="#3DDC97" opacity=".18"/><circle cx="40" cy="50" r="13" fill="#151010"/><circle cx="50" cy="38" r="14" fill="#151010"/><circle cx="64" cy="35" r="14" fill="#151010"/><circle cx="77" cy="42" r="13" fill="#151010"/><circle cx="84" cy="56" r="11" fill="#151010"/><circle cx="36" cy="62" r="10" fill="#151010"/><circle cx="86" cy="68" r="9" fill="#151010"/><circle cx="60" cy="44" r="16" fill="#151010"/><path d="M-4 150c2-32 30-44 64-44s62 12 64 44z" fill="#FFB86B"/><path d="M48 112c4 8 20 8 24 0" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="3"/><rect x="50" y="86" width="20" height="26" rx="9" fill="#74472D"/><ellipse cx="36" cy="72" rx="5" ry="7" fill="#74472D"/><ellipse cx="84" cy="72" rx="5" ry="7" fill="#74472D"/><ellipse cx="60" cy="68" rx="24" ry="28" fill="#8D5A3B"/><path d="M37 58c4-12 14-18 23-18s20 6 23 18c-6-5-14-7-23-7s-17 2-23 7z" fill="#151010"/><path d="M47 63q5-3 9 0M64 63q5-3 9 0" fill="none" stroke="#2a1d17" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="52" cy="70" rx="2.6" ry="3.1" fill="#24180F"/><ellipse cx="68" cy="70" rx="2.6" ry="3.1" fill="#24180F"/><circle cx="53" cy="69" r=".9" fill="#fff"/><circle cx="69" cy="69" r=".9" fill="#fff"/><path d="M59 72q-2 5 1 7" fill="none" stroke="#74472D" stroke-width="1.6" stroke-linecap="round"/><circle cx="46" cy="79" r="4" fill="#FF6B81" opacity=".16"/><circle cx="74" cy="79" r="4" fill="#FF6B81" opacity=".16"/><path d="M51 83q9 9 18 0q-9 4-18 0z" fill="#7A2E2E" stroke="#5a2020" stroke-width="1.2" stroke-linejoin="round"/><path d="M33 70c0-26 12-38 27-38s27 12 27 38" fill="none" stroke="#1b1b22" stroke-width="5"/><rect x="28" y="62" width="9" height="16" rx="4" fill="#1b1b22"/><rect x="83" y="62" width="9" height="16" rx="4" fill="#1b1b22"/><path d="M33 76q2 12 16 12" fill="none" stroke="#1b1b22" stroke-width="2.2"/><circle cx="50" cy="88" r="2.6" fill="#1b1b22"/></svg><b>Jo</b><em><u></u><u></u><u></u></em></div>
       </div>
-<div class="frame shotv" data-n="2b">
-        <div class="night"></div><div class="floor"></div>
-        <div class="hl">Every game, <em>one press from play.</em></div>
-        <div class="sub">Saves, screenshots, manuals and achievements on its page</div>
-        <div class="stage"><div class="tvc"><img data-clip="page" data-frames="82" src="clips/frames/page/001.jpg" alt="A game page: play, who can join, save states and screenshots"></div></div>
-      </div>
-<div class="frame shotv" data-n="3a">
-        <div class="night"></div><div class="floor"></div>
-        <div class="hl">A controller in <em>every pocket.</em></div>
-        <div class="sub">Scan the code on the TV and any phone is a controller. Nothing to install</div>
-        <div class="stage"><div class="pair"><div class="phone"><div class="seat s2" style="width:5cqw;height:5cqw">P2</div></div><div class="beam"></div><div class="qrbox"><div class="qr"></div>On the TV</div></div></div>
-      </div>
-<div class="frame shotv" data-n="3b">
-        <div class="night"></div><div class="floor"></div>
-        <div class="hl">58 controllers, <em>one for each console.</em></div>
-        <div class="sub">A Genesis pad for Genesis, an N64 pad for N64, upright or sideways</div>
-        <div class="stage"><img src="../../docs/img/phone-controller.png" alt="A phone as a GameCube-style controller in its browser: Player 2, Mic on, Camera on, Chat with two new messages" style="max-width:52cqw"></div>
-      </div>
-<div class="frame shotv" data-n="4a">
-        <div class="night"></div>
-        <div class="hl">Play together, <em>from anywhere.</em></div>
-        <div class="sub">Friends join your game from their own TV or phone, wherever they are</div>
-        <div class="stage"><svg class="net" viewBox="0 0 1000 400" role="img" aria-label="Your TV in the middle; Sam's phone, Alex's TV and Jo's phone joined to it by coloured lines, each with a player seat">
-  <g fill="none" stroke-width="4" stroke-linecap="round">
-    <path d="M440 250C360 110 250 90 190 110" stroke="#2F7BF6"/><path d="M560 250C640 110 750 90 810 110" stroke="#1FA97A"/><path d="M572 300C680 300 730 330 790 330" stroke="#FFB86B"/>
-  </g>
-  <g>
-    <rect x="440" y="230" width="120" height="120" rx="26" fill="#9205F2"/><rect x="468" y="262" width="64" height="42" rx="6" fill="none" stroke="#fff" stroke-width="5"/><path d="M484 318h32" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
-    <text x="500" y="382" text-anchor="middle" font-size="22" font-weight="800">Your TV</text>
-    <rect x="452" y="186" width="96" height="30" rx="15" fill="#9205F2"/><text x="500" y="207" text-anchor="middle" font-size="15" font-weight="800">P1 · you</text>
-  </g>
-  <g>
-    <rect x="110" y="60" width="92" height="92" rx="22" fill="#0B0612" stroke="#2F7BF6" stroke-width="4"/><rect x="141" y="78" width="30" height="56" rx="6" fill="none" stroke="#fff" stroke-width="4"/>
-    <text x="156" y="184" text-anchor="middle" font-size="22" font-weight="800">Sam</text><text x="156" y="208" text-anchor="middle" font-size="15" style="fill:#B7A8D1">a phone, 400 miles away</text>
-    <rect x="113" y="220" width="86" height="28" rx="14" fill="#2F7BF6"/><text x="156" y="240" text-anchor="middle" font-size="14" font-weight="800">P2 · playing</text>
-  </g>
-  <g>
-    <rect x="798" y="60" width="92" height="92" rx="22" fill="#0B0612" stroke="#1FA97A" stroke-width="4"/><rect x="820" y="84" width="48" height="32" rx="5" fill="none" stroke="#fff" stroke-width="4"/><path d="M832 128h24" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
-    <text x="844" y="184" text-anchor="middle" font-size="22" font-weight="800">Alex</text><text x="844" y="208" text-anchor="middle" font-size="15" style="fill:#B7A8D1">their own TV, across town</text>
-    <rect x="801" y="220" width="86" height="28" rx="14" fill="#1FA97A"/><text x="844" y="240" text-anchor="middle" font-size="14" font-weight="800">P3 · playing</text>
-  </g>
-  <g>
-    <rect x="790" y="296" width="68" height="68" rx="18" fill="#0B0612" stroke="#FFB86B" stroke-width="4"/><rect x="813" y="310" width="22" height="40" rx="5" fill="none" stroke="#fff" stroke-width="4"/>
-    <text x="874" y="326" font-size="20" font-weight="800">Jo</text><text x="874" y="348" font-size="14" style="fill:#B7A8D1">a phone on your couch</text>
-    <rect x="874" y="356" width="86" height="26" rx="13" fill="#FFB86B"/><text x="917" y="374" text-anchor="middle" font-size="13" font-weight="800" style="fill:#2a1a05">P4 · playing</text>
-  </g>
-</svg></div>
-      </div>
-<div class="frame shotv" data-n="4b">
-        <div class="night"></div>
-        <div class="hl">Two couches. Four seats. <em>One game.</em></div>
-        <div class="sub">Couch co-op, even when the couch is in another town</div>
-        <div class="stage"><div class="homes"><div class="home"><div class="set"><img src="../../docs/img/tv-game.png" alt=""></div><div class="couch"><div class="seats"><div class="seat s1">P1</div><div class="seat s2">P2</div></div></div><div class="where">Your place</div></div><div class="wire"></div><div class="home"><div class="set"><img src="../../docs/img/tv-game.png" alt=""></div><div class="couch"><div class="seats"><div class="seat s3">P3</div><div class="seat s4">P4</div></div></div><div class="where">A friend's place</div></div></div></div>
-      </div>
-<div class="frame shotv" data-n="5a">
-        <div class="night"></div><div class="floor"></div>
-        <div class="hl">Talk, see and chat, <em>right over the game.</em></div>
-        <div class="sub">Friends' cameras in the corner, their voices on your TV, messages as they come in</div>
-        <div class="stage"><div class="tvc"><img src="../../docs/img/tv-game.png" alt="A game on the TV with the party in it: friends on camera in the corner and a message in a card"></div></div>
-      </div>
-<div class="frame shotv" data-n="5b">
-        <div class="night"></div><div class="floor"></div>
-        <div class="hl">Between games, <em>the party stays together.</em></div>
-        <div class="sub">Four seats, everyone on camera, the chat, and the host's pick up next</div>
-        <div class="stage"><div class="tvc"><img src="../../docs/img/party.png" alt="The party screen on the TV: three friends on camera in their seats, seat 4 free, and the chat"></div></div>
-      </div>
-<div class="frame shotv" data-n="6a">
-        <div class="night"></div><div class="floor"></div>
-        <div class="hl">Or make the phone <em>the console.</em></div>
-        <div class="sub">Install the app on an Android phone or tablet and play right there</div>
-        <div class="stage"><img src="../../docs/img/phone-mode.png" alt="Phone mode held upright: three friends on camera above the game, the controller below" style="max-width:18cqw"></div>
-      </div>
-<div class="frame shotv" data-n="6b">
-        <div class="night"></div><div class="floor"></div>
-        <div class="hl">A DS or 3DS, <em>in two pieces.</em></div>
-        <div class="sub">The top screen on the TV, the touch screen in your hand</div>
-        <div class="stage"><img src="../../docs/img/second-screen.png" alt="A DS or 3DS game in two pieces: the TV shows the top screen, a phone held sideways is the console's lower half" style="max-width:38cqw"></div>
-      </div>
-<div class="frame shotv" data-n="7a">
-        <div class="night"></div><div class="floor"></div>
-        <div class="hl">One app, on <em>every screen in the house.</em></div>
-        <div class="sub">Android TV, Google TV, Fire TV, and Android phones and tablets</div>
-        <div class="stage"><div class="row5"><img src="../../docs/img/home.png" alt=""><img src="../../docs/img/console.png" alt=""><img src="../../docs/img/game.png" alt=""><img src="../../docs/img/party.png" alt=""><img src="../../docs/img/tv-game.png" alt=""></div></div>
-      </div>
-<div class="frame shotv" data-n="7b"><div class="bg-purple"></div><div class="lock"><svg aria-hidden="true"><use href="#logo"/></svg><div class="name">Yosemite Arcade</div><div class="tagl">Your games. Your server. Everyone in.</div><div class="plats"><span>Android TV</span><span>Google TV</span><span>Fire TV</span><span>Android phones &amp; tablets</span><span>Free &amp; open source</span></div></div></div>
+      <div class="chat" id="chat1" style="bottom:128px"><i style="background:#2F7BF6">S</i><span><b>Sam</b> behind you!!</span></div>
+      <div class="chat" id="chat2" style="bottom:44px"><i style="background:#F08A24">J</i><span><b>Jo</b> one more round after this?</span></div>
+      <div id="tagtop">TOP SCREEN &middot; ON THE TV</div>
+    </div>
+    <div class="ly" id="tvdim"></div>
+  </div></div>
+
+  <div id="youlab" class="o"><div class="nl"><b>Your TV</b><span>the game runs here</span><em style="background:#9205F2">P1 &middot; you</em></div></div>
+  <div id="alex" class="o"><div class="in"><svg class="w" viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg></div><div class="nl"><b>Alex</b><span>their own TV, across town</span><em style="background:#1FA97A">P3 &middot; playing</em></div></div>
+  <div id="jo" class="o"><div class="h"></div><div class="g"></div><div class="dp"></div><div class="bt a" style="background:#F08A24"></div><div class="nl"><b>Jo</b><span>a phone, 400 miles away</span><em style="background:#F08A24">P4 &middot; playing</em></div></div>
+  <div id="samlab" class="o"><div class="nl"><b>Sam</b><span>a phone, on your couch</span><em style="background:#2F7BF6">P2 &middot; playing</em></div></div>
+  <div id="seats" class="o"><div class="seat" style="background:#9205F2">P1<small>You</small></div><div class="seat" style="background:#2F7BF6">P2<small>Sam</small></div><div class="seat" style="background:#1FA97A">P3<small>Alex</small></div><div class="seat" style="background:#F08A24">P4<small>Jo</small></div></div>
+
+  <div id="tablet" class="o"><div class="in"><svg class="w" viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg></div></div>
+
+  <div id="phone" class="o"><div class="pscr">
+    <div class="pl" id="ppad">
+      <div class="phead"><i></i>Player 2 &middot; Sam</div>
+      <div id="pinfo"><div class="pcard"><small>PLAYING ON</small><b>Your TV</b><span>Saffron Workshop</span></div><div class="pic"><u class="on">Mic on</u><u>Camera</u><u>Chat</u></div></div>
+      <div id="pgame"><svg class="w" viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice"><use href="#W"/></svg></div>
+      <div class="pctl"><div class="sh" style="left:16px">L</div><div class="sh" style="right:16px">R</div><div class="dp"></div>
+        <div class="bt" style="left:205px;top:90px">X</div><div class="bt" style="left:165px;top:130px">Y</div><div class="bt a" style="left:245px;top:130px">A</div><div class="bt" style="left:205px;top:170px">B</div>
+        <div id="prip"></div><div class="ss" style="left:72px"></div><div class="ss" style="left:146px"></div></div>
+    </div>
+    <div class="pl" id="pscan"><div><div class="vf"><svg id="qr2" viewBox="0 0 15 15"></svg><div id="scanline"></div></div>Point at the code<br>on the TV</div></div>
+    <div class="pl" id="ptouch"><h6>TOUCH SCREEN &middot; IN YOUR HAND</h6><div class="map"><i style="left:20px;top:30px;width:90px;height:60px"></i><i style="left:130px;top:60px;width:100px;height:110px"></i><i style="left:36px;top:130px;width:70px;height:150px"></i><i style="left:130px;top:210px;width:96px;height:80px"></i><s style="left:160px;top:120px"></s><div id="trip"></div></div>
+      <div class="slots"><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i></div></div>
+    <div class="pl" id="pflash"></div>
+  </div><div class="notch"></div></div>
+
+  <div id="logo" class="o">
+    <svg id="lsvg" viewBox="0 0 108 108"><defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="23.67" y1="-11.04" x2="84.33" y2="119.04"><stop offset="0" stop-color="#B13BFF"/><stop offset=".45" stop-color="#9205F2"/><stop offset="1" stop-color="#5E06A8"/></linearGradient><clipPath id="lc"><rect width="108" height="108" rx="24"/></clipPath></defs>
+      <g clip-path="url(#lc)"><rect width="108" height="108" fill="url(#lg)"/>
+        <g id="lhills"><path d="M-30 152V100L12 66 24 78 60 110V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 152V104L98 62 112 76V152Z" fill="#5A07A6" opacity=".75"/></g>
+        <g id="lmt"><g id="lflag"><path d="M60 30V11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M60 11.8C64.6 9.6 69 15 75.6 12.6V22C69 24.4 64.6 19 60 21.2Z" fill="#FFB86B"/></g>
+          <path d="M-14 116L60 30 74 52 82 44 126 116Z" fill="#D7C2FB" stroke="#D7C2FB" stroke-width="3" stroke-linejoin="round"/><path d="M-14 116L60 30 61 52 66 68 61 116Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></g></g></svg>
+    <div class="dot" id="d1" style="background:#9205F2"><span>P1</span></div><div class="dot" id="d2" style="background:#2F7BF6"><span>P2</span></div><div class="dot" id="d3" style="background:#1FA97A"><span>P3</span></div><div class="dot" id="d4" style="background:#F08A24"><span>P4</span></div>
+  </div>
+  <div id="oname" class="o">Yosemite Arcade</div>
+  <div id="ename" class="o">Yosemite Arcade</div>
+  <div id="etag" class="o">Your games. Your server. Everyone in.</div>
+  <div id="echips" class="o"><span>Android TV</span><span>Google TV</span><span>Fire TV</span><span>Android phones &amp; tablets</span><span>Free &amp; open source</span></div>
+  <div id="caps"></div>
+  <div id="vig"></div>
 </div>
+
 <script>
-var CUTS = {"1a": 0, "1b": 2, "2a": 5, "2b": 8.5, "3a": 12, "3b": 16, "4a": 20, "4b": 25.5, "5a": 30, "5b": 34, "6a": 38, "6b": 41.5, "7a": 45, "7b": 47.5}, END = 50, FADE = 0.4;
-var names = Object.keys(CUTS), shots = {};
-document.querySelectorAll('.shotv').forEach(function (el) { shots[el.dataset.n] = el; });
-document.querySelectorAll('.net path').forEach(function (p) { p.setAttribute('pathLength', '1'); });
-function clamp(x) { return Math.max(0, Math.min(1, x)); }
-function ease(x) { x = clamp(x); return 1 - Math.pow(1 - x, 3); }
-function back(x) { x = clamp(x); var c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); }
-// what moves in a shot: [selector, first start (s into the shot), kind, gap between one and the next, how long]
-var RISE = [['.hl', 0.15, 'rise', 0, 0.7], ['.sub', 0.5, 'rise', 0, 0.7]];
-var MOVES = {
-  '1a': [['.seat', 0.15, 'drop', 0.32, 0.55]],
-  '1b': [['.full', 0, 'push', 0, 2.8]],
-  '2a': RISE.concat([['.stage > *', 0.75, 'screen', 0, 0.9]]),
-  '2b': RISE.concat([['.stage > *', 0.75, 'screen', 0, 0.9]]),
-  '3a': RISE.concat([['.qrbox', 0.8, 'rise', 0, 0.6], ['.phone', 1.1, 'rise', 0, 0.6], ['.beam', 1.7, 'grow', 0, 0.8], ['.phone .seat', 2.4, 'pop', 0, 0.5]]),
-  '3b': RISE.concat([['.stage > *', 0.75, 'screen', 0, 0.9]]),
-  '4a': RISE.concat([['.net > g:nth-of-type(2)', 0.8, 'fade', 0, 0.5],
-                     ['.net > g:first-of-type path:nth-child(1)', 1.4, 'draw', 0, 0.8], ['.net > g:nth-of-type(3)', 2.0, 'fade', 0, 0.5],
-                     ['.net > g:first-of-type path:nth-child(2)', 2.5, 'draw', 0, 0.8], ['.net > g:nth-of-type(4)', 3.1, 'fade', 0, 0.5],
-                     ['.net > g:first-of-type path:nth-child(3)', 3.6, 'draw', 0, 0.7], ['.net > g:nth-of-type(5)', 4.1, 'fade', 0, 0.5]]),
-  '4b': RISE.concat([['.home', 0.8, 'rise', 0.35, 0.7], ['.wire', 1.7, 'grow', 0, 0.7], ['.home .seat', 2.1, 'pop', 0.4, 0.5]]),
-  '5a': RISE.concat([['.stage > *', 0.75, 'screen', 0, 0.9]]),
-  '5b': RISE.concat([['.stage > *', 0.75, 'screen', 0, 0.9]]),
-  '6a': RISE.concat([['.stage > *', 0.75, 'screen', 0, 0.9]]),
-  '6b': RISE.concat([['.stage > *', 0.75, 'screen', 0, 0.9]]),
-  '7a': RISE.concat([['.row5 img', 0.6, 'rise', 0.12, 0.6]]),
-  '7b': [['.lock > *', 0.25, 'rise', 0.22, 0.7]]
+var END = 52;
+const $ = id => document.getElementById(id);
+const clamp = x => Math.max(0, Math.min(1, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const EASE = {
+  lin: u => u, io: u => u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2, out: u => 1 - Math.pow(1 - u, 3), in: u => u * u * u,
+  back: u => 1 + 2.4 * Math.pow(u - 1, 3) + 1.4 * Math.pow(u - 1, 2),
 };
-var plan = [];
-names.forEach(function (n, i) {
-  var start = CUTS[n], end = i + 1 < names.length ? CUTS[names[i + 1]] : END;
-  var parts = [];
-  (MOVES[n] || []).forEach(function (m) {
-    Array.prototype.forEach.call(shots[n].querySelectorAll(m[0]), function (el, k) { parts.push({ el: el, at: m[1] + k * m[3], kind: m[2], len: m[4] }); });
-  });
-  plan.push({ el: shots[n], start: start, end: end, parts: parts, first: i === 0, last: i + 1 === names.length });
-});
-function seek(t) {
-  plan.forEach(function (s) {
-    var on = t >= s.start - 0.001 && t < s.end + FADE;
-    var o = (s.first ? 1 : clamp((t - s.start) / FADE)) * (s.last ? 1 : 1 - clamp((t - s.end) / FADE));
-    s.el.style.opacity = on ? o : 0;
-    s.el.style.zIndex = on ? Math.round(s.start * 10) : 0;
-    if (!on) return;
-    var local = t - s.start, dur = s.end - s.start;
-    s.el.querySelectorAll('.floor').forEach(function (f) { f.style.backgroundPosition = '0 ' + (t * 26) + 'px, 0 0'; });
-    s.el.querySelectorAll('img[data-clip]').forEach(function (im) {
-      var k = Math.max(1, Math.min(+im.dataset.frames, Math.floor((local - 0.9) * 30) + 1));
-      var src = 'clips/frames/' + im.dataset.clip + '/' + ('00' + k).slice(-3) + '.jpg';
-      if (im.getAttribute('src') !== src) im.setAttribute('src', src);
-    });
-    s.parts.forEach(function (p) {
-      var x = (local - p.at) / p.len, e = ease(x), st = p.el.style;
-      if (p.kind === 'rise') { st.opacity = e; st.transform = 'translateY(' + ((1 - e) * 34) + 'px)'; }
-      else if (p.kind === 'fade') { st.opacity = e; }
-      else if (p.kind === 'screen') { st.opacity = e; st.transform = 'translateY(' + ((1 - e) * 46) + 'px) scale(' + (0.955 + 0.045 * e + 0.035 * clamp(local / dur)) + ')'; }
-      else if (p.kind === 'push') { st.transform = 'scale(' + (1.1 - 0.1 * ease(local / p.len)) + ')'; }
-      else if (p.kind === 'pop') { st.opacity = clamp(x * 3); st.transform = 'scale(' + (0.3 + 0.7 * back(x)) + ')'; }
-      else if (p.kind === 'drop') { st.opacity = clamp(x * 3); st.transform = 'translateY(' + ((1 - back(x)) * -150) + 'px)'; }
-      else if (p.kind === 'grow') { st.transformOrigin = '0 50%'; st.transform = 'scaleX(' + e + ')'; }
-      else if (p.kind === 'draw') { st.opacity = x > 0 ? 1 : 0; st.strokeDashoffset = 1 - e; }
-    });
-  });
+function tr(k, t) {                       // k: [[time, value, ease into this point], ...]
+  if (t <= k[0][0]) return k[0][1];
+  for (let i = 1; i < k.length; i++) if (t < k[i][0]) { const a = k[i - 1], b = k[i]; return a[1] + (b[1] - a[1]) * EASE[b[2] || 'io']((t - a[0]) / (b[0] - a[0])); }
+  return k[k.length - 1][1];
 }
-document.querySelectorAll('img[data-clip]').forEach(function (im) {      // have every frame in memory before the first shot
-  for (var k = 1; k <= +im.dataset.frames; k++) { var pre = new Image(); pre.src = 'clips/frames/' + im.dataset.clip + '/' + ('00' + k).slice(-3) + '.jpg'; (window.PRE = window.PRE || []).push(pre); }
-});
-window.seek = seek; window.END = END;
-seek(+(new URLSearchParams(location.search).get('t') || 0));
-</script></body></html>
+const pop = (t, a, d = .42) => t < a ? 0 : EASE.back(seg(t, a, a + d));
+const io = (t, a, b, din = .35, dout = .3) => Math.min(EASE.out(seg(t, a, a + din)), 1 - EASE.in(seg(t, b - dout, b)));
+const rnd = seed => { let s = seed; return () => (s = s * 16807 % 2147483647) / 2147483647; };
+
+// ---- things drawn once -------------------------------------------------------------------------------------------
+(function world() {
+  const r = rnd(11); let h = '<rect width="480" height="270" fill="url(#wsky)"/>';
+  for (let i = 0; i < 16; i++) h += `<rect x="${Math.floor(r() * 480)}" y="${Math.floor(r() * 120)}" width="2" height="2" fill="#fff" opacity=".8"/>`;
+  h += '<rect x="372" y="26" width="40" height="52" fill="#FFE08A"/><rect x="366" y="32" width="52" height="40" fill="#FFE08A"/>';
+  const line = (fill, lo, hi, step) => { let g = ''; for (let k = 0; k < 2; k++) { const q = rnd(step * 7 + 3); for (let x = 0; x < 480; x += step) { const hh = lo + Math.floor(q() * (hi - lo) / 8) * 8; g += `<rect x="${x + k * 480}" y="${214 - hh}" width="${step + 1}" height="${hh}" fill="${fill}"/>`; } } return g; };
+  h += `<g id="wfar">${line('#7450CE', 44, 116, 48)}</g><g id="wnear">${line('#3A1F6B', 16, 62, 40)}</g><rect y="190" width="480" height="24" fill="#E8A0D8" opacity=".5"/>`;
+  let p = '';
+  for (let k = 0; k < 2; k++) { const o = k * 480;
+    p += `<rect x="${120 + o}" y="150" width="84" height="14" fill="#F08A24"/><rect x="${120 + o}" y="150" width="84" height="4" fill="#FFC06B"/>`;
+    for (const bx of [132, 156, 180]) p += `<rect x="${bx + o}" y="112" width="20" height="20" fill="#FFD23F"/><rect x="${bx + o}" y="112" width="20" height="4" fill="#FFF0A8"/><rect x="${bx + 8 + o}" y="118" width="4" height="8" fill="#B5651D"/>`;
+    p += `<rect x="${340 + o}" y="166" width="60" height="14" fill="#F08A24"/><rect x="${340 + o}" y="166" width="60" height="4" fill="#FFC06B"/>`;
+    for (const [cx, cy] of [[250, 186], [270, 174], [290, 186], [352, 144], [372, 144], [40, 180], [60, 180]]) p += `<rect x="${cx + o}" y="${cy}" width="8" height="12" fill="#FFE9A8"/><rect x="${cx + 2 + o}" y="${cy + 2}" width="2" height="8" fill="#fff"/>`; }
+  h += `<g id="wplat">${p}</g>`;
+  let g = '<rect x="0" y="214" width="560" height="10" fill="#3DBB5E"/><rect x="0" y="224" width="560" height="4" fill="#2A8F45"/><rect x="0" y="228" width="560" height="42" fill="#7A3E1F"/>';
+  for (let x = 0; x < 560; x += 24) g += `<rect x="${x + 4}" y="238" width="10" height="5" fill="#5E2E16"/><rect x="${x + 16}" y="254" width="10" height="5" fill="#5E2E16"/>`;
+  h += `<g id="wgnd">${g}</g>`;
+  [['#9205F2', '#6C04B8'], ['#2F7BF6', '#1E5BC4'], ['#1FA97A', '#157A58'], ['#F08A24', '#C26A12']].forEach((c, i) => {
+    h += `<g id="c${i + 1}"><rect x="-11" y="-49" width="22" height="11" rx="2" fill="${c[0]}"/><text x="0" y="-40.5" font-size="8" font-weight="800" text-anchor="middle" fill="#fff" font-family="Segoe UI, sans-serif">P${i + 1}</text>` +
+      `<rect x="-6" y="-34" width="12" height="6" fill="${c[0]}"/><rect x="-9" y="-29" width="18" height="4" fill="${c[0]}"/><rect x="-6" y="-25" width="12" height="10" fill="#F1C7A5"/><rect x="2" y="-22" width="2" height="4" fill="#1A1024"/>` +
+      `<rect x="-7" y="-15" width="14" height="10" fill="${c[1]}"/><rect x="-9" y="-15" width="2" height="6" fill="#F1C7A5"/><rect x="7" y="-15" width="2" height="6" fill="#F1C7A5"/>` +
+      `<rect id="la${i + 1}" x="-6" y="-5" width="5" height="5" fill="#2A1840"/><rect id="lb${i + 1}" x="1" y="-5" width="5" height="5" fill="#2A1840"/></g>`; });
+  $('W').innerHTML = h;
+})();
+for (const id of ['qr1', 'qr2']) {
+  const r = rnd(5), n = 15; let h = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const c = (x < 5 && y < 5) ? [x, y] : (x >= n - 5 && y < 5) ? [x - (n - 5), y] : (x < 5 && y >= n - 5) ? [x, y - (n - 5)] : null;
+    const gap = !c && ((x < 6 && y < 6) || (x >= n - 6 && y < 6) || (x < 6 && y >= n - 6));
+    const on = c ? Math.max(Math.abs(c[0] - 2), Math.abs(c[1] - 2)) !== 1 : !gap && r() > .5;
+    if (on) h += `<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="#17131F"/>`;
+  }
+  $(id).innerHTML = h;
+}
+const CAPS = [[6.4, 11.4, 'Your whole collection.', 'On your TV.'], [12.8, 15.5, 'Pick a game.', 'Press play.'], [17.5, 23.1, 'No controller?', 'Your phone is one.'],
+  [24.6, 27.7, 'Friends join', 'from anywhere.'], [28.0, 31.3, 'Four seats.', 'One game.'], [32.5, 37.5, 'Talk, see and chat,', 'right over the game.'],
+  [38.7, 40.9, 'Or play', 'right on your phone.'], [41.7, 43.9, 'A DS or 3DS,', 'in two pieces.'], [44.7, 46.5, 'One app.', 'Every screen in the house.']];
+$('caps').innerHTML = CAPS.map(c => `<div class="cap"><span class="ca">${c[2]}</span><span class="cb">${c[3]}</span></div>`).join('');
+const capEls = Array.from(document.querySelectorAll('.cap'));
+let pu = ''; for (const w of ['w2', 'w3', 'w4']) for (let k = 0; k < 3; k++) pu += `<circle id="${w}p${k}" r="8" fill="#fff" opacity="0"/>`;
+$('pulses').innerHTML = pu;
+
+// ---- placing things ----------------------------------------------------------------------------------------------
+const box = {};
+function place(id, x, y, s = 1, r = 0, o = 1) {
+  const e = $(id), b = box[id] || (box[id] = [e.offsetWidth, e.offsetHeight]);
+  e.style.transform = `translate(${x - b[0] / 2}px,${y - b[1] / 2}px) rotate(${r}deg) scale(${s})`;
+  e.style.opacity = o; e.style.visibility = o <= .002 ? 'hidden' : 'visible';
+}
+function S(e, o, tx = 0, ty = 0, sc = 1) { if (typeof e === 'string') e = $(e); e.style.opacity = o; e.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; }
+
+const TV = {
+  x: [[0, 960], [16.4, 960], [17.2, 760], [23.4, 760], [24.2, 960], [37.6, 960], [38.6, 540], [41, 540], [41.8, 700], [44, 700], [44.8, 640], [46.4, 640], [47.4, 960, 'in']],
+  y: [[0, 470], [23.4, 470], [24.2, 500], [31.4, 500], [32.2, 470], [46.4, 470], [47.4, 380, 'in']],
+  s: [[4.9, .72], [5.9, .9, 'out'], [11.6, .935, 'lin'], [12.4, .9], [15.4, .9], [16.2, .96], [16.4, .96], [17.2, .8], [23.4, .8], [24.2, .46], [31.4, .46], [32.2, .9], [37.6, .9], [38.6, .56], [41, .56], [41.8, .72], [44, .72], [44.8, .6], [46.4, .6], [47.4, .05, 'in']],
+  o: [[4.9, 0], [5.5, 1], [46.9, 1], [47.4, 0]],
+};
+const PH = {
+  x: [[16.8, 2150], [17.7, 1640, 'out'], [23.4, 1640], [24.2, 1600], [31.4, 1600], [32.2, 2150], [37.8, 2300], [38.6, 1280, 'out'], [41, 1280], [41.8, 1520], [44, 1520], [44.8, 1650], [46.4, 1650], [47.4, 960, 'in']],
+  y: [[16.8, 760], [17.7, 560, 'out'], [23.4, 560], [24.2, 640], [37.8, 640], [38.6, 480, 'out'], [41, 480], [41.8, 500], [44, 500], [44.8, 560], [46.4, 560], [47.4, 380, 'in']],
+  s: [[23.4, 1], [24.2, .42], [37.7, .42], [37.8, 1.22], [41, 1.22], [41.8, 1.12], [44, 1.12], [44.8, .74], [46.4, .74], [47.4, .05, 'in']],
+  r: [[16.8, 16], [17.7, -4, 'out'], [23.4, -4], [24.2, 0], [37.8, 8], [38.6, 0, 'out']],
+  o: [[16.8, 0], [17, 1], [46.9, 1], [47.4, 0]],
+};
+const TB = { x: [[44, 2300], [44.8, 1290, 'out'], [46.4, 1290], [47.4, 960, 'in']], y: [[44, 420], [46.4, 420], [47.4, 380, 'in']], s: [[46.4, 1], [47.4, .05, 'in']], o: [[44, 0], [44.2, 1], [46.9, 1], [47.4, 0]] };
+const FOCUS = [[0, 0], [7.3, 0], [7.6, 1], [8.3, 1], [8.6, 2], [9.3, 2], [9.6, 3]];
+const DOTS = [[204, 212], [176, 264], [148, 316], [120, 368]];
+const JUMPS = [19.5, 20.5, 21.5, 22.5, 39.5, 40.5, 45.5];
+const JOIN = [0, 18.5, 25.5, 27];
+const tiles = Array.from(document.querySelectorAll('#row .cv')), backs = Array.from(document.querySelectorAll('.back')), hcv = Array.from(document.querySelectorAll('.hcv')), htx = Array.from(document.querySelectorAll('.htx'));
+const pis = Array.from(document.querySelectorAll('.pi')), echips = Array.from(document.querySelectorAll('#echips span')), seatEls = Array.from(document.querySelectorAll('.seat'));
+
+function seek(t) {
+  // the room
+  $('glow').style.opacity = tr([[0, .55], [2.4, .55], [3.6, 1], [5.6, .75], [47, .75], [48, .35]], t);
+  $('glow2').style.opacity = tr([[47.2, 0], [48.05, 1, 'out'], [49.5, .82]], t);
+  $('floor').style.backgroundPosition = `0 ${(t * 36) % 90}px`;
+  $('floor').style.opacity = tr([[0, 0], [1, .0], [5.5, .9], [47, .9], [48.2, .55]], t);
+  place('burst', 960, 360, tr([[48, .6], [49, 4.6, 'out']], t), 0, t < 48 ? 0 : tr([[48, .45], [48.9, 0, 'out']], t));
+
+  // the TV, and where a point on its screen sits on the stage
+  const tv = { x: tr(TV.x, t), y: tr(TV.y, t), s: tr(TV.s, t), o: tr(TV.o, t) };
+  place('tv', tv.x, tv.y, tv.s, 0, tv.o);
+
+  // the logo: four players become the mark, the mark lands in the TV's corner, and comes back at the end
+  const att = tr([[4.8, 0], [5.8, 1], [46.6, 1], [46.7, 0]], t);
+  const fx = 960, fy = t < 40 ? 440 : 360, fs = t < 40 ? 1.3 : tr([[47.5, .15], [48.05, .8, 'back']], t);
+  const ax = tv.x + (64 - 800) * tv.s, ay = tv.y + (50 - 450) * tv.s, as = tv.s * 46 / 432;
+  const lo = t < 40 ? tr([[15.5, 1], [15.8, 0]], t) : tr([[47.5, 0], [47.75, 1]], t);
+  place('logo', fx + (ax - fx) * att, fy + (ay - fy) * att, fs + (as - fs) * att, 0, lo);
+  const tile = t < 40 ? pop(t, 2.45, .5) : 1;
+  $('lsvg').style.transform = `scale(${.5 + .5 * tile})`; $('lsvg').style.opacity = t < 40 ? seg(t, 2.45, 2.7) : 1;
+  const rise = t < 40 ? 1 - EASE.out(seg(t, 2.7, 3.55)) : 0;
+  $('lmt').setAttribute('transform', `translate(0 ${rise * 96})`); $('lhills').setAttribute('transform', `translate(0 ${(t < 40 ? 1 - EASE.out(seg(t, 2.55, 3.2)) : 0) * 70})`);
+  const fl = t < 40 ? pop(t, 3.5, .45) : 1;
+  $('lflag').setAttribute('transform', `translate(60 30) scale(${fl}) translate(-60 -30)`);
+  DOTS.forEach((d, i) => {
+    const sx = 216 + (i - 1.5) * 112, sy = 306, a = pop(t, .5 + i * .5, .45), u = t < 40 ? EASE.io(seg(t, 2.6 + i * .07, 3.45 + i * .07)) : 1;
+    const x = sx + (d[0] - sx) * u, y = sy + (d[1] - sy) * u - Math.sin(Math.PI * u) * (90 - i * 12);
+    const e = $('d' + (i + 1)); e.style.transform = `translate(${x}px,${y}px) scale(${a * (1 - .225 * u)})`; e.firstChild.style.opacity = 1 - seg(u, .3, .8);
+  });
+  place('oname', 960, 840, 1, 0, io(t, 3.9, 4.9, .45, .3));
+  $('oname').style.letterSpacing = (-1 + (1 - EASE.out(seg(t, 3.9, 4.6))) * 14) + 'px';
+
+  // Home: focus runs along the row, the backdrop follows
+  const f = tr(FOCUS, t), homeIn = EASE.out(seg(t, 5.5, 6.2)), homeOut = 1 - seg(t, 12, 12.4);
+  $('home').style.opacity = homeOut; $('home').style.visibility = homeOut > 0 ? 'visible' : 'hidden';
+  for (let i = 0; i < 4; i++) { const w = Math.max(0, 1 - Math.abs(f - i)); backs[i].style.opacity = w; hcv[i].style.opacity = w * homeIn; htx[i].style.opacity = w * homeIn; htx[i].style.transform = `translateX(${(i - f) * 60}px)`; hcv[i].style.transform = `translateX(${(i - f) * -40 + (1 - homeIn) * 60}px) scale(${1.04 + (t - 5) * .004})`; }
+  const press = t < 11.6 ? 0 : tr([[11.6, 0], [11.78, -.07], [12, .06]], t);
+  tiles.forEach((e, i) => { const w = Math.max(0, 1 - Math.abs(f - i)), up = EASE.out(seg(t, 5.7 + i * .07, 6.3 + i * .07));
+    e.style.transform = `translate(${48 + i * 188}px,${(1 - up) * 90}px) scale(${1 + .1 * w + (i === 3 ? press : 0)})`; e.style.opacity = up * (i === 3 && t >= 12 ? 0 : 1); e.style.zIndex = w > .5 ? 2 : 1; });
+  S('ring', EASE.out(seg(t, 6.3, 6.7)) * (t < 12 ? 1 : 0), 48 + f * 188, 0, 1.1 + press);
+  S(document.querySelector('.rowlab'), homeIn, 0, (1 - homeIn) * 30);
+  $('bar').style.opacity = homeIn * (1 - seg(t, 15.6, 15.9));
+
+  // the game's page: the cover lifts out of the row and the page forms around it
+  const fu = seg(t, 12, 12.75), fe = EASE.io(fu);
+  place('fly', 696 + (330 - 696) * fe, 752 + (430 - 752) * fe, 1.16 + (2.5 - 1.16) * fe, Math.sin(Math.PI * fu) * -4, t >= 12 && t < 16 ? 1 - seg(t, 15.75, 16) : 0);
+  $('page').style.opacity = seg(t, 12, 12.45) * (t < 16.3 ? 1 : 0);
+  pis.forEach((e, i) => { const u = EASE.out(seg(t, 12.45 + i * .13, 12.95 + i * .13)); S(e, u, (1 - u) * 70, 0); });
+  const pp = t < 15.3 ? 0 : tr([[15.3, 0], [15.45, -.08], [15.6, .04], [15.75, 0]], t);
+  $('playb').style.transform = `scale(${1 + pp})`;
+  const sw = EASE.io(seg(t, 14.0, 14.3)); $('swk').style.transform = `translateX(${sw * 30}px)`; $('sw').style.background = sw > .5 ? '#1FA97A' : '#3A3348'; $('swt').textContent = sw > .5 ? 'Open' : 'Closed'; $('swt').style.color = sw > .5 ? '#5FE0B0' : '#ADA5BB';
+
+  // the game opens out of the cover
+  const g = EASE.io(seg(t, 15.55, 16.15));
+  $('game').style.opacity = seg(t, 15.55, 15.7); $('game').style.visibility = t < 15.55 ? 'hidden' : 'visible';
+  $('game').style.clipPath = g >= 1 ? 'none' : `inset(${150 * (1 - g)}px ${1060 * (1 - g)}px ${190 * (1 - g)}px ${120 * (1 - g)}px round ${34 * (1 - g)}px)`;
+  const sc = Math.max(0, t - 15.6) * 46;
+  $('wfar').setAttribute('transform', `translate(${-(sc * .18 % 480)} 0)`); $('wnear').setAttribute('transform', `translate(${-(sc * .45 % 480)} 0)`);
+  $('wplat').setAttribute('transform', `translate(${-(sc % 480)} 0)`); $('wgnd').setAttribute('transform', `translate(${-(sc % 24)} 0)`);
+  [300, 252, 204, 156].forEach((x, i) => {
+    const c = $('c' + (i + 1)), j = JOIN[i], drop = 1 - EASE.out(seg(t, j, j + .45));
+    let hop = Math.pow(Math.max(0, Math.sin(Math.PI * 2 * (t + i * .25))), 2) * 9;
+    if (i === 1) for (const jt of JUMPS) { const u = (t - jt) / .5; if (u > 0 && u < 1) hop = Math.max(hop, 4 * u * (1 - u) * 44); }
+    c.setAttribute('transform', `translate(${x} ${214 - hop - drop * 240})`); c.setAttribute('opacity', t >= j ? 1 : 0);
+    const st = Math.floor(t * 7 + i) % 2 && t > 15.6 && hop < 3; $('la' + (i + 1)).setAttribute('y', st ? -7 : -5); $('lb' + (i + 1)).setAttribute('y', st ? -5 : -7);
+  });
+  JOIN.forEach((j, i) => { const a = pop(t, i ? j : 16.3); S('h' + (i + 1), Math.min(1, a) * (1 - seg(t, 31.6, 32) * 0 ), 0, 0, a); });
+  const who = t < 25.5 ? ['#2F7BF6', 'Sam joined as Player 2', 18.5, 20.7] : t < 27 ? ['#1FA97A', 'Alex joined as Player 3', 25.5, 27] : ['#F08A24', 'Jo joined as Player 4', 27, 28.9];
+  $('toast').innerHTML = `<i style="background:${who[0]}"></i>${who[1]}`; { const a = io(t, who[2], who[3], .35, .3); S('toast', a, 0, (1 - a) * -40); }
+
+  // a phone becomes the controller
+  const ph = { x: tr(PH.x, t), y: tr(PH.y, t), s: tr(PH.s, t), r: tr(PH.r, t), o: tr(PH.o, t) };
+  place('phone', ph.x, ph.y, ph.s, ph.r, ph.o);
+  { const a = pop(t, 17.1) * (1 - seg(t, 18.7, 19)); S('qrc', Math.min(1, a), 0, 0, .6 + .4 * a); }
+  $('beam').setAttribute('opacity', io(t, 17.75, 18.55, .3, .15) * (.2 + .06 * Math.sin(t * 30)));
+  $('pscan').style.opacity = 1 - seg(t, 18.5, 18.62); $('scanline').style.top = (30 + 130 * (.5 + .5 * Math.sin(t * 5))) + 'px';
+  $('pflash').style.opacity = t < 18.5 ? seg(t, 18.42, 18.5) : 1 - seg(t, 18.5, 18.9);
+  const pm = t < 41.2 ? seg(t, 37.7, 37.8) : 1; $('pinfo').style.opacity = 1 - pm; $('pgame').style.opacity = pm;
+  $('ptouch').style.opacity = seg(t, 41, 41.35) * (1 - seg(t, 44, 44.3));
+  let rp = 0; for (const jt of JUMPS) { const u = (t - jt + .06) / .45; if (u > 0 && u < 1) rp = u; }
+  S('prip', rp ? 1 - rp : 0, 0, 0, 1 + rp * 1.6); document.querySelector('.pctl .bt.a').style.transform = `scale(${rp && rp < .4 ? .86 : 1})`;
+  { let u = 0; for (const tt of [42.4, 43.2]) { const v = (t - tt) / .6; if (v > 0 && v < 1) u = v; } const e = $('trip'); e.style.left = (t < 43.1 ? 170 : 90) + 'px'; e.style.top = (t < 43.1 ? 130 : 220) + 'px'; S(e, u ? 1 - u : 0, 0, 0, .5 + u * 1.4); }
+
+  // friends join from elsewhere
+  const out = 1 - seg(t, 31.4, 31.9), far = EASE.in(seg(t, 31.4, 32.1));
+  place('youlab', 960, 716, 1, 0, io(t, 24.3, 27.8));
+  place('samlab', 1600, 790, 1, 0, io(t, 24.3, 31.7));
+  { const a = pop(t, 24.5); place('alex', 310 - far * 700, 300, .5 + .5 * Math.min(1.1, a), 0, Math.min(1, a) * out); }
+  { const a = pop(t, 26); place('jo', 1620 + far * 700, 290, .5 + .5 * Math.min(1.1, a), 0, Math.min(1, a) * out); }
+  [['w2', 24.2, 24.75], ['w3', 24.85, 25.5], ['w4', 26.3, 27]].forEach(([id, a, b]) => {
+    const p = $(id), d = EASE.io(seg(t, a, b)); p.setAttribute('stroke-dashoffset', 1 - d); p.setAttribute('opacity', d > 0 ? out : 0);
+    const len = p.getTotalLength();
+    for (let k = 0; k < 3; k++) { const u = ((t * .7 + k / 3) % 1), pt = p.getPointAtLength(len * u), c = $(id + 'p' + k); c.setAttribute('cx', pt.x); c.setAttribute('cy', pt.y); c.setAttribute('opacity', t > b ? out * Math.sin(Math.PI * u) : 0); }
+  });
+  place('seats', 960, 800, 1, 0, t >= 28 && t < 32 ? 1 : 0);
+  seatEls.forEach((e, i) => { const a = pop(t, 28 + i * .5, .4) * (1 - seg(t, 31.3 + i * .05, 31.6 + i * .05)); S(e, Math.min(1, a), 0, 0, a); });
+
+  // the party, right over the game
+  [32.3, 32.5, 32.7].forEach((a, i) => { const u = EASE.out(seg(t, a, a + .5)) * (1 - EASE.in(seg(t, 37.4, 37.8))); const e = $('cam' + (i + 2)); S(e, u, (1 - u) * 320, 0);
+    const talk = [[33.4, 34.9], [32.9, 33.3], [35.4, 36.9]][i], on = t > talk[0] && t < talk[1];
+    e.style.boxShadow = on ? `0 0 0 ${5 + 3 * Math.sin(t * 14)}px rgba(255,255,255,.85)` : 'none';
+    e.querySelectorAll('u').forEach((b, k) => b.style.height = (on ? 7 + 13 * Math.abs(Math.sin(t * (11 + k * 4) + k)) : 5) + 'px'); });
+  { const a = pop(t, 33.5) * (1 - seg(t, 36.6, 36.9)); S('chat1', Math.min(1, a), 0, 0, a); const b = pop(t, 35.5) * (1 - seg(t, 37.3, 37.6)); S('chat2', Math.min(1, b), 0, 0, b); }
+
+  // the phone as the console, and the two-screen handhelds
+  $('tvdim').style.opacity = tr([[37.8, 0], [38.6, .6], [41, .6], [41.6, 0]], t);
+  { const a = io(t, 41.7, 44.1); S('tagtop', a, 0, (1 - a) * 30); }
+  place('tablet', tr(TB.x, t), tr(TB.y, t), tr(TB.s, t), 0, tr(TB.o, t));
+
+  // the close
+  { const a = EASE.out(seg(t, 48.15, 48.7)); place('ename', 960, 668 + (1 - a) * 40, 1, 0, a); $('ename').style.letterSpacing = (-2 + (1 - a) * 16) + 'px'; }
+  { const a = EASE.out(seg(t, 48.6, 49.1)); place('etag', 960, 770 + (1 - a) * 30, 1, 0, a); }
+  place('echips', 960, 872, 1, 0, t > 48.9 ? 1 : 0);
+  echips.forEach((e, i) => { const a = pop(t, 49 + i * .12, .4); S(e, Math.min(1, a), 0, 0, a); });
+
+  // the words
+  CAPS.forEach((c, i) => { const e = capEls[i], a = e.firstChild, b = e.lastChild, o = 1 - EASE.in(seg(t, c[1] - .3, c[1]));
+    const ua = EASE.out(seg(t, c[0], c[0] + .45)), ub = EASE.out(seg(t, c[0] + .35, c[0] + .8));
+    S(a, ua * o, 0, (1 - ua) * 36 - (1 - o) * 20); S(b, ub * o, 0, (1 - ub) * 36 - (1 - o) * 20); e.style.visibility = t > c[0] - .1 && t < c[1] + .1 ? 'visible' : 'hidden'; });
+}
+seek(0);
+</script>

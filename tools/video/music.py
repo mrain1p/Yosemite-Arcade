@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Writes the video's music, tools/video/music.wav: 50 seconds of original chiptune, made here from nothing but maths.
+"""Writes the video's music, tools/video/music.wav: 52 seconds, original, made here from nothing but maths.
 
     python tools/video/music.py          (needs numpy)
 
-No samples, no loops and no one else's tune are used, so there is nothing to license. 120 beats a minute: a beat is
-half a second, a bar two seconds, and the video's cuts (build_video.py) sit on beats. The same on every run.
+No samples, no loops and no one else's tune, so there is nothing to license. 120 beats a minute: a beat is half a
+second, a bar two seconds, and the film's moments (film.template.html) sit on beats. The sounds follow the picture:
+a note as each player dot appears, a rise and a hit as the logo forms, a chime when a friend joins, and one chord
+left ringing under the name at the end. The same on every run.
 """
 import os, wave
 import numpy as np
 
-SR, END, BEAT = 44100, 50.0, 0.5
+SR, END, BEAT, BAR = 44100, 52.0, 0.5, 2.0
 N = int(SR * END)
-L, R = np.zeros(N), np.zeros(N)
 rng = np.random.default_rng(7)
-
+BUS = {k: np.zeros((N, 2)) for k in ['pad', 'bass', 'arp', 'lead', 'kick', 'drums', 'fx']}
 NOTES = {n: i for i, n in enumerate(['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'])}
 
 
@@ -21,120 +22,230 @@ def hz(name):
     return 440.0 * 2 ** ((NOTES[name[:-1]] + 12 * (int(name[-1]) - 4) - 9) / 12)
 
 
-def env(n, attack=0.004, release=0.04, decay=0.0):
+def put(bus, sig, at, vol=1.0, pan=0.0):
+    i = int(at * SR)
+    if i >= N or i < 0:
+        return
+    sig = sig[:N - i] * vol
+    BUS[bus][i:i + len(sig), 0] += sig * min(1.0, 1 - pan)
+    BUS[bus][i:i + len(sig), 1] += sig * min(1.0, 1 + pan)
+
+
+def flt(x, lo=None, hi=None, order=2):
+    """Keep what lies between lo and hi (Hz), with gentle slopes."""
+    X = np.fft.rfft(x, axis=0)
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    g = np.ones_like(f)
+    if hi:
+        g *= 1 / np.sqrt(1 + (f / hi) ** (2 * order))
+    if lo:
+        g *= 1 / np.sqrt(1 + (lo / np.maximum(f, 1e-6)) ** (2 * order))
+    return np.fft.irfft(X * (g if x.ndim == 1 else g[:, None]), len(x), axis=0)
+
+
+def env(n, a=0.005, r=0.05, decay=0.0, sus=1.0):
     e = np.ones(n)
-    a, r = min(n, int(SR * attack)), min(n, int(SR * release))
-    e[:a] = np.linspace(0, 1, a)
     if decay:
-        e *= np.exp(-np.arange(n) / (SR * decay))
-    e[n - r:] *= np.linspace(1, 0, r)
+        e = sus + (1 - sus) * np.exp(-np.arange(n) / (SR * decay))
+    na, nr = min(n, max(1, int(SR * a))), min(n, max(1, int(SR * r)))
+    e[:na] *= np.linspace(0, 1, na)
+    e[n - nr:] *= np.linspace(1, 0, nr)
     return e
 
 
-def put(sig, at, vol=1.0, pan=0.0):
-    i = int(at * SR)
-    if i >= N:
-        return
-    sig = sig[:N - i]
-    L[i:i + len(sig)] += sig * vol * (1 - max(0, pan))
-    R[i:i + len(sig)] += sig * vol * (1 + min(0, pan))
+def tt(dur):
+    return np.arange(int(SR * dur)) / SR
 
 
-def soften(x, k):                       # a small running mean takes the buzz off a square wave
-    return np.convolve(x, np.ones(k) / k, mode='same')
+def saw(f, dur, ph=0.0):
+    return 2 * ((f * tt(dur) + ph) % 1) - 1
 
 
-def pulse(f, dur, duty=0.5, vib=0.0):
-    t = np.arange(int(SR * dur)) / SR
-    ph = f * t + (vib * np.sin(2 * np.pi * 5.5 * t) if vib else 0)
-    return soften(np.where((ph % 1) < duty, 1.0, -1.0), 5)
+def supersaw(f, dur, voices=5, spread=0.012):
+    out = np.zeros((int(SR * dur), 2))
+    for k in range(voices):
+        d = (k - (voices - 1) / 2) / max(1, (voices - 1) / 2)
+        s = saw(f * (1 + d * spread), dur, rng.random())
+        out[:, 0] += s * (1 - 0.7 * max(0, d))
+        out[:, 1] += s * (1 + 0.7 * min(0, d))
+    return out / voices
 
 
-def tri(f, dur):
-    t = np.arange(int(SR * dur)) / SR
-    return 2 * np.abs(2 * ((f * t) % 1) - 1) - 1
+def bell(f, dur, bright=0.35):
+    t = tt(dur)
+    return (np.sin(2 * np.pi * f * t) + bright * np.sin(2 * np.pi * f * 2.01 * t) * np.exp(-t / 0.12) + 0.15 * np.sin(2 * np.pi * f * 3 * t) * np.exp(-t / 0.05)) * np.exp(-t / (dur / 4))
 
 
-def kick(at, vol=0.9):
-    n = int(SR * 0.22)
-    t = np.arange(n) / SR
-    put(np.sin(2 * np.pi * (45 * t + (110 / 28) * (1 - np.exp(-28 * t)))) * np.exp(-t / 0.07), at, vol)
+def kick(at, vol=1.0):
+    t = tt(0.34)
+    s = np.sin(2 * np.pi * (46 * t + (95 / 30) * (1 - np.exp(-30 * t)))) * np.exp(-t / 0.11)
+    s[:200] += rng.uniform(-1, 1, 200) * np.linspace(0.5, 0, 200)
+    put('kick', s * env(len(s), 0.001, 0.03), at, vol)
+    KICKS.append((at, vol))
 
 
-def noise(at, dur, vol, bright=True, pan=0.0):
-    x = rng.uniform(-1, 1, int(SR * dur))
-    x = np.diff(x, prepend=0) if bright else soften(x, 6)
-    put(x * env(len(x), 0.001, 0.01, dur / 3), at, vol, pan)
+def snare(at, vol=1.0):
+    t = tt(0.26)
+    s = flt(rng.uniform(-1, 1, len(t)), 900, 7000) * np.exp(-t / 0.075) + 0.6 * np.sin(2 * np.pi * (190 * t + 20 * np.exp(-t * 40))) * np.exp(-t / 0.05)
+    put('drums', s, at, vol * 0.8)
 
 
-# I  V  vi  IV in C: bright and easy, one chord a bar
-CHORDS = [('C', ['C', 'E', 'G']), ('G', ['G', 'B', 'D']), ('A', ['A', 'C', 'E']), ('F', ['F', 'A', 'C'])]
-LEAD = [['E5', 'G5', 'C6', 'G5', 'E5', 'G5', 'A5', None],
-        ['D5', 'G5', 'B5', 'G5', 'D5', 'G5', 'A5', 'B5'],
-        ['C6', None, 'A5', 'E5', 'C6', 'B5', 'A5', None],
-        ['A5', 'C6', 'A5', 'F5', 'G5', 'F5', 'E5', 'D5']]
+def hat(at, vol=1.0, open_=False, pan=0.2):
+    t = tt(0.22 if open_ else 0.06)
+    put('drums', flt(rng.uniform(-1, 1, len(t)), 6500, None, 3) * np.exp(-t / (0.07 if open_ else 0.018)), at, vol * 0.55, pan)
 
-for bar in range(25):
-    t0 = bar * 4 * BEAT
-    root, tones = CHORDS[bar % 4]
-    last = t0 >= 47.5 - 1e-6
-    if t0 >= 46 and not last:            # the bar before the close holds the fourth, then climbs to it
-        root, tones = 'G', ['G', 'B', 'D']
+
+def pluck(f, at, vol, pan, bright):
+    t = tt(0.34)
+    x = saw(f, 0.34, rng.random()) * 0.6 + np.sign(np.sin(2 * np.pi * f * t)) * 0.4
+    lo, hi_ = flt(x, None, 700), flt(x, None, 1200 + 5200 * bright)
+    put('arp', (lo + (hi_ - lo) * np.exp(-t / 0.06)) * np.exp(-t / 0.13) * env(len(t), 0.002, 0.03), at, vol, pan)
+
+
+def lead(f, at, dur, vol=1.0):
+    t = tt(dur)
+    vib = 1 + 0.004 * np.sin(2 * np.pi * 5.6 * t) * np.clip((t - 0.15) / 0.2, 0, 1)
+    ph = np.cumsum(f * vib) / SR
+    x = (2 * np.abs(2 * (ph % 1) - 1) - 1) * 0.65 + flt(2 * (ph % 1) - 1, None, 3200) * 0.35
+    put('lead', x * env(len(t), 0.012, 0.09, 0.35, 0.72), at, vol)
+
+
+def riser(a, b, vol=1.0):
+    t = tt(b - a)
+    u = t / (b - a)
+    x = flt(rng.uniform(-1, 1, len(t)), 500, None)
+    sw = np.sin(2 * np.pi * np.cumsum(180 * 2 ** (u * 2.2)) / SR) * 0.25
+    put('fx', (x * 0.6 + sw) * u ** 2.2 * env(len(t), 0.01, 0.02), a, vol)
+
+
+def impact(at, vol=1.0):
+    t = tt(2.6)
+    boom = np.sin(2 * np.pi * (38 * t + (70 / 9) * (1 - np.exp(-9 * t)))) * np.exp(-t / 0.55)
+    put('fx', boom + flt(rng.uniform(-1, 1, len(t)), 300, 9000) * np.exp(-t / 0.35) * 0.5, at, vol)
+
+
+KICKS = []
+CH = {'Am': ('A', ['A', 'C', 'E']), 'F': ('F', ['F', 'A', 'C']), 'C': ('C', ['C', 'E', 'G']), 'G': ('G', ['G', 'B', 'D'])}
+PROG = ['Am', 'F', 'C', 'G'] * 5 + ['Am', 'F', 'F', 'G', 'C', 'C']          # 26 bars; the last two hold the home chord
+MEL = [[('E5', 0, 2), ('A5', 2, 2), ('G5', 4, 1), ('E5', 5, 3)],
+       [('F5', 0, 2), ('A5', 2, 2), ('C6', 4, 2), ('A5', 6, 2)],
+       [('G5', 0, 2), ('E5', 2, 2), ('G5', 4, 2), ('C6', 6, 2)],
+       [('B5', 0, 2), ('D6', 2, 2), ('B5', 4, 1), ('G5', 5, 3)],
+       [('E5', 0, 1), ('A5', 1, 1), ('C6', 2, 2), ('B5', 4, 1), ('A5', 5, 3)],
+       [('A5', 0, 2), ('C6', 2, 2), ('F6', 4, 2), ('E6', 6, 2)],
+       [('E6', 0, 3), ('C6', 3, 1), ('G5', 4, 2), ('C6', 6, 2)],
+       [('D6', 0, 2), ('B5', 2, 2), ('G5', 4, 2), ('B5', 6, 2)]]
+
+
+def octv(note, base):                      # put a chord tone in the octave that keeps voices close together
+    return note + str(base + (1 if NOTES[note] < NOTES['E'] else 0))
+
+
+for bar, name in enumerate(PROG):
+    t0 = bar * BAR
+    root, tones = CH[name]
+    last = bar >= 24
+    dur = BAR + 0.5 if not last else (END - t0 if bar == 24 else 0)
+    # pad: a soft wide chord, one per bar
+    if dur:
+        for nn in [root + '2'] + [octv(x, 3) for x in tones] + [octv(tones[0], 4)]:
+            s = supersaw(hz(nn), dur)
+            e = env(len(s), 0.35 if not last else 0.02, 0.45 if not last else 2.5)
+            i = int(t0 * SR)
+            BUS['pad'][i:i + len(s)] += (s * e[:, None])[:N - i]
     if last:
-        root, tones = 'C', ['C', 'E', 'G']
-    quiet = 38 <= t0 < 45                # the handheld scene: lighter
-    full = 20 <= t0 < 38
-
-    # the running notes: chord tones up and over, sixteen to a bar, left and right in turn
-    up = [tones[0] + '4', tones[1] + '4', tones[2] + '4', tones[0] + '5', tones[1] + '5', tones[0] + '5', tones[2] + '4', tones[1] + '4']
+        continue
+    quiet, game, build = 38 <= t0 < 44, 16 <= t0 < 38, 44 <= t0 < 48
+    # the running notes: chord tones, sixteen to a bar, left and right in turn
+    seq = [octv(tones[0], 4), octv(tones[1], 4), octv(tones[2], 4), octv(tones[0], 5), octv(tones[1], 5), octv(tones[0], 5), octv(tones[2], 4), octv(tones[1], 4)]
     for k in range(16):
         t = t0 + k * BEAT / 4
-        if t >= 47.5:
-            break
-        v = 0.055 * min(1, 0.7 + t / 16) * (1.5 if t < 5 else 1) * (0.8 if quiet else 1)
-        put(pulse(hz(up[k % 8]), BEAT / 4 * 0.9, 0.5) * env(int(SR * BEAT / 4 * 0.9), 0.002, 0.02, 0.09), t, v, -0.5 if k % 2 else 0.5)
+        if t < 4 and k % 2:
+            continue
+        level = 1.0 if t < 6 else 0.7 if t < 16 else 0.75 if quiet else 1.0
+        pluck(hz(seq[k % 8]), t, level * (1.0 if k % 4 == 0 else 0.7), -0.55 if k % 2 else 0.55, 0.15 if t < 6 else 0.45 if t < 16 else 0.3 if quiet else 0.8)
+    if t0 < 6:
+        continue
+    # bass
+    for k in range(8):
+        t = t0 + k * BEAT / 2
+        if quiet and k not in (0, 3, 6):
+            continue
+        f = hz(root + '1') * (2 if k % 4 == 3 else 1) * (2 if root in ('A', 'G', 'F') and False else 1)
+        n = BEAT / 2 * (0.9 if not quiet else 1.6)
+        x = flt(saw(f, n) * 0.7 + np.sin(2 * np.pi * f * tt(n)) * 0.8, None, 420)
+        put('bass', x * env(len(x), 0.004, 0.04, 0.25, 0.6), t)
+    # drums
+    for b in range(4):
+        t = t0 + b * BEAT
+        if not quiet:
+            kick(t, 1.0 if b in (0, 2) else 0.85)
+        elif b == 0:
+            kick(t, 0.8)
+        if (game or build) and b in (1, 3):
+            snare(t, 1.0)
+        elif 12 <= t0 < 16 and b in (1, 3):
+            snare(t, 0.45)
+    for k in range(16 if (game or build) else 8):
+        step = BEAT / 4 if (game or build) else BEAT / 2
+        if quiet and k % 2:
+            continue
+        hat(t0 + k * step, (1.0 if k % (2 if step < 0.2 else 1) == (1 if step > 0.2 else 2) else 0.55) * (0.6 if quiet else 1), open_=(game and k == 14))
+    # the tune
+    if 24 <= t0 < 38 or build:
+        for nn, k, ln in MEL[(bar - 12) % 8 if not build else bar - 22 + 2]:
+            lead(hz(nn), t0 + k * BEAT / 2, ln * BEAT / 2 * 0.96, 1.0)
 
-    if 5 <= t0 + 1 and t0 < 47.5:        # bass and drums come in with the first screen
-        for k in range(8):
-            t = t0 + k * BEAT / 2
-            if t < 5 or t >= 47.5:
-                continue
-            f = hz(root + '2') * (2 if k % 4 == 3 else 1)
-            put(tri(f, BEAT / 2 * 0.85) * env(int(SR * BEAT / 2 * 0.85), 0.003, 0.03), t, 0.3)
-            if not quiet or k % 2 == 0:
-                noise(t, 0.04, 0.05 if k % 2 == 0 else 0.03, True, 0.3)
-        for b in range(4):
-            t = t0 + b * BEAT
-            if t < 5 or t >= 47.5:
-                continue
-            if b in (0, 2) or (full and b == 3 and bar % 2):
-                kick(t, 0.55 if quiet else 0.8)
-            if b in (1, 3) and not quiet:
-                noise(t, 0.13, 0.16, False)
+# sounds that belong to moments on screen
+for i, nn in enumerate(['E5', 'G5', 'A5', 'C6']):                      # the four player dots
+    put('fx', bell(hz(nn), 0.9), 0.5 + i * 0.5, 0.95, (i - 1.5) * 0.3)
+riser(2.4, 3.95, 0.5)
+impact(3.95, 1.0)                                                      # the logo is whole
+for at, a, b in [(18.5, 'E6', 'A6'), (25.5, 'G6', 'C7'), (27.0, 'A6', 'E7')]:   # a friend joins
+    put('fx', bell(hz(a), 0.5), at, 0.32, -0.3)
+    put('fx', bell(hz(b), 0.8), at + 0.11, 0.32, 0.3)
+for i, nn in enumerate(['C6', 'E6', 'G6', 'C7']):                      # four seats fill
+    put('fx', bell(hz(nn), 0.6), 28 + i * 0.5, 0.3, (i - 1.5) * 0.35)
+riser(45.0, 47.98, 0.75)
+for k in range(16):                                                    # a roll into the close
+    snare(47 + k * BEAT / 8, 0.35 + 0.045 * k)
+impact(48.0, 1.0)
+kick(48.0, 1.0)
+for i, nn in enumerate(['C5', 'E5', 'G5', 'C6', 'E6', 'G6', 'C7']):
+    put('fx', bell(hz(nn), 2.4), 48.0 + i * 0.09, 0.3, (i % 2 - 0.5) * 0.9)
 
-    if full or 45 <= t0 < 47.5:          # the tune: over "play together" and the party, and once more into the close
-        for k, name in enumerate(LEAD[bar % 4]):
-            t = t0 + k * BEAT / 2
-            if name is None or t >= 47.5:
-                continue
-            d = BEAT / 2 * (1.9 if k + 1 < 8 and LEAD[bar % 4][k + 1] is None else 0.92)
-            put(pulse(hz(name), d, 0.25, 0.004) * env(int(SR * d), 0.006, 0.05, 0.5), t, 0.14)
-
-# into the close: a short snare run, then one chord left to ring under the name
-for k in range(8):
-    noise(46.5 + k * BEAT / 4, 0.07, 0.06 + 0.02 * k, False)
-kick(47.5, 1.0)
-noise(47.5, 0.9, 0.05, True)
-for name, pan in [('C3', 0), ('C4', -0.3), ('E4', 0.3), ('G4', -0.3), ('C5', 0.3), ('E5', 0)]:
-    d = END - 47.5
-    put((pulse(hz(name), d, 0.5) * 0.6 + tri(hz(name), d) * 0.4) * env(int(SR * d), 0.004, 0.6, 0.9), 47.5, 0.12, pan)
-
-# level: gentle limiting, a quick fade in, peak a little under full scale
-mix = np.stack([L, R], axis=1)
-mix = np.tanh(mix * 1.6) / np.tanh(1.6)
+# balance: each part to a known level, the chords and bass duck under the kick, a room around everything
+duck = np.ones(N)
+for at, vol in KICKS:
+    i = int(at * SR)
+    n = min(N - i, int(SR * 0.3))
+    duck[i:i + n] = np.minimum(duck[i:i + n], 1 - 0.6 * vol * np.exp(-np.arange(n) / (SR * 0.085)))
+BUS['pad'] = flt(BUS['pad'], 120, 2600)
+ramp = np.interp(np.arange(N) / SR, [0, 4, 6, 16, 38, 44, 48, 52], [1.7, 2.0, 0.8, 0.85, 0.85, 1.0, 1.1, 1.1])
+LEVEL = {'pad': 0.26, 'bass': 0.42, 'arp': 0.2, 'lead': 0.27, 'kick': 0.8, 'drums': 0.36, 'fx': 0.5}
+for k in BUS:
+    BUS[k] *= LEVEL[k] / np.max(np.abs(BUS[k]))
+BUS['pad'] *= (duck * ramp)[:, None]
+BUS['bass'] *= duck[:, None]
+BUS['arp'] *= (0.5 + 0.5 * duck)[:, None]
+for k, taps in [('lead', [(0.375, 0.34), (0.75, 0.16), (1.125, 0.07)]), ('arp', [(0.375, 0.25), (0.75, 0.1)])]:     # echoes, crossing sides
+    dry = BUS[k].copy()
+    for n, (d, g) in enumerate(taps):
+        j = int(d * SR)
+        BUS[k][j:] += (dry[:-j, ::-1] if n % 2 == 0 else dry[:-j]) * g
+send = BUS['lead'] * 0.4 + BUS['arp'] * 0.35 + BUS['pad'] * 0.3 + BUS['drums'] * 0.16 + BUS['fx'] * 0.6
+ir_n = int(SR * 2.4)
+ir = rng.normal(0, 1, (ir_n, 2)) * np.exp(-np.arange(ir_n) / (SR * 0.55))[:, None]
+ir = flt(ir, 250, 6500)
+L = N + ir_n
+wet = np.fft.irfft(np.fft.rfft(send, L, axis=0) * np.fft.rfft(ir, L, axis=0), L, axis=0)[:N]
+wet *= 0.2 * np.max(np.abs(send)) / np.max(np.abs(wet))
+mix = sum(BUS.values()) + wet
+mix = flt(mix, 28, 17000)
+mix = np.tanh(mix * 1.5) / np.tanh(1.5)
 mix[:int(SR * 0.02)] *= np.linspace(0, 1, int(SR * 0.02))[:, None]
-mix[-int(SR * 0.3):] *= np.linspace(1, 0, int(SR * 0.3))[:, None]
-mix *= 0.6 / np.max(np.abs(mix))
+mix[-int(SR * 0.8):] *= np.linspace(1, 0, int(SR * 0.8))[:, None] ** 1.5
+mix *= 0.55 / np.max(np.abs(mix))                 # about -14 LUFS, the usual level for video on the web
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'music.wav')
 with wave.open(out, 'wb') as w:
     w.setnchannels(2)

@@ -1,9 +1,10 @@
 // Records tools/video/video.html into a video, frame by frame, with Chrome and ffmpeg (both must be installed).
 //
-//   python tools/video/build_video.py; python tools/video/music.py
+//   python tools/video/build_film.py; python tools/video/music.py
 //   node tools/video/render.mjs [out.mp4] [--fps 30] [--from 0] [--to 50] [--sheet sheet.png]
 //
-// --sheet writes a contact sheet (one picture every 1.25 s) instead of a video, for a quick look.
+// --sheet writes a contact sheet instead of a video, for a quick look: one picture every --every seconds (1.25),
+// --cols to a row (5), each --wide pixels (480).
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i < 0 ? d : args.splice(i, 2)[1]; };
-const fps = +opt('fps', 30), from = +opt('from', 0), sheet = opt('sheet', null);
+const fps = +opt('fps', 30), from = +opt('from', 0), sheet = opt('sheet', null), every = +opt('every', 1.25), cols = +opt('cols', 5), wide = +opt('wide', 480);
 let to = opt('to', null);
 const out = args[0] || path.join(here, '..', '..', 'docs', 'video', 'yosemite-arcade.mp4');
 const music = existsSync(path.join(here, 'music.wav')) ? path.join(here, 'music.wav') : null;   // made by music.py; without it the video is silent
@@ -41,15 +42,16 @@ try {
   await js(`Promise.all(Array.from(document.images).concat(window.PRE || []).map(i => i.decode().catch(() => {}))).then(() => 1)`);
   to = to === null ? await js('END') : +to;
 
-  const step = sheet ? 1.25 : 1 / fps, n = Math.round((to - from) / step);
+  const step = sheet ? every : 1 / fps, n = Math.round((to - from) / step);
   const ff = spawn('ffmpeg', sheet
-    ? ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-i', '-', '-vf', `scale=480:-1,tile=5x${Math.ceil(n / 5)}`, '-frames:v', '1', sheet]
+    ? ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-i', '-', '-vf', `scale=${wide}:-1,tile=${cols}x${Math.ceil(n / cols)}`, '-frames:v', '1', sheet]
     : ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-',
        ...(music ? ['-ss', String(from), '-i', music, '-c:a', 'aac', '-b:a', '160k', '-shortest'] : []),
        '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out],
     { stdio: ['pipe', 'inherit', 'inherit'] });
+  await js(`seek(${from}); new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))).then(() => 1)`);   // the first picture can come out one step stale
   for (let i = 0; i < n; i++) {
-    await js(`seek(${(from + (sheet ? i + 0.8 : i) * step).toFixed(4)}); Promise.all(Array.from(document.querySelectorAll('img[data-clip]')).map(i => i.decode().catch(() => {}))).then(() => 1)`);
+    await js(`seek(${(from + i * step).toFixed(4)}); Promise.all(Array.from(document.querySelectorAll('img[data-clip]')).map(i => i.decode().catch(() => {}))).then(() => 1)`);
     const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 95, clip: { x: 0, y: 0, width: 1920, height: 1080, scale: 1 } });
     if (!ff.stdin.write(Buffer.from(shot.data, 'base64'))) await new Promise(r => ff.stdin.once('drain', r));
     if (i % 150 === 0) console.log(`frame ${i} of ${n}`);
