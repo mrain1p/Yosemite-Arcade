@@ -480,13 +480,26 @@ final class StreamMenu {
                 "Cancel", "Load state", true, () -> stateSlotNow(false, slot));
     }
 
+    /** A save or load of a state is asked or on its way (main thread). */
+    private boolean stateBusy;
+
+    /**
+     * One state call at a time. Each waits up to 30 s on the game's one work thread, where the keep-alive also runs:
+     * a few presses queued against a slow server held it back for minutes, and RomM ends a game it doesn't hear from
+     * (review 2026-12-26, 15). A press while one is on its way says so and asks nothing.
+     */
+    static boolean takesStatePress(boolean busy) { return !busy; }
+
     private void stateSlotNow(boolean save, int slot) {
         closeMenu();
+        if (!takesStatePress(stateBusy)) { Overlays.notice(a, a.root, "Still working on the last state. Try again in a moment."); return; }
+        stateBusy = true;
         Overlays.notice(a, a.root, save ? "Saving state…" : "Loading state…");
         a.work.post(() -> {
             RommApi.Reply r = save ? a.session.saveState(slot) : a.session.loadState(slot);
             DebugLog.add(a, DebugLog.EVENT, "Native stream: " + (save ? "save" : "load") + " state slot " + slot + " -> " + r.code);
             a.main.post(() -> {
+                stateBusy = false;
                 if (save && r.ok()) a.lastSavedAt = System.currentTimeMillis();
                 // no answer is not a refusal (Reach): the seat may well have done it, so it isn't called a failure
                 Overlays.notice(a, a.root, r.ok() ? (save ? "State saved" : "State loaded")

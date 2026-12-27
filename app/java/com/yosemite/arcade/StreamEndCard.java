@@ -154,7 +154,8 @@ final class StreamEndCard {
                 if (inv != null && !inv.optString("pid").isEmpty()) {
                     String by = (String) waits.get(i)[1];
                     Hangout.takeFrom("party-invite", by);
-                    Party.join(a, inv.optString("pid"), inv.optString("host", by));
+                    String ih = inv.optString("host", by), ik = Party.inviteHostKey(ih, by, inv.optString("fromKey"));
+                    if (ik.isEmpty()) Party.join(a, inv.optString("pid"), ih); else Party.join(a, inv.optString("pid"), ih, ik);
                     Toasts.show(a.getApplicationContext(), "Joining " + by + "'s party", Toasts.INFO, 3000);
                     a.startActivity(Party.screen(a));
                     a.finish();

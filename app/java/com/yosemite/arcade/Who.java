@@ -38,6 +38,14 @@ final class Who {
     static void pageUp(MainActivity m) { page = new java.lang.ref.WeakReference<>(m); }
 
     /** A game is held on this device: a stream screen, an in-browser game, or a seat on the controller screen. */
+    /** Who and where this device is now, as one word: the server in use and the person on it. Any thread. */
+    static String mark(Context c) {
+        Store.Server s = new Store(c).active();
+        if (s == null) return "";
+        String p = Profiles.activeId(c, s.id);
+        return s.id + "|" + (p == null ? "" : p);
+    }
+
     static boolean gameHere() {
         if (Notify.game() != null) return true;
         StreamActivity s = stream == null ? null : stream.get();
@@ -130,6 +138,7 @@ final class Who {
         Hangout.forgetKept();
         Friends.forget(); // (friends on other servers are one person's on one server: the rooms close)
         Party.openParties.clear();
+        Party.forgetOwedEnd(); // (an end owed to the last server's or person's party is not said as this one)
         Outbox.whoChanged(); // (the next person's waiting messages go when their people are on)
     }
 }

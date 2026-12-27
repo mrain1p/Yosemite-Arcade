@@ -1462,6 +1462,10 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         render(false); // back from the party or a game: the party card and who's on may have changed
     }
 
+    /** Everything here is one person's on one server (who is on, the recent row, the address Join asks): made again. */
+    @Override
+    protected void whoChanged() { recreate(); }
+
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);

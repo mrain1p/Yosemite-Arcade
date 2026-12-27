@@ -301,16 +301,21 @@ public class JoinActivity extends TvActivity {
 
     private String join(String raw, final boolean fromPhone) {
         if (Device.touch(this) && ServerInvite.find(raw) != null) { main.post(() -> serverInvite(raw)); return null; }
-        if (controller(raw) != null) {
-            if (!started.compareAndSet(false, true)) return null;
+        final PadLink pad = controller(raw);
+        if (pad != null) {
+            if (!started.compareAndSet(false, true)) return asking ? ASKED : null;
             final String code = raw.trim();
-            main.post(() -> {
+            final Runnable go = () -> {
                 if (!alive()) return; // (the TV left "Join with a link" meanwhile: review L12)
                 DebugLog.add(this, DebugLog.EVENT, "Join with a link: a TV's controller code, to the controller screen");
                 startActivity(new Intent(this, PadActivity.class).putExtra(PadActivity.EXTRA_LINK, code));
                 finish();
-            });
-            return null;
+            };
+            // the controller screen gives the address in the code this person's name: like a game's link, a code that
+            // came in through the phone page is shown with its address first (review 2026-12-26, 15)
+            if (!asksFirst(fromPhone)) { main.post(go); return null; }
+            main.post(() -> askFirst("Be a controller at " + Uri.parse(pad.origin).getHost() + "?", go));
+            return ASKED;
         }
         // on every device: any sentence ("Join me in Mario 64 as a player: https://..."), and the phone page's form
         // (#i=..&s=..) that "Join as a player" gives on a server with Yosemite Arcade's page, as the plain player link
@@ -334,20 +339,26 @@ public class JoinActivity extends TvActivity {
             startActivity(new Intent(this, StreamActivity.class).putExtra(StreamActivity.EXTRA_INVITE, link));
             finish();
         };
-        if (!fromPhone) { main.post(go); return null; }
-        main.post(() -> {
-            if (!alive()) return;
-            DebugLog.add(this, DebugLog.EVENT, "Join with a link: a link from the phone page, asked before joining");
-            asking = true;
-            final Runnable no = () -> { asking = false; started.set(false); }; // (another link may come)
-            Ui.dialog(this, "Join a game at " + Uri.parse(link).getHost() + "?")
-                    .setMessage("Sent from a phone on your Wi-Fi.")
-                    .setPositiveButton("Join", (d, w) -> { asking = false; go.run(); })
-                    .setNegativeButton("Cancel", (d, w) -> no.run())
-                    .setOnCancelListener(d -> no.run())
-                    .show();
-        });
+        if (!asksFirst(fromPhone)) { main.post(go); return null; }
+        main.post(() -> askFirst("Join a game at " + Uri.parse(link).getHost() + "?", go));
         return ASKED;
+    }
+
+    /** Whether the address is shown with Join / Cancel first: for anything that came in through the phone page. */
+    static boolean asksFirst(boolean fromPhone) { return fromPhone; }
+
+    /** The question for a link or code from the phone page: where it leads, then Join or Cancel. Main thread. */
+    private void askFirst(String title, final Runnable go) {
+        if (!alive()) return;
+        DebugLog.add(this, DebugLog.EVENT, "Join with a link: a link from the phone page, asked before joining");
+        asking = true;
+        final Runnable no = () -> { asking = false; started.set(false); }; // (another link may come)
+        Ui.dialog(this, title)
+                .setMessage("Sent from a phone on your Wi-Fi.")
+                .setPositiveButton("Join", (d, w) -> { asking = false; go.run(); })
+                .setNegativeButton("Cancel", (d, w) -> no.run())
+                .setOnCancelListener(d -> no.run())
+                .show();
     }
 
     /** The tiny page on this TV's Wi-Fi where a phone pastes the link (random secret in the path, like PhoneHub). */

@@ -166,7 +166,7 @@ final class Hangout {
             stop();
             me = "";
             refused = false; // (whether RomM lets a room be opened goes by the sign-in: asked again for this one)
-            MAIN.post(waiting::clear); // messages kept for the last person are theirs
+            MAIN.post(Hangout::forgetWaiting); // messages kept for the last person are theirs
             MAIN.post(() -> Notify.clearAll(app)); // (so are a phone's notifications)
             if (signedOut) { base = b; tried = false; later(60_000); } // (a sign-in comes back here sooner)
             else start(b);
@@ -176,7 +176,7 @@ final class Hangout {
     /** This TV switched to another of its servers. b: that server's address when it is known already; else the
      *  hangout is left now and the next screen brings the address (hold). */
     static void server(final String b) {
-        MAIN.post(waiting::clear);
+        MAIN.post(Hangout::forgetWaiting);
         MAIN.post(() -> Notify.clearAll(app)); // (a phone's notifications were that server's)
         thread().post(() -> { if (b != null) start(b); else stop(); });
     }
@@ -501,9 +501,10 @@ final class Hangout {
         long now = System.currentTimeMillis();
         for (Iterator<Object[]> it = waiting.iterator(); it.hasNext(); ) {
             Object[] w = it.next();
-            if (now - (Long) w[3] > 15 * 60_000L) { it.remove(); continue; }
+            if (now - (Long) w[3] > 15 * 60_000L) { it.remove(); gotOwed.remove(((JSONObject) w[2]).optString("wid")); continue; }
             if (l.message((String) w[0], (String) w[1], (JSONObject) w[2])) { // one at a time
                 it.remove();
+                taken((JSONObject) w[2]);
                 Notify.taken(app, (String) w[0], (String) w[1], (JSONObject) w[2]); // (a phone: its notification goes)
                 return;
             }
@@ -533,6 +534,9 @@ final class Hangout {
     }
 
     /** What waits now, oldest first: {type, from, message, at} (main thread; a copy). */
+    /** Another person or server: what waited for a screen was the last one's, and no receipt is owed for it. Main thread. */
+    private static void forgetWaiting() { waiting.clear(); gotOwed.clear(); }
+
     static List<Object[]> waitingNow() { return new ArrayList<>(waiting); }
 
     /** Takes that message off the waiting list (a notification's tap handled it); null when it isn't there. Main thread. */
@@ -540,7 +544,7 @@ final class Hangout {
         if (id == null || id.isEmpty()) return null;
         for (Iterator<Object[]> it = waiting.iterator(); it.hasNext(); ) {
             JSONObject m = (JSONObject) it.next()[2];
-            if (id.equals(m.optString("id"))) { it.remove(); return m; }
+            if (id.equals(m.optString("id"))) { it.remove(); taken(m); return m; }
         }
         return null;
     }
@@ -550,7 +554,7 @@ final class Hangout {
         List<JSONObject> out = new ArrayList<>();
         for (Iterator<Object[]> it = waiting.iterator(); it.hasNext(); ) {
             Object[] w = it.next();
-            if (type.equals(w[0]) && ((String) w[1]).equalsIgnoreCase(name)) { it.remove(); out.add((JSONObject) w[2]); }
+            if (type.equals(w[0]) && ((String) w[1]).equalsIgnoreCase(name)) { it.remove(); taken((JSONObject) w[2]); out.add((JSONObject) w[2]); }
         }
         return out;
     }
@@ -1190,6 +1194,22 @@ final class Hangout {
     }
 
     private static final Set<String> heardWids = new LinkedHashSet<>(); // main thread
+    /** Messages that asked for a receipt and wait on a TV for a screen to take them: their id -> who wrote them. Main thread. */
+    private static final Map<String, String> gotOwed = new HashMap<>();
+
+    /** Whether a message's receipt waits until a screen took it: on a TV, which keeps nothing of a message by itself. */
+    static boolean receiptWaits(boolean keepsHistory) { return !keepsHistory; }
+
+    private static void sayGot(String wid, String to) {
+        try { send("got", new JSONObject().put("wid", wid), to); } catch (Exception ignored) { }
+    }
+
+    /** A screen took the message (a card, the inbox, a game's chat): now its writer hears that it arrived. */
+    private static void taken(JSONObject m) {
+        String wid = m == null ? "" : m.optString("wid");
+        String to = wid.isEmpty() ? null : gotOwed.remove(wid);
+        if (to != null) sayGot(wid, to);
+    }
 
     private static void deliver(String type, String from, JSONObject m) {
         // a phone keeps every message in its chat history, wherever it ends up (a card, a game, the waiting list)
@@ -1197,14 +1217,20 @@ final class Hangout {
         if ("got".equals(type)) { Outbox.got(m.optString("wid")); Messages.got(m.optString("wid")); return; }
         if ("msg".equals(type)) {
             String wid = m.optString("wid");
-            if (m.optBoolean("ack") && !wid.isEmpty()) try { send("got", new JSONObject().put("wid", wid), from); } catch (Exception ignored) { }
-            if (!wid.isEmpty() && !heardWids.add(wid)) return; // again, as its receipt was lost: shown once
+            boolean ack = m.optBoolean("ack") && !wid.isEmpty();
+            if (!wid.isEmpty() && !heardWids.add(wid)) { // again, as its receipt was lost: shown once
+                if (ack && !gotOwed.containsKey(wid)) sayGot(wid, from); // (one that still waits here says so when it is taken)
+                return;
+            }
             if (heardWids.size() > 200) { Iterator<String> it = heardWids.iterator(); it.next(); it.remove(); }
             ChatStore.heard(app, from, m.optString("text"), wid.isEmpty() ? "h:" + m.optString("id") : wid, m.optLong("wrote", System.currentTimeMillis()));
+            // the receipt says "it is kept or was shown", never just "it arrived": a phone keeps it in its chat history
+            // the line above; a TV keeps nothing until a screen takes it (review 2026-12-26, 8)
+            if (ack) { if (receiptWaits(app != null && Device.touch(app))) gotOwed.put(wid, from); else sayGot(wid, from); }
         }
         if ("game-over".equals(type)) Notify.gameOver(app, from, m.optInt("rom_id")); // (a phone: the invite to it goes)
         if ("game-over".equals(type) || "party-end".equals(type)) dropEnded(type, from, m);
-        for (Listener l : listeners) if (l.message(type, from, m)) return;
+        for (Listener l : listeners) if (l.message(type, from, m)) { taken(m); return; }
         if ("ask".equals(type)) { // nobody here is hosting a game they could open: say so at once
             // ...unless another of my devices in the hangout runs that game, or may (it never said which): only it
             // answers (a "no" from here would count for it on the asker's side, rule 11). With none running it,
@@ -1223,7 +1249,7 @@ final class Hangout {
         }
         if (!Kinds.keeps(type)) return; // only means something right away (Kinds)
         waiting.add(new Object[]{type, from, m, System.currentTimeMillis()});
-        while (waiting.size() > 10) waiting.remove(0);
+        while (waiting.size() > 10) gotOwed.remove(((JSONObject) waiting.remove(0)[2]).optString("wid")); // (dropped unseen: no receipt)
         Notify.waiting(app); // a phone with none of our screens up: an Android notification, a moment later
     }
 

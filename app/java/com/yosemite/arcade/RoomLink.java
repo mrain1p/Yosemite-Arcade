@@ -162,6 +162,18 @@ final class RoomLink implements SelkiesSocket.Listener {
     private final java.util.Set<String> here = new java.util.HashSet<>();
     private JSONArray lastViewers;
     private final Map<String, Integer> wrongClaims = new HashMap<>(); // host: publicId -> "by the TV" claims that didn't check out
+    // every different number said in this room that is not this TV's. A phone by another TV in the game says that
+    // TV's (a handful at most); someone guessing ours says many, three a seat, on a new seat each time.
+    private final java.util.Set<Integer> wrongNumbers = new java.util.HashSet<>();
+    static final int WRONG_NUMBERS_MAX = 16;
+
+    /**
+     * Someone in this room is trying numbers: more different wrong ones were said than the TVs of a full game could
+     * account for. From then on no further phone is taken as by this TV for this game, whatever seat it sits on, on a
+     * host and on a guest's device alike (the three tries a seat were new with each seat, and a guest's device
+     * counted none: review 2026-12-26, 10). The phones already taken stay.
+     */
+    static boolean guessing(int differentWrongNumbers) { return differentWrongNumbers > WRONG_NUMBERS_MAX; }
 
     // The number that proves "this phone scanned this TV's own QR". It rides in the QR (&tv=NNNN) and comes back
     // as the made-up screen height (width stays 1-3: what is wanted; height 1 = not by the TV). New per app run.
@@ -834,8 +846,14 @@ final class RoomLink implements SelkiesSocket.Listener {
             Integer n = wrongClaims.get(id);
             wrongClaims.put(id, n == null ? 1 : n + 1);
         }
+        if (live && h != 1 && h != mine && wrongNumbers.size() <= WRONG_NUMBERS_MAX) {
+            wrongNumbers.add(h);
+            if (guessing(wrongNumbers.size())) events.log("Room: more than " + WRONG_NUMBERS_MAX + " different TV numbers were tried here: "
+                    + "no more phones are taken as by this TV for this game");
+        }
         Integer wrong = wrongClaims.get(id);
-        boolean byUs = scannedHere(events.isHost(), h, mine, wrong == null ? 0 : wrong);
+        boolean byUs = scannedHere(events.isHost(), h, mine, wrong == null ? 0 : wrong)
+                && (here.contains(id) || !guessing(wrongNumbers.size()));
         // 3 = a controller whose touch pad has keyboard keys or a mouse: that phone gets the stream's
         // keyboard and mouse (one holder; the server takes it back when the phone leaves, and keeps it meanwhile)
         if (w == 3 && events.isHost()) {

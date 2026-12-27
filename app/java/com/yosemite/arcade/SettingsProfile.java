@@ -47,10 +47,11 @@ final class SettingsProfile extends SettingsPage {
 
         View out = key("signout", ui.button(LibraryUi.DANGER, "Sign out", null, LibraryUi.S_64, () ->
                 Party.askFirst(a, "Signing out", "sign out", () -> Dlg.confirm(a, "Sign out of " + Device.here(a) + "?", "The server stays; " + Device.say(a, "you sign in again with your phone. ", "you sign in again. ")
-                        + Device.hereCap(a) + " also forgets your Visibility, recent searches and inbox here. " // (ST-D3: said, not silent)
+                        + Device.hereCap(a) + " also forgets your Visibility, recent searches, inbox and friends on other servers here. " // (ST-D3: said, not silent)
                         + (!Profiles.othersHere(a).isEmpty() ? "Who's playing opens next." : "The sign-in screen opens next."), "Cancel", "Sign out", true, () -> {
                     if (Who.stillInGame(a, "sign out")) return;
                     if (Party.in()) Party.leave();
+                    Profiles.friendsOfActiveGo(a); // (while the room that tells them is still this person's)
                     Auth.signOut(a); // RomM's web sign-in and this TV's code sign-in
                     Who.person(true); // out of the hangout too: it carries that person's name
                     Profiles.forgetActive(a); // and that person's profile on this TV

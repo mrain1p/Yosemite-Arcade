@@ -56,8 +56,15 @@ final class Lockout {
     static final int MINE = 0, STARTING = 1, ENDED = 2, NO_ANSWER = 3;
 
     /** code: the status call's HTTP code (0: no answer); status: its "status" (null: none); ready: its host holds a room. */
-    static int ownState(int code, String status, boolean ready) {
-        if (code == 404) return ENDED; // no game of yours with that claim
+    static int ownState(int code, String status, boolean ready) { return ownState(code, status, ready, true); }
+
+    /**
+     * romms404: a 404 that is RomM's own (its error names a "detail"). Any other 404 (a proxy that doesn't know the
+     * path, another program at that address) says nothing about the game: it was read as "over", which dropped the
+     * note of a game that still ran (review 2026-12-26, 11).
+     */
+    static int ownState(int code, String status, boolean ready, boolean romms404) {
+        if (code == 404) return romms404 ? ENDED : NO_ANSWER; // RomM's: no game of yours with that claim
         if (code < 200 || code >= 300 || status == null || status.isEmpty()) return NO_ANSWER;
         if (!"active".equals(status)) return ENDED;
         return ready ? MINE : STARTING;

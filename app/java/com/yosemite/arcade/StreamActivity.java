@@ -2078,10 +2078,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         final RommApi.Reply r = e.reply;
         final String what = StreamSession.notSaved(save, e);
         if (what != null) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (e.unconfirmed ? "maybe not saved on quit (a try got no answer in time): " : "not saved on quit: ") + what);
-        if (e.held) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (r.code == 404 ? "RomM found no game by this claim, yet its status doesn't call it over"
-                : e.kept ? "RomM answered the save with neither saved nor freed, so it was not released"
-                : e.unconfirmed ? "the save was refused only after a try with no answer"
-                : "no answer to the release") + "; the console may stay held for a few minutes");
+        if (e.held) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + StreamSession.heldWhy(save, r.code, e.kept, e.unconfirmed, e.notRomm)
+                + "; the console may stay held for a few minutes");
         if (e.overBefore) DebugLog.add(this, DebugLog.EVENT, "Native stream: the game was already over on the server"
                 + (e.late ? " (404 after a try with no answer in time: that first try most likely saved it)"
                 : " (404, and its status calls it over: saved and quit on another device, or ended by RomM)"));
@@ -2246,13 +2244,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     /**
-     * The game's emulator stopped on the seat (StreamGameOver.stopped): the console is freed without a save state
-     * (there is no emulator left to make one; a game gone back into is not left running either, nothing runs), and
-     * the problem page says so.
+     * The game's emulator looks stopped on the seat (StreamGameOver.stopped): a save is asked for all the same (an
+     * emulator that only hung can still make one; a dead one answers "not saved" and the console is freed:
+     * StreamSession.emulatorGone), and the problem page says so. A guest has nothing to save.
      */
     void stoppedOnServer(String heading, String message) {
         if (!Ui.alive(this)) return;
-        endSession(false, "The game stopped on the server");
+        session.emulatorGone = true;
+        endSession(!guest(), "The game stopped on the server");
         problemPage(heading, message, false); // (fail() would say nothing: the game is ending now)
     }
 

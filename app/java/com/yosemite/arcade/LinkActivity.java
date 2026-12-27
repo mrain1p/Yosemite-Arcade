@@ -45,13 +45,18 @@ public class LinkActivity extends Activity {
                 text = l;
             }
         }
-        if (!tapped && ServerInvite.find(text) != null) { // an invite to someone's server: added and signed in there
+        // a game of ours is on: no link opens a screen over it. A friend's link cleared the screens above Play
+        // together, the game among them, and a guest's game closed without a question (review 2026-12-26, 5); a server
+        // invite would change the server under it.
+        boolean invite = !tapped && ServerInvite.find(text) != null, friend = FriendLinks.find(text) != null;
+        if (staysInTheGame(Notify.game() != null, invite || friend)) { backToTheGame(invite ? "Server invite" : "Friend link"); return; }
+        if (invite) { // an invite to someone's server: added and signed in there
             DebugLog.add(this, DebugLog.EVENT, "Server invite shared from another app: " + Romm.host(ServerInvite.find(text).base));
             startActivity(new Intent(this, InviteActivity.class).putExtra(InviteActivity.EXTRA_TEXT, text)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             return;
         }
-        if (FriendLinks.find(text) != null) { // a friend's link (alone or in the message it was sent in): Play together asks
+        if (friend) { // a friend's link (alone or in the message it was sent in): Play together asks
             DebugLog.add(this, DebugLog.EVENT, "Friend link " + (tapped ? "opened" : "shared") + " from another app: " + FriendLinks.find(text).host());
             startActivity(FriendsUi.intent(this, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             return;
@@ -64,16 +69,23 @@ public class LinkActivity extends Activity {
             return;
         }
         DebugLog.add(this, DebugLog.EVENT, "Invite link " + (tapped ? "opened" : "shared") + " from another app: " + Uri.parse(link).getHost());
-        Activity g = Notify.game();
-        if (g != null) { // a game of ours waits for its player (or a controller seat): back to it, never a second one over it
-            DebugLog.add(this, DebugLog.EVENT, "Invite link: a game is still on, back to it");
-            startActivity(new Intent(this, g.getClass()).putExtra(StreamActivity.EXTRA_KEEPER, true)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-            Toasts.show(getApplicationContext(), "You're still in a game. Leave it first, then open the link again.", Toasts.INFO, 4500);
-            return;
-        }
+        // a game of ours waits for its player (or a controller seat): back to it, never a second one over it
+        if (staysInTheGame(Notify.game() != null, true)) { backToTheGame("Invite link"); return; }
         startActivity(new Intent(this, JoinActivity.class).putExtra(JoinActivity.EXTRA_LINK, link)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); // (into our own task, not the sharing app's)
+    }
+
+    /** Whether a link that would open one of our screens is held back: always while a game of ours is on. */
+    static boolean staysInTheGame(boolean gameOn, boolean opensAScreen) { return gameOn && opensAScreen; }
+
+    /** The game comes back to the front and says why the link did nothing. */
+    private void backToTheGame(String what) {
+        Activity g = Notify.game();
+        if (g == null) return;
+        DebugLog.add(this, DebugLog.EVENT, what + ": a game is still on, back to it");
+        startActivity(new Intent(this, g.getClass()).putExtra(StreamActivity.EXTRA_KEEPER, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        Toasts.show(getApplicationContext(), "You're still in a game. Leave it first, then open the link again.", Toasts.INFO, 4500);
     }
 
     /** Not an invite: the page it is opens where it would have without us (a browser), never in a loop back here. */

@@ -50,16 +50,36 @@ final class PasswordSignIn {
     }
 
     /** "ok", "denied" (wrong username or password) or "error:<why>". At the address the server answers on now. */
-    static String signIn(Context c, Store.Server s, String user, String pass) {
+    static String signIn(Context c, Store.Server s, String user, String pass) { return signIn(c, s, user, pass, (Wanted) null); }
+
+    /**
+     * Whether a sign-in that takes a moment is still wanted by the screen that asked for it (null: always). Asked on
+     * the network thread, after RomM answered.
+     */
+    interface Wanted { boolean still(); }
+
+    static String signIn(Context c, Store.Server s, String user, String pass, Wanted wanted) {
         if (s == null) return "error:no server";
         String base = Library.base(s);
         if (base == null) return "error:can't reach " + s.displayName();
-        return signIn(c, s, base, user, pass);
+        return signIn(c, s, base, user, pass, wanted);
     }
 
+    /** What a sign-in that RomM accepted does next: "land" it, or put the last one "back" (its screen was left). */
+    static boolean lands(boolean accepted, boolean wanted) { return accepted && wanted; }
+
     /** The same at one of the server's own addresses, base (the website view's page: its sign-in lands where it is). */
-    static String signIn(Context c, Store.Server s, String base, String user, String pass) {
+    static String signIn(Context c, Store.Server s, String base, String user, String pass) { return signIn(c, s, base, user, pass, null); }
+
+    /**
+     * wanted: asked once RomM accepted. The screen was left meanwhile (Back from Add someone while "Signing in…"
+     * showed): the device goes back to the sign-in it had, and "left" is the answer. Without this the new person's
+     * sign-in stayed on the device with the last person still shown as playing, and was then kept under their name
+     * (review 2026-12-26, 6).
+     */
+    static String signIn(Context c, Store.Server s, String base, String user, String pass, Wanted wanted) {
         if (s == null || base == null) return "error:no server";
+        final Auth.SignIn before = Auth.now(c, s); // (the web sign-in below is written straight to the device's cookies)
         android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
         // RomM's CSRF cookie first (any page sets it), then the sign-in itself
         if (csrf(cm, base) == null) exchange(cm, "GET", base + "/api/heartbeat", null);
@@ -70,6 +90,11 @@ final class PasswordSignIn {
         if (code == 403 && token == null) return "error:RomM refused the sign-in (no CSRF cookie)";
         if (code < 200 || code >= 300) return "error:" + (code == 0 ? "no answer" : String.valueOf(code));
         cm.flush();
+        if (!lands(true, wanted == null || wanted.still())) {
+            Auth.replace(c, s, before);
+            DebugLog.add(c, DebugLog.EVENT, "Sign-in: its screen was left before RomM answered; the sign-in from before is back");
+            return "left";
+        }
         Auth.shareBoth(s, base); // from where it was just made (SI-D1)
         // a token kept from before may belong to someone else (or be revoked): the new sign-in replaces it
         Store st = new Store(c);
@@ -86,6 +111,10 @@ final class PasswordSignIn {
      * "used", "taken:..", "bad:..", "error:..". The token and the password are never logged. Never on the main thread.
      */
     static String register(Context c, Store.Server s, String token, String user, String pass, String email) {
+        return register(c, s, token, user, pass, email, null);
+    }
+
+    static String register(Context c, Store.Server s, String token, String user, String pass, String email, Wanted wanted) {
         if (s == null || token == null) return "error:no server";
         String base = Library.base(s);
         if (base == null) return "error:can't reach " + s.displayName();
@@ -109,7 +138,7 @@ final class PasswordSignIn {
         }
         DebugLog.add(c, DebugLog.EVENT, "Invite: RomM made an account with it; signing in as it");
         // RomM keeps the username in small letters (endpoints/user.py): sign in as it is kept
-        String in = signIn(c, s, base, user.toLowerCase(java.util.Locale.ROOT), pass);
+        String in = signIn(c, s, base, user.toLowerCase(java.util.Locale.ROOT), pass, wanted);
         return "ok".equals(in) ? "ok" : "made:" + in;
     }
 

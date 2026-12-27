@@ -104,6 +104,7 @@ final class StreamSession {
         RommApi.Reply r = call("GET", "/api/streaming/states/" + romId, null);
         JSONObject o = r.ok() ? r.json() : null;
         if (o == null) return null;
+        if (!o.has("pickable")) return null; // (an answer that isn't RomM's list: not known, never "no save states")
         JSONArray a = o.optJSONArray("pickable");
         if (a == null || a.length() == 0) return new int[0];
         int[] ids = new int[a.length()];
@@ -203,7 +204,7 @@ final class StreamSession {
         JSONObject o = r.ok() ? r.json() : null;
         String status = o == null || o.isNull("status") ? null : o.optString("status", null);
         boolean ready = o != null && !o.isNull("host") && token(o.optString("host")) != null;
-        int state = Lockout.ownState(r.code, status, ready);
+        int state = Lockout.ownState(r.code, status, ready, r.code == 404 && r.json().has("detail"));
         return new Own(state, state == Lockout.MINE ? o : null);
     }
 
@@ -272,6 +273,9 @@ final class StreamSession {
         boolean overBefore;   // that 404: it was over before this end reached it (saved and quit elsewhere, or ended by RomM)
         boolean late;         // a try of the save got no answer in time and was asked again: RomM may have done it meanwhile
         boolean kept;         // RomM answered the save with neither saved nor freed: not released, the game still runs (keptUnsaved)
+        boolean notRomm;      // the save's 2xx answer was not RomM's (no "saved" in it): nothing is known, nothing released
+        boolean byList;       // saved, known from RomM's list of states: a try that got no answer had made it
+        volatile int[] before; // RomM's save states as the end began (ids, newest first); null: not known, or no states here
     }
 
     /**
@@ -285,10 +289,12 @@ final class StreamSession {
         boolean ok = e.reply != null && e.reply.ok();
         if (e.overBefore) return e.late ? "no answer in time, then over already: that first try most likely saved it"
                 : "over already (404): saved and quit elsewhere, or ended by RomM";
+        if (e.notRomm) return "a 2xx answer that isn't RomM's (no status, saved or released in it): nothing known, nothing released";
         if (e.kept) return "RomM answered neither saved nor freed: not released, still running";
         if (e.held && code == 404) return "404, yet RomM's status doesn't call it over: still running";
         if (e.unconfirmed) return "no answer in time, then " + code + ": whether it saved isn't known; nothing released";
         if (e.held) return "no answer: whether it saved isn't known; it may still be running";
+        if (e.byList) return "saved (a try with no answer made it: the state is on RomM's list)";
         if (e.saved) return "saved";
         if (e.noStates && ok) return "no save states on this console: its own saves kept";
         return "not saved, " + code;
@@ -313,6 +319,7 @@ final class StreamSession {
     }
 
     static boolean saveMayBeLost(boolean save, End e) {
+        if (e.notRomm) return save && !e.overBefore; // (on any console: nothing is known of that save)
         return saveMayBeLost(save, e.noStates, e.reply != null && e.reply.ok(), e.saved, e.overBefore);
     }
 
@@ -335,6 +342,7 @@ final class StreamSession {
      */
     static String notSaved(boolean save, End e) {
         if (!saveMayBeLost(save, e)) return null;
+        if (e.notRomm) return "The answer to the save didn't come from RomM.";
         int code = e.reply == null ? 0 : e.reply.code;
         return notSavedWords(e.reply != null && e.reply.ok(), code, e.unconfirmed);
     }
@@ -360,6 +368,61 @@ final class StreamSession {
      * about the game stays and the next start asks RomM about it (review S4: it was cleared, as if the game were over).
      */
     static boolean refused(int code) { return code == 401 || code == 403; }
+
+    /**
+     * Calls Android must not send a second time by itself (RommApi.call, unrepeated): the save and quit, and a save
+     * state made or loaded. Each is asked again only by the app, which then knows an earlier try may have worked.
+     */
+    static boolean sentOnce(String method, String path) {
+        if (!"POST".equals(method) || path == null) return false;
+        int q = path.indexOf('?');
+        String p = q < 0 ? path : path.substring(0, q);
+        return p.endsWith("/save-and-exit") || p.endsWith("/save-state") || p.endsWith("/load-state");
+    }
+
+    /**
+     * Whether RomM's list of this game's save states is asked before a save is called not made: a try got no answer
+     * (it may have saved), and what came after says nothing was saved (the next try's "not saved, freed", or its
+     * refusal). Only on a console that makes save states.
+     */
+    static boolean asksTheList(boolean unanswered, boolean ok, boolean saved, boolean noStates) {
+        return unanswered && !noStates && (!ok || !saved);
+    }
+
+    /**
+     * Whether a 2xx answer to the save is RomM's own: it names at least one of status, saved, released. A page from
+     * something in between (a proxy's sign-in wall, a hotel Wi-Fi's page) names none.
+     */
+    static boolean rommsAnswer(JSONObject o) {
+        return o != null && (o.has("saved") || o.has("released") || o.has("status"));
+    }
+
+    /** A save state is on RomM's list now that was not there when the end began (ids, newest first; null: not known). */
+    static boolean newerState(int[] before, int[] now) {
+        if (before == null || now == null || now.length == 0) return false;
+        return before.length == 0 || now[0] > before[0];
+    }
+
+    /**
+     * After a save RomM confirmed: whether a restart that starts "from the newest save" first waits for that state to
+     * show on RomM's list. Not when the list already proved it (byList), on a console with no states, or when the
+     * list as it was before is not known (nothing to compare with).
+     */
+    static boolean waitsForTheList(boolean saved, boolean byList, boolean noStates, int[] before) {
+        return saved && !byList && !noStates && before != null;
+    }
+
+    private static final long[] LISTED_MS = {0, 700, 1500, 2500};
+
+    /** Looks at RomM's list until a state newer than before is on it (about 5 s at most). Blocking. */
+    boolean listedSince(int[] before) {
+        if (before == null) return false;
+        for (long wait : LISTED_MS) {
+            try { Thread.sleep(wait); } catch (InterruptedException e) { return false; }
+            if (newerState(before, resumableStates())) return true;
+        }
+        return false;
+    }
 
     /** No answer, or the server (or the proxy in front of it) is in trouble: not a "no". Worth asking again. */
     static boolean again(int code) { return code == 0 || code >= 500; }
@@ -401,6 +464,28 @@ final class StreamSession {
     }
 
     /**
+     * The game's emulator looks stopped on the seat (nothing has arrived for 20 s on an open connection). The end then
+     * still asks for a save first, since an emulator that only hung for a while can make one (it was released unsaved
+     * at once before: review 2026-12-26, 9), and frees the console after an answer of "not saved, not freed", which
+     * for a running game would leave it running.
+     */
+    volatile boolean emulatorGone;
+
+    static boolean freesAfterStop(boolean emulatorGone, boolean ok, boolean saved, boolean released) {
+        return emulatorGone && ok && !saved && !released;
+    }
+
+    /** Why the console may stay held after an end, for the event log. A release is named only when one was sent. */
+    static String heldWhy(boolean save, int code, boolean kept, boolean unconfirmed, boolean notRomm) {
+        return code == 404 ? "RomM found no game by this claim, yet its status doesn't call it over"
+                : notRomm ? "the save's answer was not RomM's, so nothing was released"
+                : kept ? "RomM answered the save with neither saved nor freed, so it was not released"
+                : unconfirmed ? "the save was refused only after a try with no answer"
+                : save && again(code) ? "no answer to the save and quit (no release was sent: it could throw away a save still being made)"
+                : "no answer to the release";
+    }
+
+    /**
      * Ends the game on the server (blocking; when the server never answers, about 3.5 minutes: 4 save tries of 30 s and
      * 19 s of waits, then 4 release tries of 10 s and the same waits). save: save and exit;
      * a save that got no answer or a server error is asked for again and never followed by a release, which would
@@ -410,22 +495,38 @@ final class StreamSession {
      * over too; else the game may still run (held), and nothing says it ended.
      */
     End end(boolean save) {
-        End e = new End();
+        final End e = new End();
         e.noStates = noStates;
         boolean[] unanswered = {false};
+        // RomM's save states as the end begins, read beside the save (never ahead of it: the save must not wait):
+        // what tells a save that an unanswered try made from one that was never made, and what a restart waits for
+        Thread look = null;
+        if (save && !noStates) {
+            look = new Thread(() -> e.before = resumableStates(), "arcade-states-before");
+            look.start();
+        }
         e.reply = insist(save, unanswered);
+        if (look != null) try { look.join(12_000); } catch (InterruptedException ignored) { }
         e.late = save && unanswered[0];
         RommApi.Reply last = e.reply;
         if (save && !again(last.code)) {
             boolean released = true;
             if (last.ok()) {
                 JSONObject o = last.json();
-                e.saved = o.optBoolean("saved", true);
-                released = o.optBoolean("released", true);
+                // only RomM's own words count as saved: an answer that isn't RomM's (a proxy's page, a sign-in wall)
+                // says neither, and reads as not saved and not freed (review 2026-12-26, 11)
+                e.notRomm = !rommsAnswer(o);
+                e.saved = !e.notRomm && o.optBoolean("saved", true);
+                released = !e.notRomm && o.optBoolean("released", true);
             }
-            if (keptUnsaved(last.ok(), e.saved, released, noStates)) e.kept = true;
+            // a try that got no answer may have saved; what RomM said to the next one ("not saved, freed" while the
+            // first was still saving, or a refusal) doesn't know. RomM's list of states does (review 2026-12-26, 3).
+            if (asksTheList(unanswered[0], last.ok(), e.saved, noStates) && listedSince(e.before)) { e.saved = true; e.byList = true; }
+            if (e.notRomm) e.kept = true;
+            else if (freesAfterStop(emulatorGone, last.ok(), e.saved, released)) last = insist(false, null); // (nothing runs: nothing to keep)
+            else if (keptUnsaved(last.ok(), e.saved, released, noStates)) e.kept = true;
             else if (releaseAfter(last.ok(), released, unanswered[0])) last = insist(false, null); // (refused: at least free the console)
-            else if (!last.ok()) e.unconfirmed = true;
+            else if (!last.ok() && !e.byList) e.unconfirmed = true;
         }
         int own = last.code == 404 ? ownSession(platform, claimedAt).state : Lockout.NO_ANSWER;
         e.held = e.kept || heldAfter(last.code, own) || e.unconfirmed && last.code != 404; // (a 404 is settled by the status)
@@ -515,6 +616,6 @@ final class StreamSession {
         boolean post = method.equals("POST");
         boolean state = post && (path.endsWith("/save-state") || path.endsWith("/load-state"));
         int ms = post && path.contains("save-and-exit") || state ? 30_000 : post && path.equals("/api/streaming/sessions") ? 45_000 : 10_000;
-        return RommApi.call(method, api + path, json, ms);
+        return RommApi.call(method, api + path, json, ms, sentOnce(method, path));
     }
 }

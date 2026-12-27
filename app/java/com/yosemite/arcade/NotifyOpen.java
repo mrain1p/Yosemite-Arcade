@@ -113,7 +113,11 @@ public class NotifyOpen extends Activity {
                     if (e != null) TogetherData.record(this, e);
                     return false;
                 }
-                if (!Party.in()) Party.join(this, pid, m.optString("host", from));
+                if (!Party.in()) {
+                    String host = m.optString("host", from);
+                    String key = Party.inviteHostKey(host, from, m.optString("fromKey"));
+                    if (key.isEmpty()) Party.join(this, pid, host); else Party.join(this, pid, host, key);
+                }
                 startActivity(Party.screen(this));
                 return true;
             }

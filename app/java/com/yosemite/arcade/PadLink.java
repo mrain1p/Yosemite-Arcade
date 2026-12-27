@@ -86,6 +86,8 @@ final class PadLink {
         String host = u.getHost();
         String path = u.getRawPath() == null ? "" : u.getRawPath();
         if (host == null || host.isEmpty() || !(scheme.equals("http") || scheme.equals("https"))) return null;
+        // "https://a-name-you-trust@another.host/...": the part before '@' reads like the address and is not one
+        if (u.getRawUserInfo() != null) return null;
         String origin = scheme + "://" + host + (u.getPort() >= 0 ? ":" + u.getPort() : "");
 
         // the TV's https code: the phone page, with everything after '#'

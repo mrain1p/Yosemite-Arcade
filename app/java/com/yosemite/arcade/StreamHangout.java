@@ -217,6 +217,10 @@ final class StreamHangout {
         new Thread(() -> {
             final StreamSession.End e = a.endOnServer(s, true);
             final boolean saved = e.saved;
+            // "start from the newest save" is read from RomM's list at the next start: wait until the state just made
+            // is on it, or the game would quietly start from the one before (review 2026-12-26, 4)
+            if (StreamSession.waitsForTheList(saved, e.byList, e.noStates, e.before) && !s.listedSince(e.before))
+                DebugLog.add(a.getApplicationContext(), DebugLog.EVENT, "Reopen: RomM saved, but the new state isn't on its list after 5 s; starting from what it lists");
             final String notSaved = StreamSession.notSaved(true, e);
             a.main.post(() -> {
                 // this game only: the setting for future games (Settings > Streaming) stays as it is

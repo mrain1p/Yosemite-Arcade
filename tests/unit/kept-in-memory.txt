@@ -73,6 +73,7 @@ Hangout.base | kept: the room's own; Hangout.stop empties it when the server or 
 Hangout.beatsPrivately | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
 Hangout.gameAt | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
 Hangout.gameId | kept: the room's game on one server; Hangout.start asks again when the address is another server's
+Hangout.gotOwed | kept: emptied with Hangout.waiting by Hangout.server and Hangout.whoChanged (Who.server, Who.person)
 Hangout.heard | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
 Hangout.heardWids | kept: ids of messages already heard (random ids, the newest few hundred)
 Hangout.hiddenAt | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
@@ -198,6 +199,9 @@ Party.conns | kept: the party you are in; every change of person or server leave
 Party.doubt | kept: the party you are in; every change of person or server leaves it first (Party.leave, rule 12), which empties it
 Party.dropped | kept: the party you are in; every change of person or server leaves it first (Party.leave, rule 12), which empties it
 Party.endFrom | kept: the party you are in; every change of person or server leaves it first (Party.leave, rule 12), which empties it
+Party.endOwedAt | forgotten: Party.forgetOwedEnd
+Party.endOwedPid | forgotten: Party.forgetOwedEnd
+Party.endOwedTo | forgotten: Party.forgetOwedEnd
 Party.game | kept: the party you are in; every change of person or server leaves it first (Party.leave, rule 12), which empties it
 Party.gameLines | kept: listeners of the screens up now
 Party.gameOver | kept: the game screen in front (no change of person or server under a game)

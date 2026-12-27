@@ -197,7 +197,7 @@ final class StreamGameOver {
 
     /** The problem page's words when the game's emulator stopped on the seat. */
     static final String STOPPED_HEADING = "The game stopped";
-    static final String STOPPED_WORDS = "The game stopped on your server. Nothing was saved since your last save.";
+    static final String STOPPED_WORDS = "The game stopped on your server. A save was tried: if it worked, Resume has it; if not, you go on from your last save.";
 
     /**
      * Your own game's emulator stopped on the seat (EmulatorStop: no picture and no sound for a while, the connection

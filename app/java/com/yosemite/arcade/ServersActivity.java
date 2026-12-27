@@ -632,7 +632,10 @@ public class ServersActivity extends TvActivity {
             // (The mark also moves when RomM is updated or gains a console, so it asks rather than decides.)
             Dlg.confirm(this, "A different RomM?", "The new address answers as another RomM than before. Saving signs "
                             + Device.here(this) + " out of " + target.displayName() + " and forgets the people kept for it.",
-                    "Cancel", "Save and sign out", true, () -> { forgetSignIns(target); write(h, a, true); });
+                    "Cancel", "Save and sign out", true, () -> {
+                        if (inUse(target) && Who.stillInGame(this, "save the new address")) return;
+                        forgetSignIns(target); write(h, a, true);
+                    });
             return;
         }
         Store.Server s = target != null ? target : store.newServer(n);
@@ -670,6 +673,8 @@ public class ServersActivity extends TvActivity {
         return moved && fp != null && !fp.isEmpty() && s.fingerprint != null && !s.fingerprint.isEmpty() && !fp.equals(s.fingerprint);
     }
 
+    private boolean inUse(Store.Server s) { return s != null && store.active() != null && s.id.equals(store.active().id); }
+
     /** Everything this device kept for signing in to that server (at its old addresses), as removing it does. */
     private void forgetSignIns(Store.Server s) {
         boolean inUse = store.active() != null && s.id.equals(store.active().id);
@@ -694,6 +699,7 @@ public class ServersActivity extends TvActivity {
         final Store.Server s = target;
         if (s == null) return;
         final boolean inUse = store.active() != null && s.id.equals(store.active().id);
+        if (inUse && Who.stillInGame(this, "remove the server")) return; // (its game, or that game's save still going in)
         if (inUse && Party.in() && !partyAsked) { // the party is on this server: asked first, like a server switch
             Party.askFirst(this, "Removing the server you're on", "remove it", () -> remove(true));
             return;

@@ -155,10 +155,14 @@ public class ChatActivity extends TvActivity {
     /** The party is the one this phone is in now (its chat can be written in). */
     private boolean livePartyOpen() { return party() && Party.in() && name.equals(Party.id); }
 
+    /** One person's conversations on one server: closed, the screen under it shows the new person's. */
+    @Override
+    protected void whoChanged() { finish(); }
+
     @Override
     protected void onResume() {
         super.onResume(); // (PlayingWatch listens first; ours is put before it)
-        if (ui == null) return;
+        if (ui == null || isFinishing()) return;
         resumed = true;
         ChatStore.changed.add(refresh);
         Hangout.listen(hear);

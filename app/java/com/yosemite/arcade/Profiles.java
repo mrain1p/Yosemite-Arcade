@@ -479,6 +479,7 @@ final class Profiles {
         // their sign-in on this device ends at RomM too, as Sign out does: removed means this device is done with
         // their account (it would show as signed in under Signed-in devices for weeks otherwise)
         Runnable end = gone == null ? null : Auth.endJob(a, s, false, gone);
+        if (gone != null) Friends.leaving(a, s.id, gone.name); // their friends on other servers: the keys go back
         synchronized (LOCK) {
             List<Profile> l = list(a, s.id);
             wasActive = profileId.equals(activeId(a, s.id));
@@ -503,6 +504,13 @@ final class Profiles {
                 become(a, s, rest, then, null, () -> restart(a)); // (none left: nobody)
             });
         });
+    }
+
+    /** Signing out, before the sign-in ends: the friends of the person in use hear it and their keys go back. */
+    static void friendsOfActiveGo(Context c) {
+        Store.Server s = new Store(c).active();
+        Profile f = active(c);
+        if (s != null && f != null) Friends.leaving(c, s.id, f.name);
     }
 
     /** Signing out (Settings): the person using the TV is taken off it; the next sign-in becomes a profile again. */

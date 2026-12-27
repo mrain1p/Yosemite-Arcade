@@ -887,6 +887,32 @@ final class Friends {
         });
     }
 
+    /** The name a person's friends are kept under on this device. */
+    static String keptUnder(String serverId, String name) { return serverId + "|" + name.toLowerCase(java.util.Locale.ROOT); }
+
+    /**
+     * One person is taken off this device (removed under Who's playing, or signed out): the same as leaving() for
+     * their friends only, and their list here goes. Their keys stayed on the device and went on opening their
+     * friends' servers otherwise, for whoever used the device next (review 2026-12-26, 13). Before the person
+     * changes (the room that tells the friends is still theirs). Main thread.
+     */
+    static void leaving(Context c, final String serverId, String name) {
+        if (c == null || serverId == null || name == null || name.isEmpty()) return;
+        final String who = keptUnder(serverId, name);
+        final List<FriendBook.Friend> all = FriendBook.from(Prefs.file(c, Prefs.FRIENDS).getString(who, "")).all();
+        Prefs.file(c, Prefs.FRIENDS).edit().remove(who).apply();
+        if (all.isEmpty()) return;
+        final Kept k = kept;
+        DebugLog.add(c, DebugLog.EVENT, "Friends: a person left this device; their " + all.size() + " friend key(s) are given back");
+        thread().post(() -> {
+            if (k == kept && who.equals(k.who)) {
+                if (k.ready) for (FriendBook.Friend f : k.book.all()) sendNow(k, f.handle(), "removed", new JSONObject());
+                k.book = new FriendBook(); // (nothing of it is written back in the moment before the room closes)
+            }
+            net(() -> { for (FriendBook.Friend f : all) dropMine(f.base, f.key, f.mine); });
+        });
+    }
+
     // ---- adding ---------------------------------------------------------------------------------------------------
 
     /** What the Add friend screen hears (main thread). */
@@ -1219,7 +1245,7 @@ final class Friends {
     // ---- kept on the device, per server and person ------------------------------------------------------------------
 
     private static FriendBook load(Context c, String serverId, String name) {
-        return FriendBook.from(Prefs.file(c, Prefs.FRIENDS).getString(serverId + "|" + name.toLowerCase(java.util.Locale.ROOT), ""));
+        return FriendBook.from(Prefs.file(c, Prefs.FRIENDS).getString(keptUnder(serverId, name), ""));
     }
 
     private static void save(Kept k) {

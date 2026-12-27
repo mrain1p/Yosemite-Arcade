@@ -323,13 +323,13 @@ public class InviteActivity extends TvActivity {
             }
             @Override public String signIn(String user, String pass) {
                 Store.Server s = stepServer; // (the account step's server, never whichever is in use by then)
-                return s == null ? "error:the TV went back a step" : PasswordSignIn.signIn(InviteActivity.this, s, user, pass);
+                return s == null ? "error:the TV went back a step" : PasswordSignIn.signIn(InviteActivity.this, s, user, pass, InviteActivity.this::alive);
             }
             @Override public String register(String user, String pass, String email) {
                 ServerInvite i = invite;
                 Store.Server s = stepServer;
                 if (s == null) return "error:the TV went back a step";
-                return i == null || i.token == null ? "error:no invite" : PasswordSignIn.register(InviteActivity.this, s, i.token, user, pass, email);
+                return i == null || i.token == null ? "error:no invite" : PasswordSignIn.register(InviteActivity.this, s, i.token, user, pass, email, InviteActivity.this::alive);
             }
             @Override public void onSignedIn() { main.post(() -> { if (phone == self[0]) phoneSignedIn(); }); }
             @Override public void onExpired(boolean timedOut) {

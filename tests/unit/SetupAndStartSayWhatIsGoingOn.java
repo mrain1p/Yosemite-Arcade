@@ -71,8 +71,12 @@ public final class SetupAndStartSayWhatIsGoingOn {
         T.yes(src.contains("() -> join(link.getText().toString(), false)"), "one typed here is not");
         String join = body(src, "private String join(String raw, final boolean fromPhone)");
         int ask = join.indexOf("\"Join a game at \" + Uri.parse(link).getHost() + \"?\"");
-        T.yes(ask > 0 && join.indexOf("if (!fromPhone) { main.post(go); return null; }") < ask, "only a phone's link is asked about, with the host shown");
-        T.yes(join.contains(".setNegativeButton(\"Cancel\", (d, w) -> no.run())") && join.contains("started.set(false)"), "Cancel starts nothing and the next link is taken");
+        T.yes(ask > 0 && join.lastIndexOf("if (!asksFirst(fromPhone)) { main.post(go); return null; }") < ask
+                && join.lastIndexOf("if (!asksFirst(fromPhone))") > 0, "only a phone's link is asked about, with the host shown");
+        T.yes(JoinActivity.asksFirst(true) && !JoinActivity.asksFirst(false), "only a phone's link");
+        // (the question itself is one method for a game's link and a TV's controller code: review 2026-12-26, 15)
+        String asked = body(src, "private void askFirst(String title, final Runnable go)");
+        T.yes(asked.contains(".setNegativeButton(\"Cancel\", (d, w) -> no.run())") && asked.contains("started.set(false)"), "Cancel starts nothing and the next link is taken");
     }
 
     public static void testUnreadSavesAreAskedAboutOnSavePickerConsolesToo() throws Exception {

@@ -224,7 +224,27 @@ final class Party {
     }
 
     /** Accepting an invite: the host's TV adds us and sends the party. */
-    static void join(Context c, String pid, String from) { join(c, pid, from, ""); }
+    static void join(Context c, String pid, String from) {
+        JSONObject listed = from == null ? null : openParties.get(from.toLowerCase(java.util.Locale.ROOT));
+        String key = listed == null ? "" : listed.optString("fromKey");
+        join(c, pid, from, listedHostKey(listed == null ? null : listed.optString("pid"), key, Hangout.alive(key), pid));
+    }
+
+    /**
+     * The host's connection for a join that names none (an open party picked from the list, a game's end card, a
+     * notification): the one its open-party listing came from, while that listing is this party's and the connection
+     * is still here. Without it the first party-state under the host's name, a copied name's too, was taken for the
+     * host's (review 2026-12-26, 7). "" when not known: then the first party-state says.
+     */
+    static String listedHostKey(String listedPid, String listedKey, boolean listedAlive, String pid) {
+        if (pid == null || pid.isEmpty() || !pid.equals(listedPid)) return "";
+        return listedKey != null && !listedKey.isEmpty() && listedAlive ? listedKey : "";
+    }
+
+    /** The same for an invite: the connection it came from, when the host itself sent it and is still on it. */
+    static String inviteHostKey(String host, String from, String fromKey) {
+        return host != null && host.equalsIgnoreCase(from) && fromKey != null && Hangout.alive(fromKey) ? fromKey : "";
+    }
 
     /** fromKey: the host's connection, when the invite came from it (RomM named it): only it speaks for the party. */
     static void join(Context c, String pid, String from, String fromKey) {
@@ -332,12 +352,46 @@ final class Party {
     static void leave() {
         if (id == null) return;
         if (hosting && open) closedAd();
-        if (hosting) { to(toldOfTheEnd(others(), invited, Hangout.me()), "party-end", null); }
+        if (hosting) {
+            List<String> told = toldOfTheEnd(others(), invited, Hangout.me());
+            // off the hangout this moment (the server is slow or away): the end is said when we are back, or the
+            // members wait out the grace and the invited keep an invite to nothing (review 2026-12-26, 15)
+            if (owesEnd(hosting, Hangout.on()) && !told.isEmpty()) {
+                endOwedPid = id; endOwedTo = new ArrayList<>(told); endOwedAt = System.currentTimeMillis();
+                Hangout.watch(END_OWED);
+            } else to(told, "party-end", null);
+        }
         else to(host, "party-leave", null);
         if (app != null) DebugLog.add(app, DebugLog.EVENT, hosting ? "Party: ended by us" : "Party: left");
         over();
         touch();
     }
+
+    // a party ended by its host while off the hangout: who still has to hear it (main thread)
+    private static String endOwedPid;
+    private static List<String> endOwedTo;
+    private static long endOwedAt;
+    private static final Runnable END_OWED = Party::sayOwedEnd;
+
+    /** Whether an end has to wait for the hangout: only a host's, and only while this device is off it. */
+    static boolean owesEnd(boolean hosting, boolean on) { return hosting && !on; }
+
+    /** An owed end is still worth saying for ten minutes; after that everyone's own wait has ended the party there. */
+    static boolean owedStill(long since, long now) { return now - since < 10 * 60_000L; }
+
+    private static void sayOwedEnd() {
+        if (endOwedPid == null) { Hangout.unwatch(END_OWED); return; }
+        boolean still = owedStill(endOwedAt, System.currentTimeMillis());
+        if (still && !Hangout.on()) return; // (asked again at the next change in the hangout)
+        if (still) {
+            try { Hangout.send("party-end", new JSONObject().put("pid", endOwedPid), endOwedTo); } catch (Exception ignored) { }
+            if (app != null) DebugLog.add(app, DebugLog.EVENT, "Party: back in the hangout, said the party ended");
+        }
+        forgetOwedEnd();
+    }
+
+    /** Another person or server: an end owed as the last one is not said as this one. */
+    static void forgetOwedEnd() { endOwedPid = null; endOwedTo = null; endOwedAt = 0; Hangout.unwatch(END_OWED); }
 
     /**
      * Who the host tells that the party ended: everyone in it, and the people invited who never came in (or left).
@@ -778,6 +832,11 @@ final class Party {
             if ("party-open".equals(type)) {
                 try {
                     JSONObject p = new JSONObject(m.toString()).put("host", from).put("at", System.currentTimeMillis());
+                    // the listing under a name stays its first connection's while that one is here (a copied name
+                    // can't put its own party in the host's place: review 2026-12-26, 7)
+                    JSONObject known = openParties.get(k);
+                    String knownKey = known == null ? "" : known.optString("fromKey");
+                    if (!takesOver(knownKey, m.optString("fromKey"), Hangout.alive(knownKey))) return true;
                     openParties.put(k, p);
                     if (!pid.equals(id)) PlayingWatch.partyOpened(p); // (a card the first time this party is heard of)
                 } catch (Exception ignored) { }
@@ -809,6 +868,16 @@ final class Party {
                 if (app != null) DebugLog.add(app, DebugLog.EVENT, "Party: said no to a join (not invited)");
             }
             return true;
+        }
+        // a member's word counts only from the connection they are in the party from (rule 11): another one under
+        // their name (a copied name, another device of theirs) speaks for nobody (review 2026-12-26, 1)
+        if (memberWord(type)) {
+            String known = from.equalsIgnoreCase(host) && !hosting ? hostKey : at.get(from.toLowerCase(java.util.Locale.ROOT));
+            if (!speaksFor(known, m.optString("fromKey"), Hangout.alive(known))) {
+                Hangout.probe(known);
+                if (app != null) DebugLog.add(app, DebugLog.EVENT, "Party: a " + type + " under a member's name came from another connection than theirs; ignored");
+                return true;
+            }
         }
         switch (type) {
             case "party-invited": // a member invited people: they may come in
@@ -878,7 +947,7 @@ final class Party {
             case "party-chat": {
                 String by = phoneOf(from, m.optString("by")); // written on a phone that is a controller on their TV
                 String in = m.optString("in"); // written by someone in the host's game who isn't in the party
-                String who = !by.trim().isEmpty() ? phoneName(by) : !in.trim().isEmpty() && from.equalsIgnoreCase(host) ? clip(in) : from;
+                String who = !by.trim().isEmpty() ? phoneName(by) : !in.trim().isEmpty() && from.equalsIgnoreCase(host) ? relayedName(clip(in), has(clip(in))) : from;
                 shout(who, m.optString("text"));
                 Phones.partyChat(who, m.optString("text"));
                 break;
@@ -1066,6 +1135,30 @@ final class Party {
      * none is known yet, it is the same one, or the known one is gone (a reconnect). No while the known one is
      * still here: then it is a copied name or another device of theirs. (Pinning: real proof waits on romm#5850.)
      */
+    /** The kinds a member says for themselves (join, leave and call have their own connection rules). */
+    static boolean memberWord(String type) {
+        return "party-invited".equals(type) || "party-suggest".equals(type) || "party-ready".equals(type)
+                || "party-phones".equals(type) || "party-chat".equals(type);
+    }
+
+    /**
+     * Whether a member's word from this connection counts: from the one they are in the party from, from any while
+     * none is known yet, or from a new one once the known one is gone (their reconnect, before its party-join came).
+     * Never from a second connection beside the known one, and never from none at all once one is known.
+     */
+    static boolean speaksFor(String known, String fromKey, boolean knownAlive) {
+        if (known == null || known.isEmpty()) return true;
+        if (fromKey == null || fromKey.isEmpty()) return false;
+        return known.equals(fromKey) || !knownAlive;
+    }
+
+    /**
+     * The name a line relayed from the host's game shows under: someone in the game who is not in the party. One who
+     * calls themselves what a party member is called is marked, so the line is never taken for that member's
+     * (review 2026-12-26, 14).
+     */
+    static String relayedName(String name, boolean isMember) { return isMember ? name + " (in the game)" : name; }
+
     static boolean takesOver(String known, String fresh, boolean knownAlive) {
         if (fresh == null || fresh.isEmpty()) return known == null || known.isEmpty();
         return known == null || known.isEmpty() || known.equals(fresh) || !knownAlive;
@@ -1124,6 +1217,15 @@ final class Party {
         JSONArray rd = m.optJSONArray("ready");
         for (int i = 0; rd != null && i < rd.length(); i++) ready.add(rd.optString(i).toLowerCase(java.util.Locale.ROOT));
         open = m.optBoolean("open");
+        JSONArray said = m.optJSONArray("said");
+        if (said != null) {
+            List<String[]> theirs = new ArrayList<>();
+            for (int i = 0; i < said.length() && i < 8; i++) {
+                JSONArray l = said.optJSONArray(i);
+                if (l != null && l.length() >= 2) theirs.add(new String[]{clip(l.optString(0)), ChatLog.cut(l.optString(1))});
+            }
+            for (String[] l : missed(chat, theirs)) addChat(l[0], l[1]); // (quietly: the chat has them, no card each)
+        }
         hostPlays = m.optBoolean("hostPlays", true);
         hostSeats.clear();
         if (m.has("hostSeats")) {
@@ -1213,6 +1315,11 @@ final class Party {
             for (java.util.Map.Entry<String, String> e : at.entrySet()) if (has(e.getKey())) ks.put(e.getKey(), e.getValue());
             if (!asKey.isEmpty()) ks.put(meKey, asKey);
             m.put("keys", ks);
+            // the last lines said: a member back from a drop reads what it missed (party-chat is sent once, to
+            // whoever is connected that moment: review 2026-12-26, 15)
+            JSONArray said = new JSONArray();
+            for (String[] c : lastSaid(chat, 8)) said.put(new JSONArray().put(c[0]).put(c[1]));
+            m.put("said", said);
             to(others(), "party-state", m);
         } catch (Exception ignored) { }
         advertise(); // (an open party's listing follows: who's in, the game)
@@ -1351,6 +1458,36 @@ final class Party {
         chat.add(new String[]{from, text, Long.toString(System.currentTimeMillis())});
         while (chat.size() > 30) chat.remove(0);
         ChatStore.partyLine(app, id, host, from, text); // (a phone's chat history; nothing on a TV)
+    }
+
+    /** The last n lines people said (not the party's own notes, which have no name), oldest first. */
+    static List<String[]> lastSaid(List<String[]> chat, int n) {
+        List<String[]> out = new ArrayList<>();
+        for (int i = chat.size() - 1; i >= 0 && out.size() < n; i--) {
+            String[] c = chat.get(i);
+            if (c[0] != null && !c[0].isEmpty()) out.add(0, new String[]{c[0], c[1]});
+        }
+        return out;
+    }
+
+    /**
+     * The host's last lines that this device's chat doesn't have: said while it was between connections. A line is
+     * the same when its name (any case) and text are; one said twice is missed only as often as it is short here.
+     */
+    static List<String[]> missed(List<String[]> have, List<String[]> said) {
+        java.util.Map<String, Integer> mine = new java.util.HashMap<>();
+        for (String[] c : have) {
+            String k = (c[0] == null ? "" : c[0].toLowerCase(java.util.Locale.ROOT)) + "\n" + c[1];
+            Integer n = mine.get(k);
+            mine.put(k, n == null ? 1 : n + 1);
+        }
+        List<String[]> out = new ArrayList<>();
+        for (String[] c : said) {
+            String k = c[0].toLowerCase(java.util.Locale.ROOT) + "\n" + c[1];
+            Integer n = mine.get(k);
+            if (n != null && n > 0) mine.put(k, n - 1); else out.add(c);
+        }
+        return out;
     }
 
     /** Shows party lines wherever this TV is (the game screen in front listens; main thread). */

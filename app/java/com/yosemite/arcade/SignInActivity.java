@@ -77,6 +77,24 @@ public class SignInActivity extends TvActivity {
     private long expiresAt;
     private int intervalMs = 5000;
     private boolean setup;
+    /** The server this screen was opened for: what is typed here (a password, an invite's new account) goes to it only. */
+    private Store.Server at;
+
+    /** Whether a form opened for one server may still be sent: only while that server is the one in use. */
+    static boolean sameServer(String openedFor, String inUse) { return openedFor != null && openedFor.equals(inUse); }
+
+    /**
+     * The server in use, while it is still the one this screen was opened for; null once another is (a switch from a
+     * link or a notification with this form left open): its invite and whatever was typed would go to the wrong RomM
+     * (review 2026-12-26, 12).
+     */
+    private Store.Server here() {
+        Store.Server now = store.active();
+        return now != null && at != null && sameServer(at.id, now.id) ? now : null;
+    }
+
+    /** A sign-in that is under way is still wanted: this screen is up and its server is still the one in use. Any thread. */
+    private boolean wanted() { return alive() && here() != null; }
     /** New code was pressed: say the new code in a toast once it's here. */
     private boolean announce;
     /** What the server allows: passwords (phone page, typing on the TV), its own single sign-on. */
@@ -157,6 +175,10 @@ public class SignInActivity extends TvActivity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         store = new Store(this);
+        // every way in to signing in as someone ends here: never under a game of ours, or while its save is still on
+        // its way (the new sign-in would end the save's tries: rule 8, 12; review 2026-12-26, 2)
+        if (Who.stillInGame(this, "sign in")) { finish(); return; }
+        at = store.active();
         setup = getIntent().getBooleanExtra(EXTRA_SETUP, false);
         first = FirstRun.in(getIntent());
         invite = getIntent().getStringExtra(EXTRA_INVITE);
@@ -642,10 +664,12 @@ public class SignInActivity extends TvActivity {
         final PhoneLogin[] self = new PhoneLogin[1];
         PhoneLogin fresh = self[0] = new PhoneLogin(this, new PhoneLogin.Handler() {
             @Override public String signIn(String user, String pass) {
-                return PasswordSignIn.signIn(SignInActivity.this, store.active(), user, pass);
+                Store.Server s = here();
+                return s == null ? "error:the server changed" : PasswordSignIn.signIn(SignInActivity.this, s, user, pass, SignInActivity.this::wanted);
             }
             @Override public String register(String user, String pass, String email) {
-                return PasswordSignIn.register(SignInActivity.this, store.active(), invite, user, pass, email);
+                Store.Server s = here();
+                return s == null ? "error:the server changed" : PasswordSignIn.register(SignInActivity.this, s, invite, user, pass, email, SignInActivity.this::wanted);
             }
             @Override public void onSignedIn() {
                 main.post(() -> { if (phone == self[0]) signedIn(store.active(), null); });
@@ -976,11 +1000,12 @@ public class SignInActivity extends TvActivity {
         if (mode == Mode.SIGNED_IN || making) return;
         String bad = ServerInvite.accountProblem(user, pass, email);
         if (bad != null) { setStatus(bad, Look.RED); Toasts.show(this, bad, Toasts.WARN, 3500); return; }
-        final Store.Server s = store.active();
+        final Store.Server s = here();
+        if (s == null) { finish(); return; }
         making = true;
         setStatus("Making your account…", Look.MUTED);
         Work.NET.execute(() -> {
-            final String r = PasswordSignIn.register(this, s, invite, user, pass, email);
+            final String r = PasswordSignIn.register(this, s, invite, user, pass, email, this::wanted);
             runOnUiThread(() -> {
                 making = false;
                 if (!alive() || mode == Mode.SIGNED_IN) return;
@@ -1044,10 +1069,11 @@ public class SignInActivity extends TvActivity {
             else Toasts.show(this, "Type both your name and password", Toasts.WARN);
             return;
         }
-        final Store.Server s = store.active();
+        final Store.Server s = here();
+        if (s == null) { finish(); return; }
         setStatus("Signing in…", Look.MUTED);
         Work.NET.execute(() -> {
-            final String r = PasswordSignIn.signIn(this, s, user, pass);
+            final String r = PasswordSignIn.signIn(this, s, user, pass, this::wanted);
             runOnUiThread(() -> {
                 if (!alive() || mode == Mode.SIGNED_IN) return;
                 if ("ok".equals(r)) { stopPhone(); signedIn(s, null); return; }

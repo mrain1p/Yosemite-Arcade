@@ -73,13 +73,21 @@ final class RommApi {
         return url + (url.indexOf('?') < 0 ? "?" : url.endsWith("?") || url.endsWith("&") ? "" : "&") + "with_provider_metadata=true";
     }
 
-    static Reply call(String method, String url, String json, int readTimeoutMs) {
+    static Reply call(String method, String url, String json, int readTimeoutMs) { return call(method, url, json, readTimeoutMs, false); }
+
+    /**
+     * unrepeated: the body is sent with its length up front, which stops Android from sending the whole request a
+     * second time by itself when the connection drops before the answer (it does that silently for a buffered body).
+     * For calls RomM must never get twice without the app knowing: a second Save and quit that arrives while the first
+     * is still saving is answered "not saved, freed" at once (review 2026-12-26, 3). The app's own tries stay its own.
+     */
+    static Reply call(String method, String url, String json, int readTimeoutMs, boolean unrepeated) {
         if ("GET".equals(method)) url = lean(url);
-        Reply r = callOnce(method, url, json, readTimeoutMs);
-        return freshCsrf(method, url, r) ? callOnce(method, url, json, readTimeoutMs) : r;
+        Reply r = callOnce(method, url, json, readTimeoutMs, unrepeated);
+        return freshCsrf(method, url, r) ? callOnce(method, url, json, readTimeoutMs, unrepeated) : r;
     }
 
-    private static Reply callOnce(String method, String url, String json, int readTimeoutMs) {
+    private static Reply callOnce(String method, String url, String json, int readTimeoutMs, boolean unrepeated) {
         HttpURLConnection c = null;
         try {
             if ("GET".equals(method) && json == null) {
@@ -92,7 +100,9 @@ final class RommApi {
             if (json != null) {
                 c.setDoOutput(true);
                 c.setRequestProperty("Content-Type", "application/json");
-                try (OutputStream o = c.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
+                byte[] body = json.getBytes(StandardCharsets.UTF_8);
+                if (unrepeated) c.setFixedLengthStreamingMode(body.length);
+                try (OutputStream o = c.getOutputStream()) { o.write(body); }
             }
             return answer(c, url);
         } catch (Exception e) {
@@ -323,7 +333,7 @@ final class RommApi {
         if (o == null) return false;
         android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
         cm.setCookie(o, "romm_csrftoken=; Path=/; Max-Age=0");
-        Reply hb = callOnce("GET", o + "/api/heartbeat", null, 10_000);
+        Reply hb = callOnce("GET", o + "/api/heartbeat", null, 10_000, false);
         // only a cookie RomM handed out now counts: another copy of the old one (set for a second scope of this
         // address, which the delete above doesn't reach) made the heartbeat carry one, and then RomM hands out none
         boolean got = hb.csrfKept;

@@ -25,7 +25,24 @@ public class TvActivity extends Activity implements Device.Turning {
         Look.applyAccent(this); // before the screen builds its views
         super.onCreate(b);
         builtOn = serverNow();
+        builtAs = Who.mark(this);
     }
+
+    /** Who this device was, and on which server, when this screen was made or last told of a change (Who.mark). */
+    private String builtAs;
+
+    /** Whether who or where the device is differs from what a screen was built for. */
+    static boolean whoMoved(String builtAs, String now) { return builtAs != null && !builtAs.equals(now); }
+
+    /**
+     * Another server or person is in use than when this screen was made (a switch in Settings or Who's playing
+     * opened over it): called as it comes back to the front, once per change. A screen that shows one person's
+     * things on one server (their people, messages, the address its buttons act on) builds itself again or closes
+     * here, so nothing of the last person or server is shown or asked (rule 12; review 2026-12-26, 16: Play
+     * together kept the old server's address and asked it for the new server's game). tests/unit
+     * EveryScreenSaysWhatASwitchDoesToIt makes each new screen decide.
+     */
+    protected void whoChanged() { }
 
     /** The server in use when this screen was made (ofOneLibrary). */
     private String builtOn;
@@ -554,6 +571,10 @@ public class TvActivity extends Activity implements Device.Turning {
     protected void onResume() {
         super.onResume();
         if (left()) finish(); // (the rest below is harmless on a screen that is going)
+        else {
+            String as = Who.mark(this);
+            if (whoMoved(builtAs, as)) { builtAs = as; whoChanged(); }
+        }
         front = new java.lang.ref.WeakReference<>(this);
         if (Device.touch(this)) follow(); // a game in between measured the whole display; the Fold opened or closed
         Device.turn(this); // the Fold opened or closed while another screen was in front (a TV stays sideways)
