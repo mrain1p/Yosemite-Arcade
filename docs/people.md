@@ -115,7 +115,7 @@ ways. Nothing is added to RomM; RomM does the verifying.
   key it is (`/api/users/me` with it: the account must be its own and `current_device_id` a friend's) once per
   connection. From then on that connection is that friend.
 - **Messages.** Private `webrtc-signal` between those two connections only, marked `arcadeFriend: 1`, one table
-  (`FriendKinds`): `ask`, `owner`, `add`, `added`, `refused` (adding); `key`, `nokey` (proving); `hello`, `msg`,
+  (`FriendKinds`): `ask`, `owner`, `add`, `added`, `refused`, `left` (adding); `key`, `nokey` (proving); `hello`, `msg`,
   `got`, `invite`, `removed` (between friends). A message counts under the friend its connection proved to be,
   never a name written in it (rule 11).
 - **Adding.** A link (`FriendLinks`) on the maker's own server address:
@@ -130,6 +130,13 @@ ways. Nothing is added to RomM; RomM does the verifying.
   deletes the key already made, and never a friend's (`FriendBook.spare`). Both sides need the website sign-in
   (the password): RomM refuses a pairing's approval to a sign-in made with a code (403, a device-bound token; measured
   2026-12-26 on a device), so `Friends.accept` says so (`password`) before it asks anything of the other side.
+- **Neither side is left with half.** The maker's part is four calls to two servers, so the opener waits for its
+  answer for two and a half minutes (`ADD_ANSWER_MS`; at 40 s a slow maker finished after the opener had given up
+  and kept a friend who didn't have them, seen 2026-12-26). An opener that stops after its `add` went out (timed
+  out, closed, or it can't keep who the maker turned out to be) says `left`, signed with the link's secret from the
+  same connection (`left|offer|asker|owner`); the maker takes back the friend that link made, or keeps nothing if
+  it was still at work (`FriendOffers.left`, `GivingUpOnAnAddUndoesBothHalves`). Where `left` can't be said (the
+  connection is gone), the maker's key is refused and "Their key refused" below ends it.
 - **Their key refused.** A friend's server answering 401 or 403 to my key means they removed me, but only when it is
   RomM's own answer, three times over ten minutes or more (`FriendBook.Refusals`): a proxy's bad moment ends nothing.
 - **In the rest of the app** an outside friend is a person named `name@host` (`FriendLinks.handle`). Whether a name

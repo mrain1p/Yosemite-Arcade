@@ -39,6 +39,7 @@ final class FriendKinds {
         k.put("add", Sender.NEWCOMER);    // add me: {offer, name, base, code, mac}
         k.put("added", Sender.OWNER);     // done, here is mine: {offer, name, code, mac}
         k.put("refused", Sender.OWNER);   // not added: {offer, why}
+        k.put("left", Sender.NEWCOMER);   // I gave up on the add I sent: {offer, mac}. Whatever you made of it goes
         // proving who a connection is
         k.put("key", Sender.NEWCOMER);    // the key you gave me on your server: {key}
         k.put("nokey", Sender.OWNER);     // that key is none of my friends' (you were removed)

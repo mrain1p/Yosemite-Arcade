@@ -35,6 +35,9 @@ final class FriendOffers {
         final String secret, id;
         final long madeAt;
         boolean used;
+        /** Who used it (their connection), the friend it made ("" none yet, or none), and whether they gave up since. */
+        String asker = "", made = "";
+        boolean left;
 
         Offer(String secret, long madeAt) {
             this.secret = secret;
@@ -88,7 +91,21 @@ final class FriendOffers {
         if (asker == null || asker.isEmpty() || owner == null || owner.isEmpty()) return Check.FORGED;
         if (!same(mac, mac(o.secret, addWords(name, base, code, asker, owner)))) return Check.FORGED;
         o.used = true;
+        o.asker = asker;
         return Check.OK;
+    }
+
+    /**
+     * The one who used that offer gives up (their side timed out, was closed, or found it can't keep me): signed with
+     * the secret, from the same connection that sent the add. The offer, so what it made can be undone; null: not theirs
+     * to say. It stays used: the link is spent either way.
+     */
+    synchronized Offer left(String id, String mac, String asker, String owner) {
+        Offer o = byId(id);
+        if (o == null || !o.used || o.left || asker == null || asker.isEmpty() || !asker.equals(o.asker)) return null;
+        if (!same(mac, mac(o.secret, leftWords(id, asker, owner)))) return null;
+        o.left = true;
+        return o;
     }
 
     /** Takes a link back before anyone used it (the Add friend screen made a new one, or was closed). */
@@ -119,6 +136,8 @@ final class FriendOffers {
     }
 
     /** What the link's maker signs when it answers with its own pairing code. */
+    static String leftWords(String offer, String asker, String owner) { return "left|" + offer + "|" + asker + "|" + owner; }
+
     static String addedWords(String name, String code, String asker, String owner) { return "added|" + name + "|" + code + "|" + asker + "|" + owner; }
 
     /** HMAC-SHA256 of words under the secret, in hex. "" when it can't be made (never equal to a real one: same). */

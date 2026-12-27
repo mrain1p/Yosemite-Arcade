@@ -7,7 +7,7 @@ package com.yosemite.arcade;
  */
 public class EachFriendMessageKindHasOneRule {
     public static void testEveryKindHasARow() {
-        String[] sent = {"ask", "owner", "add", "added", "refused", "key", "nokey", "hello", "msg", "got", "invite", "removed"};
+        String[] sent = {"ask", "owner", "add", "added", "refused", "left", "key", "nokey", "hello", "msg", "got", "invite", "removed"};
         for (String t : sent) T.yes(FriendKinds.of(t) != null, t);
         T.eq((Object) sent.length, (Object) FriendKinds.all().size(), "no row nobody sends");
         T.eq(null, FriendKinds.of("party-invite"), "parties are not carried");
@@ -15,7 +15,7 @@ public class EachFriendMessageKindHasOneRule {
     }
 
     public static void testAStrangerInMyRoomMayOnlyAskOrShowAKey() {
-        for (String t : new String[]{"ask", "add", "key"}) T.yes(FriendKinds.takes(t, true, false, false), t);
+        for (String t : new String[]{"ask", "add", "left", "key"}) T.yes(FriendKinds.takes(t, true, false, false), t);
         for (String t : new String[]{"hello", "msg", "got", "invite", "removed"}) T.no(FriendKinds.takes(t, true, false, false), t + " from an unproved connection");
         for (String t : new String[]{"owner", "added", "refused", "nokey"}) T.no(FriendKinds.takes(t, true, false, true), t + " is an owner's word, and my room's owner is me");
     }
@@ -29,7 +29,7 @@ public class EachFriendMessageKindHasOneRule {
             T.yes(FriendKinds.takes(t, false, true, true), t + " from the owner");
             T.no(FriendKinds.takes(t, false, false, true), t + " from another visitor");
         }
-        for (String t : new String[]{"ask", "add", "key"}) T.no(FriendKinds.takes(t, false, true, true), t + ": I am a visitor there, nobody asks me");
+        for (String t : new String[]{"ask", "add", "left", "key"}) T.no(FriendKinds.takes(t, false, true, true), t + ": I am a visitor there, nobody asks me");
     }
 
     public static void testAMadeUpKindIsNeverTaken() {

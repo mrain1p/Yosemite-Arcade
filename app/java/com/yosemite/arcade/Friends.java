@@ -57,7 +57,7 @@ final class Friends {
     /** Our key in a person's RomM settings (ui_settings). */
     static final String SETTING = "arcade_friends";
     private static final String ROOM_NAME = "Yosemite Arcade friends";
-    private static final long TICK_MS = 10_000, LOOK_MS = 40_000, ADD_TRY_MS = 6000, ADD_ANSWER_MS = 40_000;
+    private static final long TICK_MS = 10_000, LOOK_MS = 40_000, ADD_TRY_MS = 6000, ADD_ANSWER_MS = 150_000;
     private static final int MAX_FRIENDS_IN_ROOM = 60, MAX_MESSAGE = 16_000;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -424,6 +424,17 @@ final class Friends {
                     return;
                 }
                 case "add": takeAdd(k, r, from, m); return;
+                case "left": {
+                    // the one who used my link gave up after all: what it made of them on my side goes too, so
+                    // neither of us is left with a friend the other doesn't have (seen 2026-12-26 on a slow network)
+                    FriendOffers.Offer o = k.offers.left(m.optString("offer"), m.optString("mac"), from, r.sid);
+                    if (o == null || o.made.isEmpty()) return; // (still being made: takeAdd sees "left" when it is done)
+                    String h = o.made;
+                    o.made = "";
+                    log("Friends: " + shown(h) + " gave up on my link: off my list again");
+                    forgetFriend(k, h, true, false);
+                    return;
+                }
                 case "key": {
                     final String key = m.optString("key");
                     if (friend != null || !k.checked.add(from) || !FriendLinks.token(key, 8, 512)) return;
@@ -523,6 +534,11 @@ final class Friends {
                         return;
                     }
                     if (fWhy != null) { r.say(from, "refused", new JSONObject().put("offer", offer).put("why", fWhy)); return; }
+                    if (o.left) { // they gave up while this was being made: nothing is kept
+                        net(() -> { dropMine(base, fKey, fId); if (k.book.spare(fDev)) dropTheirs(k.base, fDev); });
+                        log("Friends: " + fName + " gave up on my link before it was done");
+                        return;
+                    }
                     FriendBook.Friend f = new FriendBook.Friend();
                     f.name = fName;
                     f.base = base;
@@ -531,6 +547,7 @@ final class Friends {
                     f.dev = fDev;
                     f.at = System.currentTimeMillis();
                     keep(k, f);
+                    o.made = f.handle();
                     r.say(from, "added", new JSONObject().put("offer", offer).put("name", k.me).put("code", fCode)
                             .put("mac", FriendOffers.mac(o.secret, FriendOffers.addedWords(k.me, fCode, from, mySid))));
                     log("Friends: " + fName + " added themselves with my link");
@@ -1029,9 +1046,22 @@ final class Friends {
         FriendAdd a = k.adding;
         if (a == null) return;
         boolean half = !a.over() || a.step() == FriendAdd.Step.FAILED;
+        // my add went out and its maker may have kept me (or will, any moment): told that I gave up, so they undo it
+        boolean sent = a.step() == FriendAdd.Step.SENT || a.step() == FriendAdd.Step.COLLECTING;
         a.fail(why);
         tellAdd(k);
-        if (k.addRoom != null) { k.addRoom.close(); k.addRoom = null; }
+        final Room room = k.addRoom;
+        k.addRoom = null;
+        if (room != null) {
+            String owner = a.owner();
+            if (sent && room.in && !room.closed && !owner.isEmpty() && room.sids.containsValue(owner)) {
+                try {
+                    room.say(owner, "left", new JSONObject().put("offer", a.offer)
+                            .put("mac", FriendOffers.mac(a.link.secret, FriendOffers.leftWords(a.offer, room.sid, owner))));
+                } catch (Exception ignored) { }
+                thread().postDelayed(room::close, 1500); // (a moment for it to go out)
+            } else room.close();
+        }
         if (half) dropUnused(k, k.addDev); // the key I made for them, never used
         k.addDev = "";
         k.adding = null;
@@ -1050,7 +1080,7 @@ final class Friends {
         final FriendAdd add = k.adding;
         if (add == null || add.over()) return;
         if (add.ranOut(now)) { stopAdding(k, "expired"); return; }
-        if (add.step() == FriendAdd.Step.SENT && now - k.addSentAt > ADD_ANSWER_MS) { stopAdding(k, "failed"); return; }
+        if (add.step() == FriendAdd.Step.SENT && now - k.addSentAt > ADD_ANSWER_MS) { stopAdding(k, "slow"); return; }
         if (k.addRoom != null) { askAll(k, add, k.addRoom); return; }
         final Room r = new Room(k, add.link.base, false);
         r.id = add.link.room;

@@ -128,6 +128,7 @@ final class FriendAdd {
             default:
                 if ("own".equals(why)) return "That’s your own link. Send it to the friend you want to add.";
                 if ("already".equals(why)) return n + " is already your friend.";
+                if ("slow".equals(why)) return n + "’s app didn’t answer in time, so nothing was added. Ask " + n + " for a new link.";
                 if ("same".equals(why)) return n + " is on your own server, so there’s nothing to add: they’re on your list whenever they have Yosemite Arcade open.";
                 if ("onlist".equals(why)) return "You’re already on " + n + "’s friends list. If " + n + " isn’t on yours, ask them to remove you, then to send a new link.";
                 if ("address".equals(why)) return "Your server’s address isn’t one a friend can be given. Friends need an https address.";

@@ -254,7 +254,7 @@ async function hostIt() {
     log('sitting in the server\'s hangout (an app opened it): a script can\'t open a room');
   }
   const secret = word(32), offer = mac(secret, 'id').slice(0, 12), madeAt = Date.now();
-  let used = false, friendSid = '';
+  let used = false, friendSid = '', gaveUp = false;
   const c = await join(base, room, async (from, m, c) => {
     const s = state();
     try {
@@ -269,6 +269,9 @@ async function hostIt() {
         if (!same(m.mac, mac(secret, 'add|' + m.name + '|' + m.base + '|' + m.code + '|' + from + '|' + c.sid))) { log('IGNORED an add that isn\'t signed with the link\'s secret for this connection and mine'); return; }
         used = true;
         log('ADD from "' + m.name + '" of ' + host(m.base) + ', signed with the link\'s secret');
+        const slow = Number(process.env.FRIEND_SLOW_MS || 0); // (a slow maker: the opener's patience, and its "left")
+        if (slow) { log('waiting ' + slow / 1000 + ' s before answering (FRIEND_SLOW_MS)'); await new Promise(r => setTimeout(r, slow)); }
+        if (gaveUp) { log('they gave up meanwhile: nothing is made'); return; }
         const got = await collect(m.base, m.code);
         const p = await pair(got.name + '@' + host(m.base));
         s.friend = { name: got.name, base: m.base, key: got.key, mine: got.id, dev: p.dev };
@@ -277,6 +280,11 @@ async function hostIt() {
         log('ADDED: ' + got.name + '@' + host(m.base) + ' is my friend; answered with my own pairing code');
         await probe(s.friend);
         await publish({ ...room, sid: c.sid });
+      } else if (m.type === 'left') {
+        if (m.offer !== offer || !used || !same(m.mac, mac(secret, 'left|' + offer + '|' + from + '|' + c.sid))) { log('ignored a "left" that is not from the one who used my link'); return; }
+        gaveUp = true;
+        log('LEFT: the one who used my link gave up' + (s.friend ? ': ' + s.friend.name + ' is off my list again' : ''));
+        if (s.friend) { delete s.friend; keep(s); }
       } else if (m.type === 'key') {
         const f = s.friend;
         const r = await fetch(base + '/api/users/me', { headers: { Authorization: 'Bearer ' + m.key }, redirect: 'manual' });
