@@ -3,7 +3,7 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
-## Next
+## 0.27.96 · 2026-12-27
 
 **Many more profile pictures.** Settings › Your profile › Profile picture now has 257 drawings (people and characters, animals, food, sport, vehicles, music and tech, and 40 about games: a gamepad, a sword and shield, a maze ghost, a pickaxe) and some 500 emoji, all on one page or in eleven groups (Gaming, Faces, People, Animals, Food, Sport, Space & travel, Music & tech, Nature, Symbols, Things; LB and RB step through them), or keep your letter, on one of twelve colours. Every drawing comes two ways, in colour or plain white, with one switch; "Surprise me" picks for you.
 
