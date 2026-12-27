@@ -488,6 +488,28 @@ check_xlocks() {
   else say MISSING "$seat" "$what (see seat-changes.md 7; restart the seat after)"; fi
 }
 
+# ---- The seat puts its own fixes back at every start ----
+# /custom-cont-init.d is a folder on the Docker host, mounted into every seat, and its second script redoes every
+# container-layer change above when it is missing. Without the mount a re-create or image update loses them all
+# until someone runs the redo by hand (it happened 2026-12-16 and 2026-12-24).
+check_selfheal() {
+  local seat="$1" what="Start-up: the seat puts its own fixes back (start-up folder mounted from the host)"
+  if ! rd "$tmp/sh" "$DOCKER exec $seat sh -c 'test -x /custom-cont-init.d/20-yosemite-arcade-fixes && echo SCRIPT-OK; grep -q \" /custom-cont-init.d \" /proc/mounts && echo MOUNT-OK; test -f /seat-files/init/seat_redo_all.py && echo FILES-OK; true'"; then
+    say UNKNOWN "$seat" "$what (not read)"
+  elif grep -q SCRIPT-OK "$tmp/sh" && grep -q MOUNT-OK "$tmp/sh" && grep -q FILES-OK "$tmp/sh"; then say OK "$seat" "$what"
+  else say MISSING "$seat" "$what (the two seat-files mounts are not in the seat's compose block: the next re-create loses every fix)"; fi
+}
+
+# The broker is what starts every game; it runs as the seat's own user. A file put into its package that this user
+# cannot read stops it at import and every start on the seat fails at once (2026-12-27, a 750 copy of vita3k.py).
+check_broker_up() {
+  local seat="$1" what="Launcher: the broker is running (it could read every file in its package)"
+  if ! rd "$tmp/br" "$DOCKER exec $seat sh -c 'ps -eo args | grep -q \"[w]ebstation-broker\" && echo BROKER-OK; true'"; then
+    say UNKNOWN "$seat" "$what (not read)"
+  elif grep -q BROKER-OK "$tmp/br"; then say OK "$seat" "$what"
+  else say MISSING "$seat" "$what (docker logs $seat | grep -A3 Traceback)"; fi
+}
+
 # ---- Emulators we updated by hand past the image's own build (container layer) ----
 # An image update or re-create brings the image's build back; if that is older than ours, put ours back
 # (seat_redo.sh does). A newer build in the image is fine: then the hand update is no longer needed.
@@ -545,6 +567,8 @@ for seat in $SEATS; do
   check_eden_joycon "$seat"
   check_vita3k "$seat"
   check_xlocks "$seat"
+  check_selfheal "$seat"
+  check_broker_up "$seat"
   check_versions "$seat"
 done
 

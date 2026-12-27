@@ -41,8 +41,15 @@ say which seat is still owed.
 
 ## Changes that live in the container layer
 
-These survive a restart but **not a re-create or an image update**. After either, check each and redo it.
-`design/server/seat-changes.md` has the exact edits; `tests/server/seat-check.sh` reports which are missing.
+These survive a restart but **not a re-create or an image update**. Since 2026-12-27 each seat puts them back
+itself at every start: its `/custom-cont-init.d` is a NAS folder (`seat-files/init.d`, mounted read-only by the
+compose file) whose script `20-yosemite-arcade-fixes` redoes every row below when it is missing (log:
+`docker logs <seat> | grep yosemite-arcade`). Sources: `design/server/seat-init/`; after changing them, the files
+they share with the hand redo, or a minimum version, run `design/server/seat_init_upload.sh` (seats use it at their
+next start). After a re-create or image update still run `tests/server/seat-check.sh`: a new image can move a file
+the script edits. A file the script (or you) puts into the broker's package must be readable by the seat's own
+user, not just root: a 750 copy stopped the broker on every seat (2026-12-27). Try a start-up change in a throwaway
+container from the seat image and import the broker there **as `abc`**, then start a real game after the re-create. `design/server/seat-changes.md` has the exact edits (item 11 is the start-up script).
 
 | Where (inside each seat) | What | Why |
 |---|---|---|
@@ -76,7 +83,8 @@ folder in Git Bash):
 Read the new image's files against the old ones first: a new image can add an entry or option of its own (0.16.1
 added `core_option_seeds` to the DS entries), and the scripts keep those.
 **A new change inside a container** goes, in the same sitting, into `seat-changes.md`, this table, `seat-layer.txt`,
-`seat_redo.sh` and a check in `seat-check.sh`; a newer hand-installed emulator also into `seat-files/` (with its
+`seat_redo.sh`, the start-up script (`seat-init/20-yosemite-arcade-fixes`, then `seat_init_upload.sh`) and a check
+in `seat-check.sh`; a newer hand-installed emulator also into `seat-files/` (with its
 sha256 checked against the publisher's) and the minimum in `seat-check.sh`. Otherwise the next capture flags it.
 The broker reads `retroarch_platforms.json` at start-up only: restart every seat after editing.
 **Before any seat restart:** look for a running game (RomM `/api/activity`, or the emulator processes in each seat)
