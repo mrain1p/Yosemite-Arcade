@@ -500,6 +500,16 @@ check_selfheal() {
   else say MISSING "$seat" "$what (the two seat-files mounts are not in the seat's compose block: the next re-create loses every fix)"; fi
 }
 
+# PicoDrive aborts (exit -6) on Sega Pico games when run-ahead uses a second instance, which the core's own file
+# turns on for 32X. A content-folder file beside it turns the second instance off for the sega-pico folder only.
+check_pico_runahead() {
+  local seat="$1" what="Sega Pico: run-ahead without a second instance (PicoDrive/sega-pico.cfg; games crash at start without it)"
+  if ! rd "$tmp/pico" "$DOCKER exec $seat sh -c 'grep -s \"^run_ahead_secondary_instance\" /config/.config/retroarch/config/PicoDrive/sega-pico.cfg; true'"; then
+    say UNKNOWN "$seat" "$what (not read)"
+  elif grep -q 'false' "$tmp/pico"; then say OK "$seat" "$what"
+  else say MISSING "$seat" "$what"; fi
+}
+
 # The broker is what starts every game; it runs as the seat's own user. A file put into its package that this user
 # cannot read stops it at import and every start on the seat fails at once (2026-12-27, a 750 copy of vita3k.py).
 check_broker_up() {
@@ -569,6 +579,7 @@ for seat in $SEATS; do
   check_xlocks "$seat"
   check_selfheal "$seat"
   check_broker_up "$seat"
+  check_pico_runahead "$seat"
   check_versions "$seat"
 done
 

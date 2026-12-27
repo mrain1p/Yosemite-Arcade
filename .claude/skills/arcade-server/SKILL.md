@@ -111,6 +111,9 @@ Since 2026-12-21 the seats run v0.18.0 (broker 0.18.0). What changed for us:
   hotkeys; "2", detect, missed MSX and ZX Spectrum, where Space fast-forwarded and Esc closed the game unsaved),
   `input_exit_emulator = "nul"` and `input_audio_mute = "nul"`. The broker saves and quits through stdin, not keys.
 - RetroArch remap for the PlayStation core: DualShock device on all four ports.
+- RetroArch `config/PicoDrive/sega-pico.cfg` on **every** seat: `run_ahead_secondary_instance = "false"`. PicoDrive
+  aborts (exit -6, black picture) on every Sega Pico game when run-ahead uses a second instance, which
+  `PicoDrive.cfg` turns on (fine for 32X). A file named after the games' folder applies to that console only.
 - Azahar `qt-config.ini`: update check off (value **and** its `\default=false`: a citra-style config ignores
   a value while its default flag is true), Vulkan instead of OpenGL (OpenGL presented black), status bar off,
   Exit Fullscreen (Esc) and Fullscreen (F11) shortcuts emptied (otherwise a game's Esc drops the seat out of
