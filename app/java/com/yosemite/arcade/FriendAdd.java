@@ -118,6 +118,11 @@ final class FriendAdd {
     boolean ranOut(long now) { return link.expires > 0 && now > link.expires + 60_000L; }
 
     /** What the screen says while it goes on, and at its end. */
+    /** A link from someone on my own server: said before anything is asked (FriendsUi), and by an add that got that far. */
+    static String sameWords(String n) {
+        return n + " is on your own server, so there’s nothing to add: they’re on your list whenever they have Yosemite Arcade open.";
+    }
+
     synchronized String says() {
         String n = name();
         switch (step) {
@@ -129,7 +134,7 @@ final class FriendAdd {
                 if ("own".equals(why)) return "That’s your own link. Send it to the friend you want to add.";
                 if ("already".equals(why)) return n + " is already your friend.";
                 if ("slow".equals(why)) return n + "’s app didn’t answer in time, so nothing was added. Ask " + n + " for a new link.";
-                if ("same".equals(why)) return n + " is on your own server, so there’s nothing to add: they’re on your list whenever they have Yosemite Arcade open.";
+                if ("same".equals(why)) return sameWords(n);
                 if ("onlist".equals(why)) return "You’re already on " + n + "’s friends list. If " + n + " isn’t on yours, ask them to remove you, then to send a new link.";
                 if ("address".equals(why)) return "Your server’s address isn’t one a friend can be given. Friends need an https address.";
                 if ("theiraddress".equals(why)) return n + "’s app can’t reach your server at its home address from where they are. Add them when you’re on the same network, or give your server an https address.";

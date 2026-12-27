@@ -379,6 +379,12 @@ final class FriendsUi {
                     .setNegativeButton("Close", null).show();
             return;
         }
+        if (Auth.ours(link.base)) { // one of my own server's people: said now, not after "Add friend" under an "Other server" mark
+            Ui.dialog(a, "Nothing to add").setMessage(FriendAdd.sameWords(link.name)).setPositiveButton("OK", null).show();
+            if (page != null) page.stage(PhoneLogin.DONE, "Nothing to add: " + link.name + " is on your own server.");
+            stopLater(page);
+            return;
+        }
         ask(a, link, () -> adding(a, link, page), () -> {
             if (page != null) page.stage(PhoneLogin.DONE, "Not added.");
             stopLater(page);
