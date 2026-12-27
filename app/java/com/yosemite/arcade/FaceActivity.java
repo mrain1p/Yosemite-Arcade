@@ -347,7 +347,7 @@ public class FaceActivity extends TvActivity {
         }
     }
 
-    /** The group a choice is in; -1: not offered on this device. */
+    /** The first group a choice is in (All holds every one, so 0); -1: not offered on this device. */
     private int groupOf(String choice) {
         for (int i = 0; i < groups.size(); i++) if (groups.get(i).choices.contains(choice)) return i;
         return -1;
@@ -535,17 +535,17 @@ public class FaceActivity extends TvActivity {
 
     private void style(boolean toPlain) { plain = toPlain; styled(); mark(); }
 
-    /** Any picture of any group on any colour (never the letter: that is no surprise); its group opens, the focus on it. */
+    /** Any picture on any colour (never the letter: that is no surprise); the focus on it, in the open group when it is there (All: always), else in its own. */
     private void surprise() {
         List<String> all = new ArrayList<>();
-        for (FaceArt.Group g : groups) all.addAll(g.choices);
+        all.addAll(groups.get(0).choices);
         all.removeAll(java.util.Collections.singleton(FaceArt.INITIAL));
         all.remove(pick);
         pick = all.get(dice.nextInt(all.size()));
         int[] cs = FaceArt.colours();
         int was = colour;
         while (colour == was) colour = cs[dice.nextInt(cs.length)];
-        int g = groupOf(pick);
+        int g = groups.get(group).choices.contains(pick) ? group : groupOf(pick);
         if (g == group) { mark(); for (View v : tiles) if (pick.equals(v.getTag())) v.requestFocus(); }
         else show(g, true);
     }

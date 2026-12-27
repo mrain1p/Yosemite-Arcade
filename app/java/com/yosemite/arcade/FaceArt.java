@@ -414,7 +414,8 @@ final class FaceArt {
     }
 
     /**
-     * The groups in the chooser's order (TABS), each: the letter, its drawings, then its emoji. Asked once by the
+     * The groups in the chooser's order: "All" first (the letter, every drawing, then every emoji), then TABS, each:
+     * the letter, its drawings, then its emoji. Asked once by the
      * chooser (it asks the device's font about each emoji).
      */
     static List<Group> groups() {
@@ -430,6 +431,11 @@ final class FaceArt {
             }
             out.add(g);
         }
+        Group all = new Group("All");
+        all.choices.add(INITIAL);
+        for (Group g : out) for (String c : g.choices) if (drawn(c)) all.choices.add(c);
+        for (Group g : out) for (String c : g.choices) if (!drawn(c) && !INITIAL.equals(c)) all.choices.add(c);
+        out.add(0, all);
         return out;
     }
 
