@@ -10,6 +10,8 @@
 Yosemite Arcade connects to your own self-hosted [RomM](https://github.com/rommapp/romm) server and puts
 your personal game collection on the TV, made for a remote or a game controller. Phones join in as
 controllers or as a whole handheld, and friends on other TVs play in your game, talk and see each other.
+Someone who runs their own RomM server can be your friend too: you see when each other is online, message
+and invite each other to games, and nobody gets an account on the other's server ([how](docs/friends.md)).
 For **Android TV, Google TV, Fire TV**, and **Android phones and tablets**.
 
 <p align="center">
