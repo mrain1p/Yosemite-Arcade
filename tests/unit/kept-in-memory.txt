@@ -52,6 +52,10 @@ Device.tv | kept: about the device and its window
 Device.w | kept: about the device and its window
 DeviceCheckActivity.h264 | kept: about the device (hardware H.264)
 Dlg.SHOWING | kept: the dialogs up now
+FaceArt.CUTS | kept: a fixed table (per drawing, which plain runs are cut out, worked out once)
+FaceArt.DRAWINGS | kept: the app's own drawings as last drawn, by name, style and size; nothing of a person or a server
+FaceArt.MAKING | kept: the drawings being made right now, emptied as each is done; nothing of a person or a server
+FaceArt.NAMES | kept: a fixed table (the drawings' names)
 FaceArt.PARSED | kept: a fixed table (the drawings' paths, parsed once)
 Faces.kept | forgotten: Faces.forget
 Favorites.kept | forgotten: Favorites.forget via QuickActions.forget

@@ -16,8 +16,8 @@ import java.util.Random;
 
 /**
  * "Profile picture": a person makes the picture RomM keeps for their account, from Settings > Your profile. They
- * choose their initial, one of the app's drawings or an emoji, from groups under a line of tabs (LB / RB), and a
- * colour (FaceArt); Save sends it to RomM as a
+ * choose their initial, one of the app's drawings or an emoji, from groups under a line of tabs (LB / RB), a
+ * colour, and whether the picture is in colour or plain (FaceArt); Save sends it to RomM as a
  * small image (PUT /api/users/{id}, field "avatar": anyone may change their own). From then on it is their face in
  * this app for everyone on the server (Faces) and on RomM's website.
  *
@@ -33,6 +33,8 @@ public class FaceActivity extends TvActivity {
 
     private String pick = FaceArt.INITIAL;
     private int colour;
+    /** The style: one white on the flat colour, instead of in colour. */
+    private boolean plain;
     private String initial = "?";
     private boolean saving;
 
@@ -47,7 +49,7 @@ public class FaceActivity extends TvActivity {
     private int group;
     private LinearLayout gridHost;
     private ScrollView gridScroll;
-    private final List<TextView> tabs = new ArrayList<>();
+    private final List<TextView> tabs = new ArrayList<>(), styles = new ArrayList<>();
     private float tileSize;
     private int tileCols;
     private static final String CHOICE = "faceChoice";
@@ -65,18 +67,21 @@ public class FaceActivity extends TvActivity {
         colour = all[0];
         int mine = Profiles.colour(this, me);
         for (int c : all) if (c == mine) colour = c;
-        // the one last saved on this device: "<colour>|<choice>", taken only while both are still offered
+        // the one last saved on this device: "<colour>|<choice>" and "|plain" for that style, taken only while both are still offered
         String kept = Prefs.file(this, Prefs.MAIN).getString(CHOICE, "");
         int bar = kept.indexOf('|');
         if (bar > 0) {
             String p = kept.substring(bar + 1);
+            boolean keptPlain = p.endsWith("|plain");
+            if (keptPlain) p = p.substring(0, p.length() - "|plain".length());
             if (groupOf(p) >= 0) {
-                for (int c : all) if (String.valueOf(c).equals(kept.substring(0, bar))) { colour = c; pick = p; }
+                for (int c : all) if (String.valueOf(c).equals(kept.substring(0, bar))) { colour = c; pick = p; plain = keptPlain; }
             }
         }
         if (b != null) {
             pick = b.getString("pick", pick);
             colour = b.getInt("colour", colour);
+            plain = b.getBoolean("plain", plain);
         }
         group = Math.max(0, groupOf(pick));
         if (b != null) group = Math.max(0, Math.min(groups.size() - 1, b.getInt("group", group)));
@@ -91,6 +96,7 @@ public class FaceActivity extends TvActivity {
         super.onSaveInstanceState(b);
         b.putString("pick", pick);
         b.putInt("colour", colour);
+        b.putBoolean("plain", plain);
         b.putInt("group", group);
     }
 
@@ -119,6 +125,7 @@ public class FaceActivity extends TvActivity {
         previews.clear();
         pics.clear();
         tabs.clear();
+        styles.clear();
         boolean narrow = Look.narrow(this), tv = Device.tv(this);
         int edge = ui.px(Look.edge(this));
         float page = Look.dw(this) - 2 * Look.edge(this); // design px
@@ -147,8 +154,8 @@ public class FaceActivity extends TvActivity {
             body.setPadding(edge, ui.px(56), edge, ui.px(24));
             body.addView(head);
             body.addView(preview(200, page, false), top(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT), 28));
-            body.addView(label("Colour"), top(LibraryUi.wrap(), 32));
-            body.addView(colours((page - 7 * 16) / 8f, 16, page), top(LibraryUi.wrap(), 16, -in));
+            body.addView(styleRow(), top(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT), 28));
+            body.addView(colours(52, (page - 6 * 52) / 5f), top(LibraryUi.wrap(), 12, -in));
             // the groups' tabs run to the page's edges and scroll sideways there
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             tl.topMargin = ui.px(28) - room();
@@ -180,10 +187,10 @@ public class FaceActivity extends TvActivity {
 
             boolean low = !tv; // a phone or tablet held sideways has less height: a smaller picture, and the side scrolls
             LinearLayout side = col();
-            side.addView(preview(low ? 140 : 240, right, !low), new LinearLayout.LayoutParams(ui.px(right), ViewGroup.LayoutParams.WRAP_CONTENT));
-            side.addView(label("Colour"), top(LibraryUi.wrap(), low ? 24 : 32));
-            float sw = Math.min(68, (right - 7 * 24) / 8f);
-            side.addView(colours(sw, (right - 8 * sw) / 7f, right), top(LibraryUi.wrap(), 16, -in));
+            side.addView(preview(low ? 140 : 200, right, !low), new LinearLayout.LayoutParams(ui.px(right), ViewGroup.LayoutParams.WRAP_CONTENT));
+            side.addView(styleRow(), top(new LinearLayout.LayoutParams(ui.px(right), ViewGroup.LayoutParams.WRAP_CONTENT), low ? 20 : 28));
+            float sw = Math.min(64, (right - 5 * 24) / 6f);
+            side.addView(colours(sw, (right - 6 * sw) / 5f), top(LibraryUi.wrap(), 12, -in));
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ui.px(right) + 2 * in, ViewGroup.LayoutParams.WRAP_CONTENT);
             bl.topMargin = ui.px(low ? 20 : 34) - in;
             bl.leftMargin = -in;
@@ -216,13 +223,25 @@ public class FaceActivity extends TvActivity {
             content = all;
         }
         ui.mountHints(root, content, "OK", "Choose", "LB RB", "Groups", "Y", "Surprise me", "Back", "Keep the old one");
+        if (styles.size() == 2 && swatches.size() >= 6) {
+            // the styles sit over the right end of the colours: up from any colour of the first line reaches them
+            for (View v : styles) v.setId(View.generateViewId());
+            for (int i = 0; i < 6; i++) {
+                swatches.get(i).setId(View.generateViewId());
+                swatches.get(i).setNextFocusUpId(styles.get(i < 5 ? 0 : 1).getId());
+            }
+            styles.get(0).setNextFocusDownId(swatches.get(4).getId());
+            styles.get(1).setNextFocusDownId(swatches.get(5).getId());
+        }
         fill();
+        styled();
         mark();
         View first = null;
         Object want = focus == null ? pick : focus;
         for (View v : tiles) if (want.equals(v.getTag())) first = v;
         for (View v : swatches) if (want.equals(v.getTag())) first = v;
         for (View v : tabs) if (want.equals(v.getTag())) first = v;
+        for (View v : styles) if (want.equals(v.getTag())) first = v;
         if (first == null && !tiles.isEmpty()) first = tiles.get(0);
         if (first != null) { final View f = first; f.post(f::requestFocus); }
     }
@@ -290,6 +309,44 @@ public class FaceActivity extends TvActivity {
 
     private TextView label(String s) { return ui.text(s, 21, LibraryUi.TEXT, 700); }
 
+    /** "Background" over the colours and, at its right, the two styles (the one chosen is lavender, as a tab is). */
+    private View styleRow() {
+        LinearLayout line = new LinearLayout(this);
+        line.setClipChildren(false);
+        line.setClipToPadding(false);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(label("Background"), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        int in = ui.inset();
+        String[] names = {"In colour", "Plain"};
+        for (int i = 0; i < names.length; i++) {
+            final boolean to = i == 1;
+            TextView t = ui.text(names[i], 18, LibraryUi.TEXT, 700);
+            t.setSingleLine(true);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(ui.px(18) + in, 0, ui.px(18) + in, 0);
+            Look.noShadow(t);
+            ui.clickable(t, () -> style(to));
+            t.setTag("style" + i);
+            styles.add(t);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(ui.hand(40)) + 2 * in);
+            lp.leftMargin = i == 0 ? 0 : ui.px(8) - 2 * in;
+            if (to) lp.rightMargin = -in;
+            line.addView(t, lp);
+        }
+        return line;
+    }
+
+    /** The two styles' buttons as the choice stands. */
+    private void styled() {
+        for (int i = 0; i < styles.size(); i++) {
+            TextView t = styles.get(i);
+            boolean on = (i == 1) == plain;
+            t.setTextColor(on ? Look.PAGE : LibraryUi.TEXT);
+            t.setBackground(Look.control(this, ui.round(on ? Look.LAVENDER : Look.RAISED, 20), 20));
+            t.jumpDrawablesToCurrentState();
+        }
+    }
+
     /** The group a choice is in; -1: not offered on this device. */
     private int groupOf(String choice) {
         for (int i = 0; i < groups.size(); i++) if (groups.get(i).choices.contains(choice)) return i;
@@ -341,6 +398,14 @@ public class FaceActivity extends TvActivity {
         tiles.clear();
         gridHost.removeAllViews();
         gridHost.addView(placed(grid(groups.get(group).choices, tileSize, tileCols), 0));
+        if (!Look.narrow(this) && !swatches.isEmpty()) {
+            // right from the end of a line of tiles, or of the tabs, is the colours beside them (not whatever is nearest)
+            int to = swatches.get(0).getId();
+            for (int i = 0; i < tiles.size(); i++) {
+                if (i % tileCols == tileCols - 1 || i == tiles.size() - 1) tiles.get(i).setNextFocusRightId(to);
+            }
+            if (!tabs.isEmpty()) tabs.get(tabs.size() - 1).setNextFocusRightId(to);
+        }
         for (int i = 0; i < tabs.size(); i++) {
             TextView t = tabs.get(i);
             boolean on = i == group;
@@ -385,22 +450,30 @@ public class FaceActivity extends TvActivity {
     }
 
     /** The colours on one line; size and gap in design px. */
-    private View colours(float size, float gap, float room) {
+    private View colours(float size, float gap) {
         int in = ui.inset(), box = ui.px(size) + 2 * in;
-        LinearLayout row = new LinearLayout(this);
-        row.setClipChildren(false);
+        LinearLayout rows = col();
+        rows.setClipChildren(false);
+        LinearLayout row = null;
         int[] all = FaceArt.colours();
         for (int i = 0; i < all.length; i++) {
+            if (i % 6 == 0) { // six to a line: the bright ones, then the dark ones under them
+                row = new LinearLayout(this);
+                row.setClipChildren(false);
+                LinearLayout.LayoutParams rl = LibraryUi.wrap();
+                if (i > 0) rl.topMargin = ui.px(14) - 2 * in;
+                rows.addView(row, rl);
+            }
             final int c = all[i];
             View t = round(null, c, size, () -> colour(c));
             t.setTag(c);
             t.setContentDescription("Colour " + (i + 1));
             swatches.add(t);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(box, box);
-            if (i > 0) lp.leftMargin = Math.round(gap * Look.k(this)) - 2 * in;
+            if (i % 6 > 0) lp.leftMargin = Math.round(gap * Look.k(this)) - 2 * in;
             row.addView(t, lp);
         }
-        return row;
+        return rows;
     }
 
     /** A round control showing a choice on a colour: the white ring while focused, growing a little. */
@@ -460,11 +533,13 @@ public class FaceActivity extends TvActivity {
 
     private void colour(int c) { colour = c; mark(); }
 
+    private void style(boolean toPlain) { plain = toPlain; styled(); mark(); }
+
     /** Any picture of any group on any colour (never the letter: that is no surprise); its group opens, the focus on it. */
     private void surprise() {
         List<String> all = new ArrayList<>();
         for (FaceArt.Group g : groups) all.addAll(g.choices);
-        all.remove(FaceArt.INITIAL);
+        all.removeAll(java.util.Collections.singleton(FaceArt.INITIAL));
         all.remove(pick);
         pick = all.get(dice.nextInt(all.size()));
         int[] cs = FaceArt.colours();
@@ -478,7 +553,7 @@ public class FaceActivity extends TvActivity {
     /** Every tile, swatch and preview as the choice stands now. */
     private void mark() {
         for (View v : tiles) {
-            for (FaceArt.Pic p : pics.get(v)) { p.colour = colour; p.chosen = pick.equals(p.pick); }
+            for (FaceArt.Pic p : pics.get(v)) { p.colour = colour; p.plain = plain; p.chosen = pick.equals(p.pick); }
             v.invalidate();
         }
         for (View v : swatches) {
@@ -486,7 +561,7 @@ public class FaceActivity extends TvActivity {
             v.invalidate();
         }
         for (View v : previews) {
-            for (FaceArt.Pic p : pics.get(v)) { p.pick = pick; p.colour = colour; }
+            for (FaceArt.Pic p : pics.get(v)) { p.pick = pick; p.colour = colour; p.plain = plain; }
             v.invalidate();
         }
     }
@@ -511,8 +586,8 @@ public class FaceActivity extends TvActivity {
         if (saving) return;
         saving = true;
         save.setText("Saving");
-        final String base = Library.base(server), name = me.name, choice = colour + "|" + pick;
-        final byte[] png = FaceArt.png(pick, colour, initial);
+        final String base = Library.base(server), name = me.name, choice = colour + "|" + pick + (plain ? "|plain" : "");
+        final byte[] png = FaceArt.png(pick, colour, initial, plain);
         final android.content.Context app = getApplicationContext();
         Work.NET.execute(() -> {
             Presence.me(base);
