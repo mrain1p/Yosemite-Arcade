@@ -11,6 +11,14 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Picking people looks like people.** "Invite who?" and "Message who?" now show each person as a row with their face, their name and what they are doing ("Playing Mario Kart 64", "On Yosemite Arcade now"). A picked row is filled, and the button says who you picked: "Invite Sam", "Invite 2 people".
 
+**Safer parties, sign-ins and saves.** A review of everything two people share found sixteen gaps; all are closed.
+- In a party, only your own device can speak, get ready or suggest a game under your name, and a party you join from the list is checked against its real host.
+- A link tapped while you are in a game no longer closes the game; it waits until you are out.
+- Signing in as someone else, or removing a server, waits while a game is still being saved. A sign-in you backed out of no longer lands later, and a form is only ever sent to the server it was opened for.
+- After switching server, Play together shows the new server's people, not the last one's.
+- Save and quit on a bad connection: the save is sent once per try and then checked on RomM itself, so "not saved" appears only when it is true. A game that seems to have stopped is saved if it still can be.
+- A message shows as delivered only once the other device kept or showed it. Removing a person from a device also ends their friendships on other servers from that device.
+
 ## 0.27.94 · 2026-12-26
 
 **Watch or play, and switch any time.** Joining someone's game now asks "Join as a player" or "Watch". Watching gives you the picture and takes no player seat, so the seat stays free for someone else. In the game menu's Party tab, "Just watch" gives your seat back and "Take a seat" gets you one again, as often as you like; the host can do the same on their own TV. In a party your choice carries over to the next game.

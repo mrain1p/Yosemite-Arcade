@@ -71,6 +71,11 @@ device outside the party answers never counts for the one inside, and it trusts 
 once known (another under the same name takes over only when the known one is gone, `Party.takesOver`; real
 proof waits on RomM, romm#5850). Checks: `EachMessageKindHasOneRule`, `OnlyHereGoesToEveryone`,
 `APartyTrustsOneConnectionPerPerson`.
+Every member's word (ready, suggest, phones, chat, invited) counts only from that member's connection
+(`Party.speaksFor`); a join without an invite takes the host's connection from the open-parties listing
+(`listedHostKey`); a line relayed from the game's room is marked "(in the game)" when its name is a member's.
+A party ended while the host was off the hangout is said once they are back (`owesEnd`), and the host's state
+carries the last chat lines so a member who was between connections reads them (`missed`).
 
 ## An invite to someone's server
 
@@ -147,6 +152,8 @@ ways. Nothing is added to RomM; RomM does the verifying.
   receipt and waits in `Outbox` if none comes (`wid` shown once, `wrote`). A TV keeps the dialogs (`Messages`), and
   `TogetherData`'s inbox stays as it is; it keeps nothing back, but asks for the same receipt where the other app gives
   them and says "Not delivered" without one (`Messages.sendWatched`).
+  A receipt means kept or shown: a phone sends it at once (it keeps the history), a TV only when a screen, the
+  inbox or a dialog takes the message (`Hangout.receiptWaits`, `taken`); a message a TV drops is never confirmed.
 - `Outbox` + `OutboxQueue` (plain Java): on a phone a message to someone who isn't on waits and goes once they say
   "here".
 
