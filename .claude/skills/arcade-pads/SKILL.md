@@ -281,7 +281,7 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    the input hook did not load. Seen: A 0, B 1, X 2, Y 3, Select 6, Start 7, D-pad as hat; a game's host on pad
    0, a phone guest on the pad of its seat. What the emulator then does with it is the emulator's binding on the
    seat (skill `arcade-server`).
-7. **The server's copy.** RomM serves `phone.html`, `pad_touch.js`, `pad_kit.css`, `pad_index.json` and the sideways `pad_*`
+7. **The server's copy.** RomM serves `phone.html`, `friend.html`, `pad_touch.js`, `pad_kit.css`, `pad_index.json` and the sideways `pad_*`
    files to phones away from the TV, at the away address plus `/arcade-tv/` (in `.claude/OPERATOR.local.md`).
    `node tests/device/servercopy.mjs <that url> [assets dir]` (from the project root) compares all of them with
    `app/assets` by SHA-256, reading only. It ends `N files: N same, 0 different, 0 missing` and exits 0; a `.json`
@@ -289,7 +289,7 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    not-found page). Compare an older version with `git show <commit>:app/assets/<file>`, not `git archive`
    (line endings differ).
    Any sideways change means uploading again: a server change, so it needs the owner's yes. `?v=` only stops a phone
-   using its cached copy; it uploads nothing.
+   using its cached copy; it uploads nothing. `release.ps1` runs this comparison and refuses a release while the server's copy is stale.
    **The public gallery** (`docs/controllers/`, live at the project's GitHub Pages site under `controllers/`,
    linked from the README and the landing page) is a copy too: after any face change run
    `python tests/pads/make_gallery.py` from the project root and commit `docs/controllers/` with the change. It was

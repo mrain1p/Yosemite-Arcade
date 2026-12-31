@@ -1,12 +1,14 @@
 // Is the server's copy of the phone page up to date? RomM serves its own copy of the phone page and the
 // sideways pads (the https page a game's phone code points to), and that copy goes stale whenever
 // app/assets/phone.html, pad_touch.js or the pads change and nobody uploads them again. This fetches the
-// server's copy of each file the page uses and compares it, byte for byte (SHA-256), with app/assets.
+// server's copy of each file the page uses and compares it (SHA-256) with app/assets. Line endings are left out of
+// the comparison: a Windows checkout holds these text files with CRLF, the server's copy came from one with LF, and
+// that difference changes nothing a phone sees (friend.html read DIFFERENT for it, 2026-12-31).
 //
 //   node tests/device/servercopy.mjs <base url of the phone page folder> [assets dir]
 //   node tests/device/servercopy.mjs https://<romm address>/arcade-tv/ app/assets
 //
-// Files checked: phone.html, pad_touch.js, pad_kit.css (the parts' look), pad_index.json, and pad_<F>.html + pad_<F>.json for every family
+// Files checked: phone.html, friend.html (the page a friend link opens), pad_touch.js, pad_kit.css (the parts' look), pad_index.json, and pad_<F>.html + pad_<F>.json for every family
 // named in the local pad_index.json, plus Default. The upright pads (pad_<F>_tall.*) are not checked: the
 // phone page never asks for them.
 //
@@ -39,9 +41,10 @@ if (!base.endsWith('/')) base += '/';
 const indexFile = path.join(assets, 'pad_index.json');
 if (!existsSync(indexFile)) { console.error('no pad_index.json in ' + assets); process.exit(2); }
 const fams = [...new Set([...Object.values(JSON.parse(readFileSync(indexFile, 'utf8'))), 'Default'])].sort();
-const names = ['phone.html', 'pad_touch.js', 'pad_kit.css', 'pad_index.json', ...fams.flatMap(f => ['pad_' + f + '.html', 'pad_' + f + '.json'])];
+const names = ['phone.html', 'friend.html', 'pad_touch.js', 'pad_kit.css', 'pad_index.json', ...fams.flatMap(f => ['pad_' + f + '.html', 'pad_' + f + '.json'])];
 
-const sha = b => createHash('sha256').update(b).digest('hex');
+// (all the files compared are text: CRLF is read as LF on both sides)
+const sha = b => createHash('sha256').update(Buffer.from(b).toString('latin1').replace(/\r\n/g, '\n'), 'latin1').digest('hex');
 const get = name => fetch(base + name, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(15000) });
 
 // Some servers answer a file they do not have with a web page and HTTP 200 (a "not found" page, or a sign-in

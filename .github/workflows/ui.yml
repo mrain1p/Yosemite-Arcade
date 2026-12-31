@@ -1,6 +1,9 @@
 # The UI tests (tests/ui): the app on a TV emulator and a phone emulator, against the pretend RomM.
-# Not part of the check a release waits on (release.ps1 reads the job named "check" only): emulators in CI fail now
-# and then for reasons that are not the app's, and such a failure must not hold a release.
+# A release waits on both jobs here, by name (ui-tv, ui-phone), on exactly the commit it publishes: release.ps1
+# reads them as it reads the job named "check", and starts this workflow itself when the commit has no run of it.
+# So every run finishes: a newer push never cancels an older run (0.27.95 went out with its run cancelled 13 minutes
+# in), and an emulator that does not come up is started once more, because emulators in CI fail now and then for
+# reasons that are not the app's. A test that failed is not run again: it failed.
 # The APK is built unsigned exactly as the check job builds it, then signed with a key made in this run and thrown
 # away with it. It is never published; only the owner's machine holds the real signing key.
 name: ui
@@ -11,9 +14,6 @@ on:
     paths: ["app/**", "tests/ui/**", "build.sh", "libs.txt", ".github/workflows/ui.yml"]
 permissions:
   contents: read
-concurrency:
-  group: ui-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -49,9 +49,12 @@ jobs:
           path: ui-test.apk
           retention-days: 1
   ui:
+    # (release.ps1 looks for these two names: $UiJobs in tests/_release.ps1)
+    name: ui-${{ matrix.device }}
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # the TV pass takes about 40 minutes; 0.27.96's phone pass ran into the old limit of 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -76,7 +79,25 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # ui-started is written once the app is installed on a booted emulator: without it the failure was the
+      # emulator's, and the next step tries once more.
       - name: UI tests on the ${{ matrix.device }} emulator
+        id: first
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: |
+            adb install -r ui-test.apk
+            touch ui-started
+            python3 -u tests/ui/run.py emulator-5554
+      - name: The same once more, when the emulator never came up
+        if: steps.first.outcome == 'failure' && hashFiles('ui-started') == ''
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -88,6 +109,11 @@ jobs:
           script: |
             adb install -r ui-test.apk
             python3 -u tests/ui/run.py emulator-5554
+      # (the first try is allowed to fail so the second can run; a try that got as far as the tests and failed
+      # them is this job's failure)
+      - name: The tests ran and failed
+        if: steps.first.outcome == 'failure' && hashFiles('ui-started') != ''
+        run: exit 1
       - name: Pictures of the failed screens
         if: failure()
         uses: actions/upload-artifact@v4

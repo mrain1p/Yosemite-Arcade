@@ -19,8 +19,11 @@
 # API newer than 7.0 without a guard (tests\api24.ps1), a plain logic test fails (tests\unit\run.ps1), or
 # CHANGELOG.md has no section for this version. After building it refuses when the APK is not signed with the
 # key every released copy carries, or has no native sound library. It also refuses when GitHub's own check (CI,
-# .github\workflows\check.yml) has not passed on exactly this commit (it waits while that check runs), and when
-# too many early versions already sit above the full release (tests\_release.ps1 says why and how many).
+# .github\workflows\check.yml) or the emulator run (.github\workflows\ui.yml: the app on a TV and a phone
+# emulator) has not passed on exactly this commit (it waits while they run, and starts the emulator run when the
+# commit has none), and when too many early versions already sit above the full release (tests\_release.ps1 says
+# why and how many). And it refuses when the server's copy of the phone page is not this commit's
+# (tests\device\servercopy.mjs, with the address in the git-ignored .phone-page-url).
 param([string]$Notes = "", [switch]$Promote, [string]$Version = "", [switch]$Full, [switch]$DryRun)
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\tests\_release.ps1"
@@ -35,20 +38,21 @@ function Get-GitHub($path) {
 # GitHub's newest releases, newest first (30: what the app itself reads), or $null.
 function Get-Releases { $r = Get-GitHub 'repos/{owner}/{repo}/releases?per_page=30'; if ($null -eq $r) { return $null }; return ,@($r) }
 
-# Waits for GitHub's check on $sha and returns its verdict ('passed', 'none', 'running' after the wait ran out,
-# or 'failed: ...'). A check that hasn't shown up yet gets two minutes to appear; a running one, 25 to finish.
-function Wait-Ci($sha) {
+# Waits for GitHub's jobs named $names on $sha and returns their verdict together ('passed', 'none', 'running' after
+# the wait ran out, or 'failed: ...'). Jobs that haven't shown up yet get $appear minutes to appear; running ones,
+# $minutes to finish.
+function Wait-Ci($sha, $names = @('check'), $minutes = 25, $what = "GitHub's check", $appear = 2) {
     $start = Get-Date; $said = $false
     while ($true) {
         $got = Get-GitHub "repos/{owner}/{repo}/commits/$sha/check-runs?per_page=100"
-        if ($null -eq $got) { return "failed: couldn't ask GitHub for the check's result" }
-        $verdict = Get-CiVerdict @($got.check_runs)
+        if ($null -eq $got) { return "failed: couldn't ask GitHub for the result" }
+        $verdict = Get-JobsVerdict @($got.check_runs) $names
         $waited = ((Get-Date) - $start).TotalSeconds
-        if ($verdict -eq 'running' -and $waited -lt 25 * 60) {
-            if (-not $said) { Write-Host "GitHub's check is still running on $($sha.Substring(0,7)); waiting for it (up to 25 minutes)..."; $said = $true }
+        if ($verdict -eq 'running' -and $waited -lt $minutes * 60) {
+            if (-not $said) { Write-Host "$what is still running on $($sha.Substring(0,7)); waiting for it (up to $minutes minutes)..."; $said = $true }
             Start-Sleep 20; continue
         }
-        if ($verdict -eq 'none' -and $waited -lt 2 * 60) { Start-Sleep 10; continue }
+        if ($verdict -eq 'none' -and $waited -lt $appear * 60) { Start-Sleep 10; continue }
         return $verdict
     }
 }
@@ -152,6 +156,29 @@ if (Select-String -Path CHANGELOG.md -Pattern '^## Next\s*$' -Quiet) {
     exit 1
 }
 
+# The phone page has a second copy: RomM serves phone.html and the sideways pads to phones that scan a game's code
+# away from the TV's own page, and that copy is uploaded by hand. A release whose page differs from the server's
+# would leave those phones on the old page, so it is compared first (tests\device\servercopy.mjs: plain GET
+# requests, no sign-in, never an upload). The server's address is private and this repo is public: it is read from
+# .phone-page-url, a one-line file beside this script that git ignores (https://<romm address>/arcade-tv/).
+# Without that file (someone else's checkout) there is no server copy to compare, and the release says so and goes on.
+$pageFile = Join-Path $PSScriptRoot '.phone-page-url'
+if (Test-Path $pageFile) {
+    $pageUrl = @(Get-Content $pageFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notlike '#*' })[0]
+    if ($pageUrl -notmatch '^https?://') { Write-Error "Not released: .phone-page-url holds no address (one line: https://<romm address>/arcade-tv/)."; exit 1 }
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Write-Error "Not released: comparing the server's phone page needs Node 22 or newer (node is not on the PATH)."; exit 1 }
+    $pageOut = @(& node tests\device\servercopy.mjs $pageUrl app\assets 2>&1 | ForEach-Object { "$_" })
+    if ($LASTEXITCODE) {
+        $pageOut | Where-Object { $_ -notmatch '^same\s' } | Select-Object -First 40 | ForEach-Object { Write-Host $_ }
+        Write-Error ("Not released: the phone page on the server is not the one in this commit, or the server didn't answer (lines above). " +
+                     "Upload it first (the command is in .claude\OPERATOR.local.md; skill arcade-server), then run this again.")
+        exit 1
+    }
+    Write-Host "The phone page on the server is this commit's ($($pageOut | Select-Object -Last 1))."
+} else {
+    Write-Host "NOTE: the server's copy of the phone page was NOT compared: there is no .phone-page-url here (RELEASING.md, step 1)."
+}
+
 # GitHub's own check must have passed on exactly this commit: the same checks on a clean machine, plus the whole
 # build with the sound library for all four ABIs. (The checks above ran here; this is the second pair of eyes.)
 $ci = Wait-Ci $head
@@ -165,6 +192,32 @@ if ($ci -ne 'passed') {
     exit 1
 }
 Write-Host "GitHub's check passed on $($head.Substring(0,7))."
+
+# The emulator run (.github\workflows\ui.yml) must have passed on exactly this commit too: the app on a TV emulator
+# and on a phone emulator, every screen the UI tests walk. A commit that touched nothing the workflow watches has
+# no run of it, so one is started here (this commit is GitHub's main: checked above). About 40 minutes when it has
+# to run from the start; nothing when it already passed.
+# (its two jobs show up only after its build job, a minute or two in: hence the six minutes to appear)
+$uiRuns = @(& gh run list --workflow ui.yml --commit $head --json databaseId --jq '.[].databaseId' 2>$null)
+if ($LASTEXITCODE) { Write-Error "Not released: couldn't ask GitHub for the emulator runs on this commit."; exit 1 }
+if (-not $uiRuns.Count) {
+    Write-Host "No emulator run on $($head.Substring(0,7)) yet; starting one (about 40 minutes)..."
+    & gh workflow run ui.yml --ref main
+    if ($LASTEXITCODE) { Write-Error "Not released: couldn't start the emulator run (gh workflow run ui.yml)."; exit 1 }
+}
+$ui = Wait-Ci $head $UiJobs 80 'The emulator run' 6
+if ($ui -ne 'passed') {
+    $short = $head.Substring(0,7)
+    $why = switch -Wildcard ($ui) {
+        'none'    { "GitHub shows no emulator jobs on this commit ($short) six minutes after its run started. Look at the Actions page ('ui')." }
+        'running' { "the emulator run on this commit was still going after 80 minutes. Look at the Actions page, then run this again." }
+        default   { "the emulator run on this commit ($short) did not pass: $($ui -replace '^failed: ', ''). See which screen: gh run list --workflow ui.yml --commit $head. " +
+                    "A fault of the app's: fix it, push, release that commit. The emulator's own (it never came up, twice): gh run rerun <run id> --failed, then run this again." }
+    }
+    Write-Error "Not released: $why"
+    exit 1
+}
+Write-Host "The emulator run passed on $($head.Substring(0,7)) (TV and phone)."
 
 Remove-Item YosemiteArcade.apk -ErrorAction SilentlyContinue
 & .\build.ps1

@@ -3,6 +3,8 @@ build-store/
 *.aab
 *.keystore
 .keystore-pass
+# the address of the server's copy of the phone page (release.ps1 compares it): private
+.phone-page-url
 YosemiteArcade.apk
 *.idsig
 libs/

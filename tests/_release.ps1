@@ -32,6 +32,21 @@ function Get-CiVerdict($runs, $name = 'check') {
     return 'passed'
 }
 
+# The two emulator jobs a release also waits on (.github\workflows\ui.yml names them so): the app worked on a TV
+# emulator and on a phone emulator, on exactly the commit being published.
+$UiJobs = @('ui-tv', 'ui-phone')
+
+# What several jobs say together about a commit, in Get-CiVerdict's words: the first that failed, else 'none' when
+# one of them has no run (one emulator passing says nothing about the other), else 'running', else 'passed'.
+# A failure names its job: "failed: ui-phone ended as 'cancelled'".
+function Get-JobsVerdict($runs, $names) {
+    $all = @(@($names) | ForEach-Object { [pscustomobject]@{ Name = $_; Verdict = (Get-CiVerdict $runs $_) } })
+    $bad = @($all | Where-Object { $_.Verdict -like 'failed:*' })
+    if ($bad.Count) { return ($bad[0].Verdict -replace '^failed: the check', "failed: $($bad[0].Name)") }
+    foreach ($v in 'none', 'running') { if (@($all | Where-Object { $_.Verdict -eq $v }).Count) { return $v } }
+    return 'passed'
+}
+
 # The tag -Promote means when no version is named: the newest release, when it is a pre-release. $null: none.
 function Get-PromoteDefault($releases) {
     foreach ($r in @($releases)) {

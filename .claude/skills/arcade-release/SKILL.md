@@ -94,6 +94,13 @@ within hours of each other share one story: the newer entry absorbs the earlier 
   files to phones that scan the code away from the TV's page (mic and camera need https). A release that
   changes any of them uploads them again (the command is in `.claude/OPERATOR.local.md`; it is a server
   change, so it needs the owner's yes). The link carries `?v=<version>`, so phones fetch the new page.
+  `release.ps1` compares the server's copy with the commit (`tests/device/servercopy.mjs`, address in the
+  git-ignored `.phone-page-url`) and refuses a stale one: upload first, then release.
+- **The emulator run gates a release.** `release.ps1` waits for the `ui-tv` and `ui-phone` jobs
+  (`.github/workflows/ui.yml`) on the commit, about 40 minutes when they start from nothing, and starts the run
+  when the commit has none. Push the release commit, then start `release.ps1 -DryRun` at once: the wait is the
+  same wait. A job that failed because the emulator never came up (it is tried twice) is run again with
+  `gh run rerun <run id> --failed`; a failed test is a fault to fix.
 - **Renames keep internal names.** See rule 15 in `docs/architecture.md`.
 - Native sound library: `build.ps1` step 4b needs the NDK; a missing NDK silently falls back to the slower
   sound path on device.

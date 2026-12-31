@@ -21,8 +21,18 @@ Tick every line before running the script. It checks the ones it can and refuses
 - [ ] **CI is green on exactly this commit**: the `check` job on GitHub (compile, old Android, unit tests, the
       release rules, a whole build with the sound library). *(checked: the script asks GitHub, waits while the job
       runs, and refuses on anything but a pass)*
-- [ ] **The UI smoke tests are green** on an emulator. Until the instrumented suite exists, that is the game-start
-      pass: `tests/device/startcheck.sh emu <rom id>` must end `START CHECK OK`. *(not checked by the script)*
+- [ ] **The emulator run is green on exactly this commit**: the `ui-tv` and `ui-phone` jobs on GitHub
+      (`.github/workflows/ui.yml`: the app on a TV emulator and a phone emulator, every screen the UI tests walk).
+      *(checked: the script waits while they run, about 40 minutes from the start, starts the run when the commit
+      has none, and refuses on anything but a pass. An emulator that never came up, twice, is not the app's fault:
+      `gh run rerun <run id> --failed`, then release again.)*
+- [ ] **The phone page on the server is this commit's.** RomM serves its own copy of `phone.html`, `friend.html`
+      and the sideways pads, uploaded by hand. When any of them changed since the last release, upload them first
+      (the command is in `.claude/OPERATOR.local.md`), then release. *(checked: `tests/device/servercopy.mjs`
+      against the address in `.phone-page-url`, a one-line git-ignored file beside `release.ps1`; refused when a
+      file differs or the server doesn't answer. Without that file the script says the copy was not compared.)*
+- [ ] **A game starts on an emulator**: `tests/device/startcheck.sh emu <rom id>` must end `START CHECK OK` (the
+      emulator run above uses a pretend RomM; this one is the real server). *(not checked by the script)*
 - [ ] **Fewer than 7 early versions sit above the full release.** Copies up to 0.27.89 read GitHub's 8 newest
       releases and skip early ones: one more than that and they would find no release at all. *(checked; promote
       one first)*

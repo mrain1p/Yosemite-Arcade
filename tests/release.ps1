@@ -37,6 +37,27 @@ Same "failed: the check ended as 'failure'" (Get-CiVerdict @((Run 'check' 'compl
 Same "failed: the check ended as 'cancelled'" (Get-CiVerdict @((Run 'check' 'completed' 'cancelled'))) 'a cancelled run is not a pass'
 Same "failed: the check ended as 'skipped'" (Get-CiVerdict @((Run 'check' 'completed' 'skipped'))) 'nor a skipped one'
 
+# ---- the two emulator jobs, together ---------------------------------------------------------------------------
+$tv = 'ui-tv'; $ph = 'ui-phone'
+Same 'ui-tv ui-phone' ($UiJobs -join ' ') 'the names .github\workflows\ui.yml gives its two jobs'
+Same $true ((Get-Content (Join-Path $root '.github/workflows/ui.yml') -Raw) -match 'name: ui-\$\{\{ matrix\.device \}\}') 'the workflow still names its jobs ui-<device>'
+Same $false ((Get-Content (Join-Path $root '.github/workflows/ui.yml') -Raw) -match 'cancel-in-progress:\s*true') 'a newer push never cancels the run a release waits on'
+Same 'passed' (Get-JobsVerdict @((Run $tv 'completed' 'success'), (Run $ph 'completed' 'success'), (Run 'build' 'completed' 'failure')) $UiJobs) 'both passed; other jobs are not asked'
+Same 'none' (Get-JobsVerdict @((Run $tv 'completed' 'success')) $UiJobs) 'one emulator passing says nothing about the other'
+Same 'none' (Get-JobsVerdict @() $UiJobs) 'no run at all'
+Same 'running' (Get-JobsVerdict @((Run $tv 'completed' 'success'), (Run $ph 'in_progress' $null)) $UiJobs) 'one still going'
+Same 'none' (Get-JobsVerdict @((Run $tv 'in_progress' $null)) $UiJobs) 'one going and one not there yet: not there yet'
+Same "failed: ui-phone ended as 'cancelled'" (Get-JobsVerdict @((Run $tv 'completed' 'success'), (Run $ph 'completed' 'cancelled')) $UiJobs) 'a cancelled emulator job is not a pass (0.27.96 went out like this)'
+Same "failed: ui-tv ended as 'failure'" (Get-JobsVerdict @((Run $tv 'completed' 'failure'), (Run $ph 'in_progress' $null)) $UiJobs) 'a failure is known before the other job ends'
+Same $true ((Get-Content (Join-Path $root 'release.ps1') -Raw) -match 'Wait-Ci \$head \$UiJobs') 'release.ps1 waits for the emulator jobs'
+
+# ---- the server's copy of the phone page ------------------------------------------------------------------------
+$rel = Get-Content (Join-Path $root 'release.ps1') -Raw
+Same $true ($rel -match 'node tests\\device\\servercopy\.mjs \$pageUrl') 'release.ps1 compares the server''s phone page with this commit''s'
+Same $true ($rel.IndexOf('servercopy.mjs $pageUrl') -lt $rel.IndexOf('gh release create')) 'and does so before anything is published'
+Same $true (@(Get-Content (Join-Path $root '.gitignore')) -contains '.phone-page-url') 'the file with the server''s address never reaches the public repo'
+Same $true (Test-Path (Join-Path $root 'tests/device/servercopy.mjs')) 'the comparing tool is there'
+
 # ---- promoting -------------------------------------------------------------------------------------------------
 $list = @((Rel 'v5' 'early'), (Rel 'v4' 'early'), (Rel 'v3'), (Rel 'v2' 'early'))
 Same 'v5' (Get-PromoteDefault $list) 'the newest, when it is a pre-release'
