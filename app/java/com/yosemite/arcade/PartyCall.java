@@ -368,6 +368,7 @@ final class PartyCall {
             @Override public void onPageFinished(WebView v, String url) {
                 if (web != w) return;
                 pageReady = true;
+                w.evaluateJavascript(Look.webAccent(), null); // (the accent the player picked; the page starts purple)
                 config();
                 refresh();
                 layoutCards();

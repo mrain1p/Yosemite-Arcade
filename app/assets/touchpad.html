@@ -15,6 +15,19 @@
      While the game menu is open upright only the bar is left of this page, on top of the menu's sheet.
      Touches follow the same rules as the phone page (pad_touch.js); presses go to the app (ArcadePad). -->
 <style>
+/* colours: written by tools/colours.py from Look.java. Change a colour there and run it; never here. */
+:root { --panel-solid:#100D16; --page:#0C0B0F; --page-dark-text:#141118; --card:#18151D; --raised:#2A2534; --key:#342E3F; --deep:#463E55;
+  --hbar-line:#26202D; --orow:#100E13; --orow-seg:#1D1923; --stick-base:#1A1720; --text:#F5F3F8; --soft:#ECE8F3; --muted:#ADA5BB; --dim:#8C8499;
+  --faint:#5C536B; --radio-ring:#6A5A88; --white:#FFFFFF; --accent:#9205F2; --accent-rgb:146,5,242; --lavender:#C08CFF; --lavender-rgb:192,140,255;
+  --primary-a:#B13BFF; --primary-a-rgb:177,59,255; --primary-b:#9205F2; --primary-b-rgb:146,5,242; --primary-c:#7A03CF; --primary-c-rgb:122,3,207;
+  --primary-glow:rgba(146,5,242,0.451); --primary-hilite:rgba(255,255,255,0.22); --green:#3DDC97; --green-text:#06251A; --green-bg:#1C3A2E;
+  --green-glow:rgba(61,220,151,0.278); --red:#FF6B81; --red-bg:#3A1422; --red-line:#4A1A2C; --error-row:#2A1420; --amber:#FFB86B; --amber-bg:#3A2A12;
+  --blue:#6FB6FF; --pink:#FF8FB1; --p1:#9205F2; --p2:#2F7BF6; --p3:#1FA97A; --p4:#FFB86B; --scrim:rgba(12,10,16,0.702);
+  --card-96:rgba(23,19,31,0.961); --card-92:rgba(23,19,31,0.922); --card-85:rgba(23,19,31,0.851); --panel-97:rgba(22,18,30,0.969);
+  --panel-opaque:#16121E; --badge-bg:rgba(12,10,16,0.82); --veil-label:rgba(12,10,16,0.851); --console-tag:rgba(12,10,16,0.749);
+  --hero-chip:rgba(12,10,16,0.6); --white-14:rgba(255,255,255,0.141); --white-12:rgba(255,255,255,0.122); --track-18:rgba(255,255,255,0.18);
+  --track-25:rgba(255,255,255,0.251); --timer-track:rgba(255,255,255,0.059); --veil:#0C0A10; --quiet-text:#CDC8D4; }
+/* end of the colours from Look.java */
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
 body { font-family: Roboto, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
 #pad { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
@@ -58,27 +71,27 @@ body.menu #stage { display: none; } /* the game menu is open: only the bar is le
 
 /* ---- the bar ---- */
 #bar { position: absolute; left: 0; top: 0; right: 0; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 10px; box-sizing: border-box; color: #F5F3F8; }
-body.tall #bar { background: #0C0A10; border-top: 1px solid #2A2435; }
+body.tall #bar { background: #0C0A10; border-top: 1px solid var(--raised); }
 body.wide #bar { right: auto; height: auto; padding: 6px 10px; } /* the top right is the cameras' corner */
-body.wide.solid #bar { right: 0; height: 48px; padding: 0 10px; background: #0C0A10; border-bottom: 1px solid #2A2435; } /* nothing behind: a strip */
+body.wide.solid #bar { right: 0; height: 48px; padding: 0 10px; background: #0C0A10; border-bottom: 1px solid var(--raised); } /* nothing behind: a strip */
 #bar button { font: 500 14.5px Roboto, system-ui, sans-serif; color: inherit; border: 0; margin: 0; position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; white-space: nowrap; }
 #bar button::after { content: ""; position: absolute; left: -2px; right: -2px; top: -6px; bottom: -6px; } /* a thumb's target: the strip's whole height */
 #bar button[hidden], #talk[hidden], #stat[hidden], #stat [hidden] { display: none; }
 #bar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-#menu, #hide, #setsBtn { height: 36px; border-radius: 18px; background: #17131F; box-shadow: inset 0 0 0 1px #3A3348; }
+#menu, #hide, #setsBtn { height: 36px; border-radius: 18px; background: #17131F; box-shadow: inset 0 0 0 1px var(--key); }
 #menu { padding: 0 13px 0 10px; gap: 7px; }
-#menu.c { background: rgba(177,59,255,.2); color: #C9A7FF; box-shadow: none; font-weight: 700; }
+#menu.c { background: rgba(var(--primary-a-rgb),.2); color: var(--lavender); box-shadow: none; font-weight: 700; }
 #hide, #setsBtn { width: 36px; padding: 0; }
-#setsBtn.c { background: rgba(177,59,255,.2); color: #C9A7FF; box-shadow: none; }
-#menu:active, #hide:active, #setsBtn:active { background: #2A2435; }
-#talk { display: inline-flex; align-items: center; height: 36px; padding: 2px; gap: 2px; border-radius: 18px; background: #17131F; box-shadow: inset 0 0 0 1px #3A3348; box-sizing: border-box; flex: none; }
+#setsBtn.c { background: rgba(var(--primary-a-rgb),.2); color: var(--lavender); box-shadow: none; }
+#menu:active, #hide:active, #setsBtn:active { background: var(--raised); }
+#talk { display: inline-flex; align-items: center; height: 36px; padding: 2px; gap: 2px; border-radius: 18px; background: #17131F; box-shadow: inset 0 0 0 1px var(--key); box-sizing: border-box; flex: none; }
 #talk button { height: 32px; min-width: 38px; padding: 0 8px; gap: 6px; border-radius: 16px; background: transparent; }
-#talk button:active { background: #2A2435; }
-#talk button.off { color: #7F778E; }
-#talk button.live { background: #173A2B; color: #3DDC97; }
-#talk button.c { background: rgba(177,59,255,.2); color: #C9A7FF; font-weight: 700; padding: 0 12px 0 10px; }
+#talk button:active { background: var(--raised); }
+#talk button.off { color: var(--dim); }
+#talk button.live { background: var(--green-bg); color: #3DDC97; }
+#talk button.c { background: rgba(var(--primary-a-rgb),.2); color: var(--lavender); font-weight: 700; padding: 0 12px 0 10px; }
 /* lines said while the chat was closed: a count on Chat (the app's message strip said them, PhoneNotes) */
-#bar .bdg { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: #9205F2; color: #fff; font-size: 10.5px; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #17131F; }
+#bar .bdg { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 10.5px; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #17131F; }
 #bar .grow { flex: 1; min-width: 0; }
 /* the player and the time. The seat this controller plays is a chip in its seat colour, "Player 1", or "P1" when
    the bar is tight; then the time gives way, then the player (fit). Nothing is ever cut short */
@@ -95,36 +108,36 @@ body.wide:not(.solid) #bar { transition: transform .18s ease-out, opacity .18s e
 body.wide:not(.solid).fold #bar { transform: translateY(-120%); opacity: 0; pointer-events: none; }
 #grip { display: none; position: absolute; left: calc(50% - 36px); top: 0; width: 72px; height: 30px; border: 0; padding: 0; margin: 0; background: transparent; }
 body.wide:not(.solid).fold:not(.menu) #grip { display: block; }
-#grip::before { content: ""; position: absolute; left: 14px; right: 14px; top: 6px; height: 5px; border-radius: 3px; background: #B13BFF; box-shadow: 0 0 0 1px rgba(12,10,16,.55), 0 1px 6px rgba(177,59,255,.55); }
-#grip.new::after { content: ""; position: absolute; right: 6px; top: 2px; width: 10px; height: 10px; border-radius: 5px; background: #9205F2; box-shadow: 0 0 0 2px rgba(12,10,16,.7); }
+#grip::before { content: ""; position: absolute; left: 14px; right: 14px; top: 6px; height: 5px; border-radius: 3px; background: var(--primary-a); box-shadow: 0 0 0 1px rgba(12,10,16,.55), 0 1px 6px rgba(var(--primary-a-rgb),.55); }
+#grip.new::after { content: ""; position: absolute; right: 6px; top: 2px; width: 10px; height: 10px; border-radius: 5px; background: var(--accent); box-shadow: 0 0 0 2px rgba(12,10,16,.7); }
 
 /* ---- chat: a sheet in the face's place; the game keeps running ---- */
-#chat { position: absolute; left: 0; right: 0; top: 48px; bottom: 0; display: none; flex-direction: column; background: #17131F; border-top: 1px solid #2A2435; box-sizing: border-box; touch-action: pan-y; color: #F5F3F8; }
+#chat { position: absolute; left: 0; right: 0; top: 48px; bottom: 0; display: none; flex-direction: column; background: #17131F; border-top: 1px solid var(--raised); box-sizing: border-box; touch-action: pan-y; color: #F5F3F8; }
 #chat.on { display: flex; }
 body.wide #chat { right: auto; width: 420px; max-width: 100%; bottom: var(--over, 0px); } /* (ends above the keyboard) */
 #chat.brief { bottom: var(--over, 0px); }
 body.wide:not(.solid) #chat { top: 52px; }
 #to { font-size: 12.5px; color: #ADA5BB; padding: 8px 14px 0; flex: none; }
 #lines { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; padding: 8px 12px; }
-#lines .l { flex: none; max-width: 80%; padding: 6px 11px; border-radius: 14px; background: #2A2435; align-self: flex-start; word-wrap: break-word; line-height: 1.3; }
+#lines .l { flex: none; max-width: 80%; padding: 6px 11px; border-radius: 14px; background: var(--raised); align-self: flex-start; word-wrap: break-word; line-height: 1.3; }
 #lines .l:first-child { margin-top: auto; } /* few lines sit by the field, not at the top */
 #lines .l.me { align-self: flex-end; background: #4B2A72; }
 #lines .l b { display: block; font-size: 11.5px; color: #ADA5BB; font-weight: 500; }
 #lines .empty { color: #ADA5BB; font-size: 14px; margin-top: auto; }
 #say { display: flex; gap: 8px; margin: 0; padding: 0 10px; height: 52px; align-items: center; flex: none; }
-#say input { flex: 1; min-width: 0; font: 15px Roboto, system-ui, sans-serif; color: #F5F3F8; background: #0C0A10; border: 0; box-shadow: inset 0 0 0 1px #3A3348; border-radius: 20px; padding: 0 14px; height: 40px; outline: none; }
-#say input:focus { box-shadow: inset 0 0 0 1.5px #C9A7FF; }
-#send { width: 40px; height: 40px; border-radius: 20px; border: 0; padding: 0; background: #2A2435; color: #ADA5BB; display: flex; align-items: center; justify-content: center; flex: none; }
-#send.go { background: linear-gradient(#B13BFF, #9205F2 55%, #7A03CF); color: #fff; }
+#say input { flex: 1; min-width: 0; font: 15px Roboto, system-ui, sans-serif; color: #F5F3F8; background: #0C0A10; border: 0; box-shadow: inset 0 0 0 1px var(--key); border-radius: 20px; padding: 0 14px; height: 40px; outline: none; }
+#say input:focus { box-shadow: inset 0 0 0 1.5px var(--lavender); }
+#send { width: 40px; height: 40px; border-radius: 20px; border: 0; padding: 0; background: var(--raised); color: #ADA5BB; display: flex; align-items: center; justify-content: center; flex: none; }
+#send.go { background: linear-gradient(var(--primary-a), var(--accent) 55%, var(--primary-c)); color: #fff; }
 #send svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* the quick pad: as tall as the keyboard, which slides over it; one tap sends */
-#quick { height: var(--kb, 290px); box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid #2A2435; overflow: hidden; flex: none; }
+#quick { height: var(--kb, 290px); box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--raised); overflow: hidden; flex: none; }
 #reacts { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-#reacts button { height: 48px; border-radius: 14px; border: 0; background: #2A2435; color: #F5F3F8; font: 700 22px Roboto, system-ui, sans-serif; padding: 0; }
+#reacts button { height: 48px; border-radius: 14px; border: 0; background: var(--raised); color: #F5F3F8; font: 700 22px Roboto, system-ui, sans-serif; padding: 0; }
 #phr { display: flex; flex-wrap: wrap; gap: 8px; }
-#phr button { height: 42px; padding: 0 16px; border-radius: 21px; border: 0; background: #2A2435; color: #F5F3F8; font: 500 15px Roboto, system-ui, sans-serif; }
-#reacts button:active, #phr button:active { background: #3A3348; }
-#quick .hint { color: #7F778E; font-size: 12.5px; margin-top: auto; text-align: center; }
+#phr button { height: 42px; padding: 0 16px; border-radius: 21px; border: 0; background: var(--raised); color: #F5F3F8; font: 500 15px Roboto, system-ui, sans-serif; }
+#reacts button:active, #phr button:active { background: var(--key); }
+#quick .hint { color: var(--dim); font-size: 12.5px; margin-top: auto; text-align: center; }
 /* sideways: a panel on the left, as before; the reactions in one line above the field. The same upright where the
    whole sheet doesn't fit under the picture (brief: TouchFace.chatBrief, an open Fold) */
 body.wide #quick, #chat.brief #quick { height: auto; order: 3; border-top: 0; padding: 0 12px 6px; }

@@ -9,9 +9,21 @@
 <style>
   /* Look of the redesign (boards PhoneJoin + PhonePad): near-neutral surfaces, one purple primary, green = live /
      on, red = alerts, seat colours P1-P4, white focus ring. */
-  :root { --page:#0C0B0F; --card:#18151D; --raised:#2A2534; --key:#342E3F; --deep:#463E55; --text:#F5F3F8; --soft:#ECE8F3; --muted:#ADA5BB; --dim:#8C8499; --faint:#5C536B;
-    --accent:#9205F2; --lav:#C08CFF; --green:#3DDC97; --greenText:#06251A; --greenBg:#1C3A2E; --red:#FF6B81; --redBg:#3A1422; --live:#FF5C7A; --blue:#6FB6FF; --blueBg:#14263F;
-    --primary:linear-gradient(135deg,#B13BFF 0%,#9205F2 55%,#7A03CF 100%); --primaryShadow:0 10px 28px rgba(146,5,242,.45),inset 0 1px 0 rgba(255,255,255,.22); }
+  /* colours: written by tools/colours.py from Look.java. Change a colour there and run it; never here. */
+  :root { --panel-solid:#100D16; --page:#0C0B0F; --page-dark-text:#141118; --card:#18151D; --raised:#2A2534; --key:#342E3F; --deep:#463E55;
+    --hbar-line:#26202D; --orow:#100E13; --orow-seg:#1D1923; --stick-base:#1A1720; --text:#F5F3F8; --soft:#ECE8F3; --muted:#ADA5BB; --dim:#8C8499;
+    --faint:#5C536B; --radio-ring:#6A5A88; --white:#FFFFFF; --accent:#9205F2; --accent-rgb:146,5,242; --lavender:#C08CFF; --lavender-rgb:192,140,255;
+    --primary-a:#B13BFF; --primary-a-rgb:177,59,255; --primary-b:#9205F2; --primary-b-rgb:146,5,242; --primary-c:#7A03CF; --primary-c-rgb:122,3,207;
+    --primary-glow:rgba(146,5,242,0.451); --primary-hilite:rgba(255,255,255,0.22); --green:#3DDC97; --green-text:#06251A; --green-bg:#1C3A2E;
+    --green-glow:rgba(61,220,151,0.278); --red:#FF6B81; --red-bg:#3A1422; --red-line:#4A1A2C; --error-row:#2A1420; --amber:#FFB86B;
+    --amber-bg:#3A2A12; --blue:#6FB6FF; --pink:#FF8FB1; --p1:#9205F2; --p2:#2F7BF6; --p3:#1FA97A; --p4:#FFB86B; --scrim:rgba(12,10,16,0.702);
+    --card-96:rgba(23,19,31,0.961); --card-92:rgba(23,19,31,0.922); --card-85:rgba(23,19,31,0.851); --panel-97:rgba(22,18,30,0.969);
+    --panel-opaque:#16121E; --badge-bg:rgba(12,10,16,0.82); --veil-label:rgba(12,10,16,0.851); --console-tag:rgba(12,10,16,0.749);
+    --hero-chip:rgba(12,10,16,0.6); --white-14:rgba(255,255,255,0.141); --white-12:rgba(255,255,255,0.122); --track-18:rgba(255,255,255,0.18);
+    --track-25:rgba(255,255,255,0.251); --timer-track:rgba(255,255,255,0.059); --veil:#0C0A10; --quiet-text:#CDC8D4; }
+  /* end of the colours from Look.java */
+  /* this page's own: Look.java has no such colour (each is listed in tests/colours-known.txt) or it is built from the ones above */
+  :root { --live:#FF5C7A; --blue-bg:#14263F; --primary:linear-gradient(135deg,var(--primary-a) 0%,var(--accent) 55%,var(--primary-c) 100%); --primaryShadow:0 10px 28px rgba(var(--accent-rgb),.45),inset 0 1px 0 rgba(255,255,255,.22); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--page); color: var(--text); font-family: Roboto, system-ui, -apple-system, sans-serif; }
   body { overscroll-behavior: none; }
@@ -40,7 +52,7 @@
   .live.off { color: var(--dim); }
   .live.off i { background: var(--dim); box-shadow: none; }
   .gt { font-size: 27px; font-weight: 800; line-height: 1.08; margin: 0; overflow-wrap: anywhere; }
-  .hsub { font-size: 13.5px; color: #CCC7D5; }
+  .hsub { font-size: 13.5px; color: var(--quiet-text); }
   .room { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: rgba(23,19,31,.85); box-shadow: inset 0 0 0 1px var(--key); }
   .avs { display: flex; flex: none; }
   .avs b { width: 34px; height: 34px; border-radius: 17px; display: flex; align-items: center; justify-content: center; font-size: 14px; color: #fff; box-shadow: 0 0 0 3px var(--card); margin-right: -8px; }
@@ -62,16 +74,16 @@
   .opt.main { background: var(--primary); color: #fff; box-shadow: var(--primaryShadow); }
   .opt.main .ic { background: rgba(255,255,255,.18); color: #fff; }
   .opt.main .t i, .opt.main .go { color: #fff; }
-  .opt.watch .ic { background: var(--blueBg); color: var(--blue); }
-  .opt.talk .ic { background: var(--greenBg); color: var(--green); }
-  .share { margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border-radius: 22px; color: var(--lav); font-weight: 700; font-size: 17px; }
+  .opt.watch .ic { background: var(--blue-bg); color: var(--blue); }
+  .opt.talk .ic { background: var(--green-bg); color: var(--green); }
+  .share { margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border-radius: 22px; color: var(--lavender); font-weight: 700; font-size: 17px; }
   .foot { font-size: 12.5px; color: var(--dim); text-align: center; line-height: 1.5; }
 
   /* ---- share (same look; not on a board) ---- */
   #share .in { max-width: 480px; margin: 0 auto; padding: 30px 22px calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
   .back { align-self: flex-start; height: 40px; padding: 0 16px 0 8px; border-radius: 20px; background: var(--raised); display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 700; }
   .back svg { transform: rotate(180deg); }
-  .eyebrow { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; color: var(--lav); padding-top: 10px; }
+  .eyebrow { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; color: var(--lavender); padding-top: 10px; }
   h1 { font-size: 27px; font-weight: 800; margin: 0; line-height: 1.1; }
   .sub { color: var(--muted); font-size: 14px; line-height: 1.45; }
   .link { background: var(--card); box-shadow: inset 0 0 0 1px var(--key); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
@@ -80,8 +92,8 @@
   .link code { display: block; font-size: 12px; color: var(--muted); word-break: break-all; user-select: all; font-family: ui-monospace, monospace; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   .pill { height: 40px; padding: 0 16px; border-radius: 20px; background: var(--raised); font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; text-decoration: none; color: var(--text); }
-  .pill.go { background: var(--primary); color: #fff; box-shadow: 0 6px 18px rgba(146,5,242,.35), inset 0 1px 0 rgba(255,255,255,.22); }
-  .pill.on { background: var(--green); color: var(--greenText); }
+  .pill.go { background: var(--primary); color: #fff; box-shadow: 0 6px 18px rgba(var(--accent-rgb),.35), inset 0 1px 0 rgba(255,255,255,.22); }
+  .pill.on { background: var(--green); color: var(--green-text); }
   .pill.off { background: var(--raised); color: var(--muted); }
   .pill.plain { background: transparent; color: var(--muted); }
 
@@ -101,12 +113,12 @@
   .tile.pic .ini, .tile:not(.pic) canvas { display: none; }
   #talkChat { flex: 1; min-height: 120px; display: flex; flex-direction: column; padding: 8px 18px 0; overflow: hidden; }
   #talkMsgs, #msgs { flex: 1; min-height: 0; overflow-y: auto; font-size: 15px; display: flex; flex-direction: column; gap: 6px; line-height: 1.35; }
-  #talkMsgs b, #msgs b { color: var(--lav); }
+  #talkMsgs b, #msgs b { color: var(--lavender); }
   #talkMsgs i, #msgs i { color: var(--dim); font-style: normal; }
   #talkBar { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 18px calc(14px + env(safe-area-inset-bottom)); }
   #talkForm, #chatForm { display: flex; gap: 8px; padding: 8px 0; }
   #talkForm input, #chatForm input { flex: 1; min-width: 0; height: 42px; border-radius: 21px; border: 0; background: var(--card); box-shadow: inset 0 0 0 1px var(--key); color: var(--text); padding: 0 16px; font-size: 15px; outline: none; }
-  #talkForm input:focus, #chatForm input:focus { box-shadow: inset 0 0 0 2px var(--lav); }
+  #talkForm input:focus, #chatForm input:focus { box-shadow: inset 0 0 0 2px var(--lavender); }
 
   /* ---- pad (board PhonePad) ---- */
   #pad { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; background: #1E1A27; }
@@ -117,15 +129,15 @@
      arms held (data-dir) and the well's rim on that side; a stick's cap tilts ([data-cap]) and, with a thumb on it,
      sinks a little and glows. */
   #stage [data-cap] { transition: transform .03s; }
-  /* the bar: one opaque strip on every face, as the app's own (touchpad.html: #0C0A10, a #2A2435 line under it); see-through, it took
+  /* the bar: one opaque strip on every face, as the app's own (touchpad.html: #0C0A10, a var(--raised) line under it); see-through, it took
      each console's colour (muddy grey over the light ones) and nothing but the face's empty top band lies behind it */
-  #bar { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 12px; background: #0C0A10; border-bottom: 1px solid #2A2435; font-size: 14px; color: var(--text); z-index: 5; white-space: nowrap; }
+  #bar { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 12px; background: #0C0A10; border-bottom: 1px solid var(--raised); font-size: 14px; color: var(--text); z-index: 5; white-space: nowrap; }
   #bar .ppchip { height: 28px; padding: 0 10px; border-radius: 9px; background: var(--raised); color: #fff; font-weight: 800; display: inline-flex; align-items: center; gap: 6px; flex: none; }
   #bar .who { font-weight: 700; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
   #bar .con { color: var(--muted); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
   #bar .sp { flex: 1; }
   #bar button { height: 30px; border-radius: 15px; background: rgba(255,255,255,.1); color: var(--text); display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; font-weight: 700; font-size: 13px; flex: none; }
-  #bar button.on { background: var(--green); color: var(--greenText); }
+  #bar button.on { background: var(--green); color: var(--green-text); }
   #bar button.icon { width: 30px; padding: 0; justify-content: center; }
   #bar button.plain { background: transparent; color: var(--muted); }
   #bar button.open { background: rgba(255,255,255,.22); }
@@ -156,18 +168,18 @@
   #msgs { max-height: 40vh; font-size: 14px; }
   #msgs:empty::before { content: 'No messages yet. Say hi to everyone.'; color: var(--dim); }
   #portrait { display: none; position: absolute; inset: 44px 0 0 0; flex-direction: column; gap: 14px; align-items: center; justify-content: center; text-align: center; padding: 30px; color: var(--muted); font-size: 16px; background: var(--page); z-index: 4; }
-  #portrait svg { color: var(--lav); animation: turn 2.4s ease-in-out infinite; }
+  #portrait svg { color: var(--lavender); animation: turn 2.4s ease-in-out infinite; }
   @keyframes turn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
   @media (orientation: portrait) { #pad.on #portrait { display: flex; } }
   /* in a clear band of the loaded face, picked by placeNote(); one line or two, never over a control */
   #waiting { display: none; position: absolute; left: 50%; top: 56px; transform: translateX(-50%); background: rgba(24,21,29,.96); box-shadow: inset 0 0 0 1px var(--key); padding: 6px 16px; min-height: 36px; border-radius: 18px; font-size: 14px; font-weight: 500; line-height: 1.3; z-index: 4; text-align: center; text-wrap: balance; align-items: center; gap: 8px; pointer-events: none; }
   #waiting.on { display: flex; }
-  #waiting i { flex: none; width: 8px; height: 8px; border-radius: 4px; background: var(--lav); animation: blink 1.2s ease-in-out infinite; }
+  #waiting i { flex: none; width: 8px; height: 8px; border-radius: 4px; background: var(--lavender); animation: blink 1.2s ease-in-out infinite; }
   @keyframes blink { 50% { opacity: .25; } }
   /* the TV's game menu is open and this pad works it: a lavender note in the waiting note's place, and the
      buttons the menu doesn't use dimmed, so the pad reads as a remote until the menu closes */
-  #tvMenuNote { display: none; position: absolute; left: 50%; top: 56px; transform: translateX(-50%); background: var(--raised); box-shadow: inset 0 0 0 1px var(--lav), 0 10px 30px rgba(0,0,0,.5); color: var(--soft); padding: 6px 16px 6px 8px; min-height: 36px; border-radius: 18px; font-size: 14px; font-weight: 500; line-height: 1.3; z-index: 4; text-align: center; text-wrap: balance; align-items: center; gap: 8px; pointer-events: none; }
-  #tvMenuNote > span:first-child { flex: none; width: 24px; height: 24px; border-radius: 12px; background: rgba(192,140,255,.16); color: var(--lav); display: flex; align-items: center; justify-content: center; }
+  #tvMenuNote { display: none; position: absolute; left: 50%; top: 56px; transform: translateX(-50%); background: var(--raised); box-shadow: inset 0 0 0 1px var(--lavender), 0 10px 30px rgba(0,0,0,.5); color: var(--soft); padding: 6px 16px 6px 8px; min-height: 36px; border-radius: 18px; font-size: 14px; font-weight: 500; line-height: 1.3; z-index: 4; text-align: center; text-wrap: balance; align-items: center; gap: 8px; pointer-events: none; }
+  #tvMenuNote > span:first-child { flex: none; width: 24px; height: 24px; border-radius: 12px; background: rgba(var(--lavender-rgb),.16); color: var(--lavender); display: flex; align-items: center; justify-content: center; }
   #pad.tvmenu #tvMenuNote { display: flex; }
   #pad.tvmenu #waiting { display: none; }
   #pad.tvmenu #stage .idle { opacity: .35; filter: saturate(.3); }
@@ -181,7 +193,7 @@
   #padCams .tile .nm { left: 6px; right: 6px; bottom: 4px; font-size: 12px; }
   #padCams .tile.speaking { box-shadow: 0 0 0 2px var(--green); }
   #toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--raised); box-shadow: 0 10px 30px rgba(0,0,0,.5); padding: 6px 18px 6px 6px; border-radius: 24px; font-size: 14px; font-weight: 500; display: none; align-items: center; gap: 10px; z-index: 9; max-width: 90vw; pointer-events: none; }
-  #toast .dot { width: 30px; height: 30px; border-radius: 15px; background: rgba(192,140,255,.16); color: var(--lav); display: flex; align-items: center; justify-content: center; flex: none; }
+  #toast .dot { width: 30px; height: 30px; border-radius: 15px; background: rgba(var(--lavender-rgb),.16); color: var(--lavender); display: flex; align-items: center; justify-content: center; flex: none; }
 </style>
 <!-- every face's parts: their look and a press (gen_pads.py writes it); with the page's ?v=, as pad_touch.js below -->
 <script>(function () { var v = (location.search.match(/[?&]v=([\w.\-]+)/) || [])[1] || ''; document.write('<link rel="stylesheet" href="pad_kit.css' + (v ? '?v=' + v : '') + '">'); })();</script>
@@ -334,7 +346,7 @@
   }
 
   // seat colours P1-P4 (the TV's), and a stable picture colour per game when there's no box art
-  var SEAT = ['#9205F2', '#2F7BF6', '#1FA97A', '#FFB86B'];
+  var SEAT = ['var(--accent)', '#2F7BF6', '#1FA97A', '#FFB86B'];
   function seatColor(n) { return SEAT[(n - 1) % 4] || '#2A2534'; }
   function hue(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
   function artGrad(s) { var h = hue(s || 'Yosemite Arcade'); return 'linear-gradient(160deg,hsl(' + h + ' 60% 44%),hsl(' + h + ' 60% 22%))'; }
@@ -454,7 +466,7 @@
     show('share'); $('links').innerHTML = '<div class="sub">Making links…</div>';
     Promise.all([invite('participant').catch(function () { return null; }), invite('readonly').catch(function () { return null; })]).then(function (l) {
       var html = '', game = info.game || 'a game';
-      [[l[0], 'Player link', 'Join me in ' + game + ' as a player: ', 'pad', 'background:rgba(146,5,242,.22);color:#C08CFF'],
+      [[l[0], 'Player link', 'Join me in ' + game + ' as a player: ', 'pad', 'background:rgba(var(--accent-rgb),.22);color:var(--lavender)'],
        [l[1], 'Viewer link', 'Watch me play ' + game + ': ', 'eye', 'background:#14263F;color:#6FB6FF']].forEach(function (x) {
         if (!x[0]) return;
         var text = x[2] + x[0];

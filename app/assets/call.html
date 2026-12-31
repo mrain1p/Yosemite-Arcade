@@ -4,10 +4,23 @@
      through RomM's netplay room (the hangout). Runs in the app's own web view from an https app address, so the
      microphone and camera work without any web server. Shows only the camera tiles; everything else is the app's. -->
 <style>
+/* colours: written by tools/colours.py from Look.java. Change a colour there and run it; never here. */
+:root { --panel-solid:#100D16; --page:#0C0B0F; --page-dark-text:#141118; --card:#18151D; --raised:#2A2534; --key:#342E3F; --deep:#463E55;
+  --hbar-line:#26202D; --orow:#100E13; --orow-seg:#1D1923; --stick-base:#1A1720; --text:#F5F3F8; --soft:#ECE8F3; --muted:#ADA5BB; --dim:#8C8499;
+  --faint:#5C536B; --radio-ring:#6A5A88; --white:#FFFFFF; --accent:#9205F2; --accent-rgb:146,5,242; --lavender:#C08CFF; --lavender-rgb:192,140,255;
+  --primary-a:#B13BFF; --primary-a-rgb:177,59,255; --primary-b:#9205F2; --primary-b-rgb:146,5,242; --primary-c:#7A03CF; --primary-c-rgb:122,3,207;
+  --primary-glow:rgba(146,5,242,0.451); --primary-hilite:rgba(255,255,255,0.22); --green:#3DDC97; --green-text:#06251A; --green-bg:#1C3A2E;
+  --green-glow:rgba(61,220,151,0.278); --red:#FF6B81; --red-bg:#3A1422; --red-line:#4A1A2C; --error-row:#2A1420; --amber:#FFB86B; --amber-bg:#3A2A12;
+  --blue:#6FB6FF; --pink:#FF8FB1; --p1:#9205F2; --p2:#2F7BF6; --p3:#1FA97A; --p4:#FFB86B; --scrim:rgba(12,10,16,0.702);
+  --card-96:rgba(23,19,31,0.961); --card-92:rgba(23,19,31,0.922); --card-85:rgba(23,19,31,0.851); --panel-97:rgba(22,18,30,0.969);
+  --panel-opaque:#16121E; --badge-bg:rgba(12,10,16,0.82); --veil-label:rgba(12,10,16,0.851); --console-tag:rgba(12,10,16,0.749);
+  --hero-chip:rgba(12,10,16,0.6); --white-14:rgba(255,255,255,0.141); --white-12:rgba(255,255,255,0.122); --track-18:rgba(255,255,255,0.18);
+  --track-25:rgba(255,255,255,0.251); --timer-track:rgba(255,255,255,0.059); --veil:#0C0A10; --quiet-text:#CDC8D4; }
+/* end of the colours from Look.java */
   html, body { margin: 0; background: transparent; overflow: hidden; font-family: sans-serif; }
   #tiles { position: absolute; right: 0; top: 0; display: flex; flex-direction: row-reverse; gap: 14px; padding: 6px; }
   .t { width: 256px; height: 192px; border-radius: 18px; overflow: hidden; background: #17131F; position: relative;
-       box-shadow: 0 0 0 3px #2A2435; transition: box-shadow .15s; }
+       box-shadow: 0 0 0 3px var(--raised); transition: box-shadow .15s; }
   .t.talk { box-shadow: 0 0 0 5px #3DDC97; }
   .t video { width: 100%; height: 100%; object-fit: cover; display: block; }
   .t.me video { transform: scaleX(-1); }

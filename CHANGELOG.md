@@ -3,6 +3,10 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
+## Next
+
+**Your accent colour on the touch controller.** The colour you pick under Settings › Home & library › Accent color now also colours the bar and the chat of the on-screen controller on a phone (the chosen button, the unread dot, Send). The phone page in a browser stays purple.
+
 ## 0.27.96 · 2026-12-27
 
 **Many more profile pictures.** Settings › Your profile › Profile picture now has 257 drawings (people and characters, animals, food, sport, vehicles, music and tech, and 40 about games: a gamepad, a sword and shield, a maze ghost, a pickaxe) and some 500 emoji, all on one page or in eleven groups (Gaming, Faces, People, Animals, Food, Sport, Space & travel, Music & tech, Nature, Symbols, Things; LB and RB step through them), or keep your letter, on one of twelve colours. Every drawing comes two ways, in colour or plain white, with one switch; "Surprise me" picks for you.

@@ -11,12 +11,25 @@
      app's). Everything of the link is after the # and never leaves this page: nothing is sent anywhere from here.
      Served from the RomM server's resources folder, beside phone.html. -->
 <style>
-  :root { --page:#0C0B0F; --card:#18151D; --raised:#2A2534; --text:#F5F3F8; --muted:#ADA5BB; --dim:#8C8499; --lav:#C08CFF; --green:#3DDC97; --greenBg:#1C3A2E;
-    --primary:linear-gradient(135deg,#B13BFF 0%,#9205F2 55%,#7A03CF 100%); }
+  /* colours: written by tools/colours.py from Look.java. Change a colour there and run it; never here. */
+  :root { --panel-solid:#100D16; --page:#0C0B0F; --page-dark-text:#141118; --card:#18151D; --raised:#2A2534; --key:#342E3F; --deep:#463E55;
+    --hbar-line:#26202D; --orow:#100E13; --orow-seg:#1D1923; --stick-base:#1A1720; --text:#F5F3F8; --soft:#ECE8F3; --muted:#ADA5BB; --dim:#8C8499;
+    --faint:#5C536B; --radio-ring:#6A5A88; --white:#FFFFFF; --accent:#9205F2; --accent-rgb:146,5,242; --lavender:#C08CFF; --lavender-rgb:192,140,255;
+    --primary-a:#B13BFF; --primary-a-rgb:177,59,255; --primary-b:#9205F2; --primary-b-rgb:146,5,242; --primary-c:#7A03CF; --primary-c-rgb:122,3,207;
+    --primary-glow:rgba(146,5,242,0.451); --primary-hilite:rgba(255,255,255,0.22); --green:#3DDC97; --green-text:#06251A; --green-bg:#1C3A2E;
+    --green-glow:rgba(61,220,151,0.278); --red:#FF6B81; --red-bg:#3A1422; --red-line:#4A1A2C; --error-row:#2A1420; --amber:#FFB86B;
+    --amber-bg:#3A2A12; --blue:#6FB6FF; --pink:#FF8FB1; --p1:#9205F2; --p2:#2F7BF6; --p3:#1FA97A; --p4:#FFB86B; --scrim:rgba(12,10,16,0.702);
+    --card-96:rgba(23,19,31,0.961); --card-92:rgba(23,19,31,0.922); --card-85:rgba(23,19,31,0.851); --panel-97:rgba(22,18,30,0.969);
+    --panel-opaque:#16121E; --badge-bg:rgba(12,10,16,0.82); --veil-label:rgba(12,10,16,0.851); --console-tag:rgba(12,10,16,0.749);
+    --hero-chip:rgba(12,10,16,0.6); --white-14:rgba(255,255,255,0.141); --white-12:rgba(255,255,255,0.122); --track-18:rgba(255,255,255,0.18);
+    --track-25:rgba(255,255,255,0.251); --timer-track:rgba(255,255,255,0.059); --veil:#0C0A10; --quiet-text:#CDC8D4; }
+  /* end of the colours from Look.java */
+  /* this page's own: Look.java has no such colour (each is listed in tests/colours-known.txt) or it is built from the ones above */
+  :root { --primary:linear-gradient(135deg,var(--primary-a) 0%,var(--accent) 55%,var(--primary-c) 100%); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; min-height: 100%; background: var(--page); color: var(--text); font-family: Roboto, system-ui, -apple-system, sans-serif; }
   main { max-width: 560px; margin: 0 auto; padding: 32px 22px 40px; }
-  .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--lav); }
+  .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--lavender); }
   h1 { font-size: 30px; line-height: 1.15; margin: 10px 0 12px; }
   p { font-size: 17px; line-height: 1.5; color: var(--muted); margin: 0 0 14px; }
   .card { background: var(--card); border-radius: 22px; padding: 18px 20px; margin: 18px 0; }
@@ -60,7 +73,7 @@
   var open = document.getElementById('open');
   if (/Android/i.test(navigator.userAgent) && q.r && q.k) { // (a phone that could have the app: hand the link to it)
     open.style.display = '';
-    document.getElementById('copy').style.background = '#2c2836'; // (one main button: Open)
+    document.getElementById('copy').style.background = 'var(--raised)'; // (one main button: Open)
     open.onclick = function () {
       location.href = 'yosemitearcade://friend?l=' + encodeURIComponent(location.href);
       setTimeout(function () { if (!document.hidden) { said.className = 'note'; said.textContent = "Nothing opened? This phone doesn't have Yosemite Arcade. Use the steps for a TV instead."; } }, 1800);

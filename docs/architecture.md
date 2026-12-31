@@ -99,7 +99,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
     `k != kept` by then; one that arrives with an address is kept only when that address is the server in use's
     (`Auth.ours`: a read asked before a switch and carried out after it has the last server's). **Where a setting lives is in `Prefs`**; a new file, per-person setting or
     per-server key is added there. In full: `docs/people.md`. Check: `EachSettingHasOneOwner`.
-13. **One look.** Colours, sizes and type come from `Look`; sizes are design pixels at 1920 wide, scaled
+13. **One look.** Colours, sizes and type come from `Look`, in the web pages too (the block of variables
+    `tools/colours.py` writes into each from `Look.java`; `Look.webAccent` hands a page inside the app the accent
+    the player picked); sizes are design pixels at 1920 wide, scaled
     (`Look.k`), and layout reads `Device.width` / `Device.height`, never the display's own size. Upright on a
     phone a TV size is never shown as it is: text and controls have floors (`Look.text`, `LibraryUi.hand`) and
     every grid is counted by `Device.grid`. On a TV everything seen or pressed stays inside the safe area

@@ -64,6 +64,8 @@ if the new tie is right, add it to [tests/area-ties.txt](tests/area-ties.txt) an
 - `app/java/com/yosemite/arcade/`: the app. Each class's header says what it does.
 - `app/assets/`: the pages and on-screen controllers. The controllers (`pad_*.html`, `pad_*.json`) are generated
   by `tools/pads/`: change the generator and run it, never the files themselves (`tests/pads/regen.py` checks).
+  The same goes for the block of colours at the top of `phone.html`, `touchpad.html`, `call.html` and `friend.html`:
+  it is written from `Look.java` by `python tools/colours.py`, and a unit test fails on a colour typed into a page.
 - `docs/`: how the parts work together. Start with [docs/architecture.md](docs/architecture.md), then the doc for
   the area you change.
 - `tests/`: the checks above, plus `tests/device/` (tools for testing on a real TV and phones).

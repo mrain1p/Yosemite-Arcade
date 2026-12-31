@@ -25,8 +25,24 @@ rules of `Look`, `Device`, `Hands` and `GameLayout` in full.
 
 ## Surfaces and text
 
-Near-neutral dark: page `#0C0A10`, card `#17131F`, raised `#2A2435`. Text `#F5F3F8`, muted `#ADA5BB`.
-Nothing smaller than 17 design px.
+Near-neutral dark: page `Look.PAGE`, card `Look.CARD`, raised `Look.RAISED`; text `Look.TEXT`, muted `Look.MUTED`.
+See-through layers over a game are made of `Look.VEIL` (`SCRIM`, `CARD_96` ...). Nothing smaller than 17 design px.
+
+**`Look.java` is the one place a colour is chosen.** This page names the constants and does not repeat their
+values (it did, and they went stale: it still gave the design board's `#0C0A10` / `#17131F` / `#2A2435` after the
+app had moved to `#0C0B0F` / `#18151D` / `#2A2534`). The values quoted below are the purple family and the seats,
+there to recognise them by; `Look.java` wins when they differ.
+
+**The web pages take their colours from `Look.java` too.** `phone.html`, `touchpad.html`, `call.html` and
+`friend.html` each carry a block of CSS variables between two marker comments, one per constant
+(`Look.GREEN_BG` is `--green-bg`). After changing a colour in `Look.java`, run `python tools/colours.py`; never
+edit a block, and never type a colour into a page: write `var(--raised)`. A colour of the accent family is always
+its variable (`var(--accent)`, `var(--lavender)`, `rgba(var(--accent-rgb),.4)`), because inside the app
+`Look.webAccent()` sets those to the accent the player picked (the touch controller and the call page; the
+browser phone page stays purple, it has no way to know the TV's setting yet). A colour a page needs that `Look`
+does not have goes into `tests/colours-known.txt` with its reason, after checking `Look` has none for that job. The
+site under `docs/` keeps its own lighter lavender and board surfaces, each listed there. The unit test
+`WebPagesTakeTheirColoursFromLook` fails on a stale block, a typed-in colour or an unlisted one.
 
 **Margins on a TV: the safe area.** TVs that overscan cut the picture's edges, and adb screenshots never show it:
 judge by distance. Anything seen or pressed keeps 40 design px from the sides and 32 from the top and bottom

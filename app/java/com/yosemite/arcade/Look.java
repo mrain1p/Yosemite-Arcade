@@ -624,6 +624,28 @@ final class Look {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
+    /**
+     * The accent family for a web page shown inside the app (the touch controller, the call page): a script that
+     * sets the page's accent variables to what they are here now. The pages name them as tools/colours.py writes
+     * them (--accent, --lavender, --primary-a ...; "-rgb" is the three numbers alone, for rgba(var(--accent-rgb),.4)),
+     * with the purple family as their own start, so a page that is never handed this stays purple.
+     */
+    static String webAccent() {
+        StringBuilder s = new StringBuilder("(function(){var s=document.documentElement.style;");
+        int[] solid = {ACCENT, LAVENDER, PRIMARY_A, PRIMARY_B, PRIMARY_C};
+        String[] names = {"accent", "lavender", "primary-a", "primary-b", "primary-c"};
+        for (int i = 0; i < solid.length; i++) {
+            int r = (solid[i] >> 16) & 0xFF, g = (solid[i] >> 8) & 0xFF, b = solid[i] & 0xFF;
+            s.append("s.setProperty('--").append(names[i]).append("','").append(String.format("#%06X", solid[i] & 0xFFFFFF)).append("');");
+            s.append("s.setProperty('--").append(names[i]).append("-rgb','").append(r).append(',').append(g).append(',').append(b).append("');");
+        }
+        int w = PRIMARY_GLOW;
+        String alpha = String.format(java.util.Locale.ROOT, "%.3f", (w >>> 24) / 255.0).replaceAll("0+$", "").replaceAll("\\.$", "");
+        s.append("s.setProperty('--primary-glow','rgba(").append((w >> 16) & 0xFF).append(',').append((w >> 8) & 0xFF).append(',').append(w & 0xFF)
+                .append(',').append(alpha).append(")');");
+        return s.append("})()").toString();
+    }
+
     static int blend(int a, int b, float t) {
         if (t <= 0) return a;
         if (t >= 1) return b;

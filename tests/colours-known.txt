@@ -1,0 +1,41 @@
+# Colours a web page keeps that are NOT among Look.java's, each with its reason. Everything else in the app's pages
+# (app/assets: phone.html, touchpad.html, call.html, friend.html) and on the site (docs/index.html, docs/guide/) must
+# be one of Look.java's colours: the unit test WebPagesTakeTheirColoursFromLook fails on any other, and on a line
+# here that its file no longer uses. Before adding a line, look for the colour Look.java already has for that job.
+# Format: file, or a folder ending in / for every page in it | #RRGGBB | why it is not one of Look.java's
+
+# ---- the app's pages
+app/assets/phone.html | #FF5C7A | the "live" dot of a running game; the app draws that dot in Look.RED
+app/assets/call.html | #FF5C7A | the same "live" dot, on a call tile
+app/assets/phone.html | #14263F | background of the blue "Viewer link" chip; the app has no blue chip
+app/assets/phone.html | #1E1A27 | behind a controller before its face loads: the Default face's own body colour (tools/pads/gen_pads.py)
+app/assets/touchpad.html | #0A0A0D | the bezel drawn around a handheld's screen: part of the drawing of a console, not of the app's surfaces
+app/assets/touchpad.html | #4B2A72 | your own line in the chat over a game: a dark purple bubble the app has no constant for (it does not follow the accent setting yet)
+
+# ---- the site: the logo's drawing
+docs/ | #D7C2FB | the logo's mountain, and the site's lavender for links and small headings: lighter than Look.LAVENDER on purpose, for small text on the site's page colour
+docs/ | #5A07A6 | the logo's drawing (the valley's shadow)
+docs/ | #5E06A8 | the logo's drawing (the end of the sky's gradient)
+docs/ | #F08A24 | the logo's drawing (the lamp)
+
+# ---- the site: its own surfaces and text, from the design board the site was drawn from (the app's are Look.PAGE, CARD, RAISED, MUTED)
+docs/ | #19151F | the site's hairline between sections and rows
+docs/ | #2A2435 | the site's raised surface (the board's value; the app's is #2A2534)
+docs/ | #2E2839 | the site's line colour
+docs/ | #3B2A55 | the site's purple-tinted surface (the chosen entry of a contents list)
+docs/ | #CFC8DA | the site's body text on a card
+docs/ | #DCD6E6 | the site's lighter body text
+docs/guide/guide.css | #221D2B | the guide: the line under a table's row
+docs/guide/guide.css | #4A2A78 | the guide: behind a word the search found
+docs/guide/guide.css | #5B3A8C | the guide: a card's outline under the pointer
+docs/guide/guide.css | #8F87A0 | the guide: the hint inside the search field
+
+# ---- the site's front page only
+docs/index.html | #0A080D | behind a controller's picture while it loads
+docs/index.html | #0B0612 | behind the video before it plays
+docs/index.html | #110E17 | the top of a tinted section's backdrop
+docs/index.html | #15111C | behind a note
+docs/index.html | #1B1722 | the drawn TV's stand
+docs/index.html | #2A1A05 | the dark number on the amber step (player 4's colour)
+docs/index.html | #5B4680 | a controller picture's outline under the pointer
+docs/index.html | #E2CCFF | the light end of the headline's gradient

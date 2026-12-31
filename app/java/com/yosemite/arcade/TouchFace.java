@@ -831,6 +831,7 @@ final class TouchFace {
             letGoHeld(); // (a page that loaded again holds nothing: here, on its own thread, before it says any press)
             main.post(() -> {
                 pageReady = true;
+                if (web != null) web.evaluateJavascript(Look.webAccent(), null); // (the accent the player picked; the page starts purple)
                 boolean was = chatOpen;
                 chatOpen = false;
                 loaded = "";
