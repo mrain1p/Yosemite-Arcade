@@ -3,9 +3,9 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
-## Next
+## 0.27.97 · 2027-01-01
 
-**Your accent colour on phones.** The colour you pick under Settings › Home & library › Accent color now also colours the bar and the chat of the on-screen controller on a phone (the chosen button, the unread dot, Send). The phone page in a browser takes it from the TV whose code was scanned.
+**Your accent colour on phones.** The colour you pick under Settings › Home & library › Accent color now also colours the bar and the chat of the on-screen controller on a phone (the chosen button, the unread dot, Send). A phone that scans a TV's code to play in its browser gets that TV's colour too.
 
 ## 0.27.96 · 2026-12-27
 
