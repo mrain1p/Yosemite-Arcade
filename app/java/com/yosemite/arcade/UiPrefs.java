@@ -216,6 +216,8 @@ final class UiPrefs {
         int i = Arrays.asList(ACCENT_IDS).indexOf(p(c).getString("accent", "purple"));
         return i < 0 ? 0 : i;
     }
+    /** The accent colour's id ("blue"): what the phone page in a browser is told (PhoneHub's info, StreamParty's link). */
+    static String accentId(Context c) { return ACCENT_IDS[accent(c)]; }
     /** Store the accent colour by index into ACCENT_*. */
     static void setAccent(Context c, int index) {
         if (index < 0 || index >= ACCENT_IDS.length) index = 0;

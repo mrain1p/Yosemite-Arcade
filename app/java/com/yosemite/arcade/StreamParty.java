@@ -536,6 +536,7 @@ final class StreamParty {
                 + "&n=" + Uri.encode(a.gameName == null ? "" : a.gameName) + "&c=" + Uri.encode(a.platformName == null ? "" : a.platformName)
                 + "&s=" + Uri.encode(a.station) // the game's own seat: a page without it would join the first seat
                 + (Device.touch(a) ? "&d=" + Uri.encode(Device.kind(a)) : "") // the host's device word ("the phone"); the page says "TV" without it
+                + (UiPrefs.accent(a) != 0 ? "&ac=" + UiPrefs.accentId(a) : "") // this device's accent colour; the page is purple without it
                 + coverParam();
         DebugLog.add(a, DebugLog.EVENT, "Phone page: on the stream server (mic and camera work there)");
     }

@@ -38,8 +38,10 @@ there to recognise them by; `Look.java` wins when they differ.
 (`Look.GREEN_BG` is `--green-bg`). After changing a colour in `Look.java`, run `python tools/colours.py`; never
 edit a block, and never type a colour into a page: write `var(--raised)`. A colour of the accent family is always
 its variable (`var(--accent)`, `var(--lavender)`, `rgba(var(--accent-rgb),.4)`), because inside the app
-`Look.webAccent()` sets those to the accent the player picked (the touch controller and the call page; the
-browser phone page stays purple, it has no way to know the TV's setting yet). A colour a page needs that `Look`
+`Look.webAccent()` sets those to the accent the player picked (the touch controller and the call page).
+`phone.html` runs in a phone's own browser: it carries every accent of the setting (a second block the same script
+writes; run it after changing `UiPrefs.ACCENT_COLORS` or `Look.applyAccent` too) and the TV says which by its id
+(`PhoneHub`'s info, `&ac=` in the link). Seat colours never follow the accent: `var(--p1)` to `var(--p4)`. A colour a page needs that `Look`
 does not have goes into `tests/colours-known.txt` with its reason, after checking `Look` has none for that job. The
 site under `docs/` keeps its own lighter lavender and board surfaces, each listed there. The unit test
 `WebPagesTakeTheirColoursFromLook` fails on a stale block, a typed-in colour or an unlisted one.

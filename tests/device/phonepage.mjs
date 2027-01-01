@@ -2,12 +2,13 @@
 // phone.html and pad files, a headless Chrome opens it at phone size, and screenshots of each view are saved.
 // Use it after changing app/assets/phone.html or regenerating the pads, before installing anything.
 //
-//   node tests/device/phonepage.mjs <assets dir> <out dir> [mode]
+//   node tests/device/phonepage.mjs <assets dir> <out dir> [mode] [accent]
 //   node tests/device/phonepage.mjs app/assets tests/device/shots full
 //
 // mode: full (default; the TV reports seats: join, share, pad, pad menu, chat, portrait pad),
 //       old  (the TV only reports a player count: join view only),
 //       none (no game running: join view only).
+// accent: an id from Settings > Accent color (blue, green, orange, pink) as the TV would say it; none = purple.
 // Needs a local Chrome (env CHROME = path to chrome when it isn't in the usual place). Uses ports 8765 (the
 // pretend hub) and 9333 (Chrome). No npm packages (Node 22+).
 //
@@ -22,7 +23,7 @@ import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 
-const [assets, outDir, mode = 'full'] = process.argv.slice(2);
+const [assets, outDir, mode = 'full', accent] = process.argv.slice(2);
 if (!assets || !outDir) { console.error('usage: node tests/device/phonepage.mjs <assets dir> <out dir> [full|old|none]'); process.exit(2); }
 mkdirSync(outDir, { recursive: true });
 const CHROME = process.env.CHROME || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
@@ -30,6 +31,7 @@ const CHROME = process.env.CHROME || (process.platform === 'win32' ? 'C:/Program
 const info = mode === 'old' ? { game: 'Mario Kart: Double Dash', console: 'Nintendo GameCube', slug: 'ngc', players: 1 }
   : { game: 'Mario Kart: Double Dash', console: 'Nintendo GameCube', slug: 'ngc', players: 1, host: 'Robin',
       seats: [{ n: 1, name: 'Robin', phone: false }, { n: 3, name: 'Alex', phone: true }], seatsKnown: true, free: 2 };
+if (accent) info.accent = accent;
 const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x');
   const rest = u.pathname.replace(/^\/s\//, '');

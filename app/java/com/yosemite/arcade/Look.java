@@ -285,7 +285,11 @@ final class Look {
      * change keep their colours until they are made again.
      */
     static void applyAccent(Context c) {
-        int a = UiPrefs.accentColor(c);
+        applyAccent(UiPrefs.accentColor(c));
+    }
+
+    /** The family of one accent colour. tools/colours.py works the same steps out for phone.html (a unit test holds the two together). */
+    static void applyAccent(int a) {
         if (a == ACCENT) return;
         if (a == 0xFF9205F2) {
             ACCENT = PRIMARY_B = a; LAVENDER = 0xFFC08CFF; PRIMARY_A = 0xFFB13BFF; PRIMARY_C = 0xFF7A03CF; PRIMARY_GLOW = 0x739205F2;

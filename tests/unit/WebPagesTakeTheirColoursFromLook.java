@@ -30,6 +30,8 @@ public final class WebPagesTakeTheirColoursFromLook {
     private static final String[] PAGES = {"phone.html", "touchpad.html", "call.html", "friend.html"};
     private static final String START = "/* colours: written by tools/colours.py from Look.java.", END = "/* end of the colours from Look.java */";
 
+    private static final String ACCENTS = "/* accents: written by tools/colours.py", ACCENTS_END = "/* end of the accents */";
+
     /** One colour constant of Look.java: its name, its value, and whether the accent setting changes it. */
     private static final class C {
         final String name; final int value; final boolean follows;
@@ -154,6 +156,8 @@ public final class WebPagesTakeTheirColoursFromLook {
             boolean inApp = file.startsWith("app/");
             if (inApp) {
                 s = s.substring(0, s.indexOf(START)) + s.substring(s.indexOf(END));
+                int from = s.indexOf(ACCENTS), to = s.indexOf(ACCENTS_END);
+                if (from >= 0 && to > from) s = s.substring(0, from) + s.substring(to);
                 // the browser's own bar is coloured from a tag that cannot read a variable
                 s = s.replaceAll("<meta name=\"theme-color\" content=\"#0C0B0F\">", "");
             }
@@ -166,6 +170,33 @@ public final class WebPagesTakeTheirColoursFromLook {
         }
         for (String k : known) if (!used.contains(k)) wrong.add("tests/colours-known.txt still lists " + k.replace(" ", " | #") + ", which that file no longer uses: take the line out");
         T.eq("", String.join("\n", wrong), "colours that drifted from Look.java");
+    }
+
+    /** A phone's own browser has no Look.webAccent: phone.html carries every accent of the setting, with the app's own steps. */
+    public static void testThePhonePageKnowsEveryAccentOfTheSetting() throws Exception {
+        String s = read("app/assets/phone.html");
+        int from = s.indexOf(ACCENTS), to = s.indexOf(ACCENTS_END);
+        T.yes(from > 0 && to > from, "phone.html has its accents block");
+        Map<String, String> got = new LinkedHashMap<>();
+        Matcher m = Pattern.compile(":root\\[data-accent=\"(\\w+)\"\\] \\{([^}]*)\\}").matcher(s.substring(from, to));
+        while (m.find()) got.put(m.group(1), vars(m.group(2), "(--[a-z0-9-]+):([^;]+);"));
+        T.eq(UiPrefs.ACCENT_IDS.length - 1, got.size(), "every accent but purple, which the page starts with");
+        try {
+            for (int i = 1; i < UiPrefs.ACCENT_IDS.length; i++) {
+                Look.applyAccent(UiPrefs.ACCENT_COLORS[i]);
+                T.eq(vars(Look.webAccent(), "setProperty\\('(--[a-z0-9-]+)','([^']+)'\\)"), got.get(UiPrefs.ACCENT_IDS[i]),
+                        "phone.html's " + UiPrefs.ACCENT_IDS[i] + " is not the app's: run  python tools/colours.py");
+            }
+        } finally { Look.applyAccent(UiPrefs.ACCENT_COLORS[0]); }
+        T.yes(read("app/java/com/yosemite/arcade/PhoneHub.java").contains("o.put(\"accent\", UiPrefs.accentId("), "the TV's own page is told the accent");
+        T.yes(read("app/java/com/yosemite/arcade/StreamParty.java").contains("\"&ac=\" + UiPrefs.accentId("), "the server's page is told it in the link");
+    }
+
+    private static String vars(String s, String pattern) {
+        Map<String, String> out = new java.util.TreeMap<>();
+        Matcher m = Pattern.compile(pattern).matcher(s);
+        while (m.find()) out.put(m.group(1), m.group(2).trim());
+        return out.toString();
     }
 
     /** Inside the app the accent setting reaches a page through Look.webAccent: it sets the block's accent variables, all of them. */

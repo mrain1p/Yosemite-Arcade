@@ -5,7 +5,7 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
-**Your accent colour on the touch controller.** The colour you pick under Settings › Home & library › Accent color now also colours the bar and the chat of the on-screen controller on a phone (the chosen button, the unread dot, Send). The phone page in a browser stays purple.
+**Your accent colour on phones.** The colour you pick under Settings › Home & library › Accent color now also colours the bar and the chat of the on-screen controller on a phone (the chosen button, the unread dot, Send). The phone page in a browser takes it from the TV whose code was scanned.
 
 ## 0.27.96 · 2026-12-27
 

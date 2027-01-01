@@ -373,6 +373,7 @@ final class PhoneHub {
             try { who = host.hostName(); } catch (Exception ignored) { }
             if (who != null && !who.trim().isEmpty()) o.put("host", who.trim());
             if (Device.touch(context)) o.put("dev", Device.kind(context)); // "on Sam's phone"; the page says TV without it
+            o.put("accent", UiPrefs.accentId(context)); // the page takes this TV's accent colour; purple without it
             // seat number -> name, sorted; a broken answer from the host (null key, exception) = unknown
             java.util.TreeMap<Integer, String> seats = null;
             try {

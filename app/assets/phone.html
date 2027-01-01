@@ -22,6 +22,16 @@
     --hero-chip:rgba(12,10,16,0.6); --white-14:rgba(255,255,255,0.141); --white-12:rgba(255,255,255,0.122); --track-18:rgba(255,255,255,0.18);
     --track-25:rgba(255,255,255,0.251); --timer-track:rgba(255,255,255,0.059); --veil:#0C0A10; --quiet-text:#CDC8D4; }
   /* end of the colours from Look.java */
+  /* accents: written by tools/colours.py from UiPrefs.java (the choices) and Look.applyAccent (their steps); never edit it here. */
+  :root[data-accent="blue"] { --accent:#2F7BF6; --accent-rgb:47,123,246; --lavender:#97BDFB; --lavender-rgb:151,189,251; --primary-a:#5995F8; --primary-a-rgb:89,149,248;
+    --primary-b:#2F7BF6; --primary-b-rgb:47,123,246; --primary-c:#2767CF; --primary-c-rgb:39,103,207; --primary-glow:rgba(47,123,246,0.451); }
+  :root[data-accent="green"] { --accent:#1FA97A; --accent-rgb:31,169,122; --lavender:#8FD4BD; --lavender-rgb:143,212,189; --primary-a:#4CBA95; --primary-a-rgb:76,186,149;
+    --primary-b:#1FA97A; --primary-b-rgb:31,169,122; --primary-c:#1A8E66; --primary-c-rgb:26,142,102; --primary-glow:rgba(31,169,122,0.451); }
+  :root[data-accent="orange"] { --accent:#F28A05; --accent-rgb:242,138,5; --lavender:#F9C582; --lavender-rgb:249,197,130; --primary-a:#F5A137; --primary-a-rgb:245,161,55;
+    --primary-b:#F28A05; --primary-b-rgb:242,138,5; --primary-c:#CB7404; --primary-c-rgb:203,116,4; --primary-glow:rgba(242,138,5,0.451); }
+  :root[data-accent="pink"] { --accent:#E0457B; --accent-rgb:224,69,123; --lavender:#F0A2BD; --lavender-rgb:240,162,189; --primary-a:#E66A95; --primary-a-rgb:230,106,149;
+    --primary-b:#E0457B; --primary-b-rgb:224,69,123; --primary-c:#BC3A67; --primary-c-rgb:188,58,103; --primary-glow:rgba(224,69,123,0.451); }
+  /* end of the accents */
   /* this page's own: Look.java has no such colour (each is listed in tests/colours-known.txt) or it is built from the ones above */
   :root { --live:#FF5C7A; --blue-bg:#14263F; --primary:linear-gradient(135deg,var(--primary-a) 0%,var(--accent) 55%,var(--primary-c) 100%); --primaryShadow:0 10px 28px rgba(var(--accent-rgb),.45),inset 0 1px 0 rgba(255,255,255,.22); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -331,6 +341,13 @@
   Array.prototype.forEach.call(document.querySelectorAll('[data-i]'), function (e) {
     var p = e.getAttribute('data-i').split(':'); e.insertAdjacentHTML('afterbegin', icon(p[0], +p[1] || 20));
   });
+  // the accent colour picked on the host's device, by its id ("blue"): the link says it (&ac=), or the host's info;
+  // none, or one this page doesn't know, is purple
+  function accent(id) {
+    var r = document.documentElement;
+    if (/^[a-z]{1,20}$/.test(id || '')) r.setAttribute('data-accent', id); else r.removeAttribute('data-accent');
+  }
+  if (direct) accent(hp.ac);
   function toast(t) { var e = $('toast'); $('toastText').textContent = t; e.style.display = 'flex'; placeToast(); clearTimeout(toast.t); toast.t = setTimeout(function () { e.style.display = 'none'; }, 3500); }
   // a toast never takes a touch (pointer-events: none); over the controller sideways it goes where the notes go, clear
   // of every control (placeNote), never over the buttons at the face's foot; anywhere else at the screen's foot
@@ -346,7 +363,7 @@
   }
 
   // seat colours P1-P4 (the TV's), and a stable picture colour per game when there's no box art
-  var SEAT = ['var(--accent)', '#2F7BF6', '#1FA97A', '#FFB86B'];
+  var SEAT = ['var(--p1)', 'var(--p2)', 'var(--p3)', 'var(--p4)']; // (player 1 is purple on the TV whatever the accent is)
   function seatColor(n) { return SEAT[(n - 1) % 4] || '#2A2534'; }
   function hue(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
   function artGrad(s) { var h = hue(s || 'Yosemite Arcade'); return 'linear-gradient(160deg,hsl(' + h + ' 60% 44%),hsl(' + h + ' 60% 22%))'; }
@@ -429,7 +446,7 @@
     $('room').hidden = true;
   }
   function refreshInfo() {
-    return fetch(base + 'info', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(showInfo).catch(noGame);
+    return fetch(base + 'info', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { accent(j.accent); showInfo(j); }).catch(noGame);
   }
   if (direct) {
     showInfo({ game: hp.n || 'Game', console: hp.c || '', slug: hp.g || '' });
@@ -450,7 +467,7 @@
       return Promise.resolve(type === 'readonly' ? location.origin + ST + '/?invite=' + encodeURIComponent(t)
         : location.origin + location.pathname + location.search + '#i=' + encodeURIComponent(hp.i) + (hp.w ? '&w=' + encodeURIComponent(hp.w) : '')
           + '&g=' + encodeURIComponent(hp.g || '') + '&n=' + encodeURIComponent(hp.n || '') + '&c=' + encodeURIComponent(hp.c || '')
-          + '&s=' + encodeURIComponent(ST));
+          + '&s=' + encodeURIComponent(ST) + (/^[a-z]{1,20}$/.test(hp.ac || '') ? '&ac=' + hp.ac : ''));
     }
     return fetch(base + 'invite?type=' + type).then(function (r) { return r.json(); }).then(function (j) { if (!j.url) throw 0; return j.url; });
   }
