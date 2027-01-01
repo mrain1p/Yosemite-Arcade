@@ -142,6 +142,7 @@ class Device:
 
     def __init__(self, serial, kind=None):
         self.serial = serial
+        self.ended = set()   # process numbers of the app that the tests stopped themselves (stop, start)
         feats = self.sh("pm list features")
         self.kind = kind or ("tv" if "leanback" in feats else "phone")
         if self.kind == "phone":
@@ -160,7 +161,7 @@ class Device:
     # ---- the app ------------------------------------------------------------------------------------------
     def fresh(self):
         """The app as just installed: nothing saved, not running."""
-        self.sh("am force-stop " + PKG)
+        self.stop()
         self.sh("pm clear " + PKG)
         # Android can't read a screen as text while something on it moves without end (the sign-in screen's
         # waiting dot), so the device's animations are switched off for the tests
@@ -174,7 +175,7 @@ class Device:
         """Starts the app and sees that it stayed up. After a wipe, Android removes the app's old task a moment
         late ("Destroy timeout of remove-task") and kills whatever of the app runs then, the new start included:
         the screen stays black. That is Android's, not the app's, so a start that died is made once more."""
-        saw = ""
+        saw, before = "", self.deaths()
         for attempt in range(3):
             # --display 0: on some boots GitHub's phone emulator has a second display and Android starts the app
             # there; the launcher then keeps the main display and its focus, and every test fails on "not in front"
@@ -188,12 +189,14 @@ class Device:
             time.sleep(1.5)
             # up, and in front: a TV's home screen sometimes puts a card of its own over an app just started
             if pid and self.sh("pidof " + PKG).strip() == pid and PKG in self.front():
+                self.ended = (self.ended | (self.deaths() - before)) - {pid}   # (the starts Android killed after a wipe, as said above)
                 return
             if pid and self.sh("pidof " + PKG).strip() == pid and self.unstick(extras):
+                self.ended = (self.ended | (self.deaths() - before)) - {pid}
                 return
             saw = "in front: %s; the app %s; %s" % (self.front() or "nothing",
                                                    "runs" if self.sh("pidof " + PKG).strip() else "does not run", self.stuck())
-            self.sh("am force-stop " + PKG)
+            self.stop()
             time.sleep(2)
         died = [l for l in self.crashes() if "has died" not in l]
         raise Failed("the app would not stay up after three starts (%s)%s" % (saw, "\n      " + died[0][:300] if died else ""))
@@ -253,16 +256,27 @@ class Device:
         return ("its screen is the resumed one, but has drawn nothing" if resumed else "its screen is not the resumed one") + where
 
     def stop(self):
+        # (Android now and then logs this as "has died", the words it uses for a crash: remember whom we stopped)
+        self.ended |= set(re.findall(r"^\s*(\d+)\s", self.sh("ps -A -o PID,NAME | grep " + PKG), re.M))
         self.sh("am force-stop " + PKG)
+
+    def deaths(self):
+        """The process numbers of the app that Android's log says died, since the log was last cleared."""
+        out = self.sh("logcat -d -s ActivityManager:I", timeout=30)
+        return {m.group(1) for l in out.split("\n") if PKG in l for m in [re.search(r"\(pid (\d+)\) has died", l)] if m}
 
     def front(self):
         m = re.search(r"mCurrentFocus=Window\{\S+ \S+ ([^}\s]+)", self.sh("dumpsys window | grep mCurrentFocus"))
         return m.group(1) if m else ""
 
     def crashes(self):
-        """Lines of Android's log that say the app died, since the log was last cleared."""
+        """Lines of Android's log that say the app died, since the log was last cleared; not the processes the test
+        itself stopped (stop) nor a start Android killed after a wipe (start)."""
         out = self.sh("logcat -d -s AndroidRuntime:E ActivityManager:I", timeout=30)
-        return [l for l in out.split("\n") if ("FATAL EXCEPTION" in l) or (PKG in l and "has died" in l) or ("ANR in " + PKG) in l]
+        def ours(l):
+            m = re.search(r"\(pid (\d+)\) has died", l)
+            return bool(m) and m.group(1) in self.ended
+        return [l for l in out.split("\n") if ("FATAL EXCEPTION" in l) or (PKG in l and "has died" in l and not ours(l)) or ("ANR in " + PKG) in l]
 
     def clear_log(self):
         self.sh("logcat -c")
