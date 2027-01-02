@@ -32,9 +32,10 @@ final class Witness {
     /** The biggest picture read. */
     private static final int MAX = 2_000_000;
 
-    private static volatile Context app; // (null before a server was loaded, and in the plain tests)
+    private static volatile Context app; // (null in the plain tests)
     private static final Map<String, Long> LEARNT = new HashMap<>();
 
+    /** ArcadeApp, before any screen: a first look at an address made without it knew no server by its covers. */
     static void init(Context c) { app = c; }
 
     /** How a cover is fetched: its SHA-1, or null. (The tests put their own in.) */

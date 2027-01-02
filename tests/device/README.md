@@ -268,6 +268,12 @@ python tests/server/seatplay.py "manic miner" zxs shots/mm --keys "tap:space;tap
 
 **[`wscapture.mjs`](wscapture.mjs)** (reference only) looks at RomM's own **web** stream player inside the app's web view and records what it sends and receives: the reference for how the web player behaves, kept from when the native player was built against it. It says nothing about the native player, which reports its own numbers in the app's event log ("Native stream ended ...") and stats overlay.
 
+**[`slowguest.mjs`](slowguest.mjs)** answers "does a guest that can't keep up spoil the host's picture?": one test account hosts a real game, a second joins and in turn keeps up, asks for keyframes, sits on a slow line or stops reading, and the host's frames are timed in each phase. About three minutes, no device; it ends the game without a save state. It sees what reaches the host's network, not what a TV's decoder makes of it.
+
+```
+ROMM_URL=http://<romm address> ROMM_ORIGIN=https://<away address> TOKEN_FILE=<host's token> TOKEN_FILE2=<guest's token> node tests/device/slowguest.mjs <rom id> 10 alone,key1.5,slow1500,frozen,alone
+```
+
 ## What does the app show when the server misbehaves?
 
 **[`faultproxy.mjs`](faultproxy.mjs)** sits between a device and the server and, on a typed command, slows the traffic, holds it, cuts every connection, refuses them all, or (`fail` with `only <path>`) drops just the matching calls while the rest answer. It is how you get to see "no picture", "connection lost", slow game rows and "server unreachable" without breaking the real server. Point the **emulator** (signed in as the **test account**) at `http://10.0.2.2:8899`; the app treats that as a new server and asks to sign in again. Plain http only: it cannot stand in front of an https address.

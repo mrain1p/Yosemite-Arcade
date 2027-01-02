@@ -6,7 +6,7 @@ The conditions and caveats are there too. This page is the rest of how they were
 ### The comparison test, raw
 
 Every app tested from outside the same way (conditions: the guide). Two runs of 40 presses pooled; median and the middle
-80% of presses, in ms (Streamer / Fire TV / phone at home / phone on 5G). The guide, the README and the website show each app's gap to ours.
+80% of presses, in ms (Streamer / Fire TV / phone at home / phone on 5G). The guide and the README show each app's gap to ours.
 
 - Yosemite Arcade: 133 (116–147) / 121 (109–143) / 90 (83–99) / 126 (116–146)
 - Moonlight: 132 (119–149) / 137 (107–170) / 97 (86–107) / not timed

@@ -1408,7 +1408,27 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         }
         if (c.shareSignIn) shareSignIn(s, currentUrl, s.other(currentUrl)); // (also right after a sign-in)
         if (c.gamePage && !webglChecked) checkWebGL();
+        firstRunGoesOn(s);
         signIn.onLoginPage(c.passwordLogin);
+    }
+
+    private boolean askedToSignIn; // RomM's sign-in page was up in this screen
+
+    /**
+     * A new device that signed in on RomM's website (single sign-on has no other way): on to the library, which opens
+     * the first run's steps, as after the code or the password. It stayed on the website until the app was opened
+     * again. Looked at a moment later: RomM's front page shows for an instant before it sends someone not signed in
+     * to its sign-in page.
+     */
+    private void firstRunGoesOn(PageSite s) {
+        if (s != null && s.ours(currentUrl) && PageRoutes.isSignedOutPage(PageRoutes.path(currentUrl))) askedToSignIn = true;
+        if (!askedToSignIn || store.firstRunOwed() == 0 || !signedInOn(s)) return; // (the website opened by choice stays)
+        main.postDelayed(() -> { if (Ui.alive(this) && !isFinishing() && site == s && signedInOn(s)) goHome(); }, 2000);
+    }
+
+    /** The page now is one of this server's that only someone signed in stays on. */
+    private boolean signedInOn(PageSite s) {
+        return s != null && s.ours(currentUrl) && !PageRoutes.isSignedOutPage(PageRoutes.path(currentUrl)) && Auth.webSignedIn(s.server);
     }
 
     /** A game started on the page: the game menu's clock, and phones already waiting take their seats. */

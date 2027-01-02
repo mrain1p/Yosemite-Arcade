@@ -209,6 +209,12 @@ RomM never lets an account join its own session. Testing a join needs a second a
   keyframes in 186 s, each a burst on its connection. The end line counts them: `N keyframes (S asked here, H held
   back)`; its keyframe reasons count every ask, held ones too. With others taking the picture, a decoder that let a frame go can
   freeze 3 to 8 s until the spaced keyframe comes.
+  **What a guest that can't keep up costs the host: nothing measurable** (`tests/device/slowguest.mjs`, 2027-01-02,
+  seat image v0.18.0, Mario Kart 64 and a GameCube game, the host timed on a PC): a guest asking a keyframe every
+  1.5, 3 or 8 s, one on a 4 or 1.5 Mbit/s line and one that stopped reading all left the host at 54 to 61 fps with
+  the same share of late frames as alone. With `cbr` a keyframe is no bigger than another frame (about 35 to 40 KB),
+  and a slow guest's own frames are left out for it alone. On 2026-12-07 (another seat image, asks unspaced) 97
+  keyframes in 250 s went with 190 dropped frames at the host.
   Whether the seat itself drops a `REQUEST_KEYFRAME` (then a repair is tried again only 3 to 8 s later) is not
   known. Its stream server is a compiled program (`/opt/selkies/bin/selkies`, read 2026-12-13): its strings name a
   throttle for a viewer's `START_VIDEO` and quick resumes, none for `REQUEST_KEYFRAME`, and it counts "key frame

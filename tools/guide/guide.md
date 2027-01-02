@@ -627,8 +627,6 @@ show something new: [tell us](../../issues/new/choose). Known today:
 - **Party cameras between two phones on mobile data may not show.** Before a game, voices then go through
   your RomM server and the tile says "Voice only"; a camera needs a direct connection, or a relay (TURN) named
   in `EJS_NETPLAY_ICE_SERVERS`. During a game both travel with the stream.
-- **A slow guest can make the host's picture stutter.** Everyone in a joined game shares one picture, so a
-  device that keeps asking for it again is felt by all.
 - **RomM keeps a game's newest 50 save states.** Older ones are removed by your server, not by the app.
 - **Not tested yet:** a server that signs in only through single sign-on, a certificate you made yourself, a TV
   on a network cable, Android 7.0 itself (the oldest device tested runs 7.1), and RomM older than 5.4.1.

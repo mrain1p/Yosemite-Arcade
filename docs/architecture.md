@@ -44,8 +44,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
    second time. An address is taken (and its sign-in sent) only when RomM there answers as this server
    (`Store.Server.answersAs`): by its mark for one saved without having answered, by most of its consoles
    (`Store.Server.consoles`, learnt at each answer) for one on a local network or plain http, where the same
-   address can be anyone's on another Wi-Fi. The website view opens only such an address too (`PageSite`). Checks:
-   `AWebsocketAddressIsWorkedOutOnce`, `AHomeAddressIsThisServerOnlyWithItsConsoles`,
+   address can be anyone's on another Wi-Fi. RomM 5.6 names its consoles only to who is signed in: there its own
+   covers tell it (`Witness`: a few pictures' SHA-1s learnt while signed in, asked for again without a sign-in;
+   `Store.Server.strangeTo`, `Romm.hidesConsoles`). The website view opens only such an address too (`PageSite`). Checks:
+   `AWebsocketAddressIsWorkedOutOnce`, `AHomeAddressIsThisServerOnlyWithItsConsoles`, `ARommThatHidesItsConsolesIsKnownByItsCovers`,
    `TheWebsiteViewKnowsItsServerByOrigin`, `OnlyMyOwnDevicesTeachTheAwayAddress`.
 4. **Old Android is real.** `minSdk` is 24 (Android 7.0) and a Fire TV on Android 7.1 (API 25) is in use. Anything
    newer than API 24 sits behind an `SDK_INT` check. `tests/api24.ps1` enforces this on commit.

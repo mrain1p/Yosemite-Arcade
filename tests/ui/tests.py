@@ -574,6 +574,9 @@ def a_romm_that_hides_its_consoles_is_still_this_server(d, mock):
     so after that update nothing opened at home. This server's own covers tell it now; another RomM there, which
     hasn't them, still gets nothing signed."""
     library(d, mock)
+    d.stop()                                   # (library() forgets what was asked while the app opened)
+    mock.clear()
+    d.start()
     d.until("the app learnt this server's covers", lambda: mock.seen("limit=40&offset=0&order_by=id"), 40)
     time.sleep(4)
     d.stop()

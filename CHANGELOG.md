@@ -3,6 +3,14 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
+## Next
+
+**Ready for RomM 5.6.** The next RomM no longer tells an app that isn't signed in which consoles it has, and that was how Yosemite Arcade knew your server at home: after that update it would have stopped opening at your home address. It now knows your server by a few of its own game covers as well. Update the app before you update RomM to 5.6, and open it once.
+
+**The same server saved twice.** Removing one of the two entries no longer signs you out of the other.
+
+**The update button keeps its highlight** while a new version downloads, so the remote doesn't lose its place.
+
 ## 0.27.97 · 2027-01-01
 
 **Your accent colour on phones.** The colour you pick under Settings › Home & library › Accent color now also colours the bar and the chat of the on-screen controller on a phone (the chosen button, the unread dot, Send). A phone that scans a TV's code to play in its browser gets that TV's colour too.

@@ -7,14 +7,21 @@
 > - **Checked against RomM 5.4.1 to 5.5.0-beta.3.** After a RomM update, run the drift check before trusting a line.
 > - **Where to check:** the parts of RomM's source named below, so any fact can be confirmed again.
 
-Learned against RomM 5.4.1 through 5.5.0-beta.3. Source for reference: github.com/rommapp/romm
+Learned against RomM 5.4.1 through 5.5.2; what a real 5.6.0-alpha.1 answered (2027-01-02) is marked so. Source for reference: github.com/rommapp/romm
 (`backend/endpoints`, `backend/handler`, `frontend/src`, `docker/nginx`). After a RomM update run the drift
 check (see the `arcade-upstream` skill) before trusting any of this.
 
 ## Sign-in
 
 - Public: `GET /api/heartbeat` (version, platform folders, OIDC / password-login flags). The platform list
-  is the server fingerprint.
+  is the server fingerprint. **On 5.6.0-alpha.1 `FS_PLATFORMS` is empty without a sign-in** (5.5.2 lists it to
+  anyone), so every 5.6 looks alike signed out: the app then knows a server by its covers (`Witness`), which both
+  versions serve without a sign-in under `/assets/romm/resources/` (404 for one that isn't there).
+- Two sign-ins with the same `client_device_identifier` share one device row, and both tokens stay good (5.5.2 and
+  5.6.0-alpha.1). Ending the device's sign-ins ends both: with the same RomM saved twice, `Auth.endJob` leaves them
+  when another saved entry is the same device there.
+- On 5.6.0-alpha.1 the `/ws` and `/netplay` sockets refuse a foreign `Origin` (400) and take one that sends none, as
+  the app's do.
 - Web sign-in: `POST /api/login` with HTTP Basic and header `x-csrftoken` = cookie `romm_csrftoken`.
   Cookies `romm_session` and `romm_csrftoken` belong to one address, so `Auth.shareBoth` copies them between
   a server's home and away addresses. RomM renews a live session with every answer: `Set-Cookie: romm_session=<the

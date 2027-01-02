@@ -61,7 +61,6 @@ final class Auth {
     /** Picks up the active server's token (call at start and after switching servers; replace calls it itself). */
     static void load(Context c) {
         app = c.getApplicationContext();
-        Witness.init(app);
         Store store = new Store(c);
         synchronized (ACTIVE) {
             Store.Server s = store.active();
