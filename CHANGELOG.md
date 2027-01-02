@@ -3,7 +3,7 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
-## Next
+## 0.27.98 · 2027-01-02
 
 **Ready for RomM 5.6.** The next RomM no longer tells an app that isn't signed in which consoles it has, and that was how Yosemite Arcade knew your server at home: after that update it would have stopped opening at your home address. It now knows your server by a few of its own game covers as well. Update the app before you update RomM to 5.6, and open it once.
 
