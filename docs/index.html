@@ -95,6 +95,17 @@
   .split.rev > :first-child { order: 2; }
   .split.big { grid-template-columns: 1fr 1.6fr; gap: 44px; }
 
+  /* how quick it is */
+  .speed { margin-top: 26px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 28px; }
+  .speed h3 { margin-bottom: 6px; }
+  .speed .nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin: 22px 0 20px; }
+  .speed .n { border-top: 2px solid var(--p1); padding-top: 12px; }
+  .speed .n b { display: block; font-size: 38px; line-height: 1.1; letter-spacing: -.02em; }
+  .speed .n b small { font-size: 18px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+  .speed .n span { display: block; font-size: 15px; margin-top: 4px; }
+  .speed .n i { font-style: normal; color: var(--muted); font-size: 14px; }
+  .speed p:last-child { margin: 0; }
+  @media (max-width: 760px) { .speed { padding: 22px; } .speed .nums { grid-template-columns: 1fr 1fr; } }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 24px 24px 20px; }
   .card h3 { display: flex; align-items: center; gap: 12px; }
@@ -395,6 +406,12 @@
       <div class="card"><h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-disc"/></svg></span>Multi-disc games</h3><p>Start on any disc or disk. Swap PlayStation discs mid-game and keep your memory card.</p></div>
       <div class="card"><h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-web"/></svg></span>In-browser games too</h3><p>Systems RomM's web player covers open full screen on the TV, at full speed.</p></div>
       <div class="card"><h3><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-update"/></svg></span>Updates itself</h3><p>Checks every few hours, tells you when a new version is out, shows what's new, and installs only a download signed with the same key.</p></div>
+    </div>
+    <div class="speed" id="speed">
+      <h3>How quick it is</h3>
+      <p class="muted">About how long from a button press to the picture changing, the full round trip. Lower is better.</p>
+      <div class="nums"><div class="n"><b>75 <small>ms</small></b><span>Phone</span><i>home Wi-Fi</i></div><div class="n"><b>80 <small>ms</small></b><span>Google TV Streamer</span><i>5 GHz Wi-Fi</i></div><div class="n"><b>100 <small>ms</small></b><span>Fire TV Stick</span><i>2.4 GHz Wi-Fi</i></div><div class="n"><b>115 <small>ms</small></b><span>Phone, away</span><i>mobile data</i></div></div>
+      <p class="muted">On the same devices Moonlight, Steam Link and RomM's own web player were level or up to 26 ms slower. <a href="guide/latency.html">How it was measured</a></p>
     </div>
   </div>
 </section>

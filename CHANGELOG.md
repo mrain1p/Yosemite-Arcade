@@ -7,6 +7,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **Ready for RomM 5.6.** The next RomM no longer tells an app that isn't signed in which consoles it has, and that was how Yosemite Arcade knew your server at home: after that update it would have stopped opening at your home address. It now knows your server by a few of its own game covers as well. Update the app before you update RomM to 5.6, and open it once.
 
+**Single sign-on leads on.** On a new TV or phone, signing in through RomM's website left you on that website. It now goes on to the last set-up steps and your library.
+
 **The same server saved twice.** Removing one of the two entries no longer signs you out of the other.
 
 **The update button keeps its highlight** while a new version downloads, so the remote doesn't lose its place.

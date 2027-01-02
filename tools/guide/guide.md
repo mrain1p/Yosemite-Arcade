@@ -384,9 +384,12 @@ Each step adds to the one before.
 | **3. One stream seat** (RomM's game streaming, with one streaming container), reached through a reverse proxy (see [What streaming needs](#what-streaming-needs)) | Streamed games: the server runs the game, the TV or phone shows it.<br>Joining: a friend on their own TV or phone plays in your game.<br>Voice and cameras during a game.<br>**One game at a time on the whole server.** The next person sees "The console is in use". |
 | **4. More stream seats** | One game per seat at the same time: two TVs can play two different games. Each seat is set up the same way. |
 
-- **RomM version.** Built and tested against RomM 5.4.1 to 5.5.x. Messages to someone whose app is closed,
+- **RomM version.** Built and tested against RomM 5.4.1 to 5.5.x. Ready for 5.6: checked against its first test version. Messages to someone whose app is closed,
   "Because you played" and the library filters need 5.5. Signing in with a code needs 5.4 or newer.
-- **A certificate you made yourself** works once it is installed on the TV or phone.
+- **A certificate you made yourself** works once it is installed on the phone or TV (tried on a phone; not every
+  TV has a menu to install one). Until then the app says "The server's security certificate isn't trusted."
+- **Single sign-on** works: a server with no password sign-in opens RomM's own sign-in page in the app, and you
+  carry on from there.
 - More detail on streaming: [What streaming needs](#what-streaming-needs).
 - **A few bigger systems in the browser** (PSP, DOS and 3DS at the time of writing) need three things
   together: an https address, a recent Android System WebView on the TV (version 156 or newer), and a
@@ -628,8 +631,8 @@ show something new: [tell us](../../issues/new/choose). Known today:
   your RomM server and the tile says "Voice only"; a camera needs a direct connection, or a relay (TURN) named
   in `EJS_NETPLAY_ICE_SERVERS`. During a game both travel with the stream.
 - **RomM keeps a game's newest 50 save states.** Older ones are removed by your server, not by the app.
-- **Not tested yet:** a server that signs in only through single sign-on, a certificate you made yourself, a TV
-  on a network cable, Android 7.0 itself (the oldest device tested runs 7.1), and RomM older than 5.4.1.
+- **Not tested yet:** a TV on a network cable, a certificate you made yourself on a TV (it works on a phone),
+  and RomM older than 5.4.1. Android 7.0 was run on emulators only; the oldest real device tested runs 7.1.
 
 ## Safety and privacy
 

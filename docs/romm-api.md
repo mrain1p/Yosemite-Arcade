@@ -20,6 +20,9 @@ check (see the `arcade-upstream` skill) before trusting any of this.
 - Two sign-ins with the same `client_device_identifier` share one device row, and both tokens stay good (5.5.2 and
   5.6.0-alpha.1). Ending the device's sign-ins ends both: with the same RomM saved twice, `Auth.endJob` leaves them
   when another saved entry is the same device there.
+- Single sign-on only (`DISABLE_USERPASS_LOGIN=true`, `OIDC_*`; tried with Dex on 5.5, 2027-01-02): the app opens
+  RomM's sign-in page in the website view, the provider's pages open there too, and RomM's front page ends it. A new
+  device then goes on to the library (`MainActivity.firstRunGoesOn`), which opens the first run's steps.
 - On 5.6.0-alpha.1 the `/ws` and `/netplay` sockets refuse a foreign `Origin` (400) and take one that sends none, as
   the app's do.
 - Web sign-in: `POST /api/login` with HTTP Basic and header `x-csrftoken` = cookie `romm_csrftoken`.
