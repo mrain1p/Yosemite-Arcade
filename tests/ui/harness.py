@@ -171,6 +171,14 @@ class Device:
         for p in ("POST_NOTIFICATIONS", "RECORD_AUDIO", "CAMERA", "BLUETOOTH_CONNECT"):
             self.sh("pm grant %s android.permission.%s" % (PKG, p))
 
+    def display0(self):
+        """am start's "--display 0 " (see start); Android 7 doesn't know the option and starts nothing with it."""
+        if self.sdk is None:
+            self.sdk = int(self.sh("getprop ro.build.version.sdk").strip() or 0)
+        return "--display 0 " if self.sdk >= 26 else ""
+
+    sdk = None
+
     def start(self, *extras):
         """Starts the app and sees that it stayed up. After a wipe, Android removes the app's old task a moment
         late ("Destroy timeout of remove-task") and kills whatever of the app runs then, the new start included:
@@ -179,7 +187,7 @@ class Device:
         for attempt in range(3):
             # --display 0: on some boots GitHub's phone emulator has a second display and Android starts the app
             # there; the launcher then keeps the main display and its focus, and every test fails on "not in front"
-            self.sh("am start --display 0 -a android.intent.action.MAIN -n %s/%s %s" % (PKG, door(extras), " ".join(extras)))
+            self.sh("am start %s-a android.intent.action.MAIN -n %s/%s %s" % (self.display0(), PKG, door(extras), " ".join(extras)))
             # (a slow emulator, GitHub's, takes longer than a PC's to draw the first screen: a start cut short and
             # made again never gets there)
             end, pid = time.time() + 30, ""
@@ -210,7 +218,7 @@ class Device:
         if PKG not in self.sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity'"):
             return False
         facts = " | ".join(l.strip() for l in self.sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").split("\n") if l.strip())
-        start = "am start --display 0 -a android.intent.action.MAIN -n %s/%s %s" % (PKG, door(extras), " ".join(extras))
+        start = "am start %s-a android.intent.action.MAIN -n %s/%s %s" % (self.display0(), PKG, door(extras), " ".join(extras))
         shows = self.sh("dumpsys display | grep -oE 'DisplayDeviceInfo\\{\"[^\"]*\"' | sort -u").replace("\n", ", ")
         facts += " | displays: " + shows
         ways = (("starting it once more", [start]),
