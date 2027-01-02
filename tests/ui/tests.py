@@ -569,6 +569,73 @@ def another_romm_at_the_home_address_is_sent_no_sign_in(d, mock):
 
 
 @test()
+def a_romm_that_hides_its_consoles_is_still_this_server(d, mock):
+    """RomM 5.6 names its consoles only to who is signed in (seen on 5.6.0-alpha.1). The home address was told by them,
+    so after that update nothing opened at home. This server's own covers tell it now; another RomM there, which
+    hasn't them, still gets nothing signed."""
+    library(d, mock)
+    d.until("the app learnt this server's covers", lambda: mock.seen("limit=40&offset=0&order_by=id"), 40)
+    time.sleep(4)
+    d.stop()
+    mock.set(hidden=True, version="5.6.0")
+    mock.clear()
+    try:
+        d.start()
+        d.wait_front("LibraryActivity", 30)
+        d.wait("Your consoles", 40)
+        expect([r for r in mock.seen("/api/") if r.get("user")], "this server got no signed request after the update to RomM 5.6")
+        d.stop()
+        mock.set(stranger=True)
+        mock.clear()
+        d.start()
+        d.until("the app asked who answers at the home address", lambda: mock.seen("/api/heartbeat"), 30)
+        time.sleep(12)
+        signed = [r for r in mock.seen("/api/") if r.get("user")]
+        expect(not signed, "a signed request went to another RomM 5.6 at the home address: %s" % signed[:3])
+    finally:
+        mock.set(stranger=False, hidden=False, version=mockromm.VERSION)
+
+
+@test("tv")
+def removing_a_second_entry_leaves_the_first_signed_in(d, mock):
+    """The same RomM saved twice (at two addresses) is one device there. Removing one entry ended every sign-in of that
+    device, and the entry that stayed was signed out."""
+    import harness
+    if not TWIN:
+        TWIN.append(harness.Mock(mock.port + 1))
+    try:
+        library(d, mock)
+        settings(d, "Server & sign-in", "Add a server")
+        d.choose("Add a server")
+        d.wait("Home address", 20)
+        d.focus("192.168.1.20:8080")
+        d.key("DPAD_CENTER")
+        d.type("10.0.2.2:%d" % TWIN[0].port)
+        d.wait("10.0.2.2:%d" % TWIN[0].port)
+        d.back()
+        d.choose("Save", exact=True)
+        d.wait("Is this your server?", 40)
+        d.key("DPAD_CENTER")                   # Save as another server: the TV moves to it
+        d.wait("http://10.0.2.2:%d" % TWIN[0].port, 30)
+        leave_settings(d)
+        d.wait("Your consoles", 60)            # (the website's sign-in goes by host, not port: signed in there at once)
+        time.sleep(6)                          # (and the device's own sign-in is approved with it)
+        mock.clear()
+        settings(d, "Server & sign-in", "Add a server")
+        d.choose("http://10.0.2.2:%d" % TWIN[0].port)
+        d.wait("Remove this server", 20)
+        d.choose("Remove this server")
+        d.wait("Remove this server?", 20)
+        d.choose("Remove", exact=True)
+        d.until("RomM was asked which device this is", lambda: mock.seen("/api/devices", "GET"), 30)
+        time.sleep(6)
+        expect(not mock.seen("/api/client-tokens/", "DELETE"), "the device's sign-in was ended at RomM though the other entry uses it")
+        expect("mock-token-sam" not in mockromm.STATE["revoked"], "the sign-in the other entry uses is no longer good")
+    finally:
+        d.fresh()                              # (the next test starts from no server)
+
+
+@test()
 def a_romm_too_old_is_refused_and_says_why(d, mock):
     """Review L5: nothing checked RomM's version, and an old one met unexplained failures. Adding it now says which
     RomM answered and what the app needs; nothing is saved."""

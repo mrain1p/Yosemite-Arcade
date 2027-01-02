@@ -426,24 +426,16 @@ final class RommApi {
      * with its cookies) and every token RomM bound to this device (device), revoked with that token itself (RomM lets
      * a token revoke itself, and me.write the rest of its own). Sign-out on the device never waits on this; a server
      * that doesn't answer keeps the sign-in until it runs out. True when RomM took the token's revocation.
+     * keep: devices at RomM another server saved here is signed in as (Auth.endJob): their tokens are left.
      */
-    static boolean endAtServer(String base, String token, String cookies, String device) {
+    static boolean endAtServer(String base, String token, String cookies, String device, java.util.Set<String> keep) {
         if (base == null) return false;
         if (cookies != null && cookies.indexOf('\r') < 0 && cookies.indexOf('\n') < 0 && cookie(cookies, "romm_session") != null) {
             String csrf = cookie(cookies, "romm_csrftoken");
             plain("POST", base + "/api/logout", "Cookie", cookies, csrf);
         }
-        if (token == null || device == null) return false;
-        Reply devices = plain("GET", base + "/api/devices", "Authorization", "Bearer " + token, null);
-        String mine = null;
-        try {
-            org.json.JSONArray a = devices.code == 200 ? new org.json.JSONArray(devices.body) : null;
-            for (int i = 0; a != null && i < a.length(); i++) {
-                JSONObject d = a.optJSONObject(i);
-                if (d != null && device.equals(d.optString("client_device_identifier"))) { mine = str(d, "id"); break; }
-            }
-        } catch (Exception ignored) { }
-        if (mine == null || mine.isEmpty()) return false;
+        String mine = deviceRow(base, token, device);
+        if (mine == null || keep.contains(mine)) return false;
         Reply tokens = plain("GET", base + "/api/client-tokens", "Authorization", "Bearer " + token, null);
         boolean any = false;
         try {
@@ -456,6 +448,20 @@ final class RommApi {
             }
         } catch (Exception ignored) { }
         return any;
+    }
+
+    /** The id RomM files this device under for that token's person (a UUID: no two servers share one), or null. */
+    static String deviceRow(String base, String token, String device) {
+        if (base == null || token == null || device == null) return null;
+        Reply devices = plain("GET", base + "/api/devices", "Authorization", "Bearer " + token, null);
+        try {
+            org.json.JSONArray a = devices.code == 200 ? new org.json.JSONArray(devices.body) : null;
+            for (int i = 0; a != null && i < a.length(); i++) {
+                JSONObject d = a.optJSONObject(i);
+                if (d != null && device.equals(d.optString("client_device_identifier"))) { String id = str(d, "id"); return id.isEmpty() ? null : id; }
+            }
+        } catch (Exception ignored) { }
+        return null;
     }
 
     /** One call with only this sign-in header (and the CSRF one for a cookie), no redirects followed. */

@@ -624,7 +624,8 @@ final class Library {
         final Context app = c.getApplicationContext();
         Work.SLOW.execute(() -> {
             Romm.Probe a = Romm.probe(o, 6000), h = Romm.probe(sv.local, 6000);
-            boolean same = a.isRomm && h.isRomm && a.fingerprint != null && a.fingerprint.equals(h.fingerprint);
+            boolean same = a.isRomm && h.isRomm && (a.seenAs.contains(sv.id) && h.seenAs.contains(sv.id)
+                    || !a.fingerprint.isEmpty() && a.fingerprint.equals(h.fingerprint));
             DebugLog.add(app, DebugLog.EVENT, "Library: " + from + " names this server's away address: "
                     + (same ? "the same RomM, saved" : "not the same RomM there, ignored"));
             if (!same) return;

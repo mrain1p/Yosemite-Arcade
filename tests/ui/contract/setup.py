@@ -87,6 +87,15 @@ def main(base, name, password):
     if n < 3:
         sys.exit("the scan listed %d of the 3 made-up games" % n)
 
+    # ---- a cover for each game (two drawn bands): RomM has none without a metadata source --------------------
+    sys.path.insert(0, os.path.dirname(HERE))
+    from mockromm import png
+    code, text = call("GET", "/api/roms?limit=10")
+    for g in json.loads(text)["items"]:
+        mark = "----contract"
+        raw = ("--%s\r\nContent-Disposition: form-data; name=\"artwork\"; filename=\"c.png\"\r\nContent-Type: image/png\r\n\r\n" % mark).encode() + png(g["id"]) + ("\r\n--%s--\r\n" % mark).encode()
+        print("cover for game %d:" % g["id"], call("PUT", "/api/roms/%d" % g["id"], raw=raw, kind="multipart/form-data; boundary=" + mark)[0])
+
 
 if __name__ == "__main__":
     if len(sys.argv) == 2 and sys.argv[1] == "files":

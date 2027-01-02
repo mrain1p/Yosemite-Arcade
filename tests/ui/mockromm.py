@@ -17,7 +17,8 @@ For the tests (never part of RomM):
                                   "expired": true     the sign-in stops working (401), as an expired one does
                                   "version": "5.4.1"  what the heartbeat says
                                   "slow_ms": 1500     every API answer waits this long
-                                  "stranger": true    the heartbeat names other consoles: another RomM at this address
+                                  "stranger": true    another RomM at this address: other consoles, other covers
+                                  "hidden": true      the heartbeat names no consoles without a sign-in (RomM 5.6)
     POST /__mock/reset          behaviour and log as at the start
 """
 import base64, copy, hashlib, json, os, re, struct, sys, threading, time, zlib
@@ -46,7 +47,7 @@ LOG, LOCK = [], threading.Lock()
 
 def reset():
     STATE.clear()
-    STATE.update({"down": False, "expired": False, "version": VERSION, "slow_ms": 0, "stranger": False, "stream": "", "proxy": False, "room": False, "favorites": {}, "codes": {}, "revoked": set(), "devices": {}})
+    STATE.update({"down": False, "expired": False, "version": VERSION, "slow_ms": 0, "stranger": False, "hidden": False, "stream": "", "proxy": False, "room": False, "favorites": {}, "codes": {}, "revoked": set(), "devices": {}})
     with LOCK:
         del LOG[:]
     mockroom.reset()
@@ -182,10 +183,12 @@ def collections(name):
     return [c]
 
 
-def heartbeat():
+def heartbeat(name=None):
     h = shape("heartbeat")
     h["SYSTEM"].update({"VERSION": STATE["version"], "SHOW_SETUP_WIZARD": False})
     plats = ["amiga", "atari2600", "colecovision", "msx"] if STATE.get("stranger") else list(CONSOLES)
+    if STATE.get("hidden") and not name:
+        plats = []
     h["FILESYSTEM"].update({"FS_PLATFORMS": plats, "FS_PLATFORM_SLUGS": {s: s for s in plats}})
     h["EMULATION"].update({"DISABLE_EMULATOR_JS": True, "DISABLE_RUFFLE_RS": True})
     h["FRONTEND"].update({"DISABLE_USERPASS_LOGIN": False})
@@ -247,8 +250,8 @@ class H(BaseHTTPRequestHandler):
             reset()
             return self.reply(200, {})
         if p == "/__mock/set":
-            STATE.update({k: v for k, v in body.items() if k in ("down", "expired", "version", "slow_ms", "stranger", "stream", "proxy", "room")})
-            return self.reply(200, {k: STATE[k] for k in ("down", "expired", "version", "slow_ms", "stranger", "stream", "proxy", "room")})
+            STATE.update({k: v for k, v in body.items() if k in ("down", "expired", "version", "slow_ms", "stranger", "hidden", "stream", "proxy", "room")})
+            return self.reply(200, {k: STATE[k] for k in ("down", "expired", "version", "slow_ms", "stranger", "hidden", "stream", "proxy", "room")})
 
         name = self.who()
         with LOCK:
@@ -256,10 +259,11 @@ class H(BaseHTTPRequestHandler):
 
         # ---- pictures: any picture path gets a small drawn one ---------------------------------------------
         if re.search(r"\.(png|jpg|jpeg|webp|svg|ico)$", p):
-            if p not in PICS:
+            k = ("other " if STATE["stranger"] else "") + p
+            if k not in PICS:
                 wide = "screenshots" in p
-                PICS[p] = png(p, 320 if wide else 240, 240 if wide else 320)
-            return self.reply(200, PICS[p], "image/png")
+                PICS[k] = png(k, 320 if wide else 240, 240 if wide else 320)
+            return self.reply(200, PICS[k], "image/png")
         if not p.startswith("/api/"):
             if self.room() and p.startswith("/netplay/socket.io"):
                 return mockroom.serve(self)   # the hangout room, with Sam in it (mockroom.py)
@@ -277,7 +281,7 @@ class H(BaseHTTPRequestHandler):
         if STATE["down"]:
             return self.reply(503, {"detail": "The pretend server is switched to down"})
         if p == "/api/heartbeat":
-            return self.reply(200, heartbeat())
+            return self.reply(200, heartbeat(name))
 
         # ---- signing in -----------------------------------------------------------------------------------
         if p == "/api/login" and m == "POST":

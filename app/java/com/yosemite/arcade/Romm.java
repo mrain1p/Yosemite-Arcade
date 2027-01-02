@@ -25,6 +25,10 @@ final class Romm {
         String version = "";
         String fingerprint = ""; // version + platform list: recognises the same server at another address
         final java.util.Set<String> consoles = new java.util.TreeSet<>(); // its console folders (FS_PLATFORMS), lower case
+        /** It named no consoles because nobody is signed in on this call (RomM 5.6 and newer: hidesConsoles). */
+        boolean hidden;
+        /** hidden: the ids of the saved servers whose own covers are there (Witness), which the consoles told before. */
+        final java.util.Set<String> seenAs = new java.util.TreeSet<>();
         boolean passwordLogin = true;
         boolean oidc;
         String error;           // plain-language reason when not usable
@@ -217,11 +221,14 @@ final class Romm {
                 p.oidc = oidc != null && oidc.optBoolean("ENABLED", false);
                 JSONObject fs = hb.optJSONObject("FILESYSTEM");
                 JSONArray plats = fs == null ? null : fs.optJSONArray("FS_PLATFORMS");
-                p.fingerprint = p.version + "|" + (plats == null ? "" : Integer.toHexString(plats.toString().hashCode()));
                 for (int i = 0; plats != null && i < plats.length(); i++) {
                     String folder = plats.optString(i, "").trim().toLowerCase(Locale.US);
                     if (!folder.isEmpty()) p.consoles.add(folder);
                 }
+                // (no consoles, no mark: every RomM 5.6 would have the same one, and be taken for each other)
+                p.fingerprint = p.consoles.isEmpty() ? "" : p.version + "|" + Integer.toHexString(plats.toString().hashCode());
+                p.hidden = p.consoles.isEmpty() && hidesConsoles(p.version);
+                if (p.hidden) p.seenAs.addAll(Witness.at(p.base));
                 return p;
             }
             p.error = "That address keeps redirecting.";
@@ -240,11 +247,22 @@ final class Romm {
         return p;
     }
 
-    /** The consoles in the library as a heartbeat's answer counts them (FILESYSTEM.FS_PLATFORMS), -1 when it has none. */
+    /**
+     * RomM of this version names its consoles only to who is signed in (5.6, seen on 5.6.0-alpha.1): none named says
+     * nothing about what it has. A version that isn't a release number (a development build) may be one.
+     */
+    static boolean hidesConsoles(String v) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^([1-9]\\d*)\\.(\\d+)").matcher(v == null ? "" : v);
+        if (!m.find()) return true;
+        int major = Integer.parseInt(m.group(1)), minor = Integer.parseInt(m.group(2));
+        return major > 5 || major == 5 && minor >= 6;
+    }
+
+    /** The consoles in the library as a heartbeat's answer counts them (FILESYSTEM.FS_PLATFORMS), -1 when it names none. */
     static int consoles(JSONObject heartbeat) {
         JSONObject fs = heartbeat.optJSONObject("FILESYSTEM");
         JSONArray plats = fs == null ? null : fs.optJSONArray("FS_PLATFORMS");
-        return plats == null ? -1 : plats.length();
+        return plats == null || plats.length() == 0 ? -1 : plats.length();
     }
 
     static String read(InputStream in) throws Exception {

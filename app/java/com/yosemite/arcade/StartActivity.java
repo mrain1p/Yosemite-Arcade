@@ -676,7 +676,7 @@ public class StartActivity extends TvActivity {
     private Choice fromProbe(Romm.Probe p) {
         Choice c = new Choice();
         c.probe = p;
-        Store.Server same = store.byFingerprint(p.fingerprint);
+        Store.Server same = store.byAnswer(p);
         c.title = same != null ? same.displayName() : "RomM";
         c.addr = Romm.shortForm(p.base);
         c.version = Romm.shortVersion(p.version);

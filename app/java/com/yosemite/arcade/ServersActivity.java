@@ -627,7 +627,7 @@ public class ServersActivity extends TvActivity {
         String n = name.text().isEmpty() ? "RomM" : name.text();
         String local = ServerForm.saved(h), remote = ServerForm.saved(a);
         ServerForm.Result any = h != null && h.ok() ? h : a != null && a.ok() ? a : null;
-        if (target != null && !asked && any != null && otherRomm(target, any.fingerprint, local, remote)) {
+        if (target != null && !asked && any != null && otherRomm(target, any, local, remote)) {
             // an edit that points the server at another RomM: the sign-in kept for it must never go there (SI-D12).
             // (The mark also moves when RomM is updated or gains a console, so it asks rather than decides.)
             Dlg.confirm(this, "A different RomM?", "The new address answers as another RomM than before. Saving signs "
@@ -645,7 +645,9 @@ public class ServersActivity extends TvActivity {
         s.name = n;
         // an address that didn't answer as this RomM now gets no sign-in until it does (Store.Server.unsure, rule 2)
         s.readdress(local, remote, ServerForm.answered(h), ServerForm.answered(a));
-        if (any != null) s.fingerprint = any.fingerprint;
+        if (any != null && !any.fingerprint.isEmpty()) s.fingerprint = any.fingerprint;
+        // (saved by hand with this RomM answering: it is this server, and its covers are learnt again)
+        if (any != null && s.strangeTo(any.probe)) s.covers.clear();
         if (any != null && any.probe != null && !any.probe.consoles.isEmpty()) { s.consoles.clear(); s.consoles.addAll(any.probe.consoles); }
         store.save(s);
         ServerCheck.forget();
@@ -667,10 +669,11 @@ public class ServersActivity extends TvActivity {
         else said.run();
     }
 
-    /** Another address that answers with another RomM's mark (version and consoles) than the one kept. */
-    private static boolean otherRomm(Store.Server s, String fp, String local, String remote) {
+    /** Another address that answers with another RomM's mark (version and consoles) than the one kept, or without this one's covers. */
+    private static boolean otherRomm(Store.Server s, ServerForm.Result any, String local, String remote) {
+        String fp = any.fingerprint;
         boolean moved = !java.util.Objects.equals(s.local, local) || !java.util.Objects.equals(s.remote, remote);
-        return moved && fp != null && !fp.isEmpty() && s.fingerprint != null && !s.fingerprint.isEmpty() && !fp.equals(s.fingerprint);
+        return moved && s.strangeTo(any.probe) || moved && fp != null && !fp.isEmpty() && s.fingerprint != null && !s.fingerprint.isEmpty() && !fp.equals(s.fingerprint);
     }
 
     private boolean inUse(Store.Server s) { return s != null && store.active() != null && s.id.equals(store.active().id); }
@@ -758,7 +761,7 @@ public class ServersActivity extends TvActivity {
     private void addFound(final Romm.Probe p) {
         foundCount++;
         Store.Server known = store.byAddress(p.base);
-        Store.Server same = known == null ? store.byFingerprint(p.fingerprint) : null;
+        Store.Server same = known == null ? store.byAnswer(p) : null;
         String sub = Romm.shortForm(p.base) + " · RomM " + Romm.shortVersion(p.version)
                 + (known != null ? " · already on " + Device.here(this) + " as " + known.displayName() : same != null ? " · another address of " + same.displayName() + "?" : "");
         View row = ui.srow(Icons.I.SERVER, known != null ? known.displayName() : "RomM", sub, null, () -> pick(p));

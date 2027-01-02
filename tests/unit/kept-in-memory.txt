@@ -386,3 +386,5 @@ WelcomeCheck.kept | kept: carries its server id, compared before it is shown
 WelcomeYours.keepScroll | kept: the screen in front
 Who.page | kept: the game screens alive now
 Who.stream | kept: the game screens alive now
+Witness.LEARNT | kept: keyed by server id: when each server's covers were last learnt
+Witness.app | kept: the app

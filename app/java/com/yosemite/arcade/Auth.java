@@ -61,6 +61,7 @@ final class Auth {
     /** Picks up the active server's token (call at start and after switching servers; replace calls it itself). */
     static void load(Context c) {
         app = c.getApplicationContext();
+        Witness.init(app);
         Store store = new Store(c);
         synchronized (ACTIVE) {
             Store.Server s = store.active();
@@ -101,6 +102,7 @@ final class Auth {
             s.consoles.addAll(p.consoles);
             new Store(c).learnConsoles(s.id, p.consoles);
         }
+        Witness.learn(s, Romm.origin(p == null || p.base == null ? address : p.base)); // (and its covers, for when RomM names no consoles)
         String o = Romm.origin(address);
         // its mark as now, from an address it is sure of (S6: an unchecked address is matched against it)
         String mark = s == null ? null : s.markToLearn(address, p);
@@ -442,7 +444,7 @@ final class Auth {
      * everyone: the sign-ins kept for each person on this device too (removing the server), not only the one in use.
      */
     static void endAtServer(Context c, Store.Server s, boolean everyone) {
-        Runnable r = endJob(c, s, everyone, null);
+        Runnable r = endJob(c, s, everyone, null, others(c, s));
         if (r != null) Work.NET.execute(r);
     }
 
@@ -451,8 +453,12 @@ final class Auth {
      * them, as one whose process ends next (a person removed while using the device, Reset). person: only that
      * person's sign-in on this device (removing them from it), with RomM's web sign-in only if they are the one using
      * it; null: as endAtServer.
+     * staying: the other servers saved here, which keep their sign-ins. One of them can be the same RomM saved a
+     * second time: RomM files both under this one device and person, and ending that device's sign-ins signed the
+     * entry that stays out too. Asked of each with its own sign-in at its own address (rule 2); where it is the same
+     * device there, the sign-in is left for it.
      */
-    static Runnable endJob(Context c, Store.Server s, boolean everyone, Profiles.Profile person) {
+    static Runnable endJob(Context c, Store.Server s, boolean everyone, Profiles.Profile person, List<Store.Server> staying) {
         if (s == null) return null;
         final List<String> at = origins(s);
         final List<String> tokens = new ArrayList<>();
@@ -467,17 +473,43 @@ final class Auth {
         final String device = PasswordSignIn.deviceIdentifier(c);
         final Context app = c.getApplicationContext();
         if (at.isEmpty()) return null;
+        final java.util.Map<String, List<String>> theirs = new java.util.LinkedHashMap<>(); // address -> its tokens
+        final java.util.Set<String> theirWeb = new java.util.HashSet<>();
+        for (Store.Server x : staying) {
+            List<String> ts = new ArrayList<>();
+            String xt = new Store(c).token(x.id);
+            if (xt != null) ts.add(xt);
+            for (Profiles.Profile f : Profiles.list(c, x.id)) if (f.token != null && !ts.contains(f.token)) ts.add(f.token);
+            for (String o : origins(x)) {
+                if (!ts.isEmpty()) theirs.put(o, ts);
+                try { theirWeb.add(String.valueOf(RommApi.cookie(android.webkit.CookieManager.getInstance().getCookie(o), "romm_session"))); } catch (Exception ignored) { }
+            }
+        }
+        for (java.util.Iterator<java.util.Map.Entry<String, String>> i = cookies.entrySet().iterator(); i.hasNext(); ) {
+            String web = RommApi.cookie(i.next().getValue(), "romm_session"); // (cookies know no ports: two entries of one host share it)
+            if (web != null && theirWeb.contains(web)) i.remove();
+        }
         return () -> {
             int ended = 0;
+            java.util.Set<String> keep = new java.util.HashSet<>(); // this device as the other servers' sign-ins know it
+            if (!tokens.isEmpty()) for (java.util.Map.Entry<String, List<String>> x : theirs.entrySet())
+                for (String xt : x.getValue()) { String row = RommApi.deviceRow(x.getKey(), xt, device); if (row != null) keep.add(row); }
             for (String o : at) {
                 if (!Romm.probe(o, 3000).isRomm) continue;
                 for (int i = 0; i < Math.max(1, tokens.size()); i++) {
-                    if (RommApi.endAtServer(o, tokens.isEmpty() ? null : tokens.get(i), i == 0 ? cookies.get(o) : null, device)) ended++;
+                    if (RommApi.endAtServer(o, tokens.isEmpty() ? null : tokens.get(i), i == 0 ? cookies.get(o) : null, device, keep)) ended++;
                 }
                 break;
             }
             DebugLog.add(app, DebugLog.EVENT, "Sign-out told RomM: " + ended + " of " + tokens.size() + " of this device's sign-ins ended there");
         };
+    }
+
+    /** Every saved server but s. */
+    static List<Store.Server> others(Context c, Store.Server s) {
+        List<Store.Server> out = new ArrayList<>();
+        for (Store.Server x : new Store(c).servers()) if (!x.id.equals(s.id)) out.add(x);
+        return out;
     }
 
     /** Runs job on a thread of its own and waits for it, ms at most (a server that doesn't answer holds nothing up). */

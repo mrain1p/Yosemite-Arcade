@@ -168,6 +168,16 @@ def run(base, name, password):
         must(code == 200, "one game answers by its id (got %s)" % code)
         need(one, "game", {"id": int, "name": str, "platform_id": int, "files": list, "merged_screenshots": list})
         drift("rom", one)
+        # a server is told from another by its covers, asked for without a sign-in (Witness; RomM 5.6 names no consoles then)
+        cover = (g.get("path_cover_small") or "").split("?")[0]
+        must(bool(cover), "a game with a cover says where its small one is")
+        try:
+            path = cover if cover.startswith("/assets/") else "/assets/romm/resources/" + cover.lstrip("/")
+            with urllib.request.urlopen(s.base + urllib.request.quote(path), timeout=30) as r:
+                kind = r.headers.get("Content-Type", "")
+        except urllib.error.HTTPError as e:
+            kind = "answer %d" % e.code
+        must(kind.startswith("image/"), "a cover is served without a sign-in (got %s)" % kind)
         code, found = s.call("GET", "/api/roms?search_term=%s&limit=5" % urllib.request.quote(g["name"][:4]))
         must(code == 200 and any(x["id"] == g["id"] for x in (found or {}).get("items", [])), "searching a game's first letters finds it")
         code, none = s.call("GET", "/api/roms?search_term=zzqqzzqq&limit=5")

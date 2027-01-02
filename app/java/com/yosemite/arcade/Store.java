@@ -8,7 +8,9 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 
@@ -48,6 +50,8 @@ final class Store {
          * from another RomM at the same home address on someone else's network (knowsConsoles). Empty: not known yet.
          */
         final Set<String> consoles = new TreeSet<>();
+        /** A few of its covers, path to SHA-1 (Witness): what tells it where RomM names no consoles (5.6). Empty: none learnt yet. */
+        final Map<String, String> covers = new TreeMap<>();
         long lastUsed;
         /**
          * Its addresses saved without having answered as this RomM (typed, "Save anyway"), in one spelling
@@ -72,8 +76,11 @@ final class Store {
             if (p == null || !p.isRomm) return false;
             String o = Romm.origin(address);
             if (o == null || !unsure.contains(o)) return !checkedByConsoles(o == null ? address : o) || knowsConsoles(p);
-            return fingerprint != null && !fingerprint.isEmpty() && fingerprint.equals(p.fingerprint);
+            return p.seenAs.contains(id) || fingerprint != null && !fingerprint.isEmpty() && fingerprint.equals(p.fingerprint);
         }
+
+        /** RomM there names no consoles and hasn't this server's covers either, and this server's are known. */
+        boolean strangeTo(Romm.Probe p) { return p != null && p.hidden && !covers.isEmpty() && !p.seenAs.contains(id); }
 
         /**
          * The mark to keep from this answer (review S6), or null: a new one, from an address this server is sure of.
@@ -98,9 +105,12 @@ final class Store {
         /**
          * RomM answered (p) with this server's consoles: most of the ones it last had (7 in 10; adding or removing a
          * console, or a RomM update, still passes, and each answer that passes teaches the new list: Auth.answeredAt).
-         * None known yet (saved before this check): it passes, and teaches them.
+         * None known yet (saved before this check): it passes, and teaches them. One that names none to anyone not
+         * signed in (RomM 5.6) is this server when its own covers are there (Witness); none of those known yet: it
+         * passes once, and teaches them.
          */
         boolean knowsConsoles(Romm.Probe p) {
+            if (p.hidden) return !strangeTo(p);
             if (consoles.isEmpty()) return true;
             int kept = 0;
             for (String c : consoles) if (p.consoles.contains(c)) kept++;
@@ -161,6 +171,8 @@ final class Store {
                 s.fingerprint = o.optString("fp", "");
                 JSONArray cs = o.optJSONArray("consoles");
                 for (int j = 0; cs != null && j < cs.length(); j++) s.consoles.add(cs.optString(j));
+                JSONObject cv = o.optJSONObject("covers");
+                for (java.util.Iterator<String> k = cv == null ? null : cv.keys(); k != null && k.hasNext(); ) { String path = k.next(); s.covers.put(path, cv.optString(path)); }
                 s.lastUsed = o.optLong("used", 0);
                 JSONArray u = o.optJSONArray("unsure");
                 for (int j = 0; u != null && j < u.length(); j++) s.unsure.add(u.optString(j));
@@ -266,11 +278,29 @@ final class Store {
         }
     }
 
-    /** The saved server a newly found address belongs to, if any. */
-    Server byFingerprint(String fp) { return byFingerprint(servers(), fp); }
+    /** The covers server id is recognised by (Witness), kept. false: the same already, or no such server. */
+    boolean learnCovers(String id, Map<String, String> now) {
+        synchronized (SERVERS) {
+            Server s = server(id);
+            if (s == null || now.isEmpty() || s.covers.equals(now)) return false;
+            s.covers.clear();
+            s.covers.putAll(now);
+            save(s);
+            return true;
+        }
+    }
+
+    /** The saved server a newly found address belongs to, if any: by its covers there, or by its mark. */
+    Server byAnswer(Romm.Probe p) { return byAnswer(servers(), p); }
 
     /** The saved server with this address, compared in one spelling (Romm.origin: https://x:443 is https://x). */
     Server byAddress(String base) { return byAddress(servers(), base); }
+
+    static Server byAnswer(List<Server> in, Romm.Probe p) {
+        if (p == null) return null;
+        for (Server s : in) if (p.seenAs.contains(s.id)) return s;
+        return byFingerprint(in, p.fingerprint);
+    }
 
     static Server byFingerprint(List<Server> in, String fp) {
         if (fp == null || fp.isEmpty()) return null;
@@ -299,6 +329,7 @@ final class Store {
                 for (String x : s.unsure) if (x.equals(Romm.origin(s.local)) || x.equals(Romm.origin(s.remote))) u.put(x); // (only its addresses now)
                 if (u.length() > 0) o.put("unsure", u);
                 if (!s.consoles.isEmpty()) o.put("consoles", new JSONArray(s.consoles));
+                if (!s.covers.isEmpty()) o.put("covers", new JSONObject(s.covers));
                 a.put(o);
             }
         } catch (Exception ignored) { }

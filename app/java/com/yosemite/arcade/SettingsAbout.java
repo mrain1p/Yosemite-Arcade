@@ -50,9 +50,12 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
     @Override
     public void button(String words, boolean enabled) {
         if (installButton == null) return;
-        installButton.setEnabled(enabled);
+        dim(installButton, !enabled);
         installButton.setText(words);
     }
+
+    /** While it downloads: dimmed, never disabled (a disabled view loses the highlight to the list). UpdateFlow.install ignores a press then. */
+    private static void dim(View button, boolean busy) { button.setAlpha(busy ? .6f : 1f); }
 
     // ---- the page --------------------------------------------------------------------------------------------
 
@@ -151,7 +154,7 @@ final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
             } else if (upd.apkUrl != null) {
                 final Updates.Result r = upd;
                 installButton = key("install", ui.button(LibraryUi.PRIMARY, UpdateFlow.buttonWords(upd), null, () -> UpdateFlow.install(this, r)));
-                installButton.setEnabled(!UpdateFlow.downloading());
+                dim(installButton, UpdateFlow.downloading());
                 if (notesButton != null) { // Left from the install button: the notes' button beside it (it went to the list)
                     if (notesButton.getId() == View.NO_ID) notesButton.setId(View.generateViewId());
                     if (installButton.getId() == View.NO_ID) installButton.setId(View.generateViewId());

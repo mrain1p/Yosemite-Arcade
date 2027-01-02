@@ -152,7 +152,7 @@ final class ServerForm {
         Store.Server known = hOk ? Store.byAddress(savedServers, home.base) : null;
         if (known == null && aOk) known = Store.byAddress(savedServers, away.base);
         if (known != null) { d.kind = KNOWN; d.server = known; return d; }
-        Store.Server same = Store.byFingerprint(savedServers, d.fingerprint);
+        Store.Server same = any.probe != null ? Store.byAnswer(savedServers, any.probe) : Store.byFingerprint(savedServers, d.fingerprint);
         if (same != null) {
             d.kind = SAME;
             d.server = same;

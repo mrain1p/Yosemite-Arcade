@@ -478,7 +478,7 @@ final class Profiles {
         Profile gone = byId(a, profileId);
         // their sign-in on this device ends at RomM too, as Sign out does: removed means this device is done with
         // their account (it would show as signed in under Signed-in devices for weeks otherwise)
-        Runnable end = gone == null ? null : Auth.endJob(a, s, false, gone);
+        Runnable end = gone == null ? null : Auth.endJob(a, s, false, gone, Auth.others(a, s));
         if (gone != null) Friends.leaving(a, s.id, gone.name); // their friends on other servers: the keys go back
         synchronized (LOCK) {
             List<Profile> l = list(a, s.id);
@@ -551,7 +551,7 @@ final class Profiles {
         // here, CL-D1)
         // every sign-in on this device ends at RomM first, as Sign out does (read now, before anything is erased)
         final List<Runnable> ends = new ArrayList<>();
-        for (Store.Server s : new Store(a).servers()) { Runnable r = Auth.endJob(a, s, true, null); if (r != null) ends.add(r); }
+        for (Store.Server s : new Store(a).servers()) { Runnable r = Auth.endJob(a, s, true, null, java.util.Collections.<Store.Server>emptyList()); if (r != null) ends.add(r); }
         Work.SOON.execute(() -> {
             final Context app = a.getApplicationContext();
             Auth.waitFor(() -> { for (Runnable r : ends) r.run(); }, 8000);
