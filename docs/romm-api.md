@@ -248,6 +248,15 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   `join-room` reads the room, adds the player and writes it back: two joins in the same moment can leave one
   player off the stored list. That player still gets the room's broadcasts but no `webrtc-signal` (RomM relays
   only between listed players), so `Hangout` joins again when a `users-updated` list lacks its own key.
+- **RomM 5.6 lets 16 players into a netplay room** (seen on 5.6.0-alpha.1: `open-room` with `maxPlayers` 200 lists
+  `max` 16, the 17th `join-room` answers `Room is full`) and leaves a full room out of `/api/netplay/list`, so "not
+  listed" is not "not there". `join-room` takes the socket out of the room it is in before it looks at the one asked
+  for, and answers in this order: `Room not found`, `Too many password attempts, try again in a minute` (every join
+  that sends a password counts, 20 a minute for a room and an address), `Incorrect password`, `Player already in
+  room`, `Room is full`. So `Hangout.next` keeps a device in its room (it moves only to an older listed room with
+  place for everyone there), asks for the room it was in last before opening one, and `Hangout.full()` is what the
+  screens say. More than 16 devices still end up in two rooms (request: rommapp/romm#6249; the real fix is #5850).
+  On 5.6 a worker recycle leaves no dead entries in a room (5.5.2 kept half of them).
   Rooms are one Redis hash (`netplay:rooms`) with no expiry. A room is deleted when its last player leaves.
   Nothing a room carries can change after `open-room`: name, password, max players. Messages are relayed
   live and never stored. So a room cannot hold mail for someone who is away; only a member that stays in

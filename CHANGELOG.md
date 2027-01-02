@@ -5,6 +5,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 ## Next
 
+**Messages and parties stay steady on a busy server.** The next RomM (5.6) lets 16 devices be on Yosemite Arcade at once on one server. When that many are on, the next one now says so on Play together and gets in by itself as soon as another closes the app; before, devices could keep dropping in and out. We have asked RomM to allow more.
+
 **Save and quit waits for a busy server.** The next RomM (5.6) can answer "busy, try again shortly" for a few seconds, for example while a friend is taking a seat in your game. Yosemite Arcade took that as a no and closed the game without saving. It now asks again, and if RomM stays busy the game is left running and you are told, so nothing is lost: go back in, or save and quit again. Joining a friend's game waits the same way instead of saying the game is closed.
 
 **PSP games in the browser keep their saves.** On the next RomM (5.6), a PSP game played in the browser saves for real. Yosemite Arcade used to set such a save aside at the start; the game now starts from it.
