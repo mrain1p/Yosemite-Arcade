@@ -13,6 +13,8 @@ A section called "Next", when there is one, is what the coming release will brin
 
 **The update button keeps its highlight** while a new version downloads, so the remote doesn't lose its place.
 
+**No made-up server names.** On a network that names every device after its address, a server found by the app was called something like "Ip-10-0-2-2". It is simply "RomM" there now, until you name it.
+
 ## 0.27.97 · 2027-01-01
 
 **Your accent colour on phones.** The colour you pick under Settings › Home & library › Accent color now also colours the bar and the chat of the on-screen controller on a phone (the chosen button, the unread dot, Send). A phone that scans a TV's code to play in its browser gets that TV's colour too.

@@ -718,8 +718,10 @@ public class StartActivity extends TvActivity {
         }
     }
 
-    private static String nice(String host) {
+    /** A network's name as a server's name; null for one that says nothing (some networks make one up from the address: ip-10-0-2-2). */
+    static String nice(String host) {
         String first = host.split("\\.")[0];
+        if (first.matches("(.*\\D)?\\d{1,3}(-\\d{1,3}){3}(\\D.*)?")) return null;
         if (first.isEmpty() || first.equalsIgnoreCase("localhost") || first.equalsIgnoreCase("www")) return null;
         return first.substring(0, 1).toUpperCase(Locale.US) + first.substring(1);
     }
