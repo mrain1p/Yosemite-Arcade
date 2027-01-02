@@ -12,6 +12,7 @@ import base64, hashlib, json, os, re, struct, threading, time, uuid
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 NAME = "Yosemite Arcade hangout · "     # Hangout.NAME: the room the app looks for
 ROOM, PASSWORD = "arcadetv-pretend-room", "pretend"
+YOUNGER = ROOM + "-younger"             # a second hangout, opened later (its id sorts after ROOM's)
 ALEX = {"name": "Alex", "key": "Alex#pretend", "sid": "sid-alex"}
 
 _v = re.search(r'VERSION = "([^"]+)"', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app", "java",
@@ -22,6 +23,8 @@ LOCK = threading.Lock()
 CONNS = []      # the app's open connections
 HEARD = []      # what the app sent: {"to": sid or "*", "type": ..., "body": {...}}
 JOINS = True    # Alex joins a party he is invited to
+JOINED = []     # the rooms the app asked to join, in order
+OPENED = []     # the rooms the app asked to open
 
 
 def reset():
@@ -29,6 +32,8 @@ def reset():
     JOINS = True
     with LOCK:
         del HEARD[:]
+        del JOINED[:]
+        del OPENED[:]
         for c in list(CONNS):
             c.close()
         del CONNS[:]
@@ -39,6 +44,12 @@ def listing(mode=True):
     rooms only for its website sign-in): Play together then asks for that sign-in."""
     if mode == "refuse":
         return {}
+    # RomM 5.6 lets 16 players into a room and leaves a full room out of this list (seen on 5.6.0-alpha.1):
+    # "full": the room is there, full, and not listed; "younger": the same, and a second, younger one is listed
+    if mode == "full":
+        return {}
+    if mode == "younger":
+        return {YOUNGER: {"room_name": NAME + PASSWORD, "game_id": "0", "current": 1, "max": 16}}
     return {ROOM: {"room_name": NAME + PASSWORD, "game_id": "0", "current": len(CONNS) + 1, "max": 200}}
 
 
@@ -144,6 +155,10 @@ class Conn:
         ev, data = a[0], (a[1] if len(a) > 1 else None)
         if ev == "join-room":
             x = (data or {}).get("extra", {})
+            JOINED.append(x.get("sessionid", ""))
+            if self.h.room() == "full":          # (RomM's words for it)
+                self.send("43" + ack + json.dumps(["Room is full"]))
+                return
             self.key, self.name = x.get("userid", ""), x.get("player_name", "")
             with LOCK:
                 if self not in CONNS:
@@ -151,6 +166,8 @@ class Conn:
             self.send("43" + ack + json.dumps([None, users()]))
             self.from_alex("here", here(True))
             return
+        if ev == "open-room":
+            OPENED.append(((data or {}).get("extra") or {}).get("sessionid", ""))
         if ack:   # anything else that waits for an answer: open-room (refused, as RomM does for a token sign-in)
             self.send("43" + ack + json.dumps(["Not allowed to open a room"]))
             return

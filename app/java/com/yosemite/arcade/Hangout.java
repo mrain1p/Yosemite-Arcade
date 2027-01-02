@@ -64,6 +64,9 @@ final class Hangout {
     private static int gameId, retries, seq;
     private static boolean unlisted; // RomM's list of the room does not have this TV: it joins again
     private static boolean tried; // opening a room was refused (code sign-in): only join from now on
+    private static String roomPw = ""; // the password of the room this device is in (to join that one again)
+    // RomM answered "Room is full" and there is no other to be in (RomM 5.6 lets 16 players into a room): screens say so
+    private static volatile boolean full;
     // the same, but kept across a retry until a room is reached: screens offer the website sign-in while it's set
     private static volatile boolean refused;
     private static final Map<Integer, Ack> acks = new HashMap<>();
@@ -133,6 +136,20 @@ final class Hangout {
 
     /** No hangout to join and this TV can't open one (signed in with a code only): it needs RomM's website sign-in. */
     static boolean needsWebSignIn() { return room == null && refused; }
+
+    /** The server's hangout has no place left for this device (RomM's limit on a room): it asks again every minute. */
+    static boolean full() { return room == null && full; }
+
+    static final String FULL_TITLE = "Messages and parties are full right now";
+    static final String FULL_WHY = "Your server has as many devices on Yosemite Arcade as RomM allows at once. This one gets in as soon as another closes the app.";
+    static final String FULL_SHORT = "Too many devices are on Yosemite Arcade right now";
+
+    private static void setFull(boolean now) {
+        if (full == now) return;
+        full = now;
+        if (now) log("Hangout: the room is full; asking again every minute");
+        MAIN.post(() -> { for (Runnable r : watchers) r.run(); });
+    }
 
     /** After a website sign-in: connect again with it and try to open the hangout. */
     static void retry() {
@@ -599,6 +616,8 @@ final class Hangout {
         if (s != null) s.close();
         if (room != null) log("Hangout: left");
         room = null;
+        roomPw = "";
+        full = false;
         PlayingWatch.room(false);
         base = null;
         unlisted = false;
@@ -760,28 +779,94 @@ final class Hangout {
         s.sendText("42" + id + new JSONArray().put(event).put(data));
     }
 
-    /** Joins the oldest hangout, or opens one when there is none. Also every minute: two opened at once merge. */
+    // ---- which room --------------------------------------------------------------------------------
+    // RomM 5.6 lets 16 players into a room and leaves a full room out of its list, so "not listed" no longer means
+    // "not there". A device in a working room therefore stays in it: it moves only to an OLDER listed room that has
+    // place for everyone here (two opened at the same moment still become one). Moving whenever another room was
+    // listed made a full hangout and its overflow swap members for ever, and RomM takes a device out of its room
+    // before it looks at the one asked for. A device with no room that finds none listed first asks for the room it
+    // was in last: "Room is full" means there is one, and it waits for a place instead of opening a second.
+    static final int STAY = 0, JOIN = 1, AGAIN = 2, LAST = 3, OPEN = 4, WAIT = 5;
+
+    /**
+     * Plain rule (tested). room: the one this device is in (null: none); unlisted: RomM's list of it lacks us;
+     * best: the oldest hangout RomM lists (null: none) with bestNow of bestMax places taken (max 0: not said);
+     * here: the connections in our room, us included; answered: RomM gave a list; hasLast: a room was kept from
+     * last time; tried: RomM refused to let this device open one.
+     */
+    static int next(String room, boolean unlisted, String best, int bestNow, int bestMax, int here,
+                    boolean answered, boolean hasLast, boolean tried) {
+        if (room != null) {
+            boolean older = best != null && best.compareTo(room) < 0;
+            if (older && (bestMax <= 0 || bestNow + here <= bestMax)) return JOIN;
+            return unlisted ? AGAIN : STAY;
+        }
+        if (best != null) return JOIN;
+        if (!answered) return WAIT;
+        if (hasLast) return LAST;
+        return tried ? WAIT : OPEN;
+    }
+
+    /** After RomM refused a join (plain rule, tested): milliseconds until the next look; 0: go back to the room we came from. */
+    static long afterRefusal(String err, boolean cameFromAnother, boolean wasLast) {
+        String e = err == null ? "" : err.toLowerCase(java.util.Locale.ROOT);
+        if (e.contains("full")) return cameFromAnother ? 0 : 60_000;
+        if (e.contains("too many")) return 65_000; // (RomM counts every join with a password, 20 a minute for a room and an address)
+        if (wasLast && (e.contains("not found") || e.contains("password"))) return 500; // (that room is gone: open one)
+        return 5000;
+    }
+
     private static void findRoom() {
         work.removeCallbacks(recheck);
         if (sock == null || base == null) return;
         work.postDelayed(recheck, 60_000);
         JSONObject list = RommApi.json(base + "/api/netplay/list?game_id=" + gameId);
         String best = null, pw = null;
+        int now = 0, max = 0;
         if (list != null) {
             for (Iterator<String> it = list.keys(); it.hasNext(); ) {
                 String id = it.next();
                 JSONObject r = list.optJSONObject(id);
                 String n = r == null ? "" : RommApi.str(r, "room_name");
                 if (!n.startsWith(NAME) || n.length() <= NAME.length()) continue;
-                if (best == null || id.compareTo(best) < 0) { best = id; pw = n.substring(NAME.length()); }
+                if (best == null || id.compareTo(best) < 0) { best = id; pw = n.substring(NAME.length()); now = r.optInt("current"); max = r.optInt("max"); }
             }
         }
-        if (best != null) { if (!best.equals(room) || unlisted) join(best, pw); }
-        else if (room == null && list != null && !tried) open();
-        else if (room == null) { work.removeCallbacks(recheck); work.postDelayed(recheck, 20_000); } // someone else opens it
+        String[] last = room == null && best == null ? last() : null;
+        switch (next(room, unlisted, best, now, max, inRoom.size() + 1, list != null, last != null, tried)) {
+            case JOIN: join(best, pw); break;
+            case AGAIN: join(room, roomPw); break;
+            case LAST: join(last[0], last[1]); break;
+            case OPEN: open(); break;
+            case WAIT: work.removeCallbacks(recheck); work.postDelayed(recheck, 20_000); break; // someone else opens it
+            default: break;
+        }
+    }
+
+    // The room this device was in last, kept on the device: {id, password}, for the same server and game only.
+    private static final String LAST_KEY = "hangout_room";
+
+    private static String[] last() {
+        Context c = app;
+        if (c == null || base == null) return null;
+        try {
+            JSONObject o = new JSONObject(Prefs.file(c, Prefs.MAIN).getString(LAST_KEY, "{}"));
+            if (!base.equals(o.optString("base")) || o.optInt("game") != gameId || o.optString("id").isEmpty()) return null;
+            return new String[] {o.optString("id"), o.optString("pw")};
+        } catch (Exception e) { return null; }
+    }
+
+    private static void remember(String id, String pw) {
+        Context c = app;
+        if (c == null || base == null) return;
+        try {
+            String v = id == null ? "{}" : new JSONObject().put("base", base).put("game", gameId).put("id", id).put("pw", pw).toString();
+            Prefs.file(c, Prefs.MAIN).edit().putString(LAST_KEY, v).apply();
+        } catch (Exception ignored) { }
     }
 
     private static void join(final String id, final String pw) {
+        final String from = room, fromPw = roomPw; // (RomM takes us out of this one before it looks at the other)
         try {
             JSONObject extra = new JSONObject().put("sessionid", id).put("userid", key).put("player_name", me);
             emit("join-room", new JSONObject().put("extra", extra).put("password", pw), args -> {
@@ -789,13 +874,23 @@ final class Hangout {
                 if (err instanceof String) {
                     log("Hangout: couldn't join (" + err + ")");
                     if (String.valueOf(err).contains("already")) key = me + "#" + token(6);
+                    String[] kept = last();
+                    boolean wasLast = kept != null && kept[0].equals(id);
+                    long wait = afterRefusal((String) err, from != null && !from.equals(id), wasLast);
                     room = null;
+                    roomPw = "";
                     work.removeCallbacks(recheck);
-                    work.postDelayed(recheck, 5000);
+                    if (wait == 0) { join(from, fromPw); return; }
+                    if (wait == 500) remember(null, null);
+                    if (wait == 60_000) setFull(true);
+                    work.postDelayed(recheck, wait + (wait >= 60_000 ? RANDOM.nextInt(15_000) : 0));
                     return;
                 }
                 boolean was = room != null;
                 room = id;
+                roomPw = pw;
+                remember(id, pw);
+                setFull(false);
                 if (!was) PlayingWatch.room(true);
                 refused = false;
                 if (unlisted) log("Hangout: joined again (RomM's list had lost this TV)");
@@ -814,7 +909,7 @@ final class Hangout {
     private static void open() {
         try {
             final String id = "arcadetv-" + Long.toString(System.currentTimeMillis(), 36) + "-" + token(4);
-            String pw = token(16);
+            final String pw = token(16);
             JSONObject extra = new JSONObject().put("sessionid", id).put("userid", key).put("player_name", me)
                     .put("room_name", NAME + pw).put("game_id", String.valueOf(gameId));
             emit("open-room", new JSONObject().put("extra", extra).put("maxPlayers", MAX).put("password", pw), args -> {
@@ -829,6 +924,9 @@ final class Hangout {
                 }
                 if (room == null) PlayingWatch.room(true);
                 room = id;
+                roomPw = pw;
+                remember(id, pw);
+                setFull(false);
                 refused = false;
                 inRoom.clear();
                 setPeople(new ArrayList<>());

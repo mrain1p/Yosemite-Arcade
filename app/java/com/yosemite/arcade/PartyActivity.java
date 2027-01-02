@@ -1822,6 +1822,7 @@ public class PartyActivity extends TvActivity {
     static void pickInvite(final android.app.Activity a) {
         if (!Party.in() && !Hangout.on()) {
             Toasts.show(a, Hangout.needsWebSignIn() ? "Inviting needs one sign-in with your password  ·  see “Turn on messages and parties” on Play together"
+                    : Hangout.full() ? Hangout.FULL_SHORT + "  ·  try again when one leaves"
                     : "Still connecting to the others on your server  ·  try again in a moment", Toasts.WARN, 3500);
             return;
         }

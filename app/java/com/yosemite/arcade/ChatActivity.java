@@ -840,6 +840,9 @@ public class ChatActivity extends TvActivity {
             sub.setText("Needs RomM's website sign-in  ·  Sign in");
             sub.setTextColor(Look.AMBER);
             ui.clickable(sub, this::signIn);
+        } else if (Hangout.full()) {
+            sub.setText(Hangout.FULL_SHORT + "  ·  what you write waits until one leaves");
+            sub.setTextColor(Look.AMBER);
         } else if (!Hangout.on()) {
             sub.setText("Connecting…  ·  what you write waits until then");
             sub.setTextColor(Look.MUTED);

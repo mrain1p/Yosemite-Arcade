@@ -342,6 +342,50 @@ def a_party_alex_is_invited_to_he_joins_and_leaves(d, mock):
         d.stop()
 
 
+@test()
+def a_full_hangout_is_said_and_waited_for(d, mock):
+    """RomM 5.6 lets 16 devices into the hangout and leaves a full room out of its list (seen on 5.6.0-alpha.1). A
+    device that was in it and comes back asks for that room, is told "Room is full", says so on Play together, opens
+    no second room, and gets in by itself once there is a place."""
+    try:
+        with_alex(d, mock)                      # in the hangout: the app keeps that room for next time
+        d.stop()
+        d.until("the app's connection closed", lambda: not mockroom.CONNS, 30)
+        del mockroom.JOINED[:]
+        mock.set(room="full")
+        library(d, mock)
+        d.until("the app asked for the room it was in last", lambda: mockroom.ROOM in mockroom.JOINED, 60)
+        d.choose("Play together", exact=True)
+        d.wait("Messages and parties are full right now", 40)
+        expect(not mockroom.OPENED, "it opened a second room")
+        expect(not d.screen().has("Turn on messages and parties"), "it asked for a sign-in that would not help")
+        mock.set(room=True)                     # someone closed the app: there is a place
+        d.until("the app got in by itself", lambda: any(c.key for c in mockroom.CONNS), 110)
+        d.wait("Messages and parties are full right now", 20, gone=True)
+        expect(not mockroom.OPENED, "it opened a second room")
+    finally:
+        mock.set(room=False)
+        d.stop()
+
+
+@test("tv")
+def a_device_in_the_hangout_stays_when_only_a_younger_room_is_listed(d, mock):
+    """The other half: its own room is full and so not listed, and the only one RomM lists is the overflow that a
+    17th device opened. It must stay where it is (moving made the two rooms swap members for ever)."""
+    try:
+        with_alex(d, mock)
+        del mockroom.JOINED[:]
+        mock.set(room="younger")
+        mock.clear()
+        d.until("the app looked at RomM's list again", lambda: mock.seen("/api/netplay/list"), 100)
+        time.sleep(4)                           # (a join would follow the list within a second)
+        expect(not mockroom.JOINED, "it left its room for the younger one (%s)" % mockroom.JOINED)
+        expect(any(c.key for c in mockroom.CONNS), "it is no longer in the hangout")
+    finally:
+        mock.set(room=False)
+        d.stop()
+
+
 @test("tv")
 def a_servers_sign_in_mark_stays_with_that_server(d, mock):
     """0.27.79 (regression): RomM refuses to open a room for a code sign-in, and Play together then asks for a password

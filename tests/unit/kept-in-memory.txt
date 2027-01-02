@@ -75,6 +75,7 @@ Hangout.aliveKeys | kept: the room's own; Hangout.stop empties it when the serve
 Hangout.app | kept: its thread and the application context
 Hangout.base | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
 Hangout.beatsPrivately | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
+Hangout.full | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
 Hangout.gameAt | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
 Hangout.gameId | kept: the room's game on one server; Hangout.start asks again when the address is another server's
 Hangout.gotOwed | kept: emptied with Hangout.waiting by Hangout.server and Hangout.whoChanged (Who.server, Who.person)
@@ -97,6 +98,7 @@ Hangout.receiptsFrom | kept: the room's own; Hangout.stop empties it when the se
 Hangout.refused | kept: cleared by Hangout.start on another server and by Hangout.whoChanged on another person
 Hangout.retries | kept: set again by Hangout.start at every server or person change
 Hangout.room | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
+Hangout.roomPw | kept: the room's own; Hangout.stop empties it when the server or the person changes (Hangout.server, Hangout.whoChanged)
 Hangout.seen | kept: ids of messages already heard (random ids, the newest few hundred)
 Hangout.seq | kept: a counter
 Hangout.sidByKey | kept: replaced whole by the room's next list (players); looked up only for people listed, and Hangout.stop empties that list

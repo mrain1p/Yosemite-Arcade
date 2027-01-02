@@ -350,6 +350,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             // upright on a phone: what waits for you and who is playing come first, the three cards as short rows,
             // your own switches last (they are in Settings too)
             if (Hangout.needsWebSignIn()) section(signIn(), 12);
+            if (Hangout.full()) section(roomFull(), 12);
             inbox();
             playingNow();
             View[] cards = {friendsCard(), messageCard(), playersCard()};
@@ -368,6 +369,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         } else {
             col.addView(topRow());
             if (Hangout.needsWebSignIn()) section(signIn(), 28);
+            if (Hangout.full()) section(roomFull(), 28);
             inbox();
             playingNow();
             onArcadeTv();
@@ -854,20 +856,31 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
 
     /** RomM opens the rooms our messages and parties use only for its website sign-in, not a code sign-in. */
     private View signIn() {
+        String why = Device.say(this, "Sign in once with your phone (username and password). A code sign-in can’t start them.",
+                "Sign in once with your username and password. A code sign-in can’t start them.");
+        return notice(Icons.I.WEB, "Turn on messages and parties", why, "Sign in", "web",
+                () -> Party.askFirst(this, "Signing in as someone else", "sign in", () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Play together"))));
+    }
+
+    /** RomM has no place left in the server's hangout for this device (its limit on a room): nothing to press, it gets in by itself. */
+    private View roomFull() {
+        return notice(Icons.I.USER, Hangout.FULL_TITLE, Hangout.FULL_WHY, null, "full", () -> { });
+    }
+
+    /** An amber card across the screen: something stands between this device and messages and parties. */
+    private View notice(Icons.Icon icon, String title, String why, String button, String id, Runnable tap) {
         boolean narrow = Look.narrow(this); // upright on a phone: across the width, as tall as its words
-        TogetherUi.Card c = TogetherUi.card(ui, narrow ? 0 : RIGHT_W, narrow ? 0 : 110, 20, TogetherUi.cardFace(ui, 20), () -> Party.askFirst(this, "Signing in as someone else", "sign in", () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Play together"))));
+        TogetherUi.Card c = TogetherUi.card(ui, narrow ? 0 : RIGHT_W, narrow ? 0 : 110, 20, TogetherUi.cardFace(ui, 20), tap);
         View stripe = new View(this);
         stripe.setBackgroundColor(Look.AMBER);
         c.inner.addView(stripe, new FrameLayout.LayoutParams(ui.px(5), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(ui.px(28), narrow ? ui.px(22) : 0, ui.px(24), narrow ? ui.px(22) : 0);
-        r.addView(TogetherUi.iconTile(ui, Icons.I.WEB, Look.AMBER, 52, 16, 26));
+        r.addView(TogetherUi.iconTile(ui, icon, Look.AMBER, 52, 16, 26));
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
-        t.addView(ui.text("Turn on messages and parties", 24, Look.TEXT, 700));
-        String why = Device.say(this, "Sign in once with your phone (username and password). A code sign-in can’t start them.",
-                "Sign in once with your username and password. A code sign-in can’t start them.");
+        t.addView(ui.text(title, 24, Look.TEXT, 700));
         TextView s = narrow ? ui.text(why, 18, Look.MUTED, 400) : TogetherUi.one(ui, why, 18, Look.MUTED, 400);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(4);
@@ -875,10 +888,10 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         tl.leftMargin = ui.px(18);
         r.addView(t, tl);
-        r.addView(visualButton(LibraryUi.SECONDARY, "Sign in", null));
+        if (button != null) r.addView(visualButton(LibraryUi.SECONDARY, button, null));
         c.inner.addView(r, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         ui.lift(c.outer, 1.01f);
-        ids.put(c.outer, "web");
+        ids.put(c.outer, id);
         return c.outer;
     }
 
