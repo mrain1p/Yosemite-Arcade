@@ -310,6 +310,9 @@ def with_alex(d, mock):
     """The library, with RomM's hangout room on and Alex (another person on the server, on his own device) in it."""
     mock.set(room=True)
     library(d, mock)
+    if not mockromm.STATE["room"]:          # (this start was a first run, which resets the pretend RomM, the room too)
+        mock.set(room=True)
+        library(d, mock)
     d.until("the app joined the hangout", lambda: mockroom.CONNS and any(c.key for c in mockroom.CONNS), 40)
 
 

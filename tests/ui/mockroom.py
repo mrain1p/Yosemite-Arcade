@@ -159,6 +159,9 @@ class Conn:
             if self.h.room() == "full":          # (RomM's words for it)
                 self.send("43" + ack + json.dumps(["Room is full"]))
                 return
+            if self.h.room() == "refuse":        # (no room on this server: one the app kept from before is gone)
+                self.send("43" + ack + json.dumps(["Room not found"]))
+                return
             self.key, self.name = x.get("userid", ""), x.get("player_name", "")
             with LOCK:
                 if self not in CONNS:
