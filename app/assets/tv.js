@@ -614,7 +614,8 @@
      file in the page's storage (IndexedDB, /data/saves), so it outlived the game, and every later Save and quit of the
      game on this device sent it back as the save and was refused (422), even with nothing picked. A zip is never an
      in-game save: it is taken out of the emulator, in the first 30 s of a game (after RomM has put in what it
-     picked) and before the app presses Save state or Save and quit. */
+     picked) and before the app presses Save state or Save and quit. (RomM 5.6's PSP saves are zips, but never in
+     this file: its player unpacks them into the game's save folders, and that emulator keeps no such file.) */
   function noZipSave() {
     var e = emulator(), g = e && e.gameManager, fs = g && g.FS;
     if (!fs || typeof g.getSaveFilePath !== 'function') return;
@@ -996,8 +997,19 @@
      state this game's in-browser emulator can use (states RomM greys out for another core are never taken; a
      state wins a tie, as in RomM), else RomM's own "no save" (the card's clear), all with RomM's own controls.
      The player can pick anything after that. Dates come from RomM's /api/saves and /api/states (the rows show
-     only "2 hours ago"). Watched as a RomM request (design/upstream/watch.md). */
-  var ARCHIVE = /\.zip$/i;
+     only "2 hours ago"). Watched as a RomM request (design/upstream/watch.md).
+     RomM 5.6's in-browser PSP emulator keeps real saves, and they are zips too (the game's save folders as
+     "<rom>.zip"; its player unpacks them onto the memory stick instead of writing them into the in-game save). Two
+     things RomM itself writes tell them from a seat's archive, and a zip save is started from only with both: its
+     name does not end in ".saves.zip" (RomM's own mark of a seat's archive, kept through a rename), and RomM's list
+     of the game's saves says the in-browser PSP emulator made it ("emulator": "ppsspp", the name RomM's player files
+     its saves under). Any other zip, or one the list says nothing of, is kept out as before. */
+  var ZIP = /\.zip$/i, SEAT_ARCHIVE = /\.saves\.zip$/i, BROWSER_ZIPS = { ppsspp: true };
+  // Whether the in-browser emulator can't start from that save. madeBy: RomM's "emulator" for it (/api/saves), if read.
+  function archiveSave(name, madeBy) {
+    if (!ZIP.test(name)) return false;
+    return SEAT_ARCHIVE.test(name) || BROWSER_ZIPS[String(madeBy || '').toLowerCase()] !== true;
+  }
   function isEjsLaunch() { return /^\/rom\/\d+\/ejs\/?$/.test(location.pathname) && !emulator(); }
   /* The launch screen's controls, looked up in this one place (RomM 5.5.0-beta.3's EmulatorJS view): its Saves /
      States tabs, the picked save's or state's card, and the rows of the list on show. Null when it isn't there. */
@@ -1074,33 +1086,37 @@
     function settled() {
       var ui = launchUi();
       if (!ui) { missing("the in-browser launch screen has no save panel (.r-ejs__resume): a stream's save archive isn't kept out of an in-browser game"); finish(); return; }
-      if (!ARCHIVE.test(ui.pickedSave)) { finish(); return; }
-      if (!ui.savesTab || !ui.statesTab || !ui.clear) {
-        missing("the in-browser launch screen's Saves / States tabs or the save card's clear aren't there: a stream's save archive is started from");
-        finish();
-        return;
-      }
+      if (!ZIP.test(ui.pickedSave)) { finish(); return; }
       var archive = ui.pickedSave, rom = (location.pathname.match(/^\/rom\/(\d+)\//) || [])[1];
       var json = function (url) {
         return fetch(url, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; });
       };
       Promise.all([json('/api/saves?rom_id=' + rom), json('/api/states?rom_id=' + rom)]).then(function (got) {
-        var when = { save: {}, state: {} };
+        var when = { save: {}, state: {} }, madeBy = {}; // (madeBy: each save's emulator, of its newest row)
         [['save', got[0]], ['state', got[1]]].forEach(function (k) {
           var list = Array.isArray(k[1]) ? k[1] : (k[1] && k[1].items) || [];
           for (var i = 0; i < list.length; i++) {
             var a = list[i];
-            if (a && a.file_name && a.updated_at && !(when[k[0]][a.file_name] >= a.updated_at)) when[k[0]][a.file_name] = a.updated_at;
+            if (a && a.file_name && a.updated_at && !(when[k[0]][a.file_name] >= a.updated_at)) {
+              when[k[0]][a.file_name] = a.updated_at;
+              if (k[0] === 'save') madeBy[a.file_name] = a.emulator;
+            }
           }
         });
+        if (!archiveSave(archive, madeBy[archive])) { finish(); return; } // (the in-browser PSP emulator's own save)
         later(function () {
           var u = launchUi();
-          for (var i = 0; u && i < u.folds.length; i++) u.folds[i].click(); // older versions of a slot, shown
+          if (!u || !u.savesTab || !u.statesTab || !u.clear) {
+            missing("the in-browser launch screen's Saves / States tabs or the save card's clear aren't there: a stream's save archive is started from");
+            finish();
+            return;
+          }
+          for (var i = 0; i < u.folds.length; i++) u.folds[i].click(); // older versions of a slot, shown
           later(function () {
             var best = null;
             launchUi().saves().forEach(function (r) {
               var t = when.save[r.name];
-              if (t && !ARCHIVE.test(r.name) && (!best || t > best.t)) best = { kind: 'save', name: r.name, t: t };
+              if (t && !archiveSave(r.name, madeBy[r.name]) && (!best || t > best.t)) best = { kind: 'save', name: r.name, t: t };
             });
             launchUi().statesTab.click();
             later(function () {

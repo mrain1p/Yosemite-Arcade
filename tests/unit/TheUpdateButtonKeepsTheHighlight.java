@@ -24,6 +24,6 @@ public class TheUpdateButtonKeepsTheHighlight {
     }
 
     private static String read(String name) throws Exception {
-        return new String(Files.readAllBytes(new File("app/java/com/yosemite/arcade/" + name).toPath()), StandardCharsets.UTF_8);
+        return new String(Files.readAllBytes(new File(T.repo(), "app/java/com/yosemite/arcade/" + name).toPath()), StandardCharsets.UTF_8);
     }
 }

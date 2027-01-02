@@ -60,7 +60,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
 8. **A save is never thrown away by a retry.** A save-and-exit that got no answer or a server error (5xx) is
    asked again; it is never followed by a release. Only a real refusal (4xx), or RomM saying it saved but did
    not free the console, is. `StreamSession.end` is the one place this is decided. Back during a claim
-   releases the console. Check: `AServerErrorIsNotARefusedSave`.   The save call is sent once per try (`RommApi` unrepeated: Android never sends it again by itself). A try with no
+   releases the console. Check: `AServerErrorIsNotARefusedSave`. RomM 5.6's "busy with the room" (409 "changing
+   games", `StreamSession.busy`) is no refusal: asked again, and a save still answered so at the last try is not
+   followed by a release (the game stays, `End.busy`). Check: `ASaveAndQuitAsksAgainWhileRommIsBusyWithTheRoom`.   The save call is sent once per try (`RommApi` unrepeated: Android never sends it again by itself). A try with no
    answer, or one RomM answers "not saved", is settled by RomM's list of states (`StreamSession.listedSince`) before
    anything is said; an answer that is not RomM's own (`rommsAnswer`) says nothing and frees nothing. "The game
    stopped" tries a save first (`freesAfterStop`). Checks: `ASaveAndQuitReachesRommOncePerTry`,

@@ -171,6 +171,14 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   422 `{"detail":{"save":"the bytes are not a SINGLE unit"}}`, so nothing of that session is stored. Every `.zip` save
   on this server came from a stream emulator. tv.js picks the newest non-zip save or usable state instead (or "no
   save"), and takes a zip out of the emulator's save file before a save (`pickUsable`, `noZipSave`).
+  **5.6 gives the in-browser PSP emulator real saves, and they are zips** (read in 5.6.0-alpha.1's source,
+  `frontend/src/app/_rom/_ejs/ppssppSaves.ts`, 2027-01-02; not seen on a running server): the game's save folders
+  (`PSP/SAVEDATA/<folder>/<file>`) packed as `<rom>.zip`, filed with `emulator` and `core` "ppsspp" (the push names
+  the EmulatorJS core for both), and unpacked onto the memory stick at the start instead of being written into the
+  save file. A seat's archive is told from it by RomM's own mark, the name's end `.saves.zip`
+  (`BROKER_ARCHIVE_SUFFIX`, kept through a rename). So tv.js keeps a `.zip` save out unless its name has no
+  `.saves.zip` and `/api/saves` says `emulator: "ppsspp"` (`archiveSave`; `tests/browser/pspsaves.mjs`). A zip from
+  anything else (a sync client's, on any console) stays out: RomM would write it into the save file as before.
   RomM itself retries a refused snapshot on 409 `hardcore_downgrade`, 404 "Parent snapshot not found" and 400 with
   `missing`; a 409 with a `branch` is stored. tv.js tells the app about any other refusal (`savefail`).
 - **A RetroArch game's battery save is filed bare** (read in `handler/streaming/saves.py` on the server and seen

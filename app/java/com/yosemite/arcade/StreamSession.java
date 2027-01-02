@@ -273,6 +273,7 @@ final class StreamSession {
         boolean overBefore;   // that 404: it was over before this end reached it (saved and quit elsewhere, or ended by RomM)
         boolean late;         // a try of the save got no answer in time and was asked again: RomM may have done it meanwhile
         boolean kept;         // RomM answered the save with neither saved nor freed: not released, the game still runs (keptUnsaved)
+        boolean busy;         // RomM was still busy with the room at the last try (busy): nothing saved or freed by this end, the game still runs
         boolean notRomm;      // the save's 2xx answer was not RomM's (no "saved" in it): nothing is known, nothing released
         boolean byList;       // saved, known from RomM's list of states: a try that got no answer had made it
         volatile int[] before; // RomM's save states as the end began (ids, newest first); null: not known, or no states here
@@ -290,6 +291,8 @@ final class StreamSession {
         if (e.overBefore) return e.late ? "no answer in time, then over already: that first try most likely saved it"
                 : "over already (404): saved and quit elsewhere, or ended by RomM";
         if (e.notRomm) return "a 2xx answer that isn't RomM's (no status, saved or released in it): nothing known, nothing released";
+        if (e.busy) return e.kept ? "RomM was busy with the room to the last try (409, changing games): not saved, not released, still running"
+                : "RomM was busy with the room to the last try of the release (409, changing games): still running";
         if (e.kept) return "RomM answered neither saved nor freed: not released, still running";
         if (e.held && code == 404) return "404, yet RomM's status doesn't call it over: still running";
         if (e.unconfirmed) return "no answer in time, then " + code + ": whether it saved isn't known; nothing released";
@@ -343,9 +346,13 @@ final class StreamSession {
     static String notSaved(boolean save, End e) {
         if (!saveMayBeLost(save, e)) return null;
         if (e.notRomm) return "The answer to the save didn't come from RomM.";
+        if (e.busy) return BUSY_WORDS;
         int code = e.reply == null ? 0 : e.reply.code;
         return notSavedWords(e.reply != null && e.reply.ok(), code, e.unconfirmed);
     }
+
+    /** Said after a save and quit RomM was too busy with the room to take (End.busy): the game still runs there. */
+    static final String BUSY_WORDS = "RomM was busy with the game, so it wasn't saved. It is still on the server: Resume it, then try again.";
 
     static String notSavedWords(boolean ok, int code, boolean unconfirmed) {
         return ok ? "The emulator didn't confirm the save."
@@ -427,16 +434,46 @@ final class StreamSession {
     /** No answer, or the server (or the proxy in front of it) is in trouble: not a "no". Worth asking again. */
     static boolean again(int code) { return code == 0 || code >= 500; }
 
+    /**
+     * RomM (5.6) is busy with the game's room and did nothing: 409 with its own detail "That session is changing
+     * games, try again shortly". It answers a save and quit, a release and a join that way while something else holds
+     * the room: a guest taking a seat (5 s at most), another end of the same game (a save and quit that got no answer
+     * here may still be running there), a check of who may still play, a change of game (minutes). Not a "no": asked
+     * again like no answer, and never followed by a release, which would end the game unsaved (rule 8). Every other
+     * 409 (a detail that is an object, or other words) means what it meant.
+     */
+    static boolean busy(int code, String body) {
+        if (code != 409 || body == null) return false;
+        try {
+            Object d = new JSONObject(body).opt("detail");
+            return d instanceof String && ((String) d).toLowerCase(java.util.Locale.ROOT).contains("changing games");
+        } catch (Exception e) { return false; }
+    }
+
+    static boolean busy(RommApi.Reply r) { return r != null && busy(r.code, r.body); }
+
+    /**
+     * The waits between tries: 19 s over four tries. Enough for what holds RomM's room for a moment (a guest's join
+     * is one call to the seat with a 5 s limit, a release or a check of who may play is shorter). Not meant to outlast
+     * a change of game (a save and up to two launches, minutes): that ends as "still running, not saved" and the
+     * player tries again.
+     */
     private static final long[] AGAIN_MS = {3000, 6000, 10_000};
 
-    /** Asks until there is a real answer (or the tries run out). unanswered[0], when given: an earlier try got none. */
+    /** The clock the waits between tries run on (REAL but in a test). */
+    StreamStart.Clock clock = StreamStart.REAL;
+
+    /**
+     * Asks until there is a real answer (or the tries run out): again after no answer, and after RomM's "busy with
+     * the room". unanswered[0], when given: an earlier try got no answer (a busy one was answered: it did nothing).
+     */
     private RommApi.Reply insist(boolean save, boolean[] unanswered) {
         RommApi.Reply r;
         for (int i = 0; ; i++) {
             r = save ? saveAndExit(true) : release();
-            if (!again(r.code) || i >= AGAIN_MS.length) return r;
-            if (unanswered != null) unanswered[0] = true;
-            try { Thread.sleep(AGAIN_MS[i]); } catch (InterruptedException e) { return r; }
+            if (!again(r.code) && !busy(r) || i >= AGAIN_MS.length) return r;
+            if (unanswered != null && again(r.code)) unanswered[0] = true;
+            try { clock.sleep(AGAIN_MS[i]); } catch (InterruptedException e) { return r; }
         }
     }
 
@@ -476,9 +513,11 @@ final class StreamSession {
     }
 
     /** Why the console may stay held after an end, for the event log. A release is named only when one was sent. */
-    static String heldWhy(boolean save, int code, boolean kept, boolean unconfirmed, boolean notRomm) {
+    static String heldWhy(boolean save, int code, boolean kept, boolean unconfirmed, boolean notRomm, boolean busy) {
         return code == 404 ? "RomM found no game by this claim, yet its status doesn't call it over"
                 : notRomm ? "the save's answer was not RomM's, so nothing was released"
+                : busy ? (kept ? "RomM was busy with the room at every try of the save and quit (no release was sent: it would end the game unsaved)"
+                        : "RomM was busy with the room at every try of the release")
                 : kept ? "RomM answered the save with neither saved nor freed, so it was not released"
                 : unconfirmed ? "the save was refused only after a try with no answer"
                 : save && again(code) ? "no answer to the save and quit (no release was sent: it could throw away a save still being made)"
@@ -490,7 +529,9 @@ final class StreamSession {
      * 19 s of waits, then 4 release tries of 10 s and the same waits). save: save and exit;
      * a save that got no answer or a server error is asked for again and never followed by a release, which would
      * throw away a save still being written (architecture rule 8). Only a real refusal (4xx) to the first try, or
-     * RomM saying it saved but didn't free the console, is followed by a release (releaseAfter). Without save: a release, asked again until it
+     * RomM saying it saved but didn't free the console, is followed by a release (releaseAfter). RomM's "busy with
+     * the room" (busy) is asked again like no answer; a save still answered that way at the last try is not followed
+     * by a release either: the game stays, not saved (End.busy, held). Without save: a release, asked again until it
      * is answered. A last answer of 404 (no game of yours by this claim) is over only when RomM's status calls it
      * over too; else the game may still run (held), and nothing says it ended.
      */
@@ -523,13 +564,15 @@ final class StreamSession {
             // first was still saving, or a refusal) doesn't know. RomM's list of states does (review 2026-12-26, 3).
             if (asksTheList(unanswered[0], last.ok(), e.saved, noStates) && listedSince(e.before)) { e.saved = true; e.byList = true; }
             if (e.notRomm) e.kept = true;
+            else if (busy(last) && !unanswered[0]) e.kept = e.busy = true; // (every try did nothing: no release, the game stays, not saved)
             else if (freesAfterStop(emulatorGone, last.ok(), e.saved, released)) last = insist(false, null); // (nothing runs: nothing to keep)
             else if (keptUnsaved(last.ok(), e.saved, released, noStates)) e.kept = true;
             else if (releaseAfter(last.ok(), released, unanswered[0])) last = insist(false, null); // (refused: at least free the console)
             else if (!last.ok() && !e.byList) e.unconfirmed = true;
         }
+        if (busy(last) && (!save || last != e.reply)) e.busy = true; // (the release was never taken: the console is still claimed)
         int own = last.code == 404 ? ownSession(platform, claimedAt).state : Lockout.NO_ANSWER;
-        e.held = e.kept || heldAfter(last.code, own) || e.unconfirmed && last.code != 404; // (a 404 is settled by the status)
+        e.held = e.kept || e.busy || heldAfter(last.code, own) || e.unconfirmed && last.code != 404; // (a 404 is settled by the status)
         e.over = endedBy(last.code, own);
         e.overBefore = overBefore(last.code, own);
         return e;

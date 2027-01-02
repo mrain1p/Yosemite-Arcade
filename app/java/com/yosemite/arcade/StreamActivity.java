@@ -1003,8 +1003,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private void joinGame(String joinPlatform, String joinContainer, String title) {
         step(0, null);
         RommApi.Reply r = session.join(joinPlatform, joinContainer);
-        // the party's game (or a host who just let us in) may still be getting ready to take players: a few tries
-        for (int i = 0; i < 4 && !r.ok() && r.code != 0 && !r.csrf() && (partyGame || i < 1) && !game.ending(); i++) {
+        // the party's game (or a host who just let us in) may still be getting ready to take players: a few tries.
+        // RomM's "busy with the room" (another guest taking a seat, the host changing the game) gets them all too
+        for (int i = 0; i < 4 && !r.ok() && r.code != 0 && !r.csrf() && (partyGame || i < 1 || StreamSession.busy(r)) && !game.ending(); i++) {
             try { Thread.sleep(3000); } catch (InterruptedException e) { break; }
             r = session.join(joinPlatform, joinContainer);
         }
@@ -1014,6 +1015,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (t == null) {
             main.post(() -> fail("Couldn't join", rr.code == 0 ? "Yosemite Arcade couldn't reach your server."
                     : rr.csrf() ? "The sign-in on " + Device.here(this) + " is incomplete. Sign in again (Settings › Server & sign-in), then try again."
+                    : StreamSession.busy(rr) ? "RomM is busy with that game. Try again in a moment."
                     : "That game is no longer open to other players (" + rr.code + ")."));
             return;
         }
@@ -2078,7 +2080,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         final RommApi.Reply r = e.reply;
         final String what = StreamSession.notSaved(save, e);
         if (what != null) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (e.unconfirmed ? "maybe not saved on quit (a try got no answer in time): " : "not saved on quit: ") + what);
-        if (e.held) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + StreamSession.heldWhy(save, r.code, e.kept, e.unconfirmed, e.notRomm)
+        if (e.held) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + StreamSession.heldWhy(save, r.code, e.kept, e.unconfirmed, e.notRomm, e.busy)
                 + "; the console may stay held for a few minutes");
         if (e.overBefore) DebugLog.add(this, DebugLog.EVENT, "Native stream: the game was already over on the server"
                 + (e.late ? " (404 after a try with no answer in time: that first try most likely saved it)"

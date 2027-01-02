@@ -83,6 +83,16 @@ Facts learned by building the native player. `<origin>` is the server's https or
    seat still exports the game's own save files and RomM files them ("saves synced to library", seen 2026-12-10). So
    the app judges such an end by the answer itself (2xx) and then looks whether the save appeared
    (`StreamSession.saveMayBeLost`, `checkFiled`; the looks are `SavePictureUpload`'s).
+   **5.6 can answer an end "busy"** (read in 5.6.0-alpha.1's source, 2027-01-02; not seen on a running server):
+   `save-and-exit`, `DELETE` and `join` each take the room's lock (`game_swap.room_held`) and answer 409
+   `{"detail": "That session is changing games, try again shortly"}` while something else holds it: a guest's join
+   (one call to the seat, 5 s at most), another end of the same game (so a save and quit that got no answer here
+   makes the next try "busy" until it is done), RomM's check of who may still play, a change of game (a save and up
+   to two launches: minutes). A join also gets it between two games (`swapping`). Nothing was done. The app asks
+   again on the waits it has for no answer (3, 6, 10 s) and never releases after it: still busy at the last try, the
+   game stays and the player is told (`StreamSession.busy`, `End.busy`; a join says RomM is busy, not that the game
+   is closed). 5.5.2 has no such answer; its other 409s (a console in use, "Session has no rom", "That container
+   does not support joining") have a different `detail` and mean what they meant.
    RomM answers an end before its seat has quite let the game go. So a claim on a console where this app run
    ended a game under 30 s ago (`Lockout.recent`) first asks the status route (2) for that game once a second, up
    to 20 s, until it calls it over, then waits 2 s more ("Closing <game>" beside the first step).

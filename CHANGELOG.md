@@ -3,6 +3,12 @@
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 A section called "Next", when there is one, is what the coming release will bring.
 
+## Next
+
+**Save and quit waits for a busy server.** The next RomM (5.6) can answer "busy, try again shortly" for a few seconds, for example while a friend is taking a seat in your game. Yosemite Arcade took that as a no and closed the game without saving. It now asks again, and if RomM stays busy the game is left running and you are told, so nothing is lost: go back in, or save and quit again. Joining a friend's game waits the same way instead of saying the game is closed.
+
+**PSP games in the browser keep their saves.** On the next RomM (5.6), a PSP game played in the browser saves for real. Yosemite Arcade used to set such a save aside at the start; the game now starts from it.
+
 ## 0.27.98 · 2027-01-02
 
 **Ready for RomM 5.6.** The next RomM no longer tells an app that isn't signed in which consoles it has, and that was how Yosemite Arcade knew your server at home: after that update it would have stopped opening at your home address. It now knows your server by a few of its own game covers as well. Update the app before you update RomM to 5.6, and open it once.
