@@ -33,6 +33,21 @@ For **Android TV, Google TV, Fire TV**, and **Android phones and tablets**.
 store, and it keeps no games on the device: it starts empty and shows only what is on the server whose
 address you enter. An unofficial community app, not affiliated with the RomM project or with any console maker.
 
+## How quick it is
+
+Button press to picture, the full round trip, in milliseconds. Lower is better; measured 2026-12-23:
+
+| App | TV Streamer<br><sub>5 GHz Wi-Fi</sub> | Fire TV Stick<br><sub>2.4 GHz Wi-Fi</sub> | Phone<br><sub>home Wi-Fi</sub> | Phone<br><sub>away, mobile data</sub> |
+|---|:---:|:---:|:---:|:---:|
+| **Yosemite Arcade** | **about 80** | **about 100** | **about 75** | **about 115** |
+| Moonlight | level | 16 slower | 7 slower | – |
+| Artemis | – | – | 6 slower | – |
+| Steam Link | 26 slower | – | 6 slower | 14 slower |
+| RomM web player | – | – | 5 slower | 14 slower |
+
+<sub>– not timed. Gaps under about 10 ms are too small to feel. How it was measured and what the numbers leave out:
+[Latency](https://mrain1p.github.io/Yosemite-Arcade/guide/latency.html).</sub>
+
 ## What you need
 
 - **A RomM server you run yourself** (5.4.1 or newer; 5.5 for everything), with your own games in it.

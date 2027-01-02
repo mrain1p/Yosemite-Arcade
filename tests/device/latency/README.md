@@ -2,7 +2,7 @@
 
 Measures, on a real TV, the time from a button press to the picture changing: our app against Moonlight and Steam
 Link, with the same game, the same TV and the same menu. No camera. First used 2026-12-18 (results in
-`design/history.md` and the README's "How fast is it?").
+`design/history.md` and the guide's Latency page).
 
 ## How it works
 
@@ -206,6 +206,7 @@ alternated (A, B, B, A):
 3. Ours: seat 1 set up as in "Ours, same presses"; restore its `retroarch.cfg` and state after.
 4. Phone: sideways, Wi-Fi first, then `svc wifi disable` with the VPN on for the others' 5G runs (ours goes through
    the https address).
-5. Write every result line from `results.txt` into `docs/latency.md` and the README table, with the date.
+5. Write every result line from `results.txt` into `docs/latency.md`, and the table into `tools/guide/guide.md` (then
+   `python tools/guide/build.py`), `README.md` and `docs/index.html`, with the date.
 6. Cleanup: `docker rm -f arcade-lat-test`, stop the listener, delete the test PC in Moonlight / Artemis / Steam Link,
    restore the phone (screen timeout, stay-awake, rotation).

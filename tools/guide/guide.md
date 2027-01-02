@@ -138,6 +138,11 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   first; where there is none you choose: over the game, in a strip, how see-through, and whether quiet
   people fade.
 - **Hidden when you want.** Keep playing without showing up in anyone's list.
+- **A face people know.** Settings › Your profile › Profile picture has some 250 drawings (in color or plain) and 500
+  emoji, each on a color you pick, or keep your letter. "Surprise me" picks for you. It is your picture for everyone
+  on your server, in the app and on RomM's website.
+- **Friends on other servers.** Someone with their own RomM server can be your friend too
+  ([how](#friends-on-other-servers)).
 
 #### How a party goes
 
@@ -161,6 +166,26 @@ party and in-game pictures are drawn from the app's own screens and controllers.
 <img src="docs/img/tv-game.png" alt="A game on the TV with the party in it: Sam, Alex and Jo on camera in the top-right corner, Sam talking, and Sam's message in a card at the bottom right" width="100%">
 
 <sub>During a game: the party on camera in the corner, and a message as a card you answer from the game menu.</sub>
+
+### Friends on other servers
+
+Someone who runs their own RomM server can be your friend. You see when each other is online, message each other and
+invite each other into streamed games. Nobody gets an account on the other's server or sees its library.
+
+1. **Make a link.** Play together › People › **Add friend**. Share it from a phone, or show its code on the TV. It works
+   once, for ten minutes.
+2. **Your friend opens it** in their app: on a phone, paste it or tap it; on a TV, Add friend › **Got a link**. Keep both
+   apps open until it says you are friends.
+3. **Play.** Friends are marked **Other server** in the list and in "Invite who?" during a game. An invite gives them the
+   picture and a player seat in your game.
+
+- **You choose what friends see:** online and what you play, online only (the default), or offline. Remove takes you off
+  each other's lists; Block also ignores their links from then on.
+- **What it needs:** one sign-in with your password on the device you add friends from, and an https address for a friend
+  outside your home. A friend link carries your server's address, so give it only to people you know.
+- **Not yet:** parties and voice with friends on other servers. The friends list stays on the device you made it on.
+
+Everything about it, for players and for someone who runs a server: [docs/friends.md](docs/friends.md).
 
 ### Playing
 
@@ -580,24 +605,23 @@ favourites live on your RomM server.
 
 ## Good to know
 
-- **Limits to know.** One game per seat, and one per person per console. In-browser games are for the people
-  in front of that TV. A phone on mobile data may not get through.
 - **Touch from a phone beside the TV.** DS touch works for every player on any TV. 3DS, Switch and Vita
   touch works from the TV that started the game.
 - **A stream has no pause.** The game runs on the server; Save and quit keeps your place.
 - **Sound late or choppy?** Set the TV box's sound to Stereo or PCM instead of surround / Dolby, and
   switch on the TV's Game mode. Settings › Streaming & picture has a 720p stream for slow connections.
-- **A few consoles have no save states.** A closed game there can't be opened to others afterwards.
 - **Something wrong?** **Settings › Updates & about › Recent errors & events** shows what the app
   noticed.
 
-More, with what to try: [docs/troubleshooting.md](docs/troubleshooting.md).
+More, with what to try: [When something doesn't work](docs/troubleshooting.md).
 
 ## Beta: known limits
 
 Yosemite Arcade is in beta. It was built and tested on one server and a handful of devices, so your setup may
 show something new: [tell us](../../issues/new/choose). Known today:
 
+- **One game per seat, and one per person per console.** In-browser games are for the people in front of that TV.
+- **A few consoles have no save states.** A closed game there can't be opened to others afterwards.
 - **Hidden hides you in the app only.** RomM's own website still shows a streamed game you are playing to the
   people on your server.
 - **Party cameras between two phones on mobile data may not show.** Before a game, voices then go through
@@ -620,7 +644,7 @@ show something new: [tell us](../../issues/new/choose). Known today:
   release. Android's own installer then checks the signature again and asks you to confirm.
 - **Yosemite Arcade collects nothing and sends nothing to its developer.** Voice, cameras and messages go
   between your own devices, through your server and the connection helpers it is set up with (public ones when
-  it names none). A game's trailer plays from YouTube. Who the app talks to, in full: [PRIVACY.md](PRIVACY.md).
+  it names none). A friend on another server is reached through that friend's server. A game's trailer plays from YouTube. Who the app talks to, in full: [PRIVACY.md](PRIVACY.md).
 - **Opening your server to the internet is your call and your risk.** Everything works on a plain `http://` address
   at home (streaming through a proxy, see [What streaming needs](#what-streaming-needs)). Only give RomM an internet-facing https address if you know how to run one
   safely: a reverse proxy with a real certificate, strong passwords, and RomM and the proxy kept up to date.

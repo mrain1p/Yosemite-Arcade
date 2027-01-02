@@ -1,6 +1,6 @@
 # Yosemite Arcade — Privacy Policy
 
-*Effective 15 December 2026*
+*Effective 2 January 2027*
 
 Yosemite Arcade is an unofficial app for RomM, a self-hosted game library that people run on their own
 hardware. It runs on TVs, phones and tablets. This policy covers the Yosemite Arcade application itself
@@ -21,6 +21,9 @@ developer.
 - **Your RomM sign-in**: RomM's own session cookie, in the app's private web storage, and a sign-in token
   RomM gives this device. Both go only to the home and away addresses of that same server. Sign out at
   any time in Settings › Server & sign-in › Sign out.
+- **Your friends on other servers**: their names, their servers' addresses, and for each a small key that can read
+  that person's RomM profile and nothing else. Kept in the app's private storage on this device only. Remove
+  friend deletes it.
 - **Covers and screenshots** from your library are cached on the device so they appear quickly
   (Settings › Updates & about › Picture cache; clearable there). So are the emulator programs an
   in-browser game needs. Never a game.
@@ -42,6 +45,11 @@ developer.
 - **Other people on your server, through your server.** Who is playing, invitations, parties and messages
   go through your RomM server to the people it lets in. In a game you play together, voices and cameras
   go through your server's stream service.
+- **A friend's RomM server**, only after you add a friend on another server or open their link. The app talks to
+  that server to see whether they are online, and to pass messages and game invites, so it sees your IP address.
+  Your friend sees your name and whether you are online, and the game you play only if you allow it. They hold the
+  same kind of small key for your profile. A friend link carries your own server's address. Joining a friend's game
+  streams it from their server, and your controller presses go there. Your sign-in, library and saves never do.
 - **Other people's devices, directly, in a party's call.** Voice and camera between games go from device
   to device where the network allows it, so those devices see each other's IP address. To find each
   other they use the connection helpers your server names; when it names none, Google's public STUN
@@ -72,8 +80,9 @@ not encrypted in transit. Use `https://` for any address reached across the inte
 ## Children
 
 Yosemite Arcade is a general-audience app. It has no accounts or advertising of its own and collects no
-data from anyone, including children. Parties, messages, voice and camera reach only people who have an
-account on the same RomM server, and whoever runs that server decides who that is.
+data from anyone, including children. Parties, messages, voice and camera reach people who have an account on
+the same RomM server (whoever runs that server decides who that is), anyone given an invite link to a game, and
+friends on other servers that were added with a link.
 
 ## Changes
 

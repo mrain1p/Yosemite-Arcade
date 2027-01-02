@@ -6,7 +6,8 @@ The short answer, then the details. Which data goes where is in [PRIVACY.md](PRI
 
 - **It's open source.** Every line of the app is in this repository, and every release is built from it.
 - **It collects nothing.** No analytics, no ads, no crash reports, no account with us. It talks to your RomM server,
-  to the people on it, and to GitHub for updates. That's all ([the full list](PRIVACY.md#who-the-app-talks-to)).
+  to the people you play with, to the servers of friends you add, and to GitHub for updates. YouTube is used only for
+  trailers. That's all ([the full list](PRIVACY.md#who-the-app-talks-to)).
 - **It can't read your files, photos, contacts or other apps.** It doesn't ask for those permissions.
 - **It downloads no games.** Everything plays from your RomM server. Uninstalling it leaves nothing behind.
 - **Updates are checked before they install** (see below), and Android asks you first.
@@ -51,6 +52,16 @@ The short answer, then the details. Which data goes where is in [PRIVACY.md](PRI
   before anyone switches to them. It keeps people out of each other's profiles on that device; it is not encryption.
   The PIN is kept as a slow salted hash, and wrong guesses make the app wait longer each time.
 - The error log stays on the device. Passwords, tokens and codes are removed from every line.
+
+## Friends on other servers
+
+- A friend gets no account and no sign-in on your server. Their app holds a small key that can read your RomM profile
+  and nothing else: not your library, saves or settings. Remove friend deletes it.
+- A friend link works once, for ten minutes, and both of you end up on each other's list or neither does.
+- A friend's key is sent only to that friend's server, never together with your own sign-in.
+- A friend link carries your server's address. Don't post one in public.
+
+More: [docs/friends.md](docs/friends.md).
 
 ## Inside the app
 

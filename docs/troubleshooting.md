@@ -55,7 +55,10 @@ What each feature needs on the server, the TV and the network is in the
 |---|---|
 | A friend can't join your game | They need their own RomM account (an account can't join its own game), the game must be a streamed one, and **Others can join** must be Open. |
 | A closed game can't be opened to others | A few consoles have no save states, so a running game there can't be opened afterwards. Start it with **Others can join: Open**. |
-| No voice between games from a phone on mobile data | Between games the devices call each other directly, and some mobile networks block that. On Wi-Fi it works; in a game it goes through the stream and works everywhere. |
+| "Voice only" on someone's tile, and no camera | The two devices can't reach each other directly (often a phone on mobile data), so voices go through your RomM server and cameras can't. In a game both travel with the stream. |
+| No voice between games | Someone's app may be older than 0.27.93. Since then voices go through your server when the devices can't connect directly. Update it under Settings › Updates & about. |
+| "Add friend" asks for a sign-in first | Friends on other servers need one sign-in with your password on that device. A code sign-in can't add them. |
+| A friend's link doesn't work | A link works once, for ten minutes, and both apps must be open. Ask for a new one. A friend outside your home needs your server's https address. |
 | A friend shows up several seconds late | Their device is signed in only with a code, so it asks the server every few seconds instead of being told at once. |
 
 ## Fire TV

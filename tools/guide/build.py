@@ -24,7 +24,7 @@ PAGES = [
     ('phones', 'Phones', 'Phones', 'A phone as a controller, as a handheld, and as the second screen of a DS.',
      ['phones', 'the-phone-or-tablet', 'consoles-with-an-on-screen-controller']),
     ('together', 'Parties', 'Parties and playing together', 'Invite people, fill four seats, talk and see each other.',
-     ['parties-and-playing-together', 'playing-together-and-talking']),
+     ['parties-and-playing-together', 'friends-on-other-servers', 'playing-together-and-talking']),
     ('playing', 'Playing', 'Playing', 'Starting a game, the game menu, saves and what each console needs.', ['playing']),
     ('players', 'Four players', 'Four players on one TV', 'Controllers, phones and who sits where.',
      ['four-players-on-one-tv', 'controllers-and-players']),
